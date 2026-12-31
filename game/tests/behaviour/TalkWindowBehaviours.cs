@@ -144,6 +144,10 @@ public sealed class ChangeJobBehaviour : PlacedBehaviour
     /// <summary>The film runs all the time.</summary>
     public override IEnumerable<WindowPart> Parts => base.Parts.Prepend(new("film", -1, new Rect2((float)(179 + ChangeJobWindow.ContentX), 522, 510, 322), Runs: true));
 
+    /// <summary>The window comes in for a second, and the job's picture glides on behind the two buttons: looked at when that is over.</summary>
+    public override bool Ready => Dialog == null || Engine.GetProcessFrames() - opened >= 75;
+    ulong opened;
+
     public override void Fresh()
     {
         jobs ??= ((Ms2.Ui.Skills.ChangeJobTable)Call("ChangeJobs")).Rows.Values.Select(r => r.SubJobCode).ToArray();
@@ -156,6 +160,7 @@ public sealed class ChangeJobBehaviour : PlacedBehaviour
         made = (ChangeJobDialogController)Call("NewChangeJob");
         made.SubJob = () => jobs[job];
         Call("ShowChangeJob", made);
+        opened = Engine.GetProcessFrames();
     }
     public override void CloseAtOnce() { if (Dialog != null) C.CloseAtOnce(); }
 

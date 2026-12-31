@@ -404,6 +404,7 @@ job_change	picture	the rest<=180	.*	The native window shows the sign of the job 
 job_change	picture	skill \d+<=125	.*	The movie cuts the words under a skill off at the right, and breaks a long name into two lines that lie over them. The native window writes both whole, a long name smaller.
 job_change	change	skill \d+	server job \d+|over .*|out|click .*	When another job comes, the skill under the resting mouse goes dark in the movie until the mouse moves. In the native window it stays lit until the mouse leaves it.
 change_job	state	place	.*	The movie covers the whole stage and moves nothing. The native window is as large as the band that is drawn.
+change_job	time	window<=500	open|reopen|server job \d+	Both come in alike for 0.75 s. A square of the two buttons changes in seven or eight of the pictures taken meanwhile, by where these fall, and from eight on it counts as one that never rests.
 cartoon	state	place	.*	The movie counts parts it hides as its size and stands to the right, on a small screen with its buttons outside. The native window stands in the middle by what is seen.
 treasure	tooltip	movie|native	server gives	The answer draws the list anew, and the movie explains the map under the resting mouse once more. The native window explains it with the next move.
 treasure	state	tooltip	server gives	The answer draws the list anew, and the movie explains the map under the resting mouse once more. The native window explains it with the next move.
