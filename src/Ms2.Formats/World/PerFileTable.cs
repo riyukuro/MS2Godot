@@ -93,6 +93,9 @@ public static class PerFileTable
             return new FileIndex(packs, index);
         }, packs);
 
+    /// <summary>The files a caller picked by its own rule: number -> place in the names of the Xml archive.</summary>
+    internal static IReadOnlyDictionary<long, string> Placed(PackSet packs, Dictionary<long, int> places) => new FileIndex(packs, places);
+
     /// <summary>The files of a folder by number, in the pack's order: the number and the place in the pack's list of names. The name, which the
     /// open archive holds already, is made for the one who asks.</summary>
     sealed class FileIndex : IReadOnlyDictionary<long, string>
