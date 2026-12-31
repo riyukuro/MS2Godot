@@ -70,7 +70,7 @@ public partial class HudScene
         if (!ServerWindowDrawn || GuideRefusesOpen(ServerWindowDialogController.Name)) { state.Close(); return; }
         var c = new ServerWindowDialogController
         {
-            State = state, Names = ServerNames, Npcs = World.FieldContents.Npcs(assets.Packs), Reads = ServerItems,
+            State = state, Names = ServerTextNames, Npcs = World.FieldContents.Npcs(assets.Packs), Reads = ServerItems,
         };
         c.Unloaded += CloseServerWindowMovie;
         serverWindow = c;
@@ -79,9 +79,8 @@ public partial class HudScene
     }
 
     /// <summary>The names of the game's own things in a server's texts.</summary>
-    ServerWindowNames ServerNames => serverWindowNames ??= new(hudModel.Tables) { ShownName = name => hudModel.ShownName(name) };
+    ServerWindowNames ServerTextNames => serverWindowNames ??= new(hudModel.Tables) { ShownName = name => hudModel.ShownName(name) };
 
-    /// <summary>The item data the server's windows need.</summary>
     /// <summary>Streamer mode went on or off: the players' names in what stands are written anew.</summary>
     void RenameServerWindows()
     {
@@ -89,6 +88,7 @@ public partial class HudScene
         serverNotice?.Again();
         serverWindow?.Native?.Again();
     }
+    /// <summary>The item data the server's windows need.</summary>
     ServerItemReads ServerItems => serverItemReads ??= new(hudModel.Tables, ids => hudModel.Tables.PrefetchItems(ids));
     ServerItemReads serverItemReads;
 
@@ -155,7 +155,7 @@ public partial class HudScene
         if (serverMenuOf == state && serverMenuShown == state.MenuVersion) return;
         if (gameMenuTable == null && state.Menu.Count == 0) return;
         (serverMenuOf, serverMenuShown) = (state, state.MenuVersion);
-        if (LoadGameMenuTable().SetServerEntries(state.Menu.Select(e => e.Title.Line(ServerNames, WindowLimits.ShortText)).ToArray())) gameMenu?.RefreshMenu();
+        if (LoadGameMenuTable().SetServerEntries(state.Menu.Select(e => e.Title.Line(ServerTextNames, WindowLimits.ShortText)).ToArray())) gameMenu?.RefreshMenu();
     }
 
     /// <summary>A click on an entry of the server; false for another one.</summary>
@@ -197,7 +197,7 @@ public partial class HudScene
     void LoadServerNotice(ServerWindowState state)
     {
         if (serverNoticeSlot == null || !IsInstanceValid(serverNoticeSlot) || BoardArt(serverNoticeLook) is not { } art) return;
-        var c = serverNotice = new ServerNoticeController { State = state, Names = ServerNames, Words = assets.Str, TickerShown = () => CommunityPopup is { IsOpen: true } };
+        var c = serverNotice = new ServerNoticeController { State = state, Names = ServerTextNames, Words = assets.Str, TickerShown = () => CommunityPopup is { IsOpen: true } };
         var m = new MovieDialog(assets, c, NewModel(), ScreenMode.PixelSize(GetWindow()), native: NativeServerNotice.NewHost(c)) { PlacedByOwner = true };
         if (c.Native is { } part)
             m.View.AddNative(part.Root, () => new Native.ServerNoticeCanvas(part, assets, art, m.View.ResolveImage, what =>
