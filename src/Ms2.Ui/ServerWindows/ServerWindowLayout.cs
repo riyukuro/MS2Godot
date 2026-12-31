@@ -64,6 +64,8 @@ public sealed record ServerWindowSizes
     public double Apart { get; init; } = 24;
     /// <summary>From the edge of a row's ground to what stands on it.</summary>
     public double Pad { get; init; } = 7;
+    /// <summary>From the column's edge to what stands on no ground, so that its text and those of the rows begin at one place; 0: it uses the whole column.</summary>
+    public double Edge { get; init; }
     /// <summary>From an option's side to its text.</summary>
     public double Inset { get; init; } = 7;
     public double Line { get; init; } = 3;
@@ -288,8 +290,8 @@ public sealed class ServerWindowLayout(ServerWindowSizes sizes, IServerWindowInk
     void Note(List<ServerBlock> into, string part, string text)
     {
         if (string.IsNullOrEmpty(text)) return;
-        double h = HeightOf(text, ServerInk.Small, width);
-        pieces.Add(new(ServerPieceKind.Text, 0, 0, width, h) { Text = text, Ink = ServerInk.Small, Side = ServerSide.Middle });
+        double room = width - 2 * sizes.Edge, h = HeightOf(text, ServerInk.Small, room);
+        pieces.Add(new(ServerPieceKind.Text, sizes.Edge, 0, room, h) { Text = text, Ink = ServerInk.Small, Side = ServerSide.Middle });
         into.Add(Block(part, "", h, sizes.Gap));
     }
 
@@ -299,8 +301,8 @@ public sealed class ServerWindowLayout(ServerWindowSizes sizes, IServerWindowInk
         pieces.Add(new(ServerPieceKind.Picture, (width - y) / 2, 0, y, y) { Picture = i.Picture });
         if (i.Text?.In(names) is { Length: > 0 } s)
         {
-            double h = HeightOf(s, ServerInk.Normal, width);
-            pieces.Add(new(ServerPieceKind.Text, 0, y + sizes.Line, width, h) { Text = s, Side = ServerSide.Middle });
+            double room = width - 2 * sizes.Edge, h = HeightOf(s, ServerInk.Normal, room);
+            pieces.Add(new(ServerPieceKind.Text, sizes.Edge, y + sizes.Line, room, h) { Text = s, Side = ServerSide.Middle });
             y += sizes.Line + h;
         }
         into.Add(Block(i.Id, "", y, sizes.Gap));
@@ -311,7 +313,7 @@ public sealed class ServerWindowLayout(ServerWindowSizes sizes, IServerWindowInk
     void Stack(List<ServerBlock> into, string part, string row, ServerText text = null, ServerInk how = ServerInk.Normal, ServerText title = null, ServerPicture picture = null,
         IReadOnlyList<ServerItem> items = null, long value = 0, long of = 0, long seconds = -1, ServerText over = null, ServerButton button = null, bool ground = false, bool mark = false)
     {
-        double pad = ground ? sizes.Pad : 0, left = pad, room = width - 2 * pad, beside = 0;
+        double pad = ground ? sizes.Pad : 0, side = ground ? pad : sizes.Edge, left = side, room = width - 2 * side, beside = 0;
         if (picture != null)
         {
             left += sizes.Picture + sizes.Space;
@@ -384,16 +386,16 @@ public sealed class ServerWindowLayout(ServerWindowSizes sizes, IServerWindowInk
         if (button != null && !under) high = Math.Max(high, sizes.Button);
         double low = pad + (high - y) / 2;
         for (int i = 0; i < pieces.Count; i++) pieces[i] = pieces[i] with { Y = pieces[i].Y + low };
-        if (picture != null) pieces.Add(new(ServerPieceKind.Picture, pad, pad, sizes.Picture, sizes.Picture) { Picture = picture });
+        if (picture != null) pieces.Add(new(ServerPieceKind.Picture, side, pad, sizes.Picture, sizes.Picture) { Picture = picture });
         if (button != null)
         {
             if (under)
             {
                 if (high > 0) high += sizes.Space;
-                pieces.Add(ButtonAt(held, names, part, row, button, width - pad - beside, pad + high, beside));
+                pieces.Add(ButtonAt(held, names, part, row, button, width - side - beside, pad + high, beside));
                 high += sizes.Button;
             }
-            else pieces.Add(ButtonAt(held, names, part, row, button, width - pad - beside, pad + (high - sizes.Button) / 2, beside));
+            else pieces.Add(ButtonAt(held, names, part, row, button, width - side - beside, pad + (high - sizes.Button) / 2, beside));
         }
         into.Add(Block(part, row, high + 2 * pad, ground ? sizes.RowGap : sizes.Gap, ground, mark));
     }
@@ -455,18 +457,18 @@ public sealed class ServerWindowLayout(ServerWindowSizes sizes, IServerWindowInk
     double Before(ServerText text, double own, out double x, out double wide)
     {
         string s = text?.In(names) ?? "";
-        double room = width - sizes.Space - own;
-        if (s.Length == 0 || room >= width / 2 || WidthOf(s, ServerInk.Normal) <= room && !s.Contains('\n'))
+        double edge = sizes.Edge, room = width - edge - sizes.Space - own;
+        if (s.Length == 0 || room >= width / 2 - edge || WidthOf(s, ServerInk.Normal) <= room && !s.Contains('\n'))
         {
             (x, wide) = s.Length == 0 ? (0, Math.Max(own, width / 2)) : (width - own, own);
             if (s.Length == 0) return 0;
             double h = HeightOf(s, ServerInk.Normal, room);
-            pieces.Add(new(ServerPieceKind.Text, 0, Math.Max(0, (sizes.Entry - h) / 2), room, h) { Text = s });
+            pieces.Add(new(ServerPieceKind.Text, edge, Math.Max(0, (sizes.Entry - h) / 2), room, h) { Text = s });
             return 0;
         }
         (x, wide) = (0, width);
-        double high = HeightOf(s, ServerInk.Normal, width);
-        pieces.Add(new(ServerPieceKind.Text, 0, 0, width, high) { Text = s });
+        double high = HeightOf(s, ServerInk.Normal, width - 2 * edge);
+        pieces.Add(new(ServerPieceKind.Text, edge, 0, width - 2 * edge, high) { Text = s });
         return high + sizes.Line;
     }
 

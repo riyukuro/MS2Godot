@@ -480,6 +480,22 @@ public class ServerWindowTests
         Assert.That(r.Value("c"), Is.EqualTo(0));
     }
 
+    /// <summary>A text on no ground begins where the texts of the rows do, not at the edge of the page.</summary>
+    [Test, GameData]
+    public void TheTextsOfAPhonesPageBeginAtOnePlace([Values(0, 1, 2)] int screen, [Values(1, 2)] double text)
+    {
+        var r = new Rig(true, """
+            {"title":"T","parts":[{"part":"text","id":"t","text":"Before"},{"part":"countdown","id":"e","text":"Ends in","seconds":90},{"part":"list","id":"l","rows":[{"id":"a","title":"A"}]},
+             {"part":"choice","id":"c","text":"Colour","value":"o","options":[{"id":"o","text":"Red"},{"id":"p","text":"Blue"}]},{"part":"number","id":"n","text":"Amount","value":1,"min":1,"max":3}]}
+            """, screens[screen], text);
+        r.Hand.PartsFit("texts");
+        var list = ((PhoneServerWindow) r.Hand.Page).Main.List;
+        double Begin(string of) => list.Parts.First(p => p.Texts.Any(t => t.Text == of)).Texts.First(t => t.Text == of).X;
+        double row = Begin("A");
+        Assert.That(row, Is.GreaterThan(0));
+        foreach (string of in new[] { "Before", "Ends in", "Colour", "Amount" }) Assert.That(Begin(of), Is.EqualTo(row).Within(1), of);
+    }
+
     /// <summary>A column that does not scroll has as much room right of it as left; one that does leaves room for the bar, and keeps it.</summary>
     [Test, GameData]
     public void AColumnThatDoesNotScrollStandsInTheMiddle()
