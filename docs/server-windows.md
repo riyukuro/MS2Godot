@@ -88,7 +88,8 @@ A text is a string, or one of these objects, which the client puts in the player
 | `{ "number": n }` | The number as the player's language writes it |
 | `{ "pack": key, "plain": "..." }` | A text of the server's data pack, `plain` where the client does not have it |
 
-A string is shown as it is: no markup, no links, no colours. A line break is `\n`. An address in a text is only text: nothing opens it.
+A string is shown as it is: no markup, no links, no colours. A line break is `\n`; a place of one line (a title, a tab, a column, a table
+cell, a button) shows it as a space. An address in a text is only text: nothing opens it.
 The client names its language when it says hello, so a server can send its own texts translated.
 
 A picture is `{ "item": id }`, `{ "npc": id }` (its portrait), `{ "sign": name }` or `{ "pack": name }`. The signs are `quest`, `done`,
@@ -151,17 +152,21 @@ Client to server:
 
 done in this order. `list/row` names a row; `window` (its `title`) and `foot` (its `buttons`) are names of their own, so no part may use them.
 `set` replaces exactly the fields it names, and `null` takes one away. `part` and `id` cannot be changed. A place in the list, a chosen tab, a
-number the player entered and an open question all stay through a change, unless their own part or button is gone.
+number the player entered and an open question all stay through a change, unless their own part or button is gone, or the change names the
+`value` of that number or choice itself. Of a tab, a change can set the `title` or remove it; other parts for a tab come with a new Open
+under the same number, which keeps the tab, the numbers and the place in the lists too.
 
 **Late and double presses.** The client sends a button once and draws it off until the Answer, at most 5 seconds. The server must not rely on
 that. It refuses a press when
 
 1. its `act` is not higher than the last one taken on this connection (a repeat),
-2. the window is not the one open on this connection,
+2. the window is not open: the server sent it on this connection, and neither closed it nor got Closed for it,
 3. the button is not there or not on,
 4. that button, or the row it stands in, was changed in a way that alters what it does (`text`, `on`, `ask`, `cost`, `items`, or the row added
    again under the same id) after the revision the press names, or
 5. a value is outside what the part allows.
+
+The revision of a press after a question is the one the question was asked in: the player agreed to that price.
 
 Rule 4 looks at the button, not at the window: progress that moves in the same moment must not refuse an honest press. What a press does is
 decided from the server's own state alone. The numbers in it are wishes.
@@ -187,9 +192,11 @@ decided from the server's own state alone. The numbers in it are wishes.
 
 Every other window comes as a **notice**: a small line with the window's title that the player presses, or leaves. A notice waits while the
 player fights, trades, buys, talks or watches a scene, stands for 60 seconds, and there is one at a time: a newer one takes its place. A
-server may send 3 a minute; the client answers the others with Closed. A key the player binds to a menu entry is an ask like any other.
+server may send 3 a minute; the client answers the others with Closed. A window that would open at once while a trade, a purchase or a scene is
+on the screen comes as a notice too. A key the player binds to a menu entry is an ask like any other.
 
-There is one server window at a time. Esc, Back, the pad's B and the close button always close it, whatever it shows.
+There is one server window on the screen. When another one takes its place, or a notice is left or replaced, the client answers Closed for
+the window that went, so a server has at most two open: the one shown and the one that waits as a notice. Esc, Back, the pad's B and the close button always close it, whatever it shows.
 
 ## What the client holds the server to
 
@@ -198,12 +205,14 @@ There is one server window at a time. Esc, Back, the pad's B and the close butto
 | Body, unpacked | 65536 bytes, 16 levels deep |
 | Parts | 40 in `parts` and in each tab |
 | Rows | 200 in the window |
-| Texts | 40 characters for a title, tab, column or button, 500 for any other. A text from the game or a pack is cut there. |
-| Costs | n from 1 to 9007199254740991 |
-| Changes | 100 in 10 seconds |
+| Texts | 40 characters for a title, tab, column or button, 500 for any other; a character outside the basic plane counts as one. A text from the game or a pack is cut there. |
+| Names | 64 characters for a `key` with up to 8 `args`, 200 of `a-z`, `0-9`, `_`, `-`, `.` and `/` for a pack's picture |
+| Numbers and choices | 20 in the window |
+| Values | 0 to 9007199254740991, a cost from 1 |
+| Bodies | 100 in 10 seconds: Offers, Opens and Changes together |
 
 The window as it is after a change is held to the same limits. A body over a limit, or one that is not what this page says, is dropped
-whole: an Open is answered with Closed, a Change with Again (at most once in 2 seconds). Too many changes close the window. Nothing a
+whole: an Open is answered with Closed, a Change with Again (at most once in 2 seconds). Too many bodies close the window. Nothing a
 server sends here ends the connection or stops the client.
 
 **A server's window never passes for the client's.** The client draws the frame, and the server has no means to draw outside its column:
@@ -213,7 +222,7 @@ server sends here ends the connection or stops the client.
 - There is no part to enter text in, hidden or not. A window with a `number` part always shows the client's line "Never enter a password or PIN here."
 - There are no links, and no server window opens a web address.
 - It never covers a login, purchase or trade window, and none of those can be opened by a press in it.
-- Control characters and characters that turn the direction of writing make a text invalid.
+- Control characters, characters that turn the direction of writing and more than 4 combining marks in a row make a text invalid.
 
 A server owns its players' items and mesos anyway; `cost` is what an honest server says about a button. It does not limit what a server can do.
 
