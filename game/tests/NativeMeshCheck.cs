@@ -18,7 +18,8 @@ namespace Ms2Godot.Tests;
 /// a morph has the same targets and weights and the same copies at other weights (<see cref="ModelMesh.AtWeight"/>), and the
 /// engine mesh each makes has the same surface to the byte (format, vertex, attribute, skin and index data, box), in the vertex format
 /// the workers have pipelines compiled for (<see cref="ModelBuilder.FormOf"/>). So has the form of an effect whose shader takes the
-/// vertex colours, and <see cref="ModelBuilder.BuildMesh"/> makes that one with no array of the mesh in the game. Needs an engine
+/// vertex colours, and <see cref="ModelBuilder.BuildMesh"/> makes that one with no array of the mesh in the game. The form of an effect
+/// whose shader adds a keyed morph has the targets as the file gives them, and its build keeps no array of them either. Needs an engine
 /// with the module; runs headless. Exit code 0 when all agree.
 /// </summary>
 public partial class NativeMeshCheck : Node
@@ -140,17 +141,48 @@ public partial class NativeMeshCheck : Node
         return SurfaceDiffers(ours, theirs) is { } s ? $"coloured surface {s}" : FormDiffers(q, true, FormMade(theirs), vertexColor: true);
     }
 
+    // the form of an effect mesh whose keyed morph the shader adds: target 0 as the vertices, the offsets in CUSTOM0-3, its box
+    static string MorphedDiffers(ModelBuilder mb, ModelMesh p, ModelMesh q)
+    {
+        MorphAnim a = p.AnyMorph, b = q.AnyMorph;
+        if (a.Count != a.Deltas.Length || b.Count != a.Count) return "count of targets";
+        using var ours = ModelBuilder.MeshArrays(p, out ulong f, p.Skinned, uv2: true, vertexColor: true, effectMorph: a);
+        using var theirs = ModelBuilder.MeshArrays(q, out ulong g, q.Skinned, uv2: true, vertexColor: true, effectMorph: b);
+        if (f != g) return "format";
+        var first = MemoryMarshal.Cast<float, byte>(a.Base ?? p.Positions);
+        for (int k = 0; k < (int)Mesh.ArrayType.Max; k++)
+        {
+            using Variant x = ours[k], y = theirs[k];
+            if (x.VariantType != y.VariantType || !Bytes(x).SequenceEqual(Bytes(y))) return $"array {(Mesh.ArrayType)k}";
+            if (k == (int)Mesh.ArrayType.Vertex && !Bytes(y).SequenceEqual(first)) return "target 0";
+            int t = k - (int)Mesh.ArrayType.Custom0;
+            if (t >= 0 && t < a.Count && !Bytes(y).SequenceEqual(MemoryMarshal.Cast<float, byte>(a.Deltas[t]))) return $"target {t + 1}";
+        }
+        using var mesh = mb.BuildMesh(q, q.Skinned, uv2: true, vertexColor: true, effectMorph: b, material: false);
+        return mesh.CustomAabb != ModelBuilder.MorphAabb(a.Base ?? p.Positions, a) ? "box" : null;
+    }
+
+    static ReadOnlySpan<byte> Bytes(Variant v) => v.VariantType switch
+    {
+        Variant.Type.PackedVector3Array => MemoryMarshal.Cast<Vector3, byte>(v.AsVector3Array()),
+        Variant.Type.PackedVector2Array => MemoryMarshal.Cast<Vector2, byte>(v.AsVector2Array()),
+        Variant.Type.PackedColorArray => MemoryMarshal.Cast<Color, byte>(v.AsColorArray()),
+        Variant.Type.PackedFloat32Array => MemoryMarshal.Cast<float, byte>(v.AsFloat32Array()),
+        Variant.Type.PackedInt32Array => MemoryMarshal.Cast<int, byte>(v.AsInt32Array()),
+        _ => default,
+    };
+
     const int LargeMesh = 1000;             // vertices: the arrays of one are 40 KB and more
     const long LargeMeshBytes = 16 << 10;
 
     // the objects the game makes for it on this thread: the lesser of two builds, the first may compile the code
-    static long ColoredBytes(ModelBuilder mb, ModelMesh q)
+    static long BuildBytes(ModelBuilder mb, ModelMesh q, MorphAnim morph = null)
     {
         long least = long.MaxValue;
         for (int i = 0; i < 2; i++)
         {
             long before = GC.GetAllocatedBytesForCurrentThread();
-            using var mesh = mb.BuildMesh(q, q.Skinned, uv2: true, vertexColor: true, material: false);
+            using var mesh = mb.BuildMesh(q, q.Skinned, uv2: true, vertexColor: true, effectMorph: morph, material: false);
             least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
         }
         return least;
@@ -161,8 +193,8 @@ public partial class NativeMeshCheck : Node
         if (!NativeMeshes.Use(true)) { Fail("this engine has no MS2NifServer"); return; }
         var packs = PackSet.Shared(Settings.DataDir);
         var spec = ModelBuilder.SharedSpec(Settings.NifXml);
-        int step = int.Parse(Env("MS2_MESH_STEP", "1"), CultureInfo.InvariantCulture), files = 0, meshes = 0, made = 0, here = 0, refused = 0, morphs = 0, copies = 0, colored = 0, notOwn = 0, large = 0;
-        long most = 0;
+        int step = int.Parse(Env("MS2_MESH_STEP", "1"), CultureInfo.InvariantCulture), files = 0, meshes = 0, made = 0, here = 0, refused = 0, morphs = 0, copies = 0, colored = 0, notOwn = 0, large = 0, keyed = 0, largeKeyed = 0;
+        long most = 0, mostKeyed = 0;
         var mb = new ModelBuilder(spec, packs);
         string[] archives = Env("MS2_MESH_ARCHIVES", "") is { Length: > 0 } given ? given.Split(',')
             : Directory.GetFiles(Path.Combine(Settings.DataDir, "Resource", "Model"), "*.m2d").Select(f => "Resource/Model/" + Path.GetFileNameWithoutExtension(f)).Order(StringComparer.Ordinal).ToArray();
@@ -215,13 +247,24 @@ public partial class NativeMeshCheck : Node
                         {
                             if (q.VertexCount >= LargeMesh)
                             {
-                                long bytes = ColoredBytes(mb, q);
+                                long bytes = BuildBytes(mb, q);
                                 most = Math.Max(most, bytes); large++;
                                 if (bytes > LargeMeshBytes) Fail($"{at} {q.Name}: {bytes >> 10} KB of objects for a coloured mesh of {q.VertexCount} vertices");
                             }
                             if (ColoredDiffers(p, q) is { } c) Fail($"{at} {q.Name}: {c}");
                             colored++;
                             if (!p.VertexColors.Any) notOwn++;
+                        }
+                        if (p.AnyMorph is { Count: > 0 and <= ModelBuilder.EffectMorphTargets } && q.AnyMorph != null)
+                        {
+                            if (q.VertexCount >= LargeMesh)
+                            {
+                                long bytes = BuildBytes(mb, q, q.AnyMorph);
+                                mostKeyed = Math.Max(mostKeyed, bytes); largeKeyed++;
+                                if (bytes > LargeMeshBytes) Fail($"{at} {q.Name}: {bytes >> 10} KB of objects for a mesh of {q.VertexCount} vertices with {q.AnyMorph.Count} targets");
+                            }
+                            if (MorphedDiffers(mb, p, q) is { } o) Fail($"{at} {q.Name}: morphing, {o}");
+                            keyed++;
                         }
                         if (Differs(p, q) is { } d) Fail($"{at} {q.Name}: {d}");
                         if (morph) morphs++;
@@ -233,6 +276,8 @@ public partial class NativeMeshCheck : Node
         }
         GD.Print($"native meshes: {files} models, {meshes} meshes ({here} read in the game), {morphs} with a morph and {copies} copies at a weight, {made} surfaces compared, {refused} files neither side reads");
         GD.Print($"native meshes: {colored} compared with their vertex colours, {notOwn} of them not of their own material; {large} large ones, at most {most} bytes of objects each");
+        GD.Print($"native meshes: {keyed} built with their targets, {largeKeyed} of them large, at most {mostKeyed} bytes of objects each");
+        if (largeKeyed == 0) Fail("no large mesh with targets");
         if (files == 0) Fail("no model read");
         if (notOwn == 0 || large == 0) Fail("no mesh with vertex colours its material does not take, or no large coloured one");
         if (here > 0) Fail($"{here} meshes read in the game");

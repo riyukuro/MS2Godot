@@ -164,6 +164,8 @@ exists in C# any more, unless code asks for one (`ModelMesh.Positions` and the o
   refused, none different; and finished surfaces against those `ModelBuilder` makes, for every mesh with a morph and up to 4,000 others
   an archive, plus the first of each file (`tests/native_mesh_check.tscn`). An effect's mesh with colours at its vertices is the engine's
   too, and is compared with them; a large one may make 16 KB of objects in C#, where the copied arrays made up to 400 KB.
+* **An effect's mesh whose shader adds the targets** is put together in C# still (the engine's reader has no form with targets in the
+  custom arrays), from borrowed buffers: the values go from the reader's memory to the engine's array, and C# keeps none.
 * **Meshes with a morph**: C# works out from the block tree which weights hold and whether something moves them; the engine sums the
   targets. It keeps the targets beside the mesh only where a weight moves. The worn hair and cap take a morph at each player's own
   weights (the hair's part scales, the cap's height), so nearly every player has a mesh of their own: the engine makes it on a worker

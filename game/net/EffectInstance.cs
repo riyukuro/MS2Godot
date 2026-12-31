@@ -1576,7 +1576,7 @@ LAMPSCHAR
 
     // a mesh that blends over ONE, and the offset targets its morph moves in the vertex shader (0: none, or more than it can take)
     static bool Adds(ModelMesh m) => BlendOn(m.AlphaFlags) && DestOne(m.AlphaFlags);
-    static int MorphTargetsOf(EffectMesh em) => em.Morph is { } mo && mo.Anim.Deltas.Length <= ModelBuilder.EffectMorphTargets ? mo.Anim.Deltas.Length : 0;
+    static int MorphTargetsOf(EffectMesh em) => em.Morph is { } mo && mo.Anim.Count <= ModelBuilder.EffectMorphTargets ? mo.Anim.Count : 0;
 
     /// <summary>On the worker that read <paramref name="scene"/>: the shaders an instance of it draws with
     /// (<see cref="ShaderOf"/>, <see cref="MaskShader"/>, <see cref="PartShader"/>), translated
