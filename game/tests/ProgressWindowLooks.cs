@@ -179,6 +179,8 @@ sealed class SalonExitCase : TableCase
 sealed class SalonGuest(UiModel model, Func<string, object[], object> call, BeautyShopFlow flow, Action<Ms2.Net.Wire.IOutPacket> send)
 {
     public readonly Ms2Godot.Net.LiveSession Live = new();
+    /// <summary>The server of the salon is an extended one: it has the search and the tick.</summary>
+    public bool Extras;
     static readonly EquipColor Red = new(new Rgba(60, 40, 200, 255), new Rgba(30, 30, 120, 255), new Rgba(20, 20, 90, 255), 0, 0);
 
     List<int> Of(EquipSlot slot, int many) => model.Tables.ItemNameIds().Order().Where(i => model.Tables.Items.Get(i) is { } d && d.IsGenderAllowed(0)
@@ -194,7 +196,7 @@ sealed class SalonGuest(UiModel model, Func<string, object[], object> call, Beau
 
     public void Enter(int page, int kind)
     {
-        flow.CreateController = () => { var c = (BeautyShopDialogController)call("CreateBeauty", [Live]); c.Send = send; return c; };
+        flow.CreateController = () => { var c = (BeautyShopDialogController)call("CreateBeauty", [Live]); c.Send = send; c.Extras = () => Extras; return c; };
         flow.CreateCustomize = () =>
         {
             var c = (BeautyCustomize)call("CreateBeautyCustomize", [Live]);
@@ -215,17 +217,18 @@ sealed class SalonGuest(UiModel model, Func<string, object[], object> call, Beau
 }
 
 /// <summary>The hair salon, the make-up and the surgery.</summary>
-sealed class SalonCase : TableCase
+class SalonCase : TableCase
 {
     public override string MovieField => "beautyMovie";
     public override string ControllerField => null;
     public override bool OverEdge => true;     // as large as the stage
     public override UiController Controller => Flow?.Current;
-    BeautyShopFlow Flow => D.Field<BeautyShopFlow>("beautyFlow");
+    protected BeautyShopFlow Flow => D.Field<BeautyShopFlow>("beautyFlow");
     public override bool Waits(bool on) { Flow.Current.InputOff = on; return true; }
     // the panels stand round the character; a list ends in the middle of a row where more follows; the signs lie on the tiles' pictures
     static readonly string beside = string.Join('|', "/ area: ", "content / (basic .*margins|list: something|.* from its area's edge|.*: cut by its list)",
-        @"content / (look|choice) \d+: its (fill|picture gear|picture lock) is drawn at ", "options / .* from its area's edge", "change / film: its fill is drawn at ");
+        @"content / (look|choice) \d+: its (fill|picture gear|picture lock) is drawn at ", "options / .* from its area's edge", "change / film: its fill is drawn at ",
+        @"content / (cap|fight) .*: margins of 0 left and \d+ right");     // a tick under a short list keeps the lane of the scroll bar free
     /// <summary>The panel goes on under the cut-out at the right edge, its parts end before it: that much is no uneven margin.</summary>
     public override System.Text.RegularExpressions.Regex Beside => D.Page is { } page ? new($@"{beside}|panel / .*: margins of \d+ left and {page.M.SafeLeft} right$") : new(beside);
     /// <summary>The window lies over the whole screen: the clock of the HUD's top line goes on between the two pictures. And the sentence over
@@ -233,8 +236,8 @@ sealed class SalonCase : TableCase
     public override IEnumerable<Rect2> OwnParts => now.Page == 2 && D.Window is BeautyWindow { PanelAt: var (x, y) } ? [clock, new Rect2((float)x + 95, (float)y + 95, 350, 50)] : [clock];
     static readonly Rect2 clock = new(0, 0, 640, 24);
     public override IEnumerable<Rect2> Behind => [clock];
-    SalonGuest guest;
-    (int Page, int Kind) now = (1, 1);
+    protected SalonGuest guest;
+    protected (int Page, int Kind) now = (1, 1);
 
     public override void Prepare()
     {
@@ -247,13 +250,18 @@ sealed class SalonCase : TableCase
     /// <summary>The field's scene comes back, and with it the HUD.</summary>
     public override void PutBack() => Ms2Godot.Ui.MovieLayerHost.Layers.LeaveSubScene(SubSceneId.BeautyShop);
 
-    async Task Now(string name, int page, int kind)
+    protected async Task Open(int page, int kind)
     {
         now = (page, kind);
         Flow.Current?.CloseAtOnce();
         await D.Frames(3);
         Open();
         await D.Seconds(2);
+    }
+
+    async Task Now(string name, int page, int kind)
+    {
+        await Open(page, kind);
         await D.Look(name);
     }
 
@@ -265,6 +273,34 @@ sealed class SalonCase : TableCase
         await Now("face", 1, 3);
         await Now("skin", 3, 4);
         await Now("dye", 4, 1);
+    }
+}
+
+/// <summary>The same salons on an extended server: the search is written, and the tick for the fighting face is set.</summary>
+sealed class SalonExtrasCase : SalonCase
+{
+    public override async Task Pictures()
+    {
+        guest.Extras = true;
+        await Open(1, 1);
+        await D.Look("hair");
+        var view = Flow.Current.Native;
+        view.Pick(1);
+        view.ToggleFight();
+        // the name of a look that is not the first, in capitals: the search does not care for them
+        view.SetFind(Ms2.Formats.World.ReservedWords.StripTags(view.Looks[4].Name).ToUpperInvariant());
+        await D.Seconds(1);
+        await D.Look("hair-found");
+        view.SetFind("no look has this name");
+        await D.Seconds(0.5);
+        await D.Look("hair-none");
+        view.SetFind("");
+        await D.Seconds(0.5);
+        await Open(1, 2);
+        await D.Look("makeup");
+        await Open(3, 4);
+        await D.Look("skin");
+        guest.Extras = false;
     }
 }
 

@@ -92,6 +92,41 @@ public class MasteryScrollTabTests
         public int ListLength() => Rt.ToInt32(Host.Get(Host.Get(Host.Child("m_objectList"), "dataProvider"), "length"));
     }
 
+    /// <summary>The controls of the mastery window that guides point at (the tab buttons that are not the first, the bar of the masteries
+    /// of the tab, the list's scroll bar).</summary>
+    static readonly string[] GuideNames = ["m_manufacturing", "m_leisure", "m_subTab", "m_scrollBar"];
+
+    /// <summary>The window drawn by the engine over a controller of the same kind of model as the movie's.</summary>
+    static (UiController C, ProgressHand Hand) Drawn(Rig like)
+    {
+        var c = new MasteryController { Table = Tables().MasteryRecipes, Data = new MasteryData() };
+        var hand = new ProgressHand(c, like.Model, false, () => { var h = new MasteryWindowHost(c); return (h, h.Window); }, _ => throw new InvalidOperationException("no phone"));
+        return (c, hand);
+    }
+
+    [Test, GameData]
+    public void AGuideFindsTheMasteryWindowsTabsAndBars([Values(0, 1, 2, 3)] int tab)
+    {
+        var movie = new Rig();
+        var (c, hand) = Drawn(movie);
+        movie.C.OnCallback("onSelectCategory", [tab]);
+        movie.Host.Player.Tick();
+        c.OnCallback("onSelectCategory", [tab]);
+        hand.Run(0.2);
+        int seen = 0;
+        foreach (string name in GuideNames)
+        {
+            var (a, b) = (GuidePlaces.Of(movie.Host, name), GuidePlaces.Of(c.Host, name));
+            Assert.That(b.HasValue, Is.EqualTo(a.HasValue), $"tab {tab} {name}: movie {a}, drawn {b}");
+            if (a is not { } want || b is not { } got) continue;
+            seen++;
+            Assert.That(got.X, Is.EqualTo(want.X).Within(1), $"tab {tab} {name}: movie {want}, drawn {got}");
+            Assert.That(got.Y, Is.EqualTo(want.Y).Within(1), $"tab {tab} {name}: movie {want}, drawn {got}");
+        }
+        Assert.That(seen, Is.GreaterThanOrEqualTo(3), "the movie names the tab buttons, the bar and the scroll bar");
+        Assert.That(GuidePlaces.Of(c.Host, "m_noSuchControl"), Is.Null);
+    }
+
     [Test, GameData]
     public void ATypeSlotAndGradeListTheTablesRecipes()
     {

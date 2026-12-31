@@ -59,10 +59,9 @@ public sealed partial class LearningQuestController : UiController
         return QuestCommon.FieldEntryAllows(fieldType, instanceType);
     }
 
-    /// <summary>The ctor (@0x140ea0850) clears m_80: the dialog's settings file is neither read nor written (UIDialog's
-    /// vfunc_4 / vfunc_5 return at once, uidialog.cpp:263, :281), so it always opens at the movie's own alignment.</summary>
-    public override void SaveTransform() { }
-    public override void LoadTransform() { }
+    // The original's ctor (@0x140ea0850) clears m_80, so its settings file is neither read nor written (uidialog.cpp:263, :281) and it always
+    // opens in its first place. Ours keeps the place the player gave it, as the other windows with a title bar do.
+
     /// <summary>The GetStatusChar flag (status/displayLearningQuestV2): set, no learning quest opens by itself.</summary>
     public Func<bool> AutoOpenOff = () => false;
     /// <summary>The local player's HasNoHome (see the remarks).</summary>

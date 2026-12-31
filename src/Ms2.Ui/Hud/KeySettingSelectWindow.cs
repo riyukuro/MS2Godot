@@ -19,8 +19,9 @@ public enum KeySettingSelectDirty { None, Back = 1, Look = 2, All = 3 }
 /// </summary>
 public sealed partial class KeySettingSelectWindow : IDrawnWindow
 {
-    /// <summary>The picture, and the window with the title bar the original centres it by.</summary>
-    public const double Width = 874, Height = 568, OuterWidth = 897, OuterHeight = 577, BarHeight = 43;
+    /// <summary>The picture, and the title bar, which is wider than it. The original counts the bar when it centres the window; here what
+    /// shows stands in the middle.</summary>
+    public const double Width = 874, Height = 568, OuterWidth = 897, BarHeight = 43;
     public const int Presets = 2;
 
     static readonly ChatRect[] columns = [new(12, 55, 429, 513), new(445, 55, 429, 513)];
@@ -36,7 +37,7 @@ public sealed partial class KeySettingSelectWindow : IDrawnWindow
 
     public KeySettingSelectWindow()
     {
-        Model.Size = static () => (OuterWidth, OuterHeight);
+        Model.Size = static () => (Width, Height);
         Model.Changed = () => Mark(KeySettingSelectDirty.Look);
     }
 
@@ -75,10 +76,13 @@ public sealed partial class KeySettingSelectWindow : IDrawnWindow
 
     void Look(KeySettingSelectHit hover, KeySettingSelectHit pressed)
     {
+        hover = Lights.Of(hover, pressed, default);
         if (Hover == hover && Pressed == pressed) return;
         (Hover, Pressed) = (hover, pressed);
         Mark(KeySettingSelectDirty.Look);
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y) => Look(HitTest(x, y), Pressed);
     public void MouseGone() { LetGo(); Look(default, default); }

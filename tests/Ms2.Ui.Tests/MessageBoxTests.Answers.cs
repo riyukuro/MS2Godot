@@ -170,6 +170,20 @@ public partial class MessageBoxTests
         Assert.That(l.Answers[^1], Is.EqualTo((0, "tag,d")), "another text is another answer");
     }
 
+    [Test]
+    [GameData]
+    public void TheBoxsLineIsATextFieldForTheMouse()
+    {
+        var s = Drawn();
+        var box = MessageBoxQueue.Create(5, "name", new Listener(), "tag");
+        box.SetInput(0, "abc", 20, 0, 0);
+        MessageBoxQueue.Show(box);
+        s.Run(0.6);
+        var p = s.Window.Laid.Find(BoxItem.Input, 0);
+        Assert.That(HostCursor.Over(s.Shell, p.X + p.Width / 2, p.Y + p.Height / 2), Is.EqualTo(CursorDelegate.Text));
+        Assert.That(HostCursor.Over(s.Shell, p.X + p.Width / 2, p.Y - p.Height), Is.Not.EqualTo(CursorDelegate.Text));
+    }
+
     static readonly (string Name, int Type, Action<MessageBoxData> More)[] Changing =
     {
         ("question", 1, null),

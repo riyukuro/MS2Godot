@@ -551,6 +551,12 @@ public sealed class SoundLibrary
         return clips;
     }
 
+    /// <summary>Whether <paramref name="path"/>'s event is known already, so that asking for it opens no bank.</summary>
+    public bool EventRead(string path)
+    {
+        lock (gate) return eventWaves.ContainsKey(path);
+    }
+
     /// <summary><paramref name="path"/>'s kept <see cref="EventWaves"/>, found at the path's first call.</summary>
     EventWaves EventWavesOf(string path)
     {

@@ -13,10 +13,13 @@ public sealed class ExtendedSession
 {
     public readonly FieldRewardBook FieldRewards = new();
     public readonly WantedBoardBook WantedBoard = new();
+    public readonly SnapshotMeterBook SnapshotMeter = new();
+    /// <summary>The channel on the name tag of a player of the field.</summary>
+    public readonly GhostTagBook Ghosts = new();
     /// <summary>Charges given back to a skill.</summary>
     public Action<RechargeRefund> GiveBack = static _ => { };
     /// <summary>Where the features' requests go: the game connection.</summary>
-    public Action<Ms2.Net.Wire.IOutPacket> Send { set => WantedBoard.Send = value; }
+    public Action<Ms2.Net.Wire.IOutPacket> Send { set => WantedBoard.Send = SnapshotMeter.Send = value; }
     /// <summary>A line for the log, once for each kind of malformed packet.</summary>
     public Action<string> Log = static _ => { };
     readonly HashSet<ushort> malformed = new();
@@ -37,16 +40,27 @@ public sealed class ExtendedSession
             case DialectExtension.WantedBoardOp:
                 if (read = WantedBoardMessage.TryRead(body, out var board)) WantedBoard.Apply(board);
                 break;
+            case DialectExtension.MeterOp:
+                read = SnapshotMeter.Read(body);
+                break;
+            case GhostTagMessage.Op:
+                if (read = GhostTagMessage.TryRead(body, out var ghost)) Ghosts.Apply(ghost);
+                break;
             default: return false;
         }
         if (!read && malformed.Add(opcode)) Log($"packet 0x{opcode:X4} of {body.Length} bytes is malformed, ignored");
         return true;
     }
 
+    /// <summary>The character enters a new field: what the server named for the players of the one before is dropped.</summary>
+    public void NewField() => Ghosts.Clear();
+
     public void Clear()
     {
+        Ghosts.Clear();
         FieldRewards.Clear();
         WantedBoard.Clear();
+        SnapshotMeter.Clear();
         malformed.Clear();
     }
 }

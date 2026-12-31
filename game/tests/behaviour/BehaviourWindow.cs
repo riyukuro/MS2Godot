@@ -44,6 +44,11 @@ public abstract class BehaviourWindow
     public virtual Vector2 Corner => Vector2.Zero;
     /// <summary>What is open is the native window, not the movie.</summary>
     public virtual bool Drawn => Dialog.View.Native != null;
+    /// <summary>The tooltips of what the mouse only passes are compared too, not just the one of the part it stops over: which of those come up
+    /// is a matter of a picture more or less.</summary>
+    public virtual bool TipsOnTheWay => true;
+    /// <summary>How long the picture moves is compared.</summary>
+    public virtual bool Timed => true;
     /// <summary>What is compared, in the window's units.</summary>
     public abstract Rect2 Area { get; }
     /// <summary>The first part that holds a point names it.</summary>

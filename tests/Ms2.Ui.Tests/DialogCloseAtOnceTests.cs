@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using Ms2.Formats.Options;
+using Ms2.Ui.Extended;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
 
@@ -168,12 +169,21 @@ public class DialogCloseAtOnceTests
             var c = Make(t, full);
             if (!Flag(c, "IsDialog") || !Flag(c, "TweenEnabled")) { dialog = false; return null; }
             step = "open";
-            var src = TestData.SweepSource(packs, c.Movie);   // this dialog's only: all of them together are over 500 MB
-            if (src.Movie(Path.GetFileNameWithoutExtension(c.Movie)) == null) { dialog = false; return null; }   // the data set has no such window
-            var (rt, player) = src.Open(c.Movie, x => x.Budget = 40_000_000);
+            Ms2.Avm2.Flash.Player player;
+            if (c is DamageCountDialogController counts)      // only drawn by the engine: the movie it names is another window's
+            {
+                (counts.Book, counts.Choices) = (new(), new());
+                player = new DamageCountWindowHost(counts).Player;
+            }
+            else
+            {
+                var src = TestData.SweepSource(packs, c.Movie);   // this dialog's only: all of them together are over 500 MB
+                if (src.Movie(Path.GetFileNameWithoutExtension(c.Movie)) == null) { dialog = false; return null; }   // the data set has no such window
+                (_, player) = src.Open(c.Movie, x => x.Budget = 40_000_000);
+            }
             player.StageW = 1280; player.StageH = 720;
             h = new UiHost(player, c, new UiModel(tables) { HasLocalPlayer = true });
-            if (!h.Load()) return $"load: {string.Join("; ", rt.Errors)}";
+            if (!h.Load()) return $"load: {string.Join("; ", h.RT.Errors)}";
             if (c.IsClosed) return "closed after its load";
             int unloads = 0;
             c.Unloaded += () => unloads++;

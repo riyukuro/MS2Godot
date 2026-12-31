@@ -5,6 +5,7 @@ using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Items;
 using Ms2.Ui.Shop;
 using NUnit.Framework;
 
@@ -84,7 +85,7 @@ public partial class MeratBuyWindowTests
 public class MeratPacketTests
 {
     public enum Hand { Movie, Mouse, Phone }
-    public enum Wish { One, SecondMoney, Pack, Gift, GiftOfAPack, DrawPayback, DrawSale, Shop, Designer, ToBasket, Save, Line, Ticked, RemoveLine, StopSale, Resale, Delete, Collect }
+    public enum Wish { One, SecondMoney, Pack, Gift, GiftOfAPack, DrawPayback, DrawSale, Shop, Designer, ToBasket, Save, Line, Ticked, RemoveLine, StopSale, Resale, Delete, Collect, Recipe, Report, Inside }
 
     static MeratProduct Design(long id, byte state) => new()
     {
@@ -96,10 +97,17 @@ public class MeratPacketTests
         },
     };
     static MeratProduct Offer(int id) => new() { Kind = 0, Key = new MeratKey(id, 0), Premium = MeratBuyWindowTests.Rig.Product(id, 100 + id) };
+    static MeratProduct Offer(int id, Func<ItemData, bool> of)
+    {
+        var p = Offer(id);
+        var tables = ProgressData.Of.Model(50).Tables;
+        p.Premium.ItemId = tables.ItemNameIds().Order().First(i => tables.Items.Get(i) is { } d && of(d));
+        return p;
+    }
     static string Oid(MeratProduct p) => MeratMarketRows.Key(p.Key);
 
     /// <summary>What the presses of one wish send, say and leave in the basket.</summary>
-    static string Told(Hand hand, Wish wish)
+    static string Told(Hand hand, Wish wish, List<string> sounds = null)
     {
         bool movie = hand == Hand.Movie, phone = hand == Hand.Phone;
         var r = new MeratBuyWindowTests.Rig(phone, g =>
@@ -125,7 +133,7 @@ public class MeratPacketTests
             case Wish.Designer: List(3, i => Design(2000 + i, 2)); Row(3, Oid(Design(2002, 2)), "m_buy", MeratSpot.Buy, "buy"); r.Buy(); break;
             case Wish.ToBasket: List(1, i => Offer(1000 + i)); Row(1, Oid(Offer(1002)), "m_basket", MeratSpot.ToBasket, "to basket"); break;
             case Wish.Save: List(3, i => Design(2000 + i, 2)); Row(3, Oid(Design(2002, 2)), "m_bookmark", MeratSpot.Save, "save"); break;
-            case Wish.Line: Basket(); if (phone) { r.Market.Tap("offer " + Name(1)); r.Market.Run(0.5); r.Market.Tap("buy"); r.Market.Run(0.5); } else Row(6, Line(1), "m_btnBuy", MeratSpot.Buy, ""); r.Buy(); break;
+            case Wish.Line: Basket(); if (phone) { r.Market.Tap("offer " + Name(1)); r.Market.Run(0.5); Heard(() => { r.Market.Tap("buy"); r.Market.Run(0.5); }); } else Row(6, Line(1), "m_btnBuy", MeratSpot.Buy, ""); r.Buy(); break;
             case Wish.RemoveLine: Basket(); On(6, Line(1), "m_btnRemove", MeratSpot.Remove, "remove " + Name(1)); break;
             case Wish.Ticked:
                 Basket();
@@ -136,6 +144,9 @@ public class MeratPacketTests
                 r.Later(); r.Buy(); r.Later();
                 for (int i = 0; i < 4 && r.Purchases.Running; i++) r.Accept();
                 break;
+            case Wish.Recipe: List(1, i => Offer(1000 + i, static d => d.MaidId > 0)); Row(1, Oid(Offer(1002)), "m_recipe", MeratSpot.Recipe, "recipe"); break;
+            case Wish.Inside: List(1, i => Offer(1000 + i, static d => d.FunctionName == "UGCMapPackage")); Row(1, Oid(Offer(1002)), "m_preview", MeratSpot.Inside, "inside"); break;
+            case Wish.Report: List(3, i => Design(2000 + i, 2)); Row(3, Oid(Design(2002, 2)), "m_report", MeratSpot.Report, "report"); break;
             case Wish.StopSale: Own(); On(4, Oid(Design(3001, 2)), "m_btnStopSale", MeratSpot.StopSale, "stop " + Oid(Design(3001, 2))); r.Say(0); break;
             case Wish.Resale: Own(); On(4, Oid(Design(3002, 3)), "m_btnReSale", MeratSpot.Resale, "resale " + Oid(Design(3002, 3))); if (r.Asks != null) r.Say(0); break;
             case Wish.Delete: Own(); On(4, Oid(Design(3002, 3)), "m_btnRemove", MeratSpot.Delete, "delete " + Oid(Design(3002, 3))); r.Say(0); break;
@@ -171,13 +182,23 @@ public class MeratPacketTests
             if (!phone) { On(tab, oid, clip, spot, part); return; }
             r.Market.Tap("offer " + oid); r.Market.Run(0.5);
             if (!r.Market.Has(part)) { r.Market.Tap("more"); r.Market.Run(0.5); }
-            r.Market.Tap(part); r.Market.Run(0.5);
+            Heard(() => { r.Market.Tap(part); r.Market.Run(0.5); });
+        }
+        // what one press asks for, beside the button's own click
+        void Heard(Action press)
+        {
+            if (sounds != null) UiSound.Requested = (name, _) => { if (name is not ("button_over" or "button_click")) sounds.Add(name); };   // parallel-ok: the fixture is [NonParallelizable]
+            try { press(); }
+            finally { if (sounds != null) UiSound.Requested = null; }   // parallel-ok: the fixture is [NonParallelizable]
         }
         void On(int tab, string oid, string clip, MeratSpot spot, string part)
         {
-            if (movie) { r.PressMovie(r.MovieRow(tab, oid), clip); return; }
-            if (phone) r.Market.Tap(part); else r.Market.Click(spot, Enumerable.Range(0, r.View.Page.ShownCount).First(i => r.View.Page.At(i).Oid == oid));
-            r.Market.Run(0.5);
+            Heard(() =>
+            {
+                if (movie) { r.PressMovie(r.MovieRow(tab, oid), clip); return; }
+                if (phone) r.Market.Tap(part); else r.Market.Click(spot, Enumerable.Range(0, r.View.Page.ShownCount).First(i => r.View.Page.At(i).Oid == oid));
+                r.Market.Run(0.5);
+            });
         }
 
         // two buttons without different names: the left one has the price in the other money
@@ -235,8 +256,11 @@ public class MeratPacketTests
         }
     }
 
+    /// <summary>The recipe, the look inside and the report open another window and send nothing.</summary>
+    static IEnumerable<Wish> Sending => Enum.GetValues<Wish>().Where(w => w is not (Wish.Recipe or Wish.Report or Wish.Inside));
+
     [Test, GameData]
-    public void TheSamePressesSendTheSameBytes([Values] Wish wish)
+    public void TheSamePressesSendTheSameBytes([ValueSource(nameof(Sending))] Wish wish)
     {
         string own = Told(Hand.Movie, wish);
         TestContext.Out.WriteLine(own);
@@ -245,6 +269,21 @@ public class MeratPacketTests
             Assert.That(own.Split('\n').Length, Is.GreaterThan(1), "the version's own window did something");
             Assert.That(Told(Hand.Mouse, wish), Is.EqualTo(own), "drawn");
             Assert.That(Told(Hand.Phone, wish), Is.EqualTo(own), "a phone");
+        });
+    }
+
+    /// <summary>A button of an offer asks for the same sounds as in the version's own window, beside the click that every button has.</summary>
+    [Test, GameData]
+    public void TheSamePressesAreHeard([Values(Wish.One, Wish.Shop, Wish.Designer, Wish.ToBasket, Wish.Save, Wish.Recipe, Wish.Inside, Wish.Report, Wish.Line, Wish.RemoveLine, Wish.Ticked, Wish.StopSale, Wish.Resale, Wish.Delete)] Wish wish)
+    {
+        List<string> own = [], drawn = [], phone = [];
+        Told(Hand.Movie, wish, own);
+        Told(Hand.Mouse, wish, drawn);
+        Told(Hand.Phone, wish, phone);
+        Assert.Multiple(() =>
+        {
+            Assert.That(drawn, Is.EqualTo(own));
+            Assert.That(phone, Is.EqualTo(own), "a phone");
         });
     }
 }

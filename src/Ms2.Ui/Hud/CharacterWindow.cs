@@ -802,6 +802,7 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
 
     void SetHover(CharacterHit to)
     {
+        to = Lights.Of(to, pressed, CharacterHit.None);
         if (to == hover) return;
         var from = hover;
         strayed |= from == pressed;
@@ -820,6 +821,8 @@ public sealed partial class CharacterWindow : ICharacterWindow, IDrawnWindow
         if (to != CharacterHit.None) switched = CharacterHit.None;
         PointAt();
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

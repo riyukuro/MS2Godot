@@ -104,6 +104,7 @@ public sealed class GroupChatBar : IDrawnWindow
 
     void SetHover(GroupBarHit h)
     {
+        h = Lights.Of(h, Pressed, default);
         if (h == Hover) return;
         var old = Hover;
         Hover = h;
@@ -119,7 +120,9 @@ public sealed class GroupChatBar : IDrawnWindow
         MarkAll();
     }
 
-    public void MouseMove(double x, double y) { if (!barTaken) SetHover(HitTest(x, y)); }
+    public LitParts Lights { get; set; }
+
+    public void MouseMove(double x, double y) => SetHover(barTaken ? Pressed : HitTest(x, y));
     public void MouseGone() { SetHover(default); EndPress(); }
     public void PressedOutside() => EndPress();
 

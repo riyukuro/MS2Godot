@@ -185,6 +185,19 @@ public partial class ItemScrollWindowTests
 
     [GameData]
     [Test]
+    public void TheCountIsATextFieldForTheMouse()
+    {
+        var r = new Making();
+        r.Start(BoardLook.Desktop);
+        var pc = r.Hand.Pc;
+        var place = PressGestures.Places(pc.Window.HitTest, 0, 0, pc.Window.Plan.Width, pc.Window.Plan.Height).First(p => p.Hit.Part == ItemScrollPart.Count);
+        Assert.That(HostCursor.Over(pc, place.X, place.Y), Is.EqualTo(CursorDelegate.Text));
+        r.Press();
+        Assert.That(HostCursor.Over(pc, place.X, place.Y), Is.EqualTo(CursorDelegate.Hand), "it is asked for: nothing can be typed");
+    }
+
+    [GameData]
+    [Test]
     public void APriceThatChangedUnderTheWindowIsShownBeforeItIsPaid([Values] bool upgrade, [ValueSource(nameof(Drawn))] BoardLook look)
     {
         Exchanging r = upgrade ? new Upgrading() : new Making();

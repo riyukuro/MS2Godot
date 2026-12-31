@@ -253,7 +253,7 @@ public class NativeWindowPlaceTests
                 seen++;
                 var (x, y) = own.Window.Entity.LocalToGlobal(p.x + p.width / 2, p.y + p.height / 2);
                 double dx = x - stage.W / 2.0, dy = y - stage.H / 2.0;
-                if (!ByTheMovie.Contains(k.DeclaringType!.Name) && (Math.Abs(dx) > OffMiddle || Math.Abs(dy) > OffMiddle)) wrong.Add($"{Name(k, c)}, {stage.W}x{stage.H}: {dx:0.#},{dy:0.#} off the middle");
+                if (Math.Abs(dx) > OffMiddle || Math.Abs(dy) > OffMiddle) wrong.Add($"{Name(k, c)}, {stage.W}x{stage.H}: {dx:0.#},{dy:0.#} off the middle");
 
                 var folder = new MemoryFolder();
                 var s = new DialogSettings(own.C.TypeName);
@@ -275,8 +275,6 @@ public class NativeWindowPlaceTests
 
     /// <summary>As far as a window's rim and shadow may put it off the middle.</summary>
     const double OffMiddle = 10;
-    /// <summary>These are still placed by their movie's size, which puts them 11 to 29 units off the middle.</summary>
-    static readonly string[] ByTheMovie = { nameof(SkillWindowHost), nameof(Shop.MarketBillWindowHost), nameof(KeySettingSelectWindowHost) };
 
     /// <summary>The ready ways to spend skill points are in the middle by the buttons there are.</summary>
     [Test, GameData]

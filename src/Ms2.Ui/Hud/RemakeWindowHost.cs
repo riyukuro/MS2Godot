@@ -34,6 +34,8 @@ public sealed partial class RemakeWindowHost : NativeWindowHost
 
     protected override (double Width, double Height, double BarWidth, double BarHeight) Sizes => (RemakeWindow.Width, RemakeWindow.Height, 0, 0);
 
+    protected override bool Deaf => controller.InputLocked;
+
     protected override string SlotAt(double x, double y) => Window.BindingOf(Window.HitTest(x, y));
     protected override long ItemIn(string binding) => controller.ItemIn(binding);
 

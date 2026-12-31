@@ -155,6 +155,7 @@ public sealed partial class SystemMenuWindow : SystemMenuState, IDrawnWindow
 
     void SetHover(SystemMenuHit to)
     {
+        to = Lights.Of(to, pressed, default);
         if (to == hover) return;
         Mark(PartDirty(hover) | PartDirty(to));
         hover = to;
@@ -172,10 +173,12 @@ public sealed partial class SystemMenuWindow : SystemMenuState, IDrawnWindow
     public string PressSound(double x, double y) => HitTest(x, y) is var h && Enabled(h) ? PartSounds[(int)h.Part] : null;
     public bool Enabled(SystemMenuHit h) => h.Part != SystemMenuSpot.None && !Waits;
 
+    public LitParts Lights { get; set; }
+
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
-        if (Scroll.Dragging) { Scroll.Drag(y); return; }
+        if (Scroll.Dragging) Scroll.Drag(y);       // the rest lights up under it all the same
         SetHover(HitTest(x, y));
     }
 

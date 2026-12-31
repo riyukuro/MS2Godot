@@ -317,6 +317,7 @@ public sealed class AchieveBook
     readonly Func<int, AchieveData> data;
     readonly Func<IEnumerable<AchieveData>> allData;
     readonly SortedDictionary<int, Achieve> map = new();
+    Achieve[] walk;     // the map's values in its order, for a walk that makes nothing; null after a trophy came or went
     readonly int[] tally = new int[3];
 
     /// <summary><paramref name="data"/>: GetAchieveData (@0x14015d9e0); <paramref name="allData"/>: GetAll (Reload's
@@ -401,6 +402,25 @@ public sealed class AchieveBook
         return total;
     }
 
+    /// <summary>The trophies a reward waits for, in id order, those of type <paramref name="except"/> left out; the first
+    /// <paramref name="most"/> of them. Not part of the client's list: the trophy window's own button asks.</summary>
+    public int[] WaitingRewards(int except, int most)
+    {
+        var ids = new List<int>();
+        foreach (var a in map.Values) if (a.RewardCount > 0 && a.Data != null && a.Data.Type != except) ids.Add(a.Id);
+        ids.Sort();
+        if (ids.Count > most) ids.RemoveRange(most, ids.Count - most);
+        return [.. ids];
+    }
+
+    /// <summary>Whether a reward waits for a trophy that is not of type <paramref name="except"/> and that <paramref name="skip"/>
+    /// does not pass over; asked at every layout, so nothing is made.</summary>
+    public bool AnyWaiting(int except, Func<int, bool> skip)
+    {
+        foreach (var a in walk ??= [.. map.Values]) if (a.RewardCount > 0 && a.Data != null && a.Data.Type != except && !skip(a.Id)) return true;
+        return false;
+    }
+
     /// <summary>IsGradeCleared (@0x140936640).</summary>
     public bool IsGradeCleared(int id, int grade) =>
         Find(id) is { } a && (a.State == 3 ? a.CurGrade >= grade : a.CurGrade > grade);
@@ -435,6 +455,7 @@ public sealed class AchieveBook
                 Reload();
                 return false;
             case AchieveMessage.Rows rows:
+                walk = null;
                 foreach (var (id, grade, progress) in rows.List)
                 {
                     if (Init(id, grade, 0) is not { } a) continue;              // decoded and dropped
@@ -469,6 +490,7 @@ public sealed class AchieveBook
     void Reload()
     {
         map.Clear();
+        walk = null;
         Array.Clear(tally);
         foreach (var d in allData())
             if (Init(d.Id, d.FirstGrade, 2) is { } a) map[d.Id] = a;

@@ -490,6 +490,7 @@ public sealed partial class MessageBoxCanvas : NativeWindowCanvas
     string StateOf(BoxHit hit, bool on)
     {
         if (!win.Enabled(hit)) return on ? "selected_disabled" : "disabled";
+        if (hit.Part == BoxSpot.ScrollThumb && win.Pressed == hit) return "down";       // held, wherever the mouse goes
         if (win.Hover != hit) return on ? "selected_up" : "up";
         return win.Pressed == hit ? on ? "selected_down" : "down" : on ? "selected_over" : "over";
     }

@@ -30,7 +30,7 @@ public partial class ScriptAheadCheck : Node
         double worst = 0;
         long last = t0;
         if (!off)
-            foreach (var _ in ScriptsAhead.Steps())
+            foreach (var _ in ScriptsAhead.Steps(false))
             {
                 steps++;
                 worst = Math.Max(worst, Stopwatch.GetElapsedTime(last).TotalMilliseconds);

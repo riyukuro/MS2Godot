@@ -1862,7 +1862,7 @@ public partial class As3View : Node2D
         if (!(Player.Dragging && Player.DraggedSprite is { OnStage: true }) && !(Player.TextMouseCaptured && Player.TextCapture.OnStage)) return;
         // the dispatch can change the scene and take this view out of the tree: the viewport is taken before it
         var vp = GetViewport();
-        if (ev is InputEventMouse me) Player.ModifierKeys(me.ShiftPressed, me.CtrlPressed, me.AltPressed);
+        if (ev is InputEventMouse me) { Player.ModifierKeys(me.ShiftPressed, me.CtrlPressed, me.AltPressed); Player.ByFinger = FingerMouse != null; }
         switch (ev)
         {
             // the button came up where this window did not see it (focus lost: Godot releases the pressed buttons, or another
@@ -1933,7 +1933,7 @@ public partial class As3View : Node2D
         // the dispatch (AS3 -> controller -> scene change) can take this view out of the tree: the viewport is taken before it
         var vp = GetViewport();
         // the mouse event's Shift, Control and Alt keys, which the movie's own key events may not have seen
-        if (ev is InputEventMouse me) Player.ModifierKeys(me.ShiftPressed, me.CtrlPressed, me.AltPressed);
+        if (ev is InputEventMouse me) { Player.ModifierKeys(me.ShiftPressed, me.CtrlPressed, me.AltPressed); Player.ByFinger = FingerMouse != null; }
         switch (ev)
         {
             case InputEventMouseMotion mm:
@@ -2656,6 +2656,14 @@ public partial class FieldNode : Node2D
         int first = Math.Min(tf.FirstShownLine, count - 1), end = tf.type == "input" && tf.maxScrollV > 1 ? Math.Min(count, tf.bottomScrollV) : count;
         tf.WidthScale = tf.wordWrap ? 1 : textScale;
         double scrolled = tf.ScrolledX;
+        ShadeGlyphs = 0;
+        if (Shade() is { Shadow: true } shade)
+            for (int i = Math.Max(first, 0); i < end; i++)
+            {
+                string line = composed != null ? composed[i].Line : fittedLines[i];
+                double x = box.X + 2 + tf.AlignOffset(TextWidths.Of(font, line, px) * k) - scrolled;
+                DrawShade(shade, font, line, new Vector2((float)x, y + (i - first) * lineH + ascent), k, px, size * screen, screen);
+            }
         for (int i = 0; i < count; i++)
         {
             string line = composed != null ? composed[i].Line : fittedLines[i];
@@ -2678,6 +2686,47 @@ public partial class FieldNode : Node2D
         var rect = TextClip.TextRect(field);
         if (on != clip.ClipContents || (on && (clip.Position != rect.Position || clip.Size != rect.Size)))
             Callable.From(() => { if (GodotObject.IsInstanceValid(clip)) clip.Set(on, rect); }).CallDeferred();
+    }
+
+    Native.PaintStyle shade;
+    System.Text.Json.Nodes.JsonArray shadeOf;
+    readonly List<Texture2D> shadePages = new();     // the pages of the last draw's shadows, kept as long as it shows
+
+    /// <summary>The shadow or glow its window gave the field (a field made in code has no placement of a movie's); null for none.</summary>
+    Native.PaintStyle Shade()
+    {
+        shadePages.Clear();
+        if (tf.PlaceFilters is not { } filters) return null;
+        if (shadeOf != filters) (shadeOf, shade) = (filters, new Native.PaintStyle(null, filters));
+        return shade;
+    }
+
+    /// <summary>How many shadow glyphs the last draw had (tests).</summary>
+    internal int ShadeGlyphs { get; private set; }
+
+    /// <summary>One line's shadow, with the raster and the blur <see cref="GlyphShadow"/> gives a movie's field. <paramref name="at"/> is
+    /// where the line's baseline begins, in the field's units.</summary>
+    void DrawShade(Native.PaintStyle shade, Font font, string line, Vector2 at, float k, int px, float screenSize, float screen)
+    {
+        if (line.Length == 0) return;
+        var place = (at + shade.ShadowOffset) / k;
+        if (shade.Blur <= 0) { face.DrawString(font, place, line, HorizontalAlignment.Left, -1, px, shade.ShadowColor); return; }
+        int ramp = (int)TextNode.ShadowRampSize(screenSize);
+        float blur = Ms2.Ui.TextRescale.ShadowBlurKey(shade.Blur * screen, ramp, screenSize), pen = 0;
+        using var shaped = new TextLine();
+        shaped.AddString(line, font, px);
+        var glyphs = ShapedGlyphs.Read(TextServerManager.GetPrimaryInterface(), shaped.GetRid());
+        foreach (ref readonly var g in glyphs) if (g.Index != 0) GlyphShadow.Prepare(g.FontRid, ramp, g.Index, blur, shade.Strength);
+        var canvas = face.GetCanvasItem();
+        foreach (ref readonly var g in glyphs)
+            for (int r = 0; r < g.Repeat; r++, pen += g.Advance)
+                if (g.Index != 0)
+                {
+                    GlyphShadow.DrawOn(canvas, g.FontRid, ramp, g.Index, blur, shade.Strength,
+                        new Vector2(place.X + pen + g.Offset.X, MathF.Floor(at.Y / k + g.Offset.Y) + shade.ShadowOffset.Y / k), (float)px / ramp, shade.ShadowColor, shadePages);
+                    ShadeGlyphs++;
+                }
+        GlyphShadow.EndDraw();
     }
 
     int selBegin, selEnd;

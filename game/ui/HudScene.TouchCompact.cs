@@ -333,7 +333,7 @@ public partial class HudScene
             return r;
         }
         // no place is free: rather over a part of the HUD than under the buttons of a house, the strip of its pieces, the Design Lab's
-        // window, a fight's meter or a bar of it, and under notice buttons only where nothing else is left. Where every place is, it comes when they are gone
+        // window, a fight's meter or a bar of it, or a talk, and under notice buttons only where nothing else is left. Where every place is, it comes when they are gone
         for (int n = 0; n < 8; n++)
         {
             int i = n & 3;
@@ -411,7 +411,17 @@ public partial class HudScene
 
     bool TouchHelpUnder(Rect2 r) => PhoneCardBox is { Size.X: > 0f } card && card.Intersects(r)
         || fightBarsBox.Size.X > 0f && fightBarsBox.Intersects(r) || UnderMeter(TouchHudPart.Meter, r) || UnderMeter(TouchHudPart.OwnMeter, r)
-        || PhoneFurnitureBox is { Size.X: > 0f } strip && strip.Intersects(r) || LabConsoleBox is { Size.X: > 0f } console && console.Intersects(r);
+        || PhoneFurnitureBox is { Size.X: > 0f } strip && strip.Intersects(r) || LabConsoleBox is { Size.X: > 0f } console && console.Intersects(r)
+        || UnderTalks(r);
+
+    /// <summary>The small talk of a quest and the npc talk at the upper edge stand where the help would: the help takes another place,
+    /// as it does for a card, and a talk is not covered by it.</summary>
+    bool UnderTalks(Rect2 r)
+    {
+        if (SmallTalkBox is { Size.X: > 0f } small && small.Intersects(r)) return true;
+        foreach (var box in sideTalkBoxes) if (box.Size.X > 0f && box.Intersects(r)) return true;
+        return false;
+    }
 
     /// <summary>A fight meter is drawn over the help, which would be there and not be read.</summary>
     bool UnderMeter(TouchHudPart part, Rect2 r) => TouchPlaceBox(part).Intersects(r) && MovieDialog.IsViewShown(TouchPartMovie(part));

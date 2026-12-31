@@ -325,6 +325,12 @@ public partial class PhoneGuildDriver : Node
         await TapPopup("sort 4"); await Frames(3);
         Check(Win.Guild.Sort == 4 && Win.Popup.Hidden, "an order is chosen");
         await Look("ordered");
+        // a server that gives the order by the last time in the game: one more row, the latest first
+        Win.Guild.Features |= GuildFeatures.Seen;
+        await Tap(Win.List, "sort"); await Look("orders-seen");
+        await TapPopup("sort " + (int)GuildSort.Seen); await Frames(3);
+        Check(Win.Guild.Sort == (int)GuildSort.Seen && Win.Popup.Hidden, "the order by the last time is chosen");
+        await Look("ordered-seen");
         Check(asked.All(a => !a.StartsWith("sent")), "nothing of it was sent: " + string.Join(", ", asked));
     }
 

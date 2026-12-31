@@ -185,6 +185,9 @@ public static class GraphicsBenchmark
         // Mesa ends the name with its own: "AMD Radeon RX 480 Graphics (RADV POLARIS10)"
         int mesa = s.IndexOf(" (radv ", StringComparison.Ordinal);
         if (mesa > 0) s = s[..mesa];
+        // and the radeonsi driver: "AMD Radeon RX 580 Series (radeonsi, polaris10, LLVM 17.0.6, DRM 3.57, 6.8.0)"
+        int si = s.IndexOf(" (radeonsi", StringComparison.Ordinal);
+        if (si > 0) s = s[..si];
         bool changed = true;
         while (changed)
         {
@@ -211,8 +214,20 @@ public static class GraphicsBenchmark
     static bool IsModernDiscreteGpu(string lowered)
     {
         foreach (var tok in ModernDiscreteTokens)
-            if (lowered.Contains(tok, StringComparison.Ordinal)) return true;
+            if (lowered.Contains(tok, StringComparison.Ordinal) && !IsVegaInsideProcessor(lowered, tok)) return true;
         return false;
+    }
+
+    /// <summary>"RX Vega 10" and "RX Vega 11" are the graphics of the Ryzen 2400G and 3400G, and "RX Vega 3" to "RX Vega 8" their smaller ones; the
+    /// cards are the RX Vega 56 and 64.</summary>
+    static bool IsVegaInsideProcessor(string lowered, string token)
+    {
+        if (token != "rx vega") return false;
+        int at = lowered.IndexOf("rx vega ", StringComparison.Ordinal);
+        if (at < 0) return false;
+        int i = at + "rx vega ".Length, number = 0, digits = 0;
+        for (; i < lowered.Length && char.IsAsciiDigit(lowered[i]) && digits < 3; i++, digits++) number = number * 10 + (lowered[i] - '0');
+        return digits > 0 && number <= 11;
     }
 
     static int FindVgaValue(XDocument benchmarkXml, string loweredAdapterName)

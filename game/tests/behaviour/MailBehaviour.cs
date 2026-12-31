@@ -56,6 +56,7 @@ public sealed class MailBehaviour : BehaviourWindow
     {
         ["close"] = MailSpot.Close, ["write"] = MailSpot.Write, ["read marked"] = MailSpot.ReadMarked, ["take marked"] = MailSpot.TakeMarked,
         ["delete marked"] = MailSpot.DeleteMarked, ["page back"] = MailSpot.PageBack, ["page on"] = MailSpot.PageOn, ["mark all"] = MailSpot.MarkAll,
+        ["take all"] = MailSpot.TakeAll,
     };
 
     public override Rect2 Area => new(0, 0, (float)MailWindow.Width, (float)MailWindow.Height);

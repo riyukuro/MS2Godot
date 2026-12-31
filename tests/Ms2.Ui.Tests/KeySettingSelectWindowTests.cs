@@ -40,7 +40,7 @@ public class KeySettingSelectWindowTests
 
     static (double X, double Y) Middle(int i) => (KeySettingSelectWindow.ButtonBox(i).X + 100, KeySettingSelectWindow.ButtonBox(i).Y + 40);
 
-    /// <summary>The movie's places are the measure for ours, and which picture each has under the mouse.</summary>
+    /// <summary>The movie's places are the measure for ours except that our window stands in the middle, and which picture each has under the mouse.</summary>
     [Test, GameData]
     public void ThePlacesAndPicturesAreTheMovies()
     {
@@ -56,7 +56,7 @@ public class KeySettingSelectWindowTests
         double N(object o, string name) => Rt.ToNumber(h.Get(o, name));
         var ours = new Bench();
         var e = h.Entity;
-        Assert.That((N(ours.Host.Entity, "x"), N(ours.Host.Entity, "y")), Is.EqualTo((N(e, "x"), N(e, "y"))), "the same place on the stage");
+        Assert.That((N(ours.Host.Entity, "x"), N(ours.Host.Entity, "y")), Is.EqualTo(((1920 - KeySettingSelectWindow.Width) / 2, (1080 - KeySettingSelectWindow.Height) / 2)), "the middle of the stage");
         for (int i = 0; i < 2; i++)
         {
             var column = KeySettingSelectWindow.ColumnBox(i);

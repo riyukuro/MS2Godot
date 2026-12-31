@@ -58,6 +58,13 @@ public abstract partial class RevivalDriver : WindowDriver
         Call("ShowRevival", c);
     }
 
+    /// <summary>What the loading screen reads ahead holds the class of an open window: the engine described it there, not in the frame of the death.</summary>
+    protected void HeldAhead(MovieDialog movie)
+    {
+        var node = (Node)movie.View.Native;
+        Check(ScriptsAhead.Kept.Contains(node.GetScript().As<Resource>()), $"the class of the {node.GetType().Name} was read ahead");
+    }
+
     protected void Went(string what, params IOutPacket[] wanted) =>
         Check(Sent.SequenceEqual(wanted), $"{what}: {string.Join("; ", Sent)}, not {string.Join<IOutPacket>("; ", wanted)}");
 
@@ -103,6 +110,7 @@ public partial class RevivalWindowDriver : RevivalDriver
     {
         bool native = !Settings.OriginalInventory;
         Quiet();
+        if (native) DescribedAhead();
         await Cost(() => Open(Meso), () => Dialog.Close());
         await LeavesNothing("revival", () => { Open(Meso); return Dialog; }, () => Dialog.Close());
         await LeavesNothing("countdown", () => { Call("OpenAutoRevive", 9000); return Auto; }, () => Auto.Close());
@@ -114,6 +122,7 @@ public partial class RevivalWindowDriver : RevivalDriver
             await Seconds(0.6);
             Say(name, Movie);
             await Shot(name);
+            if (native) HeldAhead(Movie);
             if (native) await Align();
             Dialog.Close();
             await Seconds(0.2);
@@ -123,6 +132,7 @@ public partial class RevivalWindowDriver : RevivalDriver
         Check(Auto.Native != null == native, "the countdown is the chosen one");
         await Seconds(0.5);
         Say("countdown", Countdown);
+        if (native) HeldAhead(Countdown);
         await ShotAt("countdown 11", 11);
         await ShotAt("countdown 8", 8);
         await Seconds(0.4);
@@ -141,6 +151,23 @@ public partial class RevivalWindowDriver : RevivalDriver
         Auto.Close();
         SetField("ownPlayerDead", (Func<bool>)(() => false));
         Check(await Until(() => !RevivalOpen), "alive again, the dialog goes");
+    }
+
+    /// <summary>The first canvas of a session behind the loading screen's work allocates no more than any other.</summary>
+    void DescribedAhead()
+    {
+        foreach (var _ in ScriptsAhead.Steps(false)) { }
+        var assets = Field<UiAssets>("assets");
+        var art = NativeWindowArt.Finish(NativeWindowArt.Start(assets, RevivalCanvas.Movie, RevivalCanvas.Ask), assets, RevivalCanvas.Movie, RevivalCanvas.Ask);
+        for (int i = 0; i < 2; i++)
+        {
+            var host = new RevivalWindowHost(new RevivalDialogController());
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            var canvas = new RevivalCanvas(host, assets, art, _ => null, _ => { });
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            canvas.Free();
+            Check(bytes < 32 << 10, $"canvas {i + 1} of the revival window: {bytes} B");
+        }
     }
 
     protected override async Task Looks()

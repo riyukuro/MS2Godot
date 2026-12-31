@@ -134,6 +134,7 @@ public sealed partial class PopupTalkWindow : IDrawnWindow, IPopupTalkWindow
 
     void SetHover(PopupTalkSpot spot)
     {
+        spot = Lights.Of(spot, Held, default);
         if (spot == Hover) return;
         Hover = spot;
         Mark(false);
@@ -150,6 +151,8 @@ public sealed partial class PopupTalkWindow : IDrawnWindow, IPopupTalkWindow
     public bool Counting => false;
     public void Advance(double dt) { }
     public void Wake() => Changed?.Invoke();
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

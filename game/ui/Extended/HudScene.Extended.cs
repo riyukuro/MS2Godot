@@ -23,15 +23,21 @@ public partial class HudScene
     {
         if (FieldRewardsThere) yield return FieldRewardsLook();
         if (Native.WantedBoardCanvas.In(assets)) yield return WantedBoardLook();
+        if (ExtendedHost.DataCountsFights) yield return DamageCountLook();
     }
 
     /// <summary>The HUD is there: what the server opens by itself has its window.</summary>
-    void EnterExtended() => EnterWantedBoard();
+    void EnterExtended()
+    {
+        EnterWantedBoard();
+        EnterSnapshotMeter();
+    }
 
     void TickExtended()
     {
         TickFieldRewards();
         TickWantedBoard();
+        TickSnapshotMeter();
     }
 
     /// <summary>The HUD goes: the session no longer calls the windows.</summary>
@@ -39,11 +45,16 @@ public partial class HudScene
     {
         fieldRewards?.Unwatch();
         LeaveWantedBoard();
+        CloseDamageCountMovie();
     }
+
+    /// <summary>The settings files were taken over from another installation.</summary>
+    static void ExtendedAfterImport() => ExtendedHost.ReloadChoices();
 
     void ExtendedShot(string name)
     {
         if (name == "fieldrewards") FieldRewardsShot();
         if (name == "wantedboard") WantedBoardShot();
+        if (name == "damagecount") DamageCountShot();
     }
 }

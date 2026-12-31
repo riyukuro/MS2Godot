@@ -19,6 +19,7 @@ public class NativeWindowSoundTests
         [nameof(BossRewardWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Slot" },
         [nameof(FieldRewardsWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Track", "Slot", "Info" },
         [nameof(WantedBoardWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Item" },
+        [nameof(DamageCountWindow)] = new[] { "None", "Body", "Bar" },
         [nameof(DungeonSearchWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Slot" },
         [nameof(RoomPickWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Track" },
         [nameof(PopupRewardWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Slot" },
@@ -135,7 +136,7 @@ public class NativeWindowSoundTests
         [nameof(ServiceBillWindow)] = new[] { "None", "Body", "Bar" },
         [nameof(SceneExitWindow)] = new[] { "None", "Body", "Bar" },
         [nameof(ClosetWindow)] = new[] { "None", "Body", "Bar", "Item", "Help" },
-        [nameof(BeautyWindow)] = new[] { "None", "Body", "Bar", "Fee", "ChoiceBar", "Table", "Red", "Green", "Blue" },
+        [nameof(BeautyWindow)] = new[] { "None", "Body", "Bar", "Fee", "ChoiceBar", "Table", "Red", "Green", "Blue", "Find" },
     };
 
     /// <summary>The windows for fingers are apart: there a press may begin a swipe, so the tap clicks (<see cref="Phone.PhoneWindow.Click"/>).

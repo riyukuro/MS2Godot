@@ -67,6 +67,15 @@ public class PartyDpsController : UiController
     /// <summary>FUN_141276f80 with a CommandChat of kind 7 (the party chat).</summary>
     public Action<string> PartyChat = _ => { };
 
+    /// <summary>A count that takes the place of the records while there is one; null: the records alone.</summary>
+    public MeterCount Elsewhere
+    {
+        get => elsewhere;
+        init { elsewhere = value; if (value != null) value.ShownName = ShownName; }
+    }
+    readonly MeterCount elsewhere;
+    bool counted;
+
     public PartyDpsController(PartyBook party, BattleRecordManager records)
     {
         this.party = party;
@@ -172,7 +181,8 @@ public class PartyDpsController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        Native = PartHost == null ? null : new NativeDamageMeter(Host, single: false);
+        Native = PartHost == null ? null : new NativeDamageMeter(Host, single: false, more: Elsewhere != null);
+        counted = false;
         lastTick = null;
         Closing = false;
         savedOpen = true;
@@ -227,6 +237,7 @@ public class PartyDpsController : UiController
     /// onTextToggle goes to the next mode (0..6).</summary>
     public override bool OnCallback(string name, object[] args)
     {
+        if (Elsewhere?.Press(name) == true) return true;
         if (string.Equals(name, "onReset", StringComparison.OrdinalIgnoreCase)) { records.StartGroup(GroupId); return true; }
         if (string.Equals(name, "onNotice", StringComparison.OrdinalIgnoreCase)) { PartyChat(NoticeText()); return true; }
         if (string.Equals(name, "onTextToggle", StringComparison.OrdinalIgnoreCase))
@@ -247,15 +258,17 @@ public class PartyDpsController : UiController
     /// </summary>
     public string NoticeText()
     {
+        var (value, rows, time) = counted ? Elsewhere.Notice() : default;
         var now = Ms2.Net.MsTime.LocalTm(ServerNow());
-        var text = new System.Text.StringBuilder(CommonKeyF(KeyPrefix + "_notice_history_prefix", now.Hour, now.Minute, now.Second, ModeName(Mode)));
+        var text = new System.Text.StringBuilder(CommonKeyF(KeyPrefix + "_notice_history_prefix", now.Hour, now.Minute, now.Second, value ?? ModeName(Mode)));
         string row = CommonByKey(KeyPrefix + "_notice_history_row");
-        for (int i = 0; i < ranking.Count && i < ShownRows; i++)
+        for (int i = 0; rows != null && i < rows.Count && i < ShownRows; i++) text.Append(ClientFormat.Format(row, i + 1, PlayerText.Escape(rows[i].Name), rows[i].Text));
+        for (int i = 0; rows == null && i < ranking.Count && i < ShownRows; i++)
         {
             var m = ranking[i];
             text.Append(ClientFormat.Format(row, i + 1, PlayerText.Escape(m.User.Name), MeterText(records, GroupId, m.CharacterId, Mode)));
         }
-        text.Append(CommonKeyF(KeyPrefix + "_notice_history_total_time", records.ElapsedTimeText(GroupId)));
+        text.Append(CommonKeyF(KeyPrefix + "_notice_history_total_time", time ?? records.ElapsedTimeText(GroupId)));
         return text.ToString();
     }
 
@@ -263,7 +276,7 @@ public class PartyDpsController : UiController
     /// ascending.</summary>
     void OnTextToggle()
     {
-        if (Host?.Entity == null) return;
+        if (Host?.Entity == null || counted) return;
         string title = CommonKeyF(KeyPrefix + "_titlebar", ModeName(Mode));
         if (Native != null) { Native.SetTitle(title); return; }
         Host.Invoke("setTitle", (object)title);
@@ -325,6 +338,12 @@ public class PartyDpsController : UiController
     public void RebuildRanking()
     {
         if (Host?.Entity == null) return;
+        if (Native != null && Elsewhere != null)
+        {
+            bool now = Elsewhere.Fill(Native);
+            if (counted && !now) { counted = false; Native.Dress([], 0); OnTextToggle(); }
+            if (counted = now) return;
+        }
         if (Native != null) Native.SetTime(records.ElapsedMs(GroupId));
         else Host.Invoke("setTime", (object)records.ElapsedTimeText(GroupId));
         if (party.Members.Count == 0) return;

@@ -1337,7 +1337,13 @@ public partial class LiveSession : Node
     /// session-lived, so a field change keeps them.</summary>
     public readonly Ms2.Ui.FishingBookData FishingBook = new();
     /// <summary>What an extended server sends beyond the stock packets; gone with the game connection.</summary>
-    public Ms2.Ui.Extended.ExtendedSession Extended => extended ??= new() { GiveBack = r => Cooltimes.Refund(r), Log = s => GD.Print("live: " + s), Send = Send };
+    public Ms2.Ui.Extended.ExtendedSession Extended => extended ??= MakeExtended();
+    Ms2.Ui.Extended.ExtendedSession MakeExtended()
+    {
+        var made = new Ms2.Ui.Extended.ExtendedSession { GiveBack = r => Cooltimes.Refund(r), Log = s => GD.Print("live: " + s), Send = Send };
+        made.Ghosts.Changed += id => remote?.SetChannel(id, made.Ghosts.ChannelOf(id));   // a tag already shown takes the change
+        return made;
+    }
     Ms2.Ui.Extended.ExtendedSession extended;
     /// <summary>The breakable objects' and liftable cubes' server states (RecvOp Breakable 0x4F, Liftable 0x73).</summary>
     public readonly Ms2.Ui.BreakableObjects Breakables = new();
@@ -3433,6 +3439,8 @@ public partial class LiveSession : Node
         remote.OwnLevel = () => Me.User?.Level ?? 0;
         remote.PcShown += pc => FieldPcShown?.Invoke(pc);
         remote.PcLeft += id => FieldPcLeft?.Invoke(id);
+        remote.ChannelOf = id => Extended.Ghosts.ChannelOf(id);
+        remote.PcRemoved += id => Extended.Ghosts.Forget(id);
         remote.PcDestroyed += name => FieldPcDestroyed?.Invoke(name);
         remote.PvpPcHpChanged += (id, hp, max) => FieldPvpHpChanged?.Invoke(id, hp, max);
         EnsureFittingDollResolver();
@@ -3693,6 +3701,7 @@ public partial class LiveSession : Node
         }
         // a new field: no region skill or trigger object survives it (an error or the loading map again keeps the field)
         LeaveField();
+        Extended.NewField();   // what a server told about the old field's players goes with it
         // the old field's own player stops sending: SetMyPC(0) until the new field's FieldAddUser
         DropOwnPc();
         moveClock.Restart();
@@ -4257,7 +4266,7 @@ public partial class LiveSession : Node
             if (self && u.Book != null) { SkillBook = u.Book; ListOwnBook(); SkillBookChanged?.Invoke(-1); }
             Mentoring.AddUser(u.ObjectId, u.User.MentorRole);   // PC::FUN_14165ffc0(proxy.m_180), scenestategame.cpp:11155, before OnObjectCreated (:11214)
             if (self) OwnPcCreated?.Invoke();
-            if (self || LiveCheck) GD.Print($"live: FieldAddUser object {u.ObjectId} {(self ? "SELF" : "other")} char {u.User.CharacterId} '{u.User.Name}' pos {u.Position}");
+            if (self || LiveCheck) GD.Print($"live: FieldAddUser object {u.ObjectId} {(self ? "SELF" : "other")} char {u.User.CharacterId}{(self ? $" '{u.User.Name}'" : "")} pos {u.Position}");
         }
         else if (game.Is(p, Inbound.FieldRemoveUser))
         {
@@ -4876,7 +4885,7 @@ public partial class LiveSession : Node
             var r = p.Reader();
             var c = ChatMessage.Read(r);                // UIMessengerBrowser::vfunc_84 (uimessenger.cpp:2829); no ExpectEnd: the client ignores trailing bytes
             UserChat?.Invoke(c, () => WeddingChatHall.Read(r));
-            if (LiveCheck) GD.Print($"live: chat type 0x{c.Type:x} from {c.Name}{(c.Common ? $" common {c.CommonId}" : "")} text {c.Text}");
+            if (LiveCheck) GD.Print($"live: chat type 0x{c.Type:x}{(c.Common ? $" common {c.CommonId}" : "")} text {c.Text}");
         }
         else if (game.Is(p, Inbound.UserChatItemLink))
         {
@@ -4904,7 +4913,7 @@ public partial class LiveSession : Node
         {
             var b = BadgeEquipMessage.Read(p.Reader(), game.Profile);     // CSceneStateGame::OnBadgeEquip (scenestategame.cpp:11006); no ExpectEnd: the client ignores trailing bytes
             bool ownGems = Me.Apply(b, ItemExists);
-            if (ownGems) ListSwimRings(triggerFieldOf(this));
+            if (ownGems) ListOwnGems(triggerFieldOf(this));
             if (b.Mode == 4) GemEquipError?.Invoke(b.Error);
             else if (b.Mode == 1 || (b.Mode == 0 && b.Item != null && (ItemExists?.Invoke(b.Item.Id) ?? true))) BadgeEquipped?.Invoke(b);   // mode 0: FUN_140523c40 (:11017)
             if (LiveCheck) GD.Print($"live: badge equip mode {b.Mode} by {b.ObjectId}{(b.Mode == 4 ? $" error {b.Error}" : "")}{(ownGems ? " (own gems)" : "")}");
@@ -5192,7 +5201,7 @@ public partial class LiveSession : Node
             buddyPackets++;
             if (CommunitySteps) buddySeen.Add(m?.Protocol ?? -1);
 #endif
-            if (LiveCheck) GD.Print($"live: buddy protocol {m?.Protocol.ToString() ?? "?"} ({Buddies.Count} entries, {Buddies.ReceivedCount} received, online {Buddies.OnlineCount}: {string.Join(",", Buddies.Buddies.Select(b => b.Name + "=" + b.Online))})");
+            if (LiveCheck) GD.Print($"live: buddy protocol {m?.Protocol.ToString() ?? "?"} ({Buddies.Count} entries, {Buddies.ReceivedCount} received, online {Buddies.OnlineCount})");
         }
         else if (game.Is(p, Inbound.Club))
         {

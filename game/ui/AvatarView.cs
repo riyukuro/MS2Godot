@@ -182,6 +182,7 @@ public sealed partial class AvatarView : Node
                 Size = size, TransparentBg = true, OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
             };
             AddChild(view);
+            RendererSettings.SetViewDisplayColours(view);
             AlphaSortGuard.Attach(view);
             Dress(packs, nifXml);
             float fov = 2f * MathF.Atan(0.5f * size.Y / Math.Max(size.X, size.Y));
