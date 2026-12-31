@@ -10,7 +10,7 @@ public sealed partial class ServerWindowCanvas : PlacedCanvas, IServerWindowInk
 {
     public const string Movie = ServerWindowDialogController.MovieName;
     const string Dialog = "itemgetopt_dialog", Tab = "export_btn_tab", Press = "export_btn_type_d_a", Before = "export_btn_page_prev", After = "export_btn_page_next", DarkBar = "export_scroll_dark";
-    const double TabOwnWidth = 72, PressWide = 70, PressHigh = 31;
+    const double TabOwnWidth = 72, PressWide = 70, PressHigh = 31, StepOwn = 36;
     static readonly StringName NodeName = "ServerWindowCanvas";
     static readonly Func<string, string, bool> tabParts = static (n, _) => n is null or TextField;
     static readonly Color white = Colors.White, gold = new(0xffcf4aff), soft = new(0xc8c8c8ff), own = new(0x8fc8ffff), good = new(0x7be04aff),
@@ -46,7 +46,7 @@ public sealed partial class ServerWindowCanvas : PlacedCanvas, IServerWindowInk
         p.Fitted(Dialog, "m_bg", 0, At(ServerWindow.W, ServerWindow.MostH));
         p.Fitted(Dialog, "m_bg2", 0, At(ServerWindow.FieldWidth, ServerWindow.MostH - ServerWindow.FieldY - ServerWindow.FieldX));
         Title(p);
-        Rests(p, Press); Rests(p, Before); Rests(p, After);
+        Rests(p, Press);
         AskStretched(p, Tab, ServerWindow.TabWidth / TabOwnWidth, part: tabParts);
         AskStretched(p, DropDown, ServerWindow.ColumnWidth / 2 / DropDownWide);
         AskStretched(p, ListRow, ServerWindow.ColumnWidth / 2 / ListRowWide);
@@ -54,6 +54,7 @@ public sealed partial class ServerWindowCanvas : PlacedCanvas, IServerWindowInk
         AskSlots(p);
         var sizes = new ServerWindowSizes();
         AskSlotLight(p, sizes.Slot);
+        AskStretched(p, Before, sizes.Arrow / StepOwn, sizes.Arrow / StepOwn); AskStretched(p, After, sizes.Arrow / StepOwn, sizes.Arrow / StepOwn);
         foreach (var (_, symbol) in ServerSigns.Symbols) Sign(p, symbol, Box(0, 0, sizes.Picture, sizes.Picture));
     }
 
@@ -213,13 +214,14 @@ public sealed partial class ServerWindowCanvas : PlacedCanvas, IServerWindowInk
             case ServerSpot.Button: return win.PieceOf(p.Hit) is var (_, button, _) ? Pressed(button) : null;
             case ServerSpot.Field: return win.PieceOf(p.Hit) is var (_, field, _) ? new(DropDown) { Wide = DropDownWide, Selected = field.Chosen } : null;
             case ServerSpot.Option: return win.PieceOf(p.Hit) is var (_, option, _) ? new(ListRow) { Wide = ListRowWide, High = ListRowHigh, Selected = option.Chosen } : null;
-            case ServerSpot.Less: return new(Before);
-            case ServerSpot.More: return new(After);
+            case ServerSpot.Less: return new(Before) { Wide = StepOwn, High = StepOwn };
+            case ServerSpot.More: return new(After) { Wide = StepOwn, High = StepOwn };
             case ServerSpot.Item: return SlotFace(p);
             default: return null;
         }
 
-        Face Pressed(ServerPiece b) => new(Press, Label(Written(ServerInk.Button), b.Text, b.W - 2 * ServerWindowLayout.Inset)) { Html = true, Wide = PressWide, High = PressHigh };
+        // one that is off but says why when it is pressed looks off all the same
+        Face Pressed(ServerPiece b) => new(Press, Label(Written(ServerInk.Button), b.Text, b.W - 2 * ServerWindowLayout.Inset)) { Html = true, Wide = PressWide, High = PressHigh, State = b.Off ? "disabled" : null };
     }
 
     protected override void DrawRow(int list, int row, RowView v)

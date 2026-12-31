@@ -91,6 +91,8 @@ public class ControllerHookSiteTests
         ("A dialog the guide finds here is open already.", "GuideControllerDialog.OnOpen"),
         ("A platform, a region or a device this client does not run as.",
             "CashMarketState.PickedUp NewsNotificationRouter.TokenRequested UgcManager.IsRegionCn"),
+        ("The texts of a server's data pack, which the client does not load yet: a described window shows the plain text sent beside the key.",
+            "ServerWindowNames.PackText"),
         ("Not ported: a vibrating entity keeps the field's model.", "FieldVibrates.ModelSet"),
     };
 

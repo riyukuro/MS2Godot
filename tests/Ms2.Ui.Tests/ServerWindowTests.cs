@@ -459,6 +459,19 @@ public class ServerWindowTests
         Assert.That(Alloc.Least(Frames), Is.Zero, "looking each frame whether anything changed");
     }
 
+    /// <summary>A phone's page shows a sign by the very name it made ready ahead; the clock, of several pieces, as one picture.</summary>
+    [Test, GameData]
+    public void APagesSignsAreTheOnesMadeReady()
+    {
+        var signs = Enum.GetValues<ServerSign>().Where(s => s is not (ServerSign.None or ServerSign.Star)).ToList();
+        string parts = string.Join(",", signs.Select((s, i) => $$"""{"part":"picture","id":"p{{i}}","picture":{"sign":"{{s.ToString().ToLowerInvariant()}}"} }"""));
+        var r = new Rig(true, $$"""{"title":"T","parts":[{{parts}}]}""");
+        r.Hand.Run(0.2);
+        var shown = signs.SelectMany((_, i) => r.Hand.Part($"picture p{i} 0").Icons).Select(i => i.Name).ToList();
+        Assert.That(shown, Is.EquivalentTo(PhoneServerWindow.Pictures));
+        Assert.That(shown, Has.Member(ServerSigns.Clock + ":all"));
+    }
+
     /// <summary>Every sign is a picture both data sets have.</summary>
     [Test, GameData]
     public void EverySignHasItsPicture()

@@ -7,6 +7,7 @@ namespace Ms2.Ui.ServerWindows;
 public static class ServerSigns
 {
     const string Shared = "component_v1#";
+    public const string Clock = Shared + "export_icon_timer";
     public const string StarKey = "star_point_icon_path";
     /// <summary>Every sign that is a symbol, for a window that makes its pictures ready ahead.</summary>
     public static readonly (ServerSign Sign, string Symbol)[] Symbols =
@@ -17,7 +18,7 @@ public static class ServerSigns
         (ServerSign.Mesos, Shared + "export_icon_meso"),
         (ServerSign.Merets, Shared + "export_icon_merat"),
         (ServerSign.Lock, Shared + "export_common_icon_lock"),
-        (ServerSign.Clock, Shared + "export_icon_timer"),
+        (ServerSign.Clock, Clock),
     ];
 
     /// <summary>The symbol of a sign, null for one that has none.</summary>

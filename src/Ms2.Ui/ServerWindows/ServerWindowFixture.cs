@@ -21,7 +21,7 @@ public static class ServerWindowFixture
             "items": [ { "item": 20000028 } ], "button": { "id": "claim", "text": "Claim" } },
           { "id": "fish", "picture": { "sign": "gift" }, "title": "Catch 5 fish", "value": 5, "of": 5,
             "items": [ { "item": 20000027, "count": 2 } ], "button": { "id": "claim", "text": "Claim", "on": false, "why": "The reward was taken" } },
-          { "id": "long", "picture": { "sign": "quest" }, "title": "A goal whose name goes on and on", "text": "Its words are long too, so that they need more than the one line the others have in this window.", "value": 0, "of": 3,
+          { "id": "long", "picture": { "sign": "clock" }, "title": "A goal whose name goes on and on", "text": "Its words are long too, so that they need more than the one line the others have in this window.", "value": 0, "of": 3,
             "items": [ { "item": 20000027 }, { "item": 20000028, "count": 99 } ], "button": { "id": "claim", "text": "Claim", "on": false, "why": "Not done yet" } } ] } ] },
       { "id": "top", "title": "Ranking", "parts": [
         { "part": "table", "id": "best", "empty": "Nobody yet.",

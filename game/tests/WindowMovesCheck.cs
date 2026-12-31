@@ -184,6 +184,8 @@ public partial class WindowMovesDriver : Node
                      .OrderBy(x => x.Name, StringComparer.Ordinal))
             yield return (x.Name, () => x.Invoke(hud, null));
         yield return ("OpenGameOption", () => typeof(HudScene).GetMethod("OpenGameOption", Any)!.Invoke(hud, new object[] { 0 }));
+        // only a server opens it: the board the other checks show
+        yield return ("ServerWindow", () => typeof(HudScene).GetMethod("ServerWindowShot", Any)!.Invoke(hud, null));
     }
 
     async Task Run()

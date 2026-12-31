@@ -45,7 +45,9 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
     }
 
     /// <summary>The pictures the page needs, loaded before it opens.</summary>
-    public static readonly string[] Pictures = [.. ServerSigns.Symbols.Select(s => s.Symbol)];
+    public static readonly string[] Pictures = [.. ServerSigns.Symbols.Select(s => Drawn(s.Symbol))];
+    /// <summary>The clock is made of several pieces, which a page has as one picture.</summary>
+    static string Drawn(string picture) => picture == ServerSigns.Clock ? picture + ":all" : picture;
 
     readonly PhoneArea main;
     readonly Letters letters;
@@ -248,7 +250,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
                 case ServerPieceKind.Text: BuildText(parts, name, p, box); break;
                 case ServerPieceKind.Picture:
                     if (View.PictureOf(p.Picture) is { Length: > 0 } picture)
-                        parts.Add(Shape("picture " + name, box, new PhoneIcon(picture, box) { WhenRead = !picture.Contains('#') }));
+                        parts.Add(Shape("picture " + name, box, new PhoneIcon(Drawn(picture), box) { WhenRead = !picture.Contains('#') }));
                     break;
                 case ServerPieceKind.Slot:
                     if (View.SlotOf(p.Item) is { } slot) parts.Add(ItemAt("item " + of + " " + Id(p.Index), box, slot, main));
