@@ -129,6 +129,17 @@ public class RowTableTests
     }
 
     [Test]
+    public void A_change_that_is_nothing_but_large_is_refused()
+    {
+        Assert.That(() => Changes("[" + string.Join(',', Enumerable.Repeat("0", 3_000_000)) + "]"), Throws.TypeOf<ServerPackException>().With.Message.Contains("change 1: a change of"));
+        List<RowChange> Read(string json) { var all = new List<RowChange>(); RowChange.Parse("a", Encoding.UTF8.GetBytes(json), all); return all; }
+        string one = Row("`remove`:`a`");
+        Assert.That(Read($"{{\"note\":[[1],{{}}],\"changes\":[{one},{one}],\"end\":null}}"), Has.Count.EqualTo(2));
+        foreach (string bad in new[] { "[]", "1", "", "{}", "{\"changes\":{}}", $"{{\"changes\":[{one}],\"changes\":[{one}]}}", $"{{\"changes\":[{one}]", $"{{\"changes\":[{one}]}} 1", "{\"changes\":[1]}" })
+            Assert.That(() => Read(bad), Throws.TypeOf<ServerPackException>(), bad);
+    }
+
+    [Test]
     public void Many_changes_to_a_large_table_cost_their_sum()
     {
         const int Rows = 60_000;

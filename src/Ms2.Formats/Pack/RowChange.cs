@@ -40,13 +40,33 @@ public sealed class RowChange
         int at = -1;
         try
         {
-            using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 8 });
-            foreach (var row in Member(doc.RootElement, "changes", JsonValueKind.Array).EnumerateArray())
-            {
-                at++;
-                if (all.Count >= ServerPackRules.MaxChanges) throw new ServerPackException($"more than {ServerPackRules.MaxChanges} row changes");
-                all.Add(Read(row, all.Count, odd == null ? null : field => odd($"{name}: change {at + 1}: \"{field}\" is not known")));
-            }
+            // one change after the other: a document of the whole file takes many times the file's size
+            var r = new Utf8JsonReader(json.Span, new JsonReaderOptions { MaxDepth = 8 });
+            bool found = false;
+            if (r.Read() && r.TokenType == JsonTokenType.StartObject)
+                while (r.Read() && r.TokenType == JsonTokenType.PropertyName)
+                {
+                    bool changes = r.ValueTextEquals("changes"u8);
+                    r.Read();
+                    if (!changes) { r.Skip(); continue; }
+                    if (found) throw new FormatException("\"changes\" comes twice");
+                    if (r.TokenType != JsonTokenType.StartArray) break;
+                    found = true;
+                    while (r.Read() && r.TokenType != JsonTokenType.EndArray)
+                    {
+                        at++;
+                        if (all.Count >= ServerPackRules.MaxChanges) throw new ServerPackException($"more than {ServerPackRules.MaxChanges} row changes");
+                        int from = (int)r.TokenStartIndex;
+                        r.Skip();
+                        int length = (int)r.BytesConsumed - from;
+                        if (length > ServerPackRules.MaxRowChange) throw new FormatException($"a change of {length} bytes; at most {ServerPackRules.MaxRowChange}");
+                        using var row = JsonDocument.Parse(json.Slice(from, length), new JsonDocumentOptions { MaxDepth = 8 });
+                        all.Add(Read(row.RootElement, all.Count, odd == null ? null : field => odd($"{name}: change {at + 1}: \"{field}\" is not known")));
+                    }
+                    at = -1;
+                }
+            if (!found) throw new FormatException("\"changes\" is missing or of another kind");
+            r.Read();       // something behind the end
         }
         // a lone half of a surrogate pair is an InvalidOperationException
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException or XmlException or ServerPackException)

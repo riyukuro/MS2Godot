@@ -17,7 +17,7 @@ public sealed class ServerPackException : Exception
 public static class ServerPackRules
 {
     public const int MaxList = 8 << 20, MaxFiles = 20_000, MaxFile = 64 << 20, MaxChanges = 200_000, MaxXmlDepth = 64, MaxPicture = 4096, MaxPath = 200, MaxAssets = 20_000,
-        MaxRowBytes = 64 << 20, MaxTables = 20_000, MaxStar = 100;
+        MaxRowBytes = 64 << 20, MaxTables = 20_000, MaxStar = 100, MaxRowChange = 4 << 20;
     public const long MaxAll = 1L << 30;
 
     public enum Kind { Xml, Model, Animation, ModelList, Png, Dds, TextureList, SoundBank, SoundProject }

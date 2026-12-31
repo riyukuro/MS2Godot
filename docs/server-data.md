@@ -199,7 +199,7 @@ the disk are named by their hash only, so no name from a pack ever becomes a pat
 | Files | 20,000 |
 | One file | 64 MB |
 | All files | 1 GB |
-| Row changes | 200,000, all files with row changes together 64 MB |
+| Row changes | 200,000, all files with row changes together 64 MB, one change 4 MB |
 | Different tables with row changes | 20,000 |
 | XML depth | 64 |
 | A picture | 4096 x 4096 |
