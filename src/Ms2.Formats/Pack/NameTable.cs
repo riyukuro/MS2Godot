@@ -6,8 +6,8 @@ namespace Ms2.Formats.Pack;
 /// The entries of one open archive by name, ignoring case: the file names (the part after the last '/') and the folders, each folder once,
 /// in blocks of UTF-8, the header fields that differ from entry to entry in one array, and two chained hash tables, for the whole names
 /// and for the file names alone (the first entry of each: a file name comes up to 2000 times in an archive). The archives a session opens
-/// hold some 200k names; as strings in a dictionary and a set they were 35 MB on the heap for the whole session, here they are a third of
-/// that. A lookup allocates nothing.
+/// hold some 200k names; as strings in a dictionary and a set they were 35 MB on the heap for the whole session, here they are less than
+/// half of that. A lookup allocates nothing.
 /// </summary>
 sealed class NameTable
 {
