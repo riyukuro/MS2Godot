@@ -11,6 +11,7 @@ namespace Ms2.Ui.Tests;
 /// (<see cref="NativeCutSceneFilm"/>), beside the movie's pane and against what was measured on it.
 /// </summary>
 [DataFixture]
+[NonParallelizable]     // the sound of the prompt
 public class NativeCutSceneFilmTests
 {
     const double Frame = 1 / 60.0;
