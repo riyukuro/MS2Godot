@@ -12,6 +12,7 @@ namespace Ms2Godot;
 /// moves or brightens, read from a copy of the scene. Nothing is converted: the camera's environment does that after the
 /// tonemapper's encode (<see cref="GammaGuard"/>), and there a value above 1 ends at 1, as in the client's 8-bit scene.
 /// Draws and no compute, because this renderer is also the one for phones whose driver fails in the other's compute passes.
+/// A draw the driver refuses takes only its own effect with it (<see cref="Can"/>).
 /// STILL-OPEN: the depth of field (advancedEffect, which no option dialog sets) has no draws here.
 /// </summary>
 public partial class Ms2Bloom
@@ -22,7 +23,8 @@ public partial class Ms2Bloom
     const int DrawKey = 1000;   // a draw's SetKey.Mode, past the compute modes
 
     readonly Rid[] drawShaders = new Rid[AllDraws.Length];
-    readonly System.Collections.Generic.Dictionary<(Draw, long), Rid> drawPipes = new();
+    readonly bool[] drawTried = new bool[AllDraws.Length];
+    readonly System.Collections.Generic.Dictionary<(Draw, long), Rid> drawPipes = new();   // an invalid id: refused
 
     /// <summary>A texture drawn to: its framebuffer and how much of a value it holds (2: half, <see cref="DrawPasses"/>).</summary>
     readonly record struct Drawn(Rid Buffer, long Format, float Holds);
@@ -178,28 +180,39 @@ void main() {
         finally { EngineCalls.Leave(); }
     }
 
-    /// <summary>Render thread: the draws' shaders. They are small, so every effect with something to draw has all of them; the
-    /// views' shared conversion (<see cref="GammaOut"/>) never gets here.</summary>
-    bool HasDraws()
+    /// <summary>Render thread: a draw's shader; an invalid id when it does not translate or the driver refuses it, which is asked once.</summary>
+    Rid ShaderOf(Draw draw)
     {
-        if (drawShaders[0].IsValid) return true;
-        if (setup < 0) return false;
+        int i = (int)draw;
+        if (drawTried[i]) return drawShaders[i];
+        drawTried[i] = true;
+        if ((RefusedDraws >> i & 1) != 0) return default;
         codes ??= Codes(driver);
-        var vertex = DrawVertexCode(rd, codes);
-        foreach (var draw in AllDraws)
-        {
-            var fragment = vertex == null || (RefusedDraws >> (int)draw & 1) != 0 ? null : DrawFragmentCode(rd, codes, draw);
-            if (fragment == null)
-            {
-                setup = -1;
-                FreeDraws();
-                return false;
-            }
-            using var spirv = new RDShaderSpirV { BytecodeVertex = vertex, BytecodeFragment = fragment };
-            drawShaders[(int)draw] = rd.ShaderCreateFromSpirV(spirv);
-        }
-        return true;
+        if (DrawVertexCode(rd, codes) is not { } vertex || DrawFragmentCode(rd, codes, draw) is not { } fragment) return default;
+        using var spirv = new RDShaderSpirV { BytecodeVertex = vertex, BytecodeFragment = fragment };
+        return drawShaders[i] = rd.ShaderCreateFromSpirV(spirv);
     }
+
+    static readonly bool[] refusedLogged = new bool[AllDraws.Length];
+
+    /// <summary>The draw can be made for that target. A refused one is not asked for again: what needs it is left out, the rest
+    /// of the picture stays, and the log says so once.</summary>
+    bool Can(Draw draw, long format)
+    {
+        if (PipeOf(draw, format).IsValid) return true;
+        if (!refusedLogged[(int)draw]) GD.Print($"renderer: Mobile, the driver refuses the draw {draw}: {Without(draw)}");
+        refusedLogged[(int)draw] = true;
+        return false;
+    }
+
+    static string Without(Draw draw) => draw switch
+    {
+        Draw.Bright or Draw.Blur or Draw.Add => "no bloom and no glow",
+        Draw.Copy or Draw.Bend => "no heat haze",
+        Draw.Depth or Draw.DepthSamples => "no heat haze while walls hide it (the first haze option)",
+        Draw.Limit => "outlines over very bright places are brighter",
+        _ => "no outline",
+    };
 
     void FreeDraws()
     {
@@ -210,6 +223,7 @@ void main() {
         {
             if (drawShaders[i].IsValid) rd.FreeRid(drawShaders[i]);   // frees its pipelines too
             drawShaders[i] = default;
+            drawTried[i] = false;
         }
         drawPipes.Clear();
     }
@@ -218,6 +232,7 @@ void main() {
     /// with it and its id is never handed out again.</summary>
     Drawn BufferOf(Rid texture)
     {
+        if (!texture.IsValid) return default;   // the device had no room for it
         if (drawn.TryGetValue(texture, out var known) && rd.FramebufferIsValid(known.Buffer)) return known;
         // only the entries of freed textures go: this frame still draws to the scene's, asked for before its smaller targets'
         if (drawn.Count >= 32)
@@ -227,12 +242,15 @@ void main() {
         using var one = new Godot.Collections.Array { texture };
         var buffer = rd.FramebufferCreate(new Array<Rid>(one));
         // the engine's rule (RenderSceneBuffersRD::get_luminance_multiplier): the 10-bit buffer holds half the value, a float one all of it
+        if (!buffer.IsValid) return default;
         return drawn[texture] = new(buffer, rd.FramebufferGetFormat(buffer), format.Format == RenderingDevice.DataFormat.A2B10G10R10UnormPack32 ? 2f : 1f);
     }
 
     Rid PipeOf(Draw draw, long format)
     {
         if (drawPipes.TryGetValue((draw, format), out var known)) return known;
+        var shader = ShaderOf(draw);
+        if (!shader.IsValid) return drawPipes[(draw, format)] = default;
         using var part = new RDPipelineColorBlendStateAttachment
         {
             EnableBlend = draw is Draw.Add or Draw.Limit or Draw.Outline,
@@ -245,7 +263,7 @@ void main() {
         using var raster = new RDPipelineRasterizationState();
         using var samples = new RDPipelineMultisampleState();
         using var depth = new RDPipelineDepthStencilState();
-        return drawPipes[(draw, format)] = rd.RenderPipelineCreate(drawShaders[(int)draw], format, RenderingDevice.InvalidFormatId,
+        return drawPipes[(draw, format)] = rd.RenderPipelineCreate(shader, format, RenderingDevice.InvalidFormatId,
             RenderingDevice.RenderPrimitive.Triangles, raster, samples, depth, blend);
     }
 
@@ -261,13 +279,15 @@ void main() {
         rd.DrawListDraw(list, false, 1, 3);
     }
 
-    /// <summary>One draw that fills its own target.</summary>
-    void Fill(Draw draw, Rid target, Vector2I size, Vector2 step, float holds, Uniform a, Uniform b = default)
+    /// <summary>One draw that fills its own target; false when it cannot be made.</summary>
+    bool Fill(Draw draw, Rid target, Vector2I size, Vector2 step, float holds, Uniform a, Uniform b = default)
     {
         var to = BufferOf(target);
+        if (!to.Buffer.IsValid || !Can(draw, to.Format)) return false;
         long list = rd.DrawListBegin(to.Buffer, RenderingDevice.DrawFlags.IgnoreColorAll);
         DrawOne(list, draw, to.Format, size, step, holds, a, b);
         rd.DrawListEnd();
+        return true;
     }
 
     /// <summary>The shimmer target when a haze is drawn this frame, else an invalid id, as <see cref="ShimmerTarget"/>; the scene
@@ -281,7 +301,7 @@ void main() {
             if (sceneCopy.IsValid && !(pass != null && pass.Kept && IsInstanceValid(pass))) FreeShimmerTargets();
             return default;
         }
-        if (size != copySize || !sceneCopy.IsValid)
+        if (size != copySize)
         {
             FreeShimmerTargets();
             copySize = size;
@@ -306,14 +326,14 @@ void main() {
             if (sceneCopy.IsValid) FreeShimmerTargets();
             if (!mask.IsValid || size.X < 1 || size.Y < 1) return;
         }
-        if (!HasDraws()) return;
         var color = buffers.GetColorLayer(0, false);
         var scene = BufferOf(color);
+        if (!scene.Buffer.IsValid) return;
         var shimmer = bloom ? HazeTarget(size, renderData, color) : default;
         if (bloom)
         {
             var q = size / 4;
-            if (q != quarter || !bright.IsValid)
+            if (q != quarter)
             {
                 FreeTargets();
                 quarter = q;
@@ -326,25 +346,26 @@ void main() {
             var texel = 1f / (window.X / 4);   // the client steps both blur passes by 1 / width
             var glowPass = Glow;
             var glowTex = glowPass != null && IsInstanceValid(glowPass) ? glowPass.Texture() : default;
-            Fill(Draw.Bright, bright, q, default, scene.Holds, Sampled(0, color, true), Sampled(1, glowTex.IsValid ? glowTex : black));
-            Fill(Draw.Blur, blurH, q, new Vector2(texel, 0), 1f, Sampled(0, bright, true));
-            Fill(Draw.Blur, blurV, q, new Vector2(0, texel), 1f, Sampled(0, blurH, true));
-            if (shimmer.IsValid)
-            {
-                if (occludeDepth.IsValid)
-                {
-                    bool samples = buffers.GetMsaa3D() != RenderingServer.ViewportMsaa.Disabled;
-                    Fill(samples ? Draw.DepthSamples : Draw.Depth, occludeDepth, occludeSize, default, 1f, Sampled(0, buffers.GetDepthLayer(0, samples), true));
-                }
-                Fill(Draw.Copy, sceneCopy, size, default, 1f, Sampled(0, color, true));
-            }
+            bloom = Can(Draw.Add, scene.Format)
+                && Fill(Draw.Bright, bright, q, default, scene.Holds, Sampled(0, color, true), Sampled(1, glowTex.IsValid ? glowTex : black))
+                && Fill(Draw.Blur, blurH, q, new Vector2(texel, 0), 1f, Sampled(0, bright, true))
+                && Fill(Draw.Blur, blurV, q, new Vector2(0, texel), 1f, Sampled(0, blurH, true));
         }
+        bool haze = shimmer.IsValid && Can(Draw.Bend, scene.Format);
+        if (haze && occludeDepth.IsValid)
+        {
+            bool samples = buffers.GetMsaa3D() != RenderingServer.ViewportMsaa.Disabled;
+            haze = Fill(samples ? Draw.DepthSamples : Draw.Depth, occludeDepth, occludeSize, default, 1f, Sampled(0, buffers.GetDepthLayer(0, samples), true));
+        }
+        haze = haze && Fill(Draw.Copy, sceneCopy, size, default, 1f, Sampled(0, color, true));
+        bool outlined = mask.IsValid && Can(Draw.Outline, scene.Format), limited = outlined && Can(Draw.Limit, scene.Format);
+        if (!bloom && !haze && !outlined) return;
         long list = rd.DrawListBegin(scene.Buffer, RenderingDevice.DrawFlags.DefaultAll);
         if (bloom) DrawOne(list, Draw.Add, scene.Format, size, default, scene.Holds, Sampled(0, blurV));
-        if (shimmer.IsValid) DrawOne(list, Draw.Bend, scene.Format, size, default, scene.Holds, Sampled(0, blurV), Sampled(1, sceneCopy, true), Sampled(2, shimmer, true));
-        if (mask.IsValid)
+        if (haze) DrawOne(list, Draw.Bend, scene.Format, size, default, scene.Holds, Sampled(0, bloom ? blurV : black), Sampled(1, sceneCopy, true), Sampled(2, shimmer, true));
+        if (outlined)
         {
-            DrawOne(list, Draw.Limit, scene.Format, size, default, scene.Holds);
+            if (limited) DrawOne(list, Draw.Limit, scene.Format, size, default, scene.Holds);
             DrawOne(list, Draw.Outline, scene.Format, size, OutlineStep(window), scene.Holds, Sampled(0, mask, true));
         }
         rd.DrawListEnd();

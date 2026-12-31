@@ -575,7 +575,7 @@ void main() {
         if (rd == null || setup < 0) return;
         if (NoPasses)
         {
-            HasDraws();
+            foreach (var draw in AllDraws) ShaderOf(draw);
             return;
         }
         if (display) { Has(Step.OutlineDisplay); if (!ConvertOnly) Has(Step.BloomDisplay); }
@@ -651,6 +651,7 @@ void main() {
         foreach (var t in new[] { bright, blurH, blurV })
             if (t.IsValid) rd.FreeRid(t);
         bright = blurH = blurV = default;
+        quarter = default;
     }
 
     /// <summary>The depth of field's targets (DepthOfFieldRenderStep m_b0 / m_b8 at quarter size, m_a0 / m_a8 full size).</summary>
@@ -695,6 +696,7 @@ void main() {
     {
         if (sceneCopy.IsValid) rd.FreeRid(sceneCopy);
         sceneCopy = default;
+        copySize = default;
     }
 
     /// <summary>The shimmer target when a shimmer mesh is drawn this frame, else an invalid id (and the copy goes once the pass

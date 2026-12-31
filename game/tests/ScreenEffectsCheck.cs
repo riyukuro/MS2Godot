@@ -10,9 +10,11 @@ namespace Ms2Godot.Tests;
 /// The screen effects of <see cref="Ms2Bloom"/> pixel by pixel, the same on both renderers (res://tests/screen_effects.tscn,
 /// needs a display; run it once as is and once with <c>--rendering-method mobile</c>). A wall of eight-pixel columns with a white
 /// block in the middle, one pixel a unit, is drawn once per case: nothing on, the bloom, the glow target, the outline without and
-/// with the bloom, a heat haze that bends and brightens, a see-through map mesh brighter than the screen, and all at once. Each case's probes must have the colours below, taken
-/// from the compute passes, to <see cref="Slack"/> levels; the haze must also show the wall it moved. With --dir the pictures are
-/// saved, --print lists the probes. Quits with 0 when every case holds, else 1.
+/// with the bloom, a heat haze that bends and brightens, a see-through map mesh brighter than the screen, all at once, and hazes
+/// before and behind a wall. Each case's probes must have the colours below, taken from the compute passes, to <see cref="Slack"/>
+/// levels; the haze must also show the wall it moved. On the Mobile renderer each draw is also refused in turn, which may cost only
+/// its own effect, and the first outline and the first haze may make no pipeline. A view then goes through forty sizes without an
+/// engine error. With --dir the pictures are saved, --print lists the probes. Quits with 0 when every case holds, else 1.
 /// </summary>
 public partial class ScreenEffectsCheck : Node
 {
@@ -23,7 +25,7 @@ public partial class ScreenEffectsCheck : Node
     /// the red mask, inside it, the haze and its edge, inside the glow, beside it and above it.</summary>
     static readonly Vector2I[] Probes = { new(218, 64), new(256, 64), new(300, 20), new(20, 10), new(368, 47), new(368, 46), new(400, 47), new(400, 80), new(368, 64), new(130, 64), new(150, 50), new(194, 64), new(314, 64), new(340, 64), new(306, 28) };
 
-    record Case(string Name, bool Bloom = false, bool Glow = false, bool Outline = false, bool Haze = false, bool Glass = false, Ms2Bloom.Draw[] Refused = null, string As = null);
+    record Case(string Name, bool Bloom = false, bool Glow = false, bool Outline = false, bool Haze = false, bool Glass = false, Ms2Bloom.Draw[] Refused = null, string As = null, float Deep = 0, Viewport.Msaa Msaa = Viewport.Msaa.Disabled);
     static readonly Case[] Cases =
     {
         new("plain"),
@@ -34,6 +36,11 @@ public partial class ScreenEffectsCheck : Node
         new("haze", Bloom: true, Haze: true),
         new("bright glass", Glass: true),
         new("everything", Bloom: true, Glow: true, Outline: true, Haze: true),
+        // in perspective, with walls that hide the hazes behind them
+        new("haze before the wall", Bloom: true, Haze: true, As: "haze", Deep: 450),
+        new("haze behind the wall", Bloom: true, Haze: true, As: "bloom", Deep: 550),
+        new("haze before the wall, four samples", Bloom: true, Haze: true, As: "haze", Deep: 450, Msaa: Viewport.Msaa.Msaa4X),
+        new("haze behind the wall, four samples", Bloom: true, Haze: true, As: "bloom", Deep: 550, Msaa: Viewport.Msaa.Msaa4X),
     };
 
     /// <summary>On the Mobile renderer: a draw the driver refuses takes its own effect with it, and nothing else.</summary>
@@ -44,7 +51,9 @@ public partial class ScreenEffectsCheck : Node
         new("no adding", Bloom: true, Glow: true, Outline: true, Haze: true, Refused: new[] { Ms2Bloom.Draw.Add }, As: "everything but the bloom"),
         new("no copy", Bloom: true, Outline: true, Haze: true, Refused: new[] { Ms2Bloom.Draw.Copy }, As: "outline and bloom"),
         new("no bending", Bloom: true, Outline: true, Haze: true, Refused: new[] { Ms2Bloom.Draw.Bend }, As: "outline and bloom"),
-        new("no depth", Bloom: true, Outline: true, Haze: true, Refused: new[] { Ms2Bloom.Draw.Depth, Ms2Bloom.Draw.DepthSamples }, As: "everything but the glow"),
+        new("no depth, nothing hides hazes", Bloom: true, Outline: true, Haze: true, Refused: new[] { Ms2Bloom.Draw.Depth, Ms2Bloom.Draw.DepthSamples }, As: "everything but the glow"),
+        new("no depth", Bloom: true, Haze: true, Refused: new[] { Ms2Bloom.Draw.Depth }, As: "bloom", Deep: 450),
+        new("no depth of four samples", Bloom: true, Haze: true, Refused: new[] { Ms2Bloom.Draw.DepthSamples }, As: "bloom", Deep: 450, Msaa: Viewport.Msaa.Msaa4X),
         new("no limit", Bloom: true, Glow: true, Outline: true, Haze: true, Refused: new[] { Ms2Bloom.Draw.Limit }, As: "everything"),
         new("no outline", Bloom: true, Haze: true, Outline: true, Refused: new[] { Ms2Bloom.Draw.Outline }, As: "haze"),
         new("no draw at all", Bloom: true, Glow: true, Outline: true, Haze: true, Refused: Enum.GetValues<Ms2Bloom.Draw>(), As: "plain"),
@@ -80,7 +89,7 @@ public partial class ScreenEffectsCheck : Node
         ["everything"] = "177,147,119 255,255,255 169,140,111 63,72,80 190,247,141 63,72,80 241,197,141 156,137,112 63,72,80 76,86,96 198,162,127 63,72,80 255,240,203 93,100,104 89,97,105",
     };
 
-    static ShaderMaterial Raw(string body) => new() { Shader = new Shader { Code = "shader_type spatial;\nrender_mode unshaded, cull_disabled, fog_disabled, depth_test_disabled;\nvoid fragment() {\n" + body + "\n}" } };
+    static ShaderMaterial Raw(string body, bool depth = false, string head = "") => new() { Shader = new Shader { Code = "shader_type spatial;\nrender_mode unshaded, cull_disabled, fog_disabled" + (depth ? "" : ", depth_test_disabled") + ";\n" + head + "void fragment() {\n" + body + "\n}" } };
 
     static MeshInstance3D Quad(float x, float y, float w, float h, float z, Material material, uint layers) => new()
     {
@@ -95,7 +104,7 @@ public partial class ScreenEffectsCheck : Node
 
     void Add(Case c)
     {
-        var vp = new SubViewport { Size = new Vector2I(W, H), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        var vp = new SubViewport { Size = new Vector2I(W, H), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always, Msaa3D = c.Msaa };
         AddChild(vp);
         var bloom = new Ms2Bloom { ConvertOnly = !c.Bloom, RefusedDraws = c.Refused?.Aggregate(0, (bits, d) => bits | 1 << (int)d) ?? 0 };
         var camera = new Camera3D
@@ -103,8 +112,9 @@ public partial class ScreenEffectsCheck : Node
             Projection = Camera3D.ProjectionType.Orthogonal, Size = H, Near = 1, Far = 1000, Current = true,
             Compositor = new Compositor { CompositorEffects = new Godot.Collections.Array<CompositorEffect> { bloom } },
         };
+        if (c.Deep > 0) camera.SetPerspective(Mathf.RadToDeg(2 * Mathf.Atan(H / 2 / 500f)), 1, 1000);   // a pixel is a unit at the wall
         vp.AddChild(camera);
-        vp.AddChild(Quad(W / 2, H / 2, W, H, -500, Raw("float x = floor(FRAGCOORD.x); ALBEDO = abs(x + 0.5 - 256.0) < 32.0 ? vec3(1.0) : mod(floor(x / 8.0), 2.0) < 0.5 ? vec3(0.2, 0.25, 0.3) : vec3(0.6, 0.5, 0.4);"), 1));
+        vp.AddChild(Quad(W / 2, H / 2, W, H, -500, Raw("float x = floor(FRAGCOORD.x); ALBEDO = abs(x + 0.5 - 256.0) < 32.0 ? vec3(1.0) : mod(floor(x / 8.0), 2.0) < 0.5 ? vec3(0.2, 0.25, 0.3) : vec3(0.6, 0.5, 0.4);", c.Deep > 0), 1));
         if (c.Glow)
         {
             bloom.Glow = GlowPass.Attach(vp, camera);
@@ -132,7 +142,15 @@ public partial class ScreenEffectsCheck : Node
         {
             bloom.Shimmer = ShimmerPass.Attach(vp, camera);
             // 0.8 x 0.01 x 512 = 4 pixels to the right, a fifth brighter
-            var haze = Quad(128, 64, 128, 64, -400, Raw("ALBEDO = vec3(0.9, 0.5, 0.2);"), Field.ShimmerLayer);
+            var haze = Quad(128, 64, 128, 64, -400, Raw("if (ms2_shimmer_hidden(VERTEX, INV_VIEW_MATRIX)) discard; ALBEDO = vec3(0.9, 0.5, 0.2);", false, "#include \"res://shaders/ms2_shimmer.gdshaderinc\"\n"), Field.ShimmerLayer);
+            if (c.Deep > 0)
+            {
+                // the same pixels from another distance
+                float k = c.Deep / 500;
+                haze.Scale = new Vector3(k, k, 1);
+                haze.Position = new Vector3(haze.Position.X * k, haze.Position.Y * k, -c.Deep);
+                bloom.Shimmer.Occlude = bloom.AccessResolvedDepth = true;   // as the field sets them
+            }
             vp.AddChild(haze);
             ShimmerPass.Watch(haze, haze.Mesh.GetAabb());
             bloom.Shimmer.Enabled = true;
@@ -147,18 +165,20 @@ public partial class ScreenEffectsCheck : Node
         for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--dir") dir = args[i + 1];
         var errors = new ErrorCount();
         OS.AddLogger(errors);
-        foreach (var c in Ms2Bloom.NoPasses ? Cases.Concat(RefusedCases) : Cases) Add(c);
+        RenderingServer.GlobalShaderParameterSet("ms2_shimmer", Vector4.Zero);   // walls hide hazes
+        var cases = Ms2Bloom.NoPasses ? Cases.Concat(RefusedCases) : Cases;
+        foreach (var c in cases.Where(c => c.Deep == 0)) Add(c);
         for (int i = 0; i < 600 && views.Any(v => !v.Bloom.Ready); i++) await Frames(1);
         await Frames(30);
         var fails = new List<string>();
-        foreach (var (c, vp, _) in views)
+        void Compare(Case c, SubViewport vp)
         {
             using var img = vp.GetTexture().GetImage();
             img.Convert(Image.Format.Rgb8);
             if (dir != null) img.SavePng($"{dir}/{c.Name.Replace(' ', '_')}.png");
             var got = Probes.Select(p => img.GetPixel(p.X, p.Y)).Select(p => new[] { p.R8, p.G8, p.B8 }).ToArray();
             if (args.Contains("--print")) GD.Print($"        [\"{c.Name}\"] = \"{string.Join(" ", got.Select(g => string.Join(",", g)))}\",");
-            if (!Want.TryGetValue(c.As ?? c.Name, out var row)) { fails.Add(c.Name + ": no colours to compare with"); continue; }
+            if (!Want.TryGetValue(c.As ?? c.Name, out var row)) { fails.Add(c.Name + ": no colours to compare with"); return; }
             var want = row.Split(' ').Select(t => t.Split(',').Select(int.Parse).ToArray()).ToArray();
             int most = 0;
             for (int i = 0; i < want.Length; i++)
@@ -168,6 +188,18 @@ public partial class ScreenEffectsCheck : Node
                 if (off > Slack) fails.Add($"{c.Name} at {Probes[i]}: {string.Join(",", got[i])}, want {string.Join(",", want[i])}");
             }
             GD.Print($"screen effects {c.Name}: at most {most} levels off");
+        }
+        foreach (var (c, vp, _) in views) Compare(c, vp);
+        // one field at a time has the depth that hides hazes
+        foreach (var c in cases.Where(c => c.Deep > 0))
+        {
+            Add(c);
+            var (_, vp, bloom) = views[^1];
+            for (int i = 0; i < 600 && !bloom.Ready; i++) await Frames(1);
+            await Frames(20);
+            Compare(c, vp);
+            bloom.Shimmer.Enabled = false;
+            bloom.Shimmer.Occlude = false;
         }
         int shown = errors.Take();
         GD.Print($"screen effects engine errors: {shown} {(shown > 0 ? errors.Last : "")}");
