@@ -8,9 +8,10 @@ namespace Ms2.Ui.Hud;
 /// clipboard and input method. Their size follows the text size option here, so that the caret stands where the letters do.</summary>
 public sealed class MailFields
 {
-    public const double TextSize = 15;
-    /// <summary>The space between the letter's lines, and a field's own rim around its text.</summary>
-    const double Leading = 9, Gutter = 2;
+    /// <summary>The letters' size, and the space between the letter's lines.</summary>
+    public const double TextSize = 15, Leading = 9;
+    /// <summary>A field's own rim around its text.</summary>
+    const double Gutter = 2;
 
     readonly MailSendState state;
     readonly MailSendDialogController controller;

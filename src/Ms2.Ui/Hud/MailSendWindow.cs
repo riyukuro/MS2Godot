@@ -203,8 +203,9 @@ public sealed partial class MailSendWindow : MailSendState, IDrawnWindow
 {
     public const double Width = 470, Height = 596, BarHeight = 42;
     public const double BoxX = 125, BoxWidth = 324, BoxHeight = 30, ReceiverY = 57, TitleY = 93, ContentY = 138, ContentHeight = 364;
-    /// <summary>From a box's edge to its text, and how wide the letter's lines are beside their scroll bar.</summary>
-    public const double TextRim = 7, ContentWidth = 284;
+    /// <summary>From a box's edge to its text, and how wide the letter's lines are beside their scroll bar. Fifteen lines
+    /// show, as in the original; the space under the last one reaches past the box.</summary>
+    public const double TextRim = 7, ContentWidth = 284, LinesHeight = 364;
     public const double BarX = 422, BarY = 141, BarWidth = 24, Arrow = 25, Track = 309;
     public const double NameHeight = 26, NamesY = ReceiverY + BoxHeight;
     /// <summary>The names that show at once; the wheel and the keys go to the others.</summary>

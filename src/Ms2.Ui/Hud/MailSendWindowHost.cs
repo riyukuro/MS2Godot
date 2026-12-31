@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Options;
 using Ms2.Ui.Touch;
@@ -37,9 +38,20 @@ public sealed partial class MailSendWindowHost : NativeWindowHost
         controller.Native = Window;
     }
 
+    /// <summary>The dark edge under the typed letters.</summary>
+    static readonly JsonArray Shade = new(new JsonObject
+    {
+        ["type"] = "dropShadow", ["color"] = "#000000", ["blurX"] = 1.0, ["blurY"] = 1.0, ["angle"] = Math.PI / 2, ["distance"] = 1.0, ["strength"] = 6.0,
+    });
+
     protected override void Built(AsMovieClip e)
     {
-        fields.Make((_, name) => TextInput(e, name, MailFields.TextSize, 0), Player, Listen);
+        fields.Make((_, name) =>
+        {
+            var f = TextInput(e, name, MailFields.TextSize, 0);
+            f.PlaceFilters = Shade;
+            return f;
+        }, Player, Listen);
         SetTextSize(100);
         NameList = Box(e, "m_names", MailSendWindow.BoxWidth, MailSendWindow.ShownNames * MailSendWindow.NameHeight);
         (NameList.x, NameList.y, NameList.visible) = (MailSendWindow.BoxX, MailSendWindow.NamesY, false);
@@ -57,7 +69,7 @@ public sealed partial class MailSendWindowHost : NativeWindowHost
         const double x = MailSendWindow.BoxX + MailSendWindow.TextRim, room = MailSendWindow.BoxWidth - 2 * MailSendWindow.TextRim;
         fields.Place(MailField.Receiver, x, MailSendWindow.ReceiverY, room, MailSendWindow.BoxHeight, percent);
         fields.Place(MailField.Title, x, MailSendWindow.TitleY, room, MailSendWindow.BoxHeight, percent);
-        fields.Place(MailField.Content, x, MailSendWindow.ContentY + MailSendWindow.TextRim, MailSendWindow.ContentWidth, MailSendWindow.ContentHeight - 2 * MailSendWindow.TextRim, percent);
+        fields.Place(MailField.Content, x, MailSendWindow.ContentY + MailSendWindow.TextRim, MailSendWindow.ContentWidth, MailSendWindow.LinesHeight, percent);
         Follow();
     }
 
