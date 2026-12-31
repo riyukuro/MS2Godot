@@ -1,3 +1,4 @@
+using Ms2.Formats.Update;
 using Ms2.Formats.World;
 
 namespace Ms2.Formats.Options;
@@ -106,6 +107,8 @@ public interface IExperimentalStore
     int GetChoice(string key) => 0;
     /// <summary>The changed static-items or int-dynamic choice rows the player may change: stored and put in force.</summary>
     void SaveChoices(IReadOnlyList<KeyValuePair<string, int>> values) { }
+    /// <summary>The version of the running game (<see cref="Update.ReleaseName.Own"/>); null = the page does not say it.</summary>
+    string Version => null;
     /// <summary>Runs a button action on the page (for example <c>export_settings</c> or <c>import_settings</c>).</summary>
     void InvokeAction(string key) { }
     /// <summary>The current string value of a dynamic string dropdown option; empty/null uses the choice's default.</summary>
@@ -268,7 +271,17 @@ public sealed class OwnOptionSlice
                 includeActions: !(simpleMode && HasLobbyActions),
                 lobbyBackup: simpleMode && Tab == OwnOptionTab.Graphics,
                 boolLocks: locks, intLocks: intLocks, sliderLocks: sliderLocks, choiceLocks: choiceLocks);
-        layout = InLanguage(layout);
+        layout = WithVersion(InLanguage(layout), store.Version);
+    }
+
+    /// <summary>The button of the version notes says which version runs; its tooltip has all of it (a source build is no release).</summary>
+    static OwnRow[] WithVersion(OwnRow[] rows, string version)
+    {
+        int at = string.IsNullOrEmpty(version) ? -1 : Array.FindIndex(rows, r => r.Name == ExperimentalOptionPage.WhatsNewButton);
+        if (at < 0) return rows;
+        rows = (OwnRow[])rows.Clone();      // the default layout is one array for all
+        rows[at] = rows[at] with { Text = version.Split(' ')[0] is var number && ReleaseName.IsNumber(number) ? $"{rows[at].Text} ({number})" : rows[at].Text, Tip = $"MS2Godot {version}\n\n{rows[at].Tip}" };
+        return rows;
     }
 
     /// <summary>The rows with their texts in the language of the game (<see cref="OwnWords"/>).</summary>
@@ -1049,6 +1062,8 @@ public static class ExperimentalOptionPage
     /// <summary>An action button (invokes <see cref="IExperimentalStore.InvokeAction"/> when clicked).</summary>
     public readonly record struct ActionItem(string Key, string Control, string Label, string Note);
 
+    internal const string WhatsNewButton = "m_whatsNew";
+
     /// <summary>Action buttons grouped under their owning tab and section header.</summary>
     public static readonly (OwnOptionTab Tab, string Header, ActionItem[] Items)[] ActionSections = ActionSections1();
 
@@ -1069,7 +1084,7 @@ public static class ExperimentalOptionPage
                 "Opens the folder with the game's log files."),
             new ActionItem("quick_setup", "m_quickSetup", "Quick setup",
                 "Display, controls and text size in three short pages."),
-            new ActionItem("whats_new", "m_whatsNew", "What's new",
+            new ActionItem("whats_new", WhatsNewButton, "What's new",
                 "What has changed in the last versions."),
         }),
         (OwnOptionTab.Screenshots, "Screenshots", new[]
