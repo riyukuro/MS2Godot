@@ -56,7 +56,7 @@ public sealed class NativeAdPushBadges : NativeHudPart
     /// <summary>The card's own button was pressed: its offer opens again.</summary>
     public Action<int> Opened = static _ => { };
 
-    protected override int TooltipId => -23;
+    protected override int TooltipId => -45;
 
     public NativeAdPushBadges(UiHost host, NativePartHost own) : base(host, own.Entity)
     {
