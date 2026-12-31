@@ -1472,11 +1472,11 @@ LAMPSCHAR
     static string WithEach(string code, bool each) => each ? EachValues.Replace(code, "instance uniform ") : code;
 
     /// <summary>Whether the clones of a master mesh share their materials with their moving values on their instances
-    /// (<see cref="CloneShare"/>): an animated one, but for a morph or a lit surface, whose values are more than an instance
-    /// has places for. A particle's values go by its own age, so with a material each a system of a hundred particles wrote a
-    /// hundred materials a frame, and bound their textures anew at each flipbook frame. The compatibility renderer's table of
-    /// such values is small and fixed (<see cref="InstanceUniformCensus"/>): there each clone keeps its own material.</summary>
-    static bool EachOwn(EffectMesh em) => em.Master && em.Morph == null && !em.Surface && MeshAnimated(em) && !SmallTable && !OwnMaterials;
+    /// (<see cref="CloneShare"/>): an animated one whose values have places there (<see cref="OnInstance"/>). A particle's values go
+    /// by its own age, so with a material each a system of a hundred particles wrote a hundred materials a frame, and bound their
+    /// textures anew at each flipbook frame. The compatibility renderer's table of such values is small and fixed
+    /// (<see cref="InstanceUniformCensus"/>): there each clone keeps its own material.</summary>
+    static bool EachOwn(EffectMesh em) => em.Master && MeshAnimated(em) && OnInstance(em);
     static readonly bool SmallTable = RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";
 #if MS2_TESTHOOKS
     /// <summary>The checks: every clone of an animated master draws through its own material, as before.</summary>

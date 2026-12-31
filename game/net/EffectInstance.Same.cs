@@ -12,10 +12,10 @@ namespace Ms2Godot.Net;
 // instances (EachValues, Put), as the clones of a particle system's animated masters have them (CloneShare). So the first
 // copy sets the materials up, and another one adds its nodes and its values.
 //
-// With a material of its own stays a mesh whose moving values are more than an instance has places for (a morph, a lit
-// surface), one with a flipbook (its frame is the material's), a leader's (EffectInstance.Shared.cs: one draw for all copies
-// already), and every mesh of an effect placed in the field: it is built once, and a block of the renderer's table of
-// instance values for each of a field's meshes would buy nothing.
+// With a material of its own stays a mesh that moves more than its instance has places for (OnInstance), one with a flipbook
+// (its frame is the material's), a leader's (EffectInstance.Shared.cs: one draw for all copies already), and every mesh of an
+// effect placed in the field: it is built once, and a block of the renderer's table of instance values for each of a field's
+// meshes would buy nothing.
 public sealed partial class EffectInstance
 {
     /// <summary>What decides the look of a mesh's material beside the mesh itself.</summary>
@@ -40,7 +40,14 @@ public sealed partial class EffectInstance
     static readonly Dictionary<SameKey, SameDraw> sames = new();
 
     /// <summary>Whether the copies of a played effect draw this mesh through one material.</summary>
-    static bool DrawsSame(EffectMesh em) => !em.Master && em.Flips.Count == 0 && em.Morph == null && !em.Surface && !SmallTable && !OwnMaterials;
+    internal static bool DrawsSame(EffectMesh em) => !em.Master && em.Flips.Count == 0 && OnInstance(em);
+
+    /// <summary>Whether every value that moves on this mesh can stand on its instance, so that others can draw through its
+    /// material: what <see cref="EachValues"/> names, on a renderer with room for it. A morph's weights and a lit surface's
+    /// specular and gloss map have no place there. The one rule for the clones of a master mesh (<see cref="EachOwn"/>) and for
+    /// the copies of a played effect: a new kind of moving value is named in EachValues and written by Put, or kept out here
+    /// (EffectSameCheck fails on a part of <see cref="EffectMesh"/> it does not know).</summary>
+    static bool OnInstance(EffectMesh em) => em.Morph == null && !em.Surface && !SmallTable && !OwnMaterials;
 
     SameDraw JoinSame(EffectMesh em)
     {
