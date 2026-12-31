@@ -23,12 +23,21 @@ public sealed partial class ItemOptionTables
     sealed record RandomValue(int Stat, int Special, int StatId, int Weight = 1, bool HasRange = false, int Min = 0, int Max = 0, bool OtherKind = false);
 
     /// <summary>ItemOptionRandom (itemoptiondata_2.cpp:1737): "pickCount", "isRarePickOne", "statGroup" and the values.
-    /// A GMS2 option (<see cref="Gms2Randoms"/>) gives its pick count per grade in <paramref name="PickByGrade"/> instead.</summary>
-    sealed record Random(int PickCount, bool RarePickOne, List<RandomValue> Values, Dictionary<int, int> PickByGrade = null, int StatGroup = 0)
+    /// A GMS2 option (<see cref="Gms2Randoms"/>) has a row per grade in <paramref name="Grades"/> instead, null for a KMS one.</summary>
+    sealed record Random(int PickCount, bool RarePickOne, List<RandomValue> Values, GradeRow[] Grades = null, int StatGroup = 0)
     {
-        /// <summary>GMS2 only: each grade's &lt;option multiply_factor&gt; (1 when the row has none) and values.</summary>
-        public Dictionary<int, (double Factor, List<RandomValue> Values)> Grades;
+        /// <summary>The GMS2 row of a grade, at most a handful of rows to look at; false without one.</summary>
+        public bool TryGrade(int grade, out GradeRow row)
+        {
+            foreach (var r in Grades ?? [])
+                if (r.Grade == grade) { row = r; return true; }
+            row = default;
+            return false;
+        }
     }
+
+    /// <summary>A GMS2 random option's row of one grade: its pick count, its &lt;option multiply_factor&gt; (1 when the row has none) and values.</summary>
+    readonly record struct GradeRow(int Grade, int PickCount, double Factor, List<RandomValue> Values);
 
     /// <summary>ItemOptionVariationData (itemoptiondata_2.cpp:1633): "highStat" and the &lt;v stat weight&gt; entries in file order.</summary>
     sealed record Variation(int HighStat, List<int> Stats, List<(uint CumWeight, int Stat)> Weighted, uint TotalWeight);
@@ -326,39 +335,53 @@ public sealed partial class ItemOptionTables
     Dictionary<int, Random> Gms2Randoms(Dictionary<int, Random> into)
     {
         // most rows say the same as another one: what is equal is kept once
+        var grades = new Dictionary<int, List<GradeRow>>();
         var kinds = new HashSet<RandomValue>();
-        var rows = new HashSet<List<RandomValue>>(new SameValues());
+        var rows = new HashSet<List<RandomValue>>(new SameRows<RandomValue>());
         foreach (var e in Gms2Rows("itemoption/option/random/"))
         {
             int code = Int(e, "code");
             if (code == 0) continue;
-            var values = Gms2RandomValues(e);
-            if (rows.TryGetValue(values, out var row)) values = row;
-            else
-            {
-                for (int i = 0; i < values.Count; i++)
-                    if (!kinds.Add(values[i]) && kinds.TryGetValue(values[i], out var kind)) values[i] = kind;
-                values.TrimExcess();
-                rows.Add(values);
-            }
-            if (!into.TryGetValue(code, out var r))
-                into[code] = r = new Random(0, false, values, new()) { Grades = new() };
+            var values = OneList(rows, Gms2RandomValues(e).ConvertAll(v => One(kinds, v)));
+            if (!grades.TryGetValue(code, out var of)) grades[code] = of = new(6);
+            int grade = Int(e, "grade");
+            if (of.Exists(r => r.Grade == grade)) continue;
             var pick = (e["optionNumPick"] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            r.PickByGrade.TryAdd(Int(e, "grade"), pick.Length == 0 ? 0 : ItemData.Atoi(pick[^1]));
             double factor = double.TryParse(e["multiply_factor"], System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out double f) && f > 0 ? f : 1;
-            r.Grades.TryAdd(Int(e, "grade"), (factor, values));
+            of.Add(new GradeRow(grade, pick.Length == 0 ? 0 : ItemData.Atoi(pick[^1]), factor, values));
+        }
+        // and so do most codes: one option for all that have the same rows
+        var options = new Dictionary<GradeRow[], Random>(new SameGrades());
+        into.EnsureCapacity(grades.Count);
+        foreach (var (code, of) in grades)
+        {
+            var all = of.ToArray();
+            if (!options.TryGetValue(all, out var option)) options[all] = option = new Random(0, false, all[0].Values, all);
+            into[code] = option;
         }
         return into;
     }
 
-    sealed class SameValues : IEqualityComparer<List<RandomValue>>
+    /// <summary>The same rows in the same order; equal value lists are one list by then.</summary>
+    sealed class SameGrades : IEqualityComparer<GradeRow[]>
     {
-        public bool Equals(List<RandomValue> a, List<RandomValue> b) => a.SequenceEqual(b);
-        public int GetHashCode(List<RandomValue> values)
+        public bool Equals(GradeRow[] a, GradeRow[] b) => a.AsSpan().SequenceEqual(b);
+        public int GetHashCode(GradeRow[] rows)
         {
             var hash = new HashCode();
-            foreach (var v in values) hash.Add(v);
+            foreach (var r in rows) hash.Add(r);
+            return hash.ToHashCode();
+        }
+    }
+
+    sealed class SameRows<T> : IEqualityComparer<List<T>>
+    {
+        public bool Equals(List<T> a, List<T> b) => a.SequenceEqual(b);
+        public int GetHashCode(List<T> rows)
+        {
+            var hash = new HashCode();
+            foreach (var r in rows) hash.Add(r);
             return hash.ToHashCode();
         }
     }
@@ -537,7 +560,7 @@ public sealed partial class ItemOptionTables
         List<RandomValue> values;
         if (r.Grades != null)
         {
-            if (!r.Grades.TryGetValue(rank, out var grade)) return null;
+            if (!r.TryGrade(rank, out var grade)) return null;
             values = grade.Values;
         }
         else
@@ -708,7 +731,7 @@ public sealed partial class ItemOptionTables
     public int? PickCount(ItemData d, int rank)
     {
         if (!TryGetRandom(d, rank, out var r)) return null;
-        if (r.PickByGrade != null) return r.PickByGrade.TryGetValue(rank, out int n) ? n : null;     // GMS2 (Gms2Randoms)
+        if (r.Grades != null) return r.TryGrade(rank, out var grade) ? grade.PickCount : null;     // GMS2 (Gms2Randoms)
         if (r.RarePickOne)
         {
             if (rank == 2) return 1;
@@ -888,7 +911,7 @@ public sealed partial class ItemOptionTables
     /// INFERRED from the data: over the 31428 ids both data sets have, the one grade is the KMS rank for 23469 of 23663
     /// items. STILL-OPEN: the GMS2 client's reader is packed, so unread.
     /// </summary>
-    public int SingleGrade(int code) => singleGrades.Value.TryGetValue(code, out int grade) && grade > 0 ? grade : 0;
+    public int SingleGrade(int code) => singleGrades.Value.GetValueOrDefault(code);
 
     Dictionary<int, int> LoadSingleGrades()
     {
@@ -900,7 +923,8 @@ public sealed partial class ItemOptionTables
                 if (c == 0) continue;
                 grades[c] = !grades.TryGetValue(c, out int had) || had == g ? g : -1;   // -1: several grades
             }
-        return grades;
+        // only the codes with an answer are kept: the equips, most of the rows, have several grades
+        return grades.Where(g => g.Value > 0).ToDictionary();
     }
 
     Dictionary<int, List<Constant>> Constants() => constants.Value;
@@ -978,7 +1002,7 @@ public sealed partial class ItemOptionTables
                 }
                 Add(code, new Constant(Int(e, "grade"), values));
             }
-            return constants;
+            return SharedConstants(constants);
         }
         foreach (var e in root.Elements("option"))
         {
@@ -1022,13 +1046,42 @@ public sealed partial class ItemOptionTables
                 Add(code, new Constant(grade, values));
             }
         }
-        return constants;
+        return SharedConstants(constants);
 
         void Add(int code, Constant c)
         {
             if (!constants.TryGetValue(code, out var list)) constants[code] = list = new();
             list.Add(c);
         }
+    }
+
+    /// <summary>The same rows with what is equal kept once: a value, a rank's values, a rank and a code's ranks.</summary>
+    static Dictionary<int, List<Constant>> SharedConstants(Dictionary<int, List<Constant>> constants)
+    {
+        var values = new HashSet<ConstantValue>();
+        var ofRank = new HashSet<List<ConstantValue>>(new SameRows<ConstantValue>());
+        var ranks = new HashSet<Constant>();
+        var ofCode = new HashSet<List<Constant>>(new SameRows<Constant>());
+        var shared = new Dictionary<int, List<Constant>>(constants.Count);
+        foreach (var (code, rows) in constants)
+            shared[code] = OneList(ofCode, rows.ConvertAll(r => One(ranks, r with { Values = OneList(ofRank, r.Values.ConvertAll(v => One(values, v))) })));
+        return shared;
+    }
+
+    /// <summary>The first of the equal ones.</summary>
+    static T One<T>(HashSet<T> have, T row)
+    {
+        if (have.TryGetValue(row, out var first)) return first;
+        have.Add(row);
+        return row;
+    }
+
+    /// <inheritdoc cref="One"/>
+    static List<T> OneList<T>(HashSet<List<T>> have, List<T> rows)
+    {
+        var one = One(have, rows);
+        if (ReferenceEquals(one, rows)) rows.TrimExcess();
+        return one;
     }
 
     /// <summary>True when the item's optionID has pick rows and its constantMakeType is 2 (GMS2).</summary>

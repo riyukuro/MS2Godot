@@ -86,7 +86,7 @@ public sealed partial class ItemOptionTables
     /// <summary>One of the three kinds of option files has a row of the code and grade. The client keeps them all in one table, so a group without
     /// options of its own still takes its number for the count (CItemOptionTable::MakeGroup, GMS2_64 @0x14038d490).</summary>
     bool HasGms2Row(int code, int grade) =>
-        StaticPicksOf().ContainsKey(StaticKey(code, grade)) || (Randoms().TryGetValue(code, out var random) && random.Grades?.ContainsKey(grade) == true)
+        StaticPicksOf().ContainsKey(StaticKey(code, grade)) || (Randoms().TryGetValue(code, out var random) && random.TryGrade(grade, out _))
         || (Constants().TryGetValue(code, out var constant) && constant.Exists(c => c.Grade == grade));
 
     /// <summary>The rows of an item's static group and how many it gets; null without a row of just this grade.</summary>
@@ -114,9 +114,10 @@ public sealed partial class ItemOptionTables
         }
         // no static group of the data has make type 1
         if (d.StaticMakeType != 0 || d.StaticId == 0) return default;
-        if (!StaticRows().TryGetValue(StaticKey(d.StaticId, rank), out var rows))
+        var rows = StaticRows().Of(StaticKey(d.StaticId, rank));
+        if (rows.IsEmpty)
             return HasGms2Row(d.StaticId, rank) ? (new(), 0) : default;
-        var list = new List<MadeRow>(rows.Count);
+        var list = new List<MadeRow>(rows.Length);
         foreach (var r in rows)
             list.Add(new MadeRow(r.Stat, r.Special, r.Value, r.ValueSpread, r.Rate / 1000.0f, r.RateSpread / 1000.0f, HiddenAdd: r.HiddenAdd, HiddenFactor: r.HiddenFactor));
         return (list, StaticPickCount(d, rank));
@@ -126,7 +127,7 @@ public sealed partial class ItemOptionTables
     /// make type 2 here, and no option pick row has a random part.</summary>
     (List<MadeRow> Rows, int Count) Gms2RandomGroup(ItemData d, int rank)
     {
-        if (d.RandomMakeType is not (0 or 1) || !TryGetRandom(d, rank, out var r) || r.Grades == null || !r.Grades.TryGetValue(rank, out var grade)) return default;
+        if (d.RandomMakeType is not (0 or 1) || !TryGetRandom(d, rank, out var r) || !r.TryGrade(rank, out var grade)) return default;
         var list = new List<MadeRow>(grade.Values.Count);
         var table = d.RandomMakeType == 1 ? Gms2Variations(d.VariationTable) : null;
         foreach (var v in grade.Values)
@@ -142,7 +143,7 @@ public sealed partial class ItemOptionTables
             int spread = SpreadOf(v, rate);
             list.Add(rate ? new MadeRow(v.Stat, v.Special, 0, 0, v.Min / 1000.0f, spread / 1000.0f) : new MadeRow(v.Stat, v.Special, v.Min, spread, 0, 0));
         }
-        return (list, r.PickByGrade.GetValueOrDefault(rank));
+        return (list, grade.PickCount);
 
         float First(string name) => table.TryGetValue(name, out var row) ? (float)row[0] * (float)grade.Factor : 0;
     }

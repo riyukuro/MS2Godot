@@ -63,8 +63,8 @@ public class Gms2ItemOptionTests
         var rows = (System.Collections.IDictionary)options.GetType().GetMethod("Randoms", Any).Invoke(options, null);
         var lists = new List<object>();
         foreach (var row in rows.Values)
-            if (row.GetType().GetField("Grades", Any).GetValue(row) is System.Collections.IDictionary grades)
-                foreach (var grade in grades.Values) lists.Add(grade.GetType().GetField("Item2").GetValue(grade));
+            if (row.GetType().GetProperty("Grades", Any).GetValue(row) is Array grades)
+                foreach (var grade in grades) lists.Add(grade.GetType().GetProperty("Values", Any).GetValue(grade));
         var kept = new HashSet<object>(lists, ReferenceEqualityComparer.Instance);
         var different = kept.Select(l => string.Join('|', ((System.Collections.IEnumerable)l).Cast<object>())).ToHashSet();
         Assert.That(kept, Has.Count.EqualTo(different.Count));
