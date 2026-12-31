@@ -117,8 +117,9 @@ public sealed partial class EquipApplier
     }
 
     /// <summary>What the item tables read: an item's row, a model's row; and the item data table's row of an item (read into that
-    /// table, <see cref="LiveSession.ItemDataOf"/>); and the lists of the model archives the gear is looked up in.</summary>
-    internal enum TableKind { Item, Model, Data, Archives, Ride }
+    /// table, <see cref="LiveSession.ItemDataOf"/>); the lists of the model archives the gear is looked up in; a mount's row; and a
+    /// face item's emotion group.</summary>
+    internal enum TableKind { Item, Model, Data, Archives, Ride, Face }
 
     /// <summary>What the tables keep of item rows, read without touching them (a gear prep's worker, or the lookup itself).</summary>
     sealed class ItemRows

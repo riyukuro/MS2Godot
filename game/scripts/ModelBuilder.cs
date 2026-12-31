@@ -1638,9 +1638,10 @@ public sealed partial class ModelBuilder
     }
 
     /// <summary>The own-lights form of a field form, always with the code for the maps' clamp and filter modes: without them
-    /// (uv_clamp and uv_filter 0) it draws the same, a window shows one model, and one form for both is one to compile ahead.</summary>
+    /// (uv_clamp and uv_filter 0) it draws the same, a window shows one model, and one form for both is one to compile ahead.
+    /// The same goes for the alpha test (<see cref="SolidDefine"/>).</summary>
     static Shader OwnLightsVariant(string forms, string cull) =>
-        FieldVariant(forms.Replace(MapModesDefine, "", StringComparison.Ordinal) + MapModesDefine + OwnLightsDefine, cull);
+        FieldVariant(forms.Replace(SolidDefine, "", StringComparison.Ordinal).Replace(MapModesDefine, "", StringComparison.Ordinal) + MapModesDefine + OwnLightsDefine, cull);
 
     /// <summary>Whether <paramref name="m"/> draws in a field form with a colour of its own (not the shimmer offset, a shadow
     /// caster or one in the own-lights form already).</summary>
@@ -1708,7 +1709,7 @@ public sealed partial class ModelBuilder
     /// <summary>The code of the forms a placed character material takes, dyed or not, for the shader check (the lamp shadow and culling lines meet no dye line).</summary>
     internal static IEnumerable<(string Name, string Code)> CharacterFieldForms()
     {
-        foreach (var forms in new[] { "", "#define BLEND\n", "#define BLEND\n#define ADD\n", "#define BLEND\n#define FADE\n", "#define BLEND\n#define ADD\n#define FADE\n" })
+        foreach (var forms in new[] { "", SolidDefine, "#define BLEND\n", "#define BLEND\n#define ADD\n", "#define BLEND\n#define FADE\n", "#define BLEND\n#define ADD\n#define FADE\n" })
             foreach (var kind in new[] { "#define CHARACTER\n", "#define CHARACTER\n#define DYE\n" })
                 foreach (var use in new[] { "", "#define CASTER\n", MapModesDefine, MapModesDefine + "#define CASTER\n", MapModesDefine + OwnLightsDefine })
                     yield return ($"field {(forms + kind + use).Replace("#define ", "").Replace('\n', ' ')}", FieldVariant(forms + kind + use, null).Code);
@@ -1734,6 +1735,11 @@ public sealed partial class ModelBuilder
     internal static bool HasMapModes(ShaderMaterial field) =>
         field.Shader is { } s && fieldForms.TryGetValue(s, out var forms) && forms.Contains(MapModesDefine);
 
+    /// <summary>The define of field_lit's form for an opaque mesh without an alpha test, most of a field's: it leaves out the
+    /// discard, whose being in a shader alone makes every depth and shadow draw run the material and the card write each
+    /// draw's depth after it. The picture is the same.</summary>
+    internal const string SolidDefine = "#define SOLID\n";
+
     /// <summary>The field shader for a NiAlphaProperty: opaque, blended, or additive (destination factor ONE), with the mesh's culling.
     /// An unblended alpha property with dest ONE draws opaque here, height fog included, where the client's bAdditive reads
     /// the dest alone (NiStandardMaterial.cpp:692); no Map or Item mesh has one, so no variant.</summary>
@@ -1743,7 +1749,7 @@ public sealed partial class ModelBuilder
         // a shimmer mesh draws the heat shimmer's offset instead of its colour (field_lit SHIMMER, ms2_shimmer.gdshaderinc)
         if (m.Shimmer) return FieldVariant("#define SHIMMER\n" + FieldModes(m), cull);
         var kind = CharacterDefines(m) + FieldModes(m);
-        if (!m.AlphaBlendOn) return FieldVariant(kind, cull);
+        if (!m.AlphaBlendOn) return FieldVariant(m.AlphaTests ? kind : SolidDefine + kind, cull);
         return FieldVariant((((m.AlphaFlags >> 5) & 15) == 0 ? "#define BLEND\n#define ADD\n" : "#define BLEND\n") + kind, cull);
     }
 

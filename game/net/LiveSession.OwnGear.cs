@@ -22,7 +22,7 @@ public sealed partial class LiveSession
         if (RemoteLayer.GearPrepOff || player == null || !IsInstanceValid(player)) return false;
         var dresser = Look.PlayerLook.ApplierOf(player.Visual);
         bool held = ownGearPrep != null;
-        var prep = OwnLook() == null ? null : dresser?.PrepareChange(player.Visual, OwnWornWithGear(), OwnHeld(), EquipApplier.InBattleStance(player.Visual));
+        var prep = OwnLook() == null ? null : dresser?.PrepareChange(player.Visual, OwnWornWithGear(), OwnHeld(), EquipApplier.InBattleStance(player.Visual), first: true);
         if (held)
         {
             ownGearDresser.Drop(ownGearPrep);   // after the new one listed what both need
@@ -31,7 +31,7 @@ public sealed partial class LiveSession
         (ownGearPrep, ownGearDresser) = (prep, dresser);
         if (prep == null && !held) return false;
         if (force is { } slot && !ownGearForced.Contains(slot)) ownGearForced.Add(slot);
-        if (prep != null && !dresser.Advance(prep, false)) { if (!held) OwnGearHeld++; return true; }
+        if (prep != null && (RemoteLayer.GearPrepPaused || !dresser.Advance(prep, false))) { if (!held) OwnGearHeld++; return true; }
         DressOwnGear();
         return true;
     }
@@ -40,7 +40,7 @@ public sealed partial class LiveSession
     void TakeOwnGear()
     {
         if (player != null && IsInstanceValid(player) && Look.PlayerLook.ApplierOf(player.Visual) == ownGearDresser
-            && !ownGearDresser.Advance(ownGearPrep, false) && ownGearPrep.Ms < RemoteLayer.GearHoldMs) return;
+            && (RemoteLayer.GearPrepPaused || !ownGearDresser.Advance(ownGearPrep, false)) && ownGearPrep.Ms < RemoteLayer.GearHoldMs) return;
         DressOwnGear();
     }
 

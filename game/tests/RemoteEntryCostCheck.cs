@@ -70,10 +70,10 @@ public partial class RemoteEntryCostCheck : Node3D
 
     async System.Threading.Tasks.Task Guarded()
     {
-        try { SetUp(); if (Watch) await Rules(); else if (Crowd) await Crowds(); else if (Compare && Mounts) await RidePictures(); else if (Compare) await Pictures(); else if (Mounts) await GetOn(); else await Run(); }
+        try { SetUp(); if (Watch) await Rules(); else if (Ready) await Arrive(); else if (Crowd) await Crowds(); else if (Compare && Mounts) await RidePictures(); else if (Compare) await Pictures(); else if (Mounts) await GetOn(); else await Run(); }
         catch (Exception ex) { fails.Add($"run: {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}"); }
         foreach (var f in fails) GD.PrintErr("FAIL " + f);
-        string what = Watch ? "remote entry" : Mounts ? "remote ride on" : "remote entry cost";
+        string what = Ready ? "models ready" : Watch ? "remote entry" : Mounts ? "remote ride on" : "remote entry cost";
         GD.Print(fails.Count == 0 ? $"{what}: ALL OK" : $"{what}: {fails.Count} failed");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
