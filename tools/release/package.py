@@ -13,14 +13,19 @@ denoiser-setup/ folder: our scripts that fetch NVIDIA's DLSS SDK on the player's
 Reconstruction plugin (docs/dlss-ray-reconstruction.md), with the plugin source. No NVIDIA file goes in. A Linux
 package also holds the webview/ folder when MS2_WEBHOST names a built page renderer (engine/webhost/build.sh): the
 renderer, its CEF pin and setup-webview.sh, which fetches CEF on the player's machine for the optional in-client web
-pages. No CEF file goes in. For Android the result is <out dir>/MS2Godot-<short sha>-android-arm64-unsigned.apk: the export's APK
-with LICENSE.txt and THIRD-PARTY-NOTICES.txt in its assets/licences/ folder, for tools/release/sign-apk.sh. Prints the archive path. tools/release/package-check.py checks the result.
+pages. No CEF file goes in. Every package holds the two files of the game's update of itself (tools/release/update_pack.py): the
+switch pack and MS2Godot-files.txt, the list of all its files. The list names the repository only when MS2_RELEASE_REPOSITORY
+does (owner/name; set by the release job alone, .github/workflows/client.yml): only such a package looks for a new version by
+itself and can install one. For Android the result is <out dir>/MS2Godot-<short sha>-android-arm64-unsigned.apk: the export's APK
+with LICENSE.txt and THIRD-PARTY-NOTICES.txt in its assets/licences/ folder and a list of these two in assets/, for tools/release/sign-apk.sh. Prints the archive path. tools/release/package-check.py checks the result.
 copy-scripts puts tools/android/copy-game-files.bat and .sh into <out dir>, for the release that carries the APK: a player
 copies the game files with them and needs nothing else of this repository. Each gets the line ends of its system.
 """
+import hashlib
 import io
 import os
 import shutil
+import subprocess
 import sys
 import tarfile
 import zipfile
@@ -39,6 +44,8 @@ checked against a pinned SHA-256) into the game's user folder. It needs a system
 namespaces (Chromium's sandbox); the pages never run without the sandbox. webview/setup-webview.sh --uninstall removes
 it again."""
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import update_pack  # noqa: E402
 REPO = os.path.dirname(os.path.dirname(HERE))
 # denoiser-setup/: engine/denoiser files, same relative layout so build.sh runs unchanged. The list is the allow-list of
 # tools/release/package-check.py (DENOISER_SETUP); the scripts are programs.
@@ -52,6 +59,27 @@ COPY_SCRIPTS = {"copy-game-files.bat": b"\r\n", "copy-game-files.sh": b"\n"}
 WEBVIEW_SETUP = ["cef-pin.txt", "setup-webview.sh"]
 
 
+def release_repository():
+    """The repository whose release job makes this package, None anywhere else."""
+    return os.environ.get("MS2_RELEASE_REPOSITORY") or None
+
+
+def commit_time(sha):
+    """When the commit was made, None for a name git does not know (a trial package)."""
+    r = subprocess.run(["git", "-C", REPO, "show", "-s", "--format=%ct", sha + "^{commit}"], capture_output=True, text=True)
+    return int(r.stdout) if r.returncode == 0 and r.stdout.strip().isdigit() else None
+
+
+def listed(sha, files, texts, programs):
+    """MS2Godot-files.txt for (path on disk, path in the package) and the texts made here."""
+    rows = []
+    for full, rel in files:
+        with open(full, "rb") as f:
+            rows.append((rel, os.path.getsize(full), hashlib.file_digest(f, "sha256").hexdigest(), rel in programs))
+    rows += [(k, len(v), hashlib.sha256(v).hexdigest(), False) for k, v in texts.items()]
+    return update_pack.list_text(f"client-{sha}", rows, release_repository(), commit_time(sha)).encode("ascii")
+
+
 def android(export, out, sha):
     apk = os.path.join(export, "MS2Godot.apk")
     if not os.path.isfile(apk):
@@ -62,8 +90,12 @@ def android(export, out, sha):
     shutil.copyfile(apk, path)
     # added behind the export's files, which keep their places (the libraries are aligned)
     with zipfile.ZipFile(path, "a", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        z.write(os.path.join(REPO, "LICENSE"), "assets/licences/LICENSE.txt")
-        z.write(os.path.join(HERE, "THIRD-PARTY-NOTICES.txt"), "assets/licences/THIRD-PARTY-NOTICES.txt")
+        own = [(os.path.join(REPO, "LICENSE"), "licences/LICENSE.txt"),
+               (os.path.join(HERE, "THIRD-PARTY-NOTICES.txt"), "licences/THIRD-PARTY-NOTICES.txt")]
+        for full, rel in own:
+            z.write(full, "assets/" + rel)
+        # an app is not updated by itself; the list only says whose build it is
+        z.writestr("assets/" + update_pack.LIST, listed(sha, own, {}, ()))
     print(path)
     return 0
 
@@ -133,6 +165,15 @@ def main():
                 print(f"package.py: {full}: missing", file=sys.stderr)
                 return 1
             setup.append((full, f"webview/{rel}"))
+    programs = set()
+    for full, rel in files:
+        with open(full, "rb") as f:
+            if platform == "linux" and f.read(4) == b"\x7fELF" and not rel.endswith(".so"):
+                programs.add(rel)
+    if platform == "linux":
+        programs.update(rel for _, rel in setup if rel.endswith((".sh", "/ms2-webhost")))
+    texts[update_pack.SWITCH] = update_pack.switch_pack()
+    texts[update_pack.LIST] = listed(sha, files + setup, texts, programs)
     os.makedirs(out, exist_ok=True)
     if platform == "windows":
         path = os.path.join(out, name + ".zip")
@@ -147,21 +188,19 @@ def main():
         path = os.path.join(out, name + ".tar.xz")
         with tarfile.open(path, "w:xz") as t:
             for full, rel in files:
-                with open(full, "rb") as f:
-                    program = f.read(4) == b"\x7fELF" and not rel.endswith(".so")
                 ti = t.gettarinfo(full, f"{name}/{rel}")
                 ti.uid = ti.gid = 0
                 ti.uname = ti.gname = ""
                 # Godot's export copies the .NET folder without the executable bits; the programs in it (createdump,
                 # crossgen2) get them back here, so a read-only install can still run the per-install compile
-                ti.mode = 0o755 if program else 0o644
+                ti.mode = 0o755 if rel in programs else 0o644
                 with open(full, "rb") as f:
                     t.addfile(ti, f)
             for full, rel in setup:
                 ti = t.gettarinfo(full, f"{name}/{rel}")
                 ti.uid = ti.gid = 0
                 ti.uname = ti.gname = ""
-                ti.mode = 0o755 if rel.endswith((".sh", "/ms2-webhost")) else 0o644
+                ti.mode = 0o755 if rel in programs else 0o644
                 with open(full, "rb") as f:
                     t.addfile(ti, f)
             for k, v in texts.items():

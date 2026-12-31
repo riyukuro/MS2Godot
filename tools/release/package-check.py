@@ -37,6 +37,8 @@ permissions the client needs, the version of the commit (with --repo), and, with
 else; without it, not signed. Our own code there carries the pinned niftools nif.xml and its GPL-3.0 licence: an app has no nifxml/ folder.
 The two scripts that lie beside the APK, copy-game-files.bat and .sh, have the line ends of their system, name no folder of a
 developer's machine, and neither fetch anything nor take anything off the phone.
+--package also asks for the two files of the game's update of itself (tools/release/update_pack.py): the switch pack as that script
+makes it, and the list MS2Godot-files.txt, which names every file of the package with its size and SHA-256 and nothing else.
 --package also asks for the licence files the release archive carries. Exit code 0 when every path passes, 1 when one
 does not (each finding is printed), 2 on a usage error.
 """
@@ -53,6 +55,9 @@ import sys
 import tarfile
 import zipfile
 import zlib
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import update_pack  # noqa: E402
 
 # --- what we ship -----------------------------------------------------------------------------------------------------
 # package root: the export's executables and pack, the licence files, and the .NET folder the export makes
@@ -379,6 +384,23 @@ def truetype(head):
     return 1 <= tables <= 64 and search == 16 * (1 << (tables.bit_length() - 1))
 
 
+def list_findings(text, files):
+    """What is wrong with a package's own list. files: {path: Entry}, or for the APK those the list is to name."""
+    read = update_pack.read_list(text.decode("ascii", "replace"))
+    if read is None or not re.fullmatch(r"client-[0-9a-f]{7,40}", read[0]) or read[1] and not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", read[1]):
+        return [f"{update_pack.LIST}: not a list of files"]
+    listed = read[2]
+    if read[1] and not read[3]:
+        return [f"{update_pack.LIST}: a release's list without the time of its commit"]
+    bad = [f"{update_pack.LIST}: names {n}, which is not in the package" for n in sorted(set(listed) - set(files))]
+    bad += [f"{update_pack.LIST}: does not name {n}" for n in sorted(set(files) - set(listed))]
+    for n in sorted(set(listed) & set(files)):
+        size, sha, _ = listed[n]
+        if files[n].size != size or hashlib.sha256(files[n].data()).hexdigest() != sha:
+            bad.append(f"{update_pack.LIST}: another size or SHA-256 for {n}")
+    return bad
+
+
 def check(path, platform, package, tracked, expected=None):
     """(findings, number of files) of an export folder or archive. tracked: the files of game/ (a pack entry must be one of
     them); expected: {name: contents} of the entries the pack must hold (predict_pack)."""
@@ -412,7 +434,7 @@ def check(path, platform, package, tracked, expected=None):
         parts = e.path.split("/")
         name = parts[-1]
         if len(parts) == 1:
-            ok = name in ROOT[platform] or (package and name in LICENCES)
+            ok = name in ROOT[platform] or (package and name in [*LICENCES, update_pack.SWITCH, update_pack.LIST])
         elif package and parts[0] == DENOISER_DIR and "/".join(parts[1:]) in DENOISER_SETUP:
             ok = True
         elif package and parts[0] == NIFXML_DIR and len(parts) == 2 and name in NIFXML_FILES:
@@ -468,7 +490,7 @@ def check(path, platform, package, tracked, expected=None):
             *[f"{data_dir}/crossgen2/{n}" for n in CROSSGEN2_NEED[platform]]]
     need += [n for n in need_named if n not in need]
     if package:
-        need += LICENCES + [f"{DENOISER_DIR}/{f}" for f in DENOISER_SETUP] + [f"{NIFXML_DIR}/{f}" for f in NIFXML_FILES]
+        need += [*LICENCES, update_pack.SWITCH, update_pack.LIST] + [f"{DENOISER_DIR}/{f}" for f in DENOISER_SETUP] + [f"{NIFXML_DIR}/{f}" for f in NIFXML_FILES]
     webview = [f"{WEBVIEW_DIR}/{f}" for f in WEBVIEW]
     if any(n in seen for n in webview):   # the web pages' folder is optional, but whole
         need += webview
@@ -488,6 +510,12 @@ def check(path, platform, package, tracked, expected=None):
             if not all(" ".join(n.split()) in text for n in phrases):
                 bad.append(f"THIRD-PARTY-NOTICES.txt: no {part} licence text (linked into the build)")
     bad += [f"{n}: missing" for n in need if n not in seen]
+    if package:
+        named = {e.path: e for e in es if e.path in seen}
+        if update_pack.SWITCH in named and named[update_pack.SWITCH].data() != update_pack.switch_pack():
+            bad.append(f"{update_pack.SWITCH}: not the pack tools/release/update_pack.py makes")
+        if update_pack.LIST in named:
+            bad += list_findings(named.pop(update_pack.LIST).data(), named)
     # the compiler must run where the package runs: a Windows export made on Linux ships the Linux compiler
     other = f"{data_dir}/crossgen2/" + ("crossgen2" if platform == "windows" else "crossgen2.exe")
     if other in seen:
@@ -625,6 +653,8 @@ APK_NIFXML_IN = APK_DOTNET + "MS2Godot.dll"
 APK_DOTNET_EXTRA = [".dotnet-publish-manifest", "libSystem.Security.Cryptography.Native.Android.jar"]
 # the licence files tools/release/package.py puts in
 APK_LICENCES = ["assets/licences/LICENSE.txt", "assets/licences/THIRD-PARTY-NOTICES.txt"]
+# and whose build it is (update_pack.py): a list of these two
+APK_LIST = "assets/" + update_pack.LIST
 # what only the Android build brings in: name -> phrases of its licence text that must be in the notices
 LINKED_NOTICE_ANDROID = {
     "Apache 2.0 (AndroidX, Kotlin, Swappy)": [
@@ -879,6 +909,8 @@ def apk_findings(path, package, tracked, expected=None, version=None):
         elif name in APK_LICENCES:
             if name.endswith("NOTICES.txt"):
                 notices = " ".join(body().decode("utf-8", "replace").split())
+        elif name == APK_LIST:
+            bad += [f"assets/{x}" for x in list_findings(body(), {n[len("assets/"):]: Entry(n, z.getinfo(n).file_size, lambda _, n=n: z.read(n)) for n in APK_LICENCES if n in names})]
         elif match(name, APK_TEMPLATE):
             if name.endswith((".dex", ".bin")) and head.startswith(tuple(GAME_MAGIC)):
                 bad.append(f"{name}: starts like a game file ({head[:8]!r})")
@@ -929,7 +961,7 @@ def apk_findings(path, package, tracked, expected=None, version=None):
         bad += [f"assets/{CLASS_LIST}: {why}" for why in class_list_missing(listed, expected)]
     bad += [f"{n}: missing" for n in ["AndroidManifest.xml", "classes.dex", "resources.arsc", "assets/assets.sparsepck", "assets/project.binary",
                                       *[f"lib/{APK_ABI}/{n}" for n in APK_LIB_NEED], *[APK_DOTNET + n for n in OURS],
-                                      *(APK_LICENCES if package else [])] if n not in seen]
+                                      *([*APK_LICENCES, APK_LIST] if package else [])] if n not in seen]
     named = deps_assets(deps) if deps is not None else None
     if named is not None:
         bad += [f"{APK_DOTNET}{n}: not named in MS2Godot.deps.json (not made by the publish)" for n in sorted(dotnet - named)]

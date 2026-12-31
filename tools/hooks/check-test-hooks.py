@@ -27,6 +27,7 @@ CALLS_OK = {
     "game/scripts/Settings.cs": {"GetEnvironmentVariable", "GetCmdlineArgs", "GetCmdlineUserArgs"},  # the generic Get(env) of the player settings; the client's -env:<type>
     "game/scripts/Precompiled.cs": {"GetEnvironmentVariable"},       # MS2_R2R
     "game/scripts/UiCode.cs": {"GetEnvironmentVariable"},            # MS2_GC_LATENCY, MS2_GC_COMPACT_ON_LOAD
+    "game/scripts/GameUpdate.cs": {"GetEnvironmentVariable", "SetEnvironmentVariable"},  # MS2_UPDATE_AGAIN: a client tells the one it starts in its place
     "game/scripts/FileCacheStart.cs": {"GetEnvironmentVariable"},    # MS2_FILE_CACHE
     "game/scripts/GameOptions.cs": {"GetCmdlineUserArgs"},           # --options-file, --language
     "game/scripts/EngineNeeds.cs": {"GetCmdlineUserArgs"},           # --engine-check
@@ -40,7 +41,7 @@ CALLS_OK = {
 # names a player or a packager may set (the file's own literal reads them), allowed in any file
 NAMES_OK = {
     "MS2_DATA", "MS2_NIFXML", "MS2_NATIVE_POSES", "MS2_FILE_CACHE", "MS2_NATIVE_MESHES", "MS2_NATIVE_PLAYER_POSES", "MS2_DRAW_TABLES", "MS2_RT_SHADOWS", "MS2_RT_AO", "MS2_ANISOTROPIC", "MS2_SCREEN_AA", "MS2_TEXTURE_DETAIL", "MS2_RENDERER", "MS2_SHADOW_QUALITY", "MS2_FSR", "MS2_FSR_SHARPNESS", "MS2_DAY_NIGHT", "MS2_NIGHT_BRIGHTNESS", "MS2_LAMP_SHADOWS", "MS2_PATH_TRACING", "MS2_PT_RAY_RECONSTRUCTION", "MS2_PT_RR_UPSCALE", "MS2_R2R", "MS2_GC_LATENCY", "MS2_GC_COMPACT_ON_LOAD", "MS2_UICACHE", "MS2_CACHE_GROUP",
-    "--options-file", "--language", "--targetos", "--targetarch", "--engine-check", "--rendering-method",
+    "MS2_UPDATE_AGAIN", "--options-file", "--language", "--targetos", "--targetarch", "--engine-check", "--rendering-method",
     "MS2_PT_EFFECT_GLOW", "MS2_DAMAGE_TEXT_SCALE", "MS2_COLOUR_BLIND", "MS2_SCREENSHOT_PNG", "MS2_SCREENSHOT_DETAILS", "MS2_SCREENSHOT_MAP_NAME", "MS2_SCREENSHOT_SHIFT_NO_UI", "MS2_AOE_TELEGRAPH_PROJECTION",
     "MS2_HDR_OUTPUT", "MS2_HDR_PEAK_NITS", "MS2_HDR_PAPER_WHITE_NITS", "MS2_UI_NATIVE_RES",
     "MS2_CAMERA_SHAKE_STRENGTH",

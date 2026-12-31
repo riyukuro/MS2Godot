@@ -447,6 +447,10 @@ public class PoolThreadEngineCallTests
             "whether Linux's speech service answers: libspeechd loaded, one connection opened and closed (native calls that touch no " +
             "engine object); the main thread reads the answer from the task (ServiceVoices) and makes the engine's own calls, so one " +
             "left at the quit asks nothing of the engine"),
+        new("scripts/GameUpdate.cs", "Task.Run(() => Swap(quiet, token))", null,
+            "the new version's files into their place: renames and copies through Ms2.Formats.Update, lines through EngineCalls.Print/Warn; the quit cancels it and waits for the file it is at"),
+        new("scripts/GameUpdate.cs", "Task.Run(() => GetAsync(tag, repository, loopback, token))", null,
+            "the download the player asked for, its check and unpacking: HTTPS, files and one xz process in Ms2.Formats.Update, lines through EngineCalls.Print/Warn; the banner reads its state each frame; the quit cancels it and waits"),
         new("scripts/UpdateCheckHost.cs", "Task.Run(() => RunCheckOffThread(", null,
             "daily GitHub release update check: plain HTTPS GET and JSON/cache read/write in Ms2.Formats outside the gate, then stores result in a volatile holder and runs CallDeferred back to CheckCompleted under EngineCalls.Gate while EngineCalls.Closed is unset"),
         new("ui/UiAssets.cs", "f.GetHeight(16)", "EngineCalls.Gate",
