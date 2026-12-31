@@ -463,8 +463,8 @@ public sealed class ChatWindow : IChatView, IDrawnWindow
 
     public void MouseMove(double x, double y)
     {
-        (mouseX, mouseY) = (x, y);
         if (resizing) y += DragHandle(x, y);       // the rest lights up under it all the same
+        (mouseX, mouseY) = (x, y);
         if (Field?.Dragging == true) Field.Drag(x - FieldRect.X - 2);
         if (Log.Scroll.Dragging) Log.Scroll.Drag(y);
         SetHover(HitTest(x, y));
