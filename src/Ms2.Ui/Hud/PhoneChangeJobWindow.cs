@@ -13,7 +13,7 @@ public sealed class PhoneChangeJobWindow : PhoneProgressWindow
     const int IconWide = 79, IconHigh = 91, Jobs = 11, Columns = 2;
 
     /// <summary>The symbol's labels: "_101", "_201" and so on; the last job's lacks the line.</summary>
-    static string IconFor(int job) => IconOf + (job / 100 < Jobs ? "_" : "") + Id(job);
+    static string IconFor(int job) => IconOf + (job / 100 < Jobs ? "_" : "") + Id(job) + ":all";
     static bool HasIcon(int job) => job % 100 == 1 && job / 100 is >= 1 and <= Jobs;
     public static readonly string[] Pictures = Enumerable.Range(1, Jobs).Select(n => IconFor(n * 100 + 1)).ToArray();
 

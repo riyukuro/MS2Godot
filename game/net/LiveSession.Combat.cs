@@ -5450,8 +5450,13 @@ public partial class LiveSession
                 // wait is wall-clock time, so the 10 s it had ran out before the window came up (it showed and hid later)
                 await until(() => hud.ChangeJobEffectUp, 60 * 45);
                 bool up = hud.ChangeJobEffectUp;
-                GD.Print($"live: combat {step}: window up {up} {Time.GetTicksMsec() - sentAt} ms after the command");
-                await frames(60); Shot("jobchange-effect.png");
+                ulong took = Time.GetTicksMsec() - sentAt;
+                GD.Print($"live: combat {step}: window up {up} {took} ms after the command");
+                foreach (int ms in new[] { 600, 1500 })     // by the clock: the frames behind the job change are long ones
+                {
+                    ulong due = sentAt + took + (ulong)ms;
+                    await until(() => Time.GetTicksMsec() >= due, ms); Shot($"jobchange-effect-{ms}.png");
+                }
                 await until(() => !hud.ChangeJobEffectUp, 60 * 20);
                 GD.Print($"live: combat {step}: pc effects {live.JobChangeEffects - effects0}, window up {up}, hidden {!hud.ChangeJobEffectUp}");
                 Check("the job change plays the changeJobs effect on the own pc", live.JobChangeEffects > effects0);

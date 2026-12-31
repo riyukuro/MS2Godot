@@ -578,7 +578,7 @@ public sealed partial class PhoneGuildWindow
 
     void ShowCup()
     {
-        string sign = CupSign + Id(CupGrade(Guild.RatingGrade));
+        string sign = CupSign + Id(CupGrade(Guild.RatingGrade)) + ":all";
         int top = Head(Plain(GradeLabel), Plain(Guild.TextOf("rating")), sign, Kit.Font.Shape(sign) is > 0 and var shape ? shape : 1);
         var inform = Tick("inform", T("$s_guild_championship_notify_matching"), Guild.InformArena, Guild.PickInform);
         var grades = new PhoneKit.Cell("cup grades", T("$s_guild_championship_grade_tooltip"), ShowGrades);

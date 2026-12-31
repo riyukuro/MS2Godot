@@ -32,9 +32,17 @@ public sealed partial class ChangeJobEffectCanvas : NativeWindowCanvas
     /// <summary>All its pictures, of every job.</summary>
     public static void Ask(NativePictures pics) => NoticeFilm.Ask(pics, Symbol, Rules);
 
-    /// <summary>The state with the job's sign. The last job's lacks the line the others begin with: the movie never finds it and shows the
-    /// first job's sign.</summary>
-    string LookOf(string clip) => film.Has(clip, "_" + part.Job) ? "_" + part.Job : film.Has(clip, part.Job.ToString()) ? part.Job.ToString() : null;
+    /// <summary>The last job by its second rank, and what the movie calls its sign: two figures changed places there, so the movie never
+    /// finds it and shows the first job's sign.</summary>
+    const int LastJob = 1101;
+    const string SignOfLast = "_1011";
+
+    /// <summary>The state with the job's sign.</summary>
+    string LookOf(string clip)
+    {
+        string own = "_" + part.Job;
+        return film.Has(clip, own) ? own : part.Job == LastJob && film.Has(clip, SignOfLast) ? SignOfLast : null;
+    }
 
     /// <summary>The clips of the job that have no sign of it; null for none (checks).</summary>
     internal string WithoutSign => film == null ? "any clip" : string.Join(", ", Array.FindAll(OfTheJob, c => LookOf(c) == null)) is { Length: > 0 } clips ? clips : null;
