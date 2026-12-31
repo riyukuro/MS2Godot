@@ -87,6 +87,15 @@ public class ServerWindowReaderTests
         yield return Case("a name twice in an unknown field", """{"title":"t","later":{"a":1,"a":2}}""");
         yield return Case("17 deep", """{"title":"t","later":""" + new string('[', 16) + new string(']', 16) + "}");
         yield return Case("a control character", """{"title":"a\u0007"}""");
+        yield return Case("an empty title", """{"title":""}""");
+        yield return Case("a title of spaces", """{"title":" \u00a0\u3000\n"}""");
+        yield return Case("a title of a character without a width", """{"title":"\u200b"}""");
+        yield return Case("a filler for a letter", """{"title":"\u3164"}""");
+        yield return Case("an empty pattern", """{"title":"\u2800"}""");
+        yield return Case("a blank text of a button", Parts("""{"part":"buttons","id":"b","buttons":[{"id":"a","text":" "}]}"""));
+        yield return Case("a blank tab", """{"title":"t","tabs":[{"id":"a","title":"\u200b "}]}""");
+        yield return Case("a blank option", Parts("""{"part":"choice","id":"c","options":[{"id":"a","text":"a"},{"id":"b","text":""}]}"""));
+        yield return Case("a style that is none", Parts("""{"part":"text","text":"a","style":5}"""));
         yield return Case("a tab character", """{"title":"a\tb"}""");
         yield return Case("a turn of the writing", """{"title":"a\u202eb"}""");
         yield return Case("half a pair", """{"title":"a\ud800"}""");
@@ -142,6 +151,11 @@ public class ServerWindowReaderTests
     public void WhatThePageForbidsDoesNotRead(string json) => Assert.Throws<InvalidDataException>(() => Read(json));
 
     /// <summary>What a later page may add: a field is skipped, a part is left out, a needed part closes the window.</summary>
+    /// <summary>Only what a player must see to know what a window or a press is needs something to see: a player's name in a table may be anything.</summary>
+    [Test]
+    public void ABlankCellReads() =>
+        Assert.That(Read(Parts("""{"part":"table","columns":[{"title":""}],"rows":[{"id":"a","cells":[""]},{"id":"b","cells":["\u200b"]}]}""")).Parts, Has.Count.EqualTo(1));
+
     [Test]
     public void ALaterServerStillOpensAWindow()
     {

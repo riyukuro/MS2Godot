@@ -50,7 +50,7 @@ Every part has `part`, its kind, and may have an `id`. A part that is changed la
 
 | Kind | Fields |
 |---|---|
-| `text` | `text`; `style`: `normal` (default), `heading` or `small` |
+| `text` | `text`; `style`: `normal` (default), `heading` or `small`; another name is drawn as `normal` |
 | `picture` | `picture`; `text` under it, optional |
 | `items` | `items`: up to 8 item cells `{ "item": id, "rank": 1, "count": 1 }`. Each has the game's own item tooltip. |
 | `bar` | `value`, `of`; `text` before it, optional. The numbers stand on the bar. |
@@ -207,7 +207,7 @@ the window that went, so a server has at most two open: the one shown and the on
 | Body, unpacked | 65536 bytes, 16 levels deep |
 | Parts | 40 in `parts` and in each tab |
 | Rows | 200 in the window |
-| Texts | 40 characters for a title, tab, column or button, 500 for any other; a character outside the basic plane counts as one. A text from the game or a pack is cut there. |
+| Texts | 40 characters for a title, tab, column or button, 500 for any other; a character outside the basic plane counts as one. A text from the game or a pack is cut there. The title of a window, a tab or a menu entry and the text of a button or an option need something to see: not only spaces or characters without a picture. |
 | Names | 64 characters for a `key` with up to 8 `args`, 200 of `a-z`, `0-9`, `_`, `-`, `.` and `/` for a pack's picture |
 | Numbers and choices | 20 in the window |
 | Values | 0 to 9007199254740991, a cost from 1 |

@@ -34,7 +34,7 @@ public static class WindowReader
             var entries = new List<(string, ServerText)>();
             var seen = new HashSet<string>();
             foreach (var e in Objects(tree, "entries", WindowLimits.MenuEntries, needed: true))
-                entries.Add((Fresh(IdOf(e), seen), Text(e, "title", WindowLimits.ShortText, needed: true)));
+                entries.Add((Fresh(IdOf(e), seen), Seen(e, "title", WindowLimits.ShortText)));
             return entries;
         });
     }
@@ -80,7 +80,7 @@ public static class WindowReader
 
         public WindowDescription Window(JsonObject o)
         {
-            var title = Text(o, "title", WindowLimits.ShortText, needed: true);
+            var title = Seen(o, "title", WindowLimits.ShortText);
             string lacks = null;
             foreach (var need in Array(o, "needs", WindowLimits.PartsEach))
             {
@@ -90,7 +90,7 @@ public static class WindowReader
             var parts = Parts(o);
             var tabs = new List<ServerTab>();
             foreach (var t in Objects(o, "tabs", WindowLimits.Tabs))
-                tabs.Add(new(Fresh(IdOf(t), ids), Text(t, "title", WindowLimits.ShortText, needed: true), Parts(t)));
+                tabs.Add(new(Fresh(IdOf(t), ids), Seen(t, "title", WindowLimits.ShortText), Parts(t)));
             int first = 0;
             if (o["tab"] is { } tab && (first = tabs.FindIndex(t => t.Id == String(tab))) < 0) throw Bad("a first tab that is not there");
             var foot = Buttons(o, WindowDescription.FootName, WindowLimits.Foot);
@@ -117,12 +117,13 @@ public static class WindowReader
             switch (kind)
             {
                 case "text":
-                    return new ServerPart.Words(id, Text(o, "text", WindowLimits.LongText, needed: true), String(o["style"]) switch
+                    return new ServerPart.Words(id, Text(o, "text", WindowLimits.LongText, needed: true), o["style"] is { } style ? String(style) switch
                     {
+                        null => throw Bad("a style that is no name"),
                         "heading" => ServerPart.TextStyle.Heading,
                         "small" => ServerPart.TextStyle.Small,
-                        _ => ServerPart.TextStyle.Normal,
-                    });
+                        _ => ServerPart.TextStyle.Normal,       // a later server's: the text is what counts
+                    } : ServerPart.TextStyle.Normal);
                 case "picture":
                     return new ServerPart.Image(id, Picture(o, needed: true), Text(o, "text", WindowLimits.LongText));
                 case "items":
@@ -161,7 +162,7 @@ public static class WindowReader
                     foreach (var r in Rows(o))
                     {
                         var cells = new List<ServerText>();
-                        foreach (var cell in Array(r, "cells", WindowLimits.Columns, needed: true)) cells.Add(Text(cell, WindowLimits.LongText, 0));
+                        foreach (var cell in Array(r, "cells", WindowLimits.Columns, needed: true)) cells.Add(Text(cell, WindowLimits.LongText));
                         if (cells.Count != columns.Count) throw Bad($"{cells.Count} cells under {columns.Count} columns");
                         table.Add(new(Fresh(IdOf(r), seen), cells, Bool(r, "mark", false)));
                     }
@@ -172,7 +173,7 @@ public static class WindowReader
                     var options = new List<(string Id, ServerText Text)>();
                     var seen = new HashSet<string>();
                     foreach (var x in Objects(o, "options", WindowLimits.Options, needed: true))
-                        options.Add((Fresh(IdOf(x), seen), Text(x, "text", WindowLimits.LongText, needed: true)));
+                        options.Add((Fresh(IdOf(x), seen), Seen(x, "text", WindowLimits.LongText)));
                     if (options.Count < 2) throw Bad("a choice of less than two");
                     int value = 0;
                     if (o["value"] is { } chosen && (value = options.FindIndex(x => x.Id == String(chosen))) < 0) throw Bad("a chosen option that is not there");
@@ -239,7 +240,7 @@ public static class WindowReader
                     : merets ? new(ServerCostKind.Merets, 0, Long(c, "merets", 1), by)
                     : new(ServerCostKind.Item, Int(c, "item", 1, int.MaxValue), Long(c, "count", 1), by);
             }
-            return new(IdOf(o), Text(o, "text", WindowLimits.ShortText, needed: true), Bool(o, "on", true), Text(o, "why", WindowLimits.LongText),
+            return new(IdOf(o), Seen(o, "text", WindowLimits.ShortText), Bool(o, "on", true), Text(o, "why", WindowLimits.LongText),
                 Text(o, "ask", WindowLimits.LongText), cost);
         }
     }
@@ -288,9 +289,22 @@ public static class WindowReader
     static bool IsNameLetter(char c) => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '-' or '.';
 
     static ServerText Text(JsonObject o, string field, int most, bool needed = false) =>
-        o[field] is { } node ? Text(node, most, 0) : needed ? throw Bad($"no {field} where one is needed") : null;
+        o[field] is { } node ? Text(node, most) : needed ? throw Bad($"no {field} where one is needed") : null;
 
-    static ServerText Text(JsonNode node, int most, int deep)
+    // a text by which the player knows what a window, a tab, an option or a button is
+    static ServerText Seen(JsonObject o, string field, int most) =>
+        Text(o, field, most, needed: true) is var text && text is ServerText.Plain { Value: var plain } && Blank(plain) ? throw Bad($"a {field} with nothing to see") : text;
+
+    /// <summary>Whether nothing of a text can be seen: spaces, characters without a width, and the letters that are drawn as nothing.</summary>
+    static bool Blank(string text)
+    {
+        foreach (var rune in text.EnumerateRunes())
+            if (!Rune.IsWhiteSpace(rune) && rune.Value is not (0x115F or 0x1160 or 0x2800 or 0x3164 or 0xFFA0)
+                && Rune.GetUnicodeCategory(rune) is not (UnicodeCategory.Format or UnicodeCategory.Control or UnicodeCategory.NonSpacingMark or UnicodeCategory.OtherNotAssigned)) return false;
+        return true;
+    }
+
+    static ServerText Text(JsonNode node, int most)
     {
         if (node is JsonValue) return new ServerText.Plain(Plain(String(node) ?? throw Bad("a text that is none"), most));
         var o = node as JsonObject ?? throw Bad("a text that is none");
@@ -298,7 +312,7 @@ public static class WindowReader
         {
             string name = Name(key);
             var args = new List<ServerText>();
-            foreach (var arg in Array(o, "args", WindowLimits.Args)) args.Add(Text(arg, WindowLimits.LongText, deep + 1));
+            foreach (var arg in Array(o, "args", WindowLimits.Args)) args.Add(Text(arg, WindowLimits.LongText));
             return new ServerText.Key(name, args);
         }
         if (o["item"] != null) return new ServerText.Item(Int(o, "item", 1, int.MaxValue));
