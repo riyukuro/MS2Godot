@@ -306,6 +306,11 @@ public partial class ItemTooltipLookCheck : Node
             UiHost.Tooltips.Call("destroyTooltip", new object[] { id });
             await Frames(2);
         }
+        if (Ms2Godot.Ui.Native.NativePictures.InFrame is { Count: > 0 } made)
+        {
+            failed++;
+            GD.PrintErr("item tooltip look: frames flattened or read what no worker was asked for: " + string.Join(", ", made));
+        }
         GD.Print($"item tooltip look: {ran} samples, {native} drawn without the movie, {(failed == 0 ? "ok" : failed + " failed")}");
         GetTree().Quit(failed == 0 ? 0 : 1);
     }

@@ -103,6 +103,8 @@ public sealed class ItemTooltipLayout
         ChangeRow = "export_common_tooltip_textFieldStat", SuperChat = "export_common_tooltip_preview_superworldchat",
         Film = "export_common_tooltip_video", PackageRow = "export_renderer_itempackage", MergeBand = "export_tooltip_mergeoption_bg",
         Swatch = "common_tooltip_color_desc", PackageList = "export_scrollinglist_b", Market = "export_common_tooltip_market";
+    /// <summary>The sign of an item's kind: this and its number.</summary>
+    public const string KindSign = "tooltip_item_type_";
 
     /// <summary>The width of one column, and of the two sides of the compare tooltip.</summary>
     public const double Column = 402, CompareWidth = 799;
@@ -304,10 +306,10 @@ public sealed class ItemTooltipLayout
     void Head(IReadOnlyDictionary<string, object> d)
     {
         const string K = KindsItem;
-        if (Num(d, "itemKinds") is var kind && kind > 0 && parts.Has("tooltip_item_type_" + Text(kind)))
+        if (Num(d, "itemKinds") is var kind && kind > 0 && parts.Has(KindSign + Text(kind)))
         {
             var (kx, ky) = parts.Place(K, "m_itemKinds");
-            Add(new TipPiece(TipKind.Part, kx, ky) { Symbol = "tooltip_item_type_" + Text(kind) });
+            Add(new TipPiece(TipKind.Part, kx, ky) { Symbol = KindSign + Text(kind) });
         }
         var name = parts.Place(K, "m_nameAndRank");
         Name(d, name.X, name.Y);

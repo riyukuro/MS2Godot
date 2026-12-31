@@ -175,7 +175,13 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     {
         // drawn again by the engine: also when the screen pixels per unit change without the canvas moving
         if (what == NotificationTransformChanged || what == NotificationDraw) { if (Filled && Follow()) DrawAgain(); }
-        else if (what == NotificationVisibilityChanged) { if (Filled && IsVisibleInTree()) Wake(); }
+        else if (what == NotificationVisibilityChanged)
+        {
+            if (!Filled) return;
+            if (!IsVisibleInTree()) { art.Hidden(); return; }
+            art.Shown();
+            Wake();
+        }
         else if (what == NotificationPredelete) Free_();
     }
 
@@ -837,14 +843,21 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
 
     protected internal static NativePicture Only(NativePictures pics, string symbol, string child) => pics.Part(symbol, child, (n, _) => n == child, 0, Transform2D.Identity);
 
-    /// <summary>Asks for the frame each state of a part rests at (<see cref="NativeWindowArt.Start"/>).</summary>
+    /// <summary>Asks for the frame each state of a part rests at (<see cref="NativeWindowArt.Start"/>), and for what
+    /// <see cref="NativePictures.EveryFrame"/> also the frames on the way there and the first one, where it stands before any state.</summary>
     protected static void Rests(NativePictures pics, string symbol, Action<int> get = null)
     {
         var labels = pics.Timeline(symbol).Labels;
         if (labels.Count == 0) { if (get != null) get(0); else pics.Get(symbol, 0); return; }
+        if (pics.EveryFrame) Ask(0);
         foreach (var label in labels.Keys)
         {
-            int frame = pics.State(symbol, label).End;
+            var (first, end) = pics.State(symbol, label);
+            for (int frame = pics.EveryFrame ? first : end; frame <= end; frame++) Ask(frame);
+        }
+
+        void Ask(int frame)
+        {
             if (get != null) get(frame); else pics.Get(symbol, frame);
         }
     }

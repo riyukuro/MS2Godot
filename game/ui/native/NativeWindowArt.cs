@@ -24,15 +24,21 @@ public sealed class NativeWindowArt
     readonly UiAssets assets;
     readonly string movie;
     readonly List<string> files;
+    /// <summary>It stands on the screen for as long as the field: what it reads ahead stays past the first draw, which shows only the
+    /// states of that frame (<see cref="Drawn"/>).</summary>
+    readonly bool stays;
+    /// <summary>A notice of the field: its atlases stay read as long as it shows, not only up to its first draw, and none waits while it
+    /// is away (<see cref="Shown"/>, <see cref="Hidden"/>).</summary>
+    readonly bool whileShown;
     /// <summary>The atlases its pictures lie in (the checks).</summary>
     internal IReadOnlyList<string> Files => files;
 
-    NativeWindowArt(UiAssets assets, string movie, Action<NativePictures> ask)
+    NativeWindowArt(UiAssets assets, string movie, Action<NativePictures> ask, bool stays = false, bool whileShown = false)
     {
-        (this.assets, this.movie) = (assets, movie);
+        (this.assets, this.movie, this.stays, this.whileShown) = (assets, movie, stays, whileShown);
         long bytes = GC.GetAllocatedBytesForCurrentThread(), from = Stopwatch.GetTimestamp();
         var layouts = new NativeArt(assets);
-        Pictures = new NativePictures(layouts, movie);
+        Pictures = new NativePictures(layouts, movie) { EveryFrame = stays };
         Text = new TextPainter(assets);
         Pictures.Prepare(ask);
         files = Pictures.AtlasFiles();      // the pictures of the shared symbols lie in other movies' atlases
@@ -43,7 +49,29 @@ public sealed class NativeWindowArt
     public static Task<NativeWindowArt> Start(UiAssets assets, string movie, Action<NativePictures> ask)
     {
         CountWindow();
-        return StartPart(assets, movie, ask);
+        return AheadTask.Run(() => new NativeWindowArt(assets, movie, ask));
+    }
+
+    /// <summary>The same for a notice that seldom comes and shows its parts one after the other. The readers read all it draws from when
+    /// it shows; what it has not drawn when it goes is let go.</summary>
+    internal static Task<NativeWindowArt> StartNotice(UiAssets assets, string movie, Action<NativePictures> ask)
+    {
+        CountWindow();
+        return AheadTask.Run(() => new NativeWindowArt(assets, movie, ask, whileShown: true));
+    }
+
+    /// <summary>The same for what opens again and again with other pictures, in a frame nobody can foresee: the item tooltip, a whisper's
+    /// note, a reward, the talk at the side. Its atlases are read at once and wait, the frame that shows it first cannot wait for them.</summary>
+    internal static Task<NativeWindowArt> StartKept(UiAssets assets, string movie, Action<NativePictures> ask)
+    {
+        CountWindow();
+        return AheadTask.Run(() =>
+        {
+            var art = new NativeWindowArt(assets, movie, ask, stays: true);
+            art.ReadAhead(art.files);
+            UiAssets.ReadRest(art.reads);
+            return art;
+        });
     }
 
     /// <summary>The same for the page before the login, which opens as soon as it can: its atlases are read at once too. It is no
@@ -56,9 +84,10 @@ public sealed class NativeWindowArt
     });
 
     /// <summary>The same for a part of the HUD: it is on the screen with the first frame, so its art belongs to the field load.
+    /// Its other states come in the middle of play, so what they are drawn from stays read (<see cref="stays"/>).
     /// The parts are listed in NativeArtSiteTests.</summary>
     public static Task<NativeWindowArt> StartPart(UiAssets assets, string movie, Action<NativePictures> ask) =>
-        AheadTask.Run(() => new NativeWindowArt(assets, movie, ask));
+        AheadTask.Run(() => new NativeWindowArt(assets, movie, ask, stays: true));
 
     static int windowsStarted;
 
@@ -80,14 +109,21 @@ public sealed class NativeWindowArt
 
     /// <summary>The art for the window that opens now: the worker's (waited for, or made here when none has begun it or nobody asked for it before). What kept
     /// it from being made is thrown; what it lacks is <see cref="NativePictures.Broken"/>.</summary>
-    public static NativeWindowArt Finish(Task<NativeWindowArt> started, UiAssets assets, string movie, Action<NativePictures> ask)
+    public static NativeWindowArt Finish(Task<NativeWindowArt> started, UiAssets assets, string movie, Action<NativePictures> ask,
+        bool stays = false)
     {
         if (started == null) CountWindow();
-        var art = started != null ? AheadTask.Take(started) : new NativeWindowArt(assets, movie, ask);
+        var art = started != null ? AheadTask.Take(started) : new NativeWindowArt(assets, movie, ask, stays);
         foreach (var f in art.files)
             if (assets.Packs.FindByFileName("Resource/Gfx", f) == null) art.Pictures.Fail("no atlas " + f);
-        art.reads ??= assets.ReadAtlases(art.files, movie);
+        art.ReadAhead(art.files);
         return art;
+    }
+
+    void ReadAhead(IReadOnlyList<string> wanted)
+    {
+        reads ??= assets.ReadAtlases(wanted, movie);
+        Pictures.Ahead.UnionWith(wanted);
     }
 
     /// <summary>Begins to read the atlases of an art whose worker is done; whether <see cref="Finish"/> would wait for none now.</summary>
@@ -99,13 +135,13 @@ public sealed class NativeWindowArt
 
     /// <summary>Begins to read the pages again that went with the last window (<see cref="Closed"/>); whether the next one would wait
     /// for none now.</summary>
-    internal bool PagesRead() => windows > 0 && reads == null || AtlasesRead(firstDrawn ?? files);
+    internal bool PagesRead() => windows > 0 && (reads == null || drawn) || AtlasesRead(firstDrawn ?? files);
 
     // what another part of the HUD has begun to read is waited for first: the read-ahead leaves out what is on its way
     bool AtlasesRead(IReadOnlyList<string> wanted)
     {
         if (assets.AnyOnItsWay(wanted)) return false;
-        reads ??= assets.ReadAtlases(wanted, movie);
+        ReadAhead(wanted);
         return !assets.AnyOnItsWay(wanted);
     }
 
@@ -113,17 +149,42 @@ public sealed class NativeWindowArt
     UiAssets.AtlasReads reads;
 
     int windows;                // the open ones: a window opened again is made before the one it replaces is freed
-    List<string> firstDrawn;    // the pages the last open drew first: not those of a tab nobody looks at
+    List<string> firstDrawn;    // the pages the last open drew first: not those of a tab nobody looks at. A part that stays has all of them read
+    bool drawn;
 
     /// <summary>A window that draws with this is made. The pages a closed one let go are read ahead for it.</summary>
     internal void Opened()
     {
-        if (windows++ == 0 && firstDrawn != null) reads ??= assets.ReadAtlases(firstDrawn, movie);
+        if (windows++ == 0 && (stays || firstDrawn != null)) ReadAhead(firstDrawn ?? files);
+        Shown();
     }
 
-    /// <summary>The window is drawn for the first time.</summary>
+    /// <summary>A notice comes on the screen: the readers read all of its atlases that are not loaded.</summary>
+    internal void Shown()
+    {
+        if (!whileShown) return;
+        ReadAhead(files);
+        UiAssets.ReadRest(reads);
+    }
+
+    /// <summary>A notice left the screen: what it did not draw is let go.</summary>
+    internal void Hidden()
+    {
+        if (whileShown) EndReads();
+    }
+
+    /// <summary>The window is drawn for the first time. What no picture took is let go, but for a part that stays: a job's mark, a full
+    /// gauge's light or a rank's frame comes minutes later, and its frame would read the atlas from the packs. The readers read the rest
+    /// of those now.</summary>
     internal void Drawn()
     {
+        if (whileShown || drawn && stays) return;
+        drawn = true;
+        if (stays)
+        {
+            UiAssets.ReadRest(reads);
+            return;
+        }
         firstDrawn = Pictures.HeldFiles();
         EndReads();
     }
@@ -132,6 +193,7 @@ public sealed class NativeWindowArt
     internal void Closed()
     {
         if (--windows > 0) return;
+        drawn = false;
         EndReads();
         Pictures.LetGoPages();
     }
@@ -141,5 +203,6 @@ public sealed class NativeWindowArt
     {
         UiAssets.DropAtlasReads(reads);
         reads = null;
+        Pictures.Ahead.Clear();
     }
 }

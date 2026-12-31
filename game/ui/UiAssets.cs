@@ -800,6 +800,8 @@ public sealed class UiAssets
         internal int Reading;
         /// <summary>The dialog is in the readers' queue; it is let go.</summary>
         internal bool Queued, Dropped;
+        /// <summary>The readers go on to the last one, however many wait (<see cref="ReadRest"/>).</summary>
+        internal bool Rest;
         /// <summary>MS2_PERF: the atlases read on a reader and the ones of them a frame took.</summary>
         internal int Read, Taken;
         /// <summary>Called on the main thread after a frame took one of them (read ahead or still queued), outside the
@@ -998,7 +1000,7 @@ public sealed class UiAssets
                     if (string.IsNullOrEmpty(f) || Known(shared, f, out _) || Packs.FindByFileName("Resource/Gfx", f) is not { } entry) continue;
                     if (pending.TryGetValue(f, out var had))
                     {
-                        if (had.State != 0 || had.Owner == reads || had.Owner.Waiting + had.Owner.Reading < AtlasesWaiting) continue;
+                        if (had.State != 0 || had.Owner == reads || had.Owner.Rest || had.Owner.Waiting + had.Owner.Reading < AtlasesWaiting) continue;
                         had.State = 3;      // its dialog's readers pass over it
                         moved++;
                     }
@@ -1017,7 +1019,7 @@ public sealed class UiAssets
     static bool Readable(AtlasReads reads)
     {
         while (reads.Next < reads.Files.Count && reads.Files[reads.Next].State != 0) reads.Next++;
-        return !reads.Dropped && reads.Waiting + reads.Reading < AtlasesWaiting && reads.Next < reads.Files.Count;
+        return !reads.Dropped && (reads.Rest || reads.Waiting + reads.Reading < AtlasesWaiting) && reads.Next < reads.Files.Count;
     }
 
     // under readGate: the dialog joins the readers' queue, and a reader starts when fewer than AtlasReaders run
@@ -1025,7 +1027,8 @@ public sealed class UiAssets
     {
         if (!Readable(reads)) return;
         if (!reads.Queued) { reads.Queued = true; readQueue.Add(reads); }
-        for (int n = Math.Min(AtlasesWaiting - reads.Waiting - reads.Reading, reads.Files.Count - reads.Next); n > 0 && readers < AtlasReaders; n--)
+        int may = reads.Rest ? int.MaxValue : AtlasesWaiting - reads.Waiting - reads.Reading;
+        for (int n = Math.Min(may, reads.Files.Count - reads.Next); n > 0 && readers < AtlasReaders; n--)
         {
             readers++;
             System.Threading.Tasks.Task.Run(RunReads);
@@ -1080,6 +1083,18 @@ public sealed class UiAssets
                 }
                 System.Threading.Monitor.PulseAll(readGate);
             }
+        }
+    }
+
+    /// <summary>A part was drawn that stays on the screen: the readers read all it has named and not taken yet, and it waits for the frame
+    /// that shows it. A frame that took a queued one would read it itself.</summary>
+    internal static void ReadRest(AtlasReads reads)
+    {
+        if (reads == null) return;
+        lock (readGate)
+        {
+            reads.Rest = true;
+            StartReads(reads);
         }
     }
 

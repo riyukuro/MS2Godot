@@ -495,6 +495,13 @@ public class PoolThreadEngineCallTests
         new("ui/native/NativeWindowArt.cs", "var art = new NativeWindowArt(assets, movie, ask)", null,
             "the same for a window that opens at once, which gives the names of its atlases to the readers' queue as well " +
             "(ReadAtlases: pack lookups under its locks)"),
+        new("ui/native/NativeWindowArt.cs", "Task.Run(() => new NativeWindowArt(assets, movie, ask, stays: true))", null,
+            "the same for a part of the HUD (StartPart); it only notes for the main thread that the atlases stay read"),
+        new("ui/native/NativeWindowArt.cs", "Task.Run(() => new NativeWindowArt(assets, movie, ask, whileShown: true))", null,
+            "the same for a notice (StartNotice); it only notes for the main thread that the atlases stay read while it shows"),
+        new("ui/native/NativeWindowArt.cs", "var art = new NativeWindowArt(assets, movie, ask, stays: true)", null,
+            "the same for the item tooltip and the notices that come often (StartKept), which gives the names of its atlases to the readers' queue as well " +
+            "(ReadAtlases, ReadRest: pack lookups and lists under the readers' lock)"),
         new("ui/native/HeadSignArt.cs", "LayOut(pics)", null,
             "a gauge over the heads whose first one comes in a fight (tomb, shield, taming), laid out by the worker that read its movie: " +
             "frames, rectangles and transforms from the pictures its Ask named, inside NativePictures.Prepare, which takes no texture; " +
@@ -508,7 +515,7 @@ public class PoolThreadEngineCallTests
             "of their own (NativePictures.Alone: no texture is asked for): reads the layouts as NativeWindowArt does and fills lists of " +
             "rectangles, no engine call; the bytes it took are counted in a concurrent queue, the main thread takes the pictures from the " +
             "task and gives them their textures"),
-        new("ui/native/NativePictures.Later.cs", "ShapesOf(t.Result)", null,
+        new("ui/native/NativePictures.Later.cs", "ShapesOf(t.Result.Pictures)", null,
             "behind the task that lays the pictures out: the outlines of a picture's clips made into meshes (ClipShapes.Of: Geometry2D's triangles, RenderingServer meshes nothing else knows " +
             "yet) between EngineCalls.Enter and Leave, which the quit waits for; none are made once the quit has closed the calls, and the main " +
             "thread takes them from the task"),
