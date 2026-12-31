@@ -277,7 +277,8 @@ static (double Rel, double Abs) CountTolerance(string name) =>
     : name.EndsWith(".repeat.kept_objects") ? (0.03, 16)
     : name.EndsWith("kept_objects") ? (0.03, 64)   // first opens and the first repeat: options moves by ~100 between runs
     // the other players' spawn: the wrappers it left registered, a one-shot count as its objects are (15,799 in every run)
-    : name.EndsWith(".objects") || name.EndsWith(".nodes") || name.EndsWith(".wrappers") ? (0.03, 16)
+    : name.EndsWith(".objects") || name.EndsWith(".wrappers") ? (0.03, 16)
+    : name.EndsWith(".nodes") ? (0, 4)   // the scene tree's nodes: the same in every run of a build, but for the tooltips' two
     : name.EndsWith("jit_methods") ? (0.02, 8)
     : name.EndsWith(".window_arts") ? (0, 0)   // native windows whose pictures were started in the field load: one more must fail
     // the gpu session's render counts (gpu.*): a frame's draw calls, primitives and objects drawn, the video memory
@@ -285,7 +286,13 @@ static (double Rel, double Abs) CountTolerance(string name) =>
     : name.EndsWith(".primitives") ? (0.01, 4096)
     : name.EndsWith("_mem_mb") ? (0.02, 4)
     : name.EndsWith(".cache_parses") ? (0, 0)
-    : (0, 2);   // collections
+    : name.EndsWith(".atlas_main_unnamed") ? (0, 0)   // an atlas nobody named to read ahead: no chance in it
+    : (0, 2);   // collections, and the atlases the main thread read before a reader came to them (InEveryOpen)
+
+// The main thread reads a named atlas itself when no reader had begun it: by chance in one open on a busy machine, which the
+// row's limit allows, or in every open because the read-ahead lacks it. Several opens that all read more than the baseline's
+// ever did are the second.
+static bool InEveryOpen(string name, double[] v, double max) => name.EndsWith(".atlas_main_reads") && v.Length > 1 && v.Min() > max;
 
 static JsonObject Baseline(List<JsonObject> runFiles)
 {
@@ -460,6 +467,11 @@ static int Compare(JsonObject baseline, JsonObject runFile)
             {
                 string why = ReasonFor(baseline["reasons"] as JsonObject, name);
                 Console.WriteLine($"FAIL {name}: {worst:0.##} > limit {lim:0.##} (baseline max {bmax:0.##}){(why == null ? "" : $"; the limit's reason: {why}")}");
+                fails++;
+            }
+            else if (InEveryOpen(name, v, bmax))
+            {
+                Console.WriteLine($"FAIL {name}: at least {v.Min():0.##} in all {v.Length}, never more than {bmax:0.##} in the baseline: a read-ahead lacks an atlas");
                 fails++;
             }
             else if (bmax > 0 && worst < b["min"].GetValue<double>() * 0.9 - CountTolerance(name).Abs)

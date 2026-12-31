@@ -175,9 +175,9 @@ public class PerfGateToolTests
     }
 
     // a run of the gate with one row; the windows' values are of a real run
-    string GateRun(string name, string row, double value)
+    string GateRun(string name, string row, params double[] values)
     {
-        File.WriteAllText(At(name), $$"""{ "inputs": { "a": "b" }, "metrics": { "{{row}}": [{{value.ToString(CultureInfo.InvariantCulture)}}] } }""");
+        File.WriteAllText(At(name), $$"""{ "inputs": { "a": "b" }, "metrics": { "{{row}}": [{{string.Join(", ", values.Select(v => v.ToString(CultureInfo.InvariantCulture)))}}] } }""");
         return At(name);
     }
 
@@ -192,6 +192,36 @@ public class PerfGateToolTests
         (exit, said) = Tool("compare", At("base.json"), GateRun("loss.json", row, bytes + more));
         Assert.That(exit, Is.EqualTo(1), said);
         Assert.That(said, Does.Contain("FAIL " + row));
+    }
+
+    [TestCase("field.session.nodes", 3865, 5)]                // a node more for each of a few monsters; 3 % were 116
+    [TestCase("open.quest.repeat.nodes", 8, 5)]               // the search field's five
+    [TestCase("open.shop.session.atlas_main_unnamed", 0, 1)]  // an atlas nobody named to read ahead
+    public void ACountThatNeverMovesHasALowLimit(string row, double count, double more)
+    {
+        var (exit, said) = Tool("baseline", At("base.json"), GateRun("r1.json", row, count), GateRun("r2.json", row, count));
+        Assert.That(exit, Is.Zero, said);
+        Assert.That(Tool("compare", At("base.json"), GateRun("same.json", row, count)).Exit, Is.Zero);
+        (exit, said) = Tool("compare", At("base.json"), GateRun("loss.json", row, count + more));
+        Assert.That(exit, Is.EqualTo(1), said);
+        Assert.That(said, Does.Contain("FAIL " + row));
+    }
+
+    [Test]
+    public void AnAtlasReadInEveryOpenIsALossAndOneByChanceIsNot()
+    {
+        const string row = "open.shop.repeat.atlas_main_reads";
+        var (exit, said) = Tool("baseline", At("base.json"), GateRun("r1.json", row, 0, 0, 0), GateRun("r2.json", row, 0, 0, 0));
+        Assert.That(exit, Is.Zero, said);
+        // a busy machine: no reader had come to it in one open
+        (exit, said) = Tool("compare", At("base.json"), GateRun("chance.json", row, 0, 1, 0));
+        Assert.That(exit, Is.Zero, said);
+        (exit, said) = Tool("compare", At("base.json"), GateRun("loss.json", row, 1, 1, 1));
+        Assert.That(exit, Is.EqualTo(1), said);
+        Assert.That(said, Does.Contain($"FAIL {row}: at least 1 in all 3, never more than 0 in the baseline"));
+        // one open alone does not say which of the two it is
+        (exit, said) = Tool("compare", At("base.json"), GateRun("one.json", row, 1));
+        Assert.That(exit, Is.Zero, said);
     }
 
     [Test]
