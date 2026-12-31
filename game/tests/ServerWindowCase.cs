@@ -24,6 +24,7 @@ sealed class ServerWindowCase : TableCase
     ServerWindowState state;
     double? held;
     uint number;
+    bool noticed;
 
     ServerWindowDialogController C => (ServerWindowDialogController)D.Controller;
     ServerWindowView View => C.Native;
@@ -39,7 +40,27 @@ sealed class ServerWindowCase : TableCase
         D.Set("offlineServerWindows", state);
         D.Call("EnterServerWindows");
         D.Sent.Clear();
+        PrepareAsInAField();
     }
+
+    /// <summary>A field makes the pictures of its windows on workers before one opens, those of this window with the original windows chosen too.</summary>
+    void PrepareAsInAField()
+    {
+        object look = D.Call("ServerWindowLook");
+        foreach (string made in Pictures) look.GetType().GetField(made)!.SetValue(look, null);     // the scene's own field made them with the player's choice
+        bool original = Settings.OriginalInventory;
+        try
+        {
+            Settings.OriginalInventory = true;
+            D.Call("PrepareBoardArts");
+        }
+        finally { Settings.OriginalInventory = original; }
+        bool page = (bool)D.Call("PagesFor", look);
+        D.Check(page || Made(look), "the window's pictures are made before it opens, whatever windows the player chose");
+    }
+
+    static readonly string[] Pictures = { "Art", "Started" };
+    static bool Made(object look) => Pictures.Any(f => look.GetType().GetField(f)!.GetValue(look) != null);
 
     public override void Open() => Show(ServerWindowFixture.Board);
 
@@ -69,6 +90,8 @@ sealed class ServerWindowCase : TableCase
     {
         ServerWindowFixture.Open(state, ++number, json);
         D.Call("TickServerWindows");
+        bool first = !noticed && D.Page == null;     // later ones, and one that waited for a page, find the pictures read
+        noticed = true;
         if (D.Page != null)
         {
             D.Check(!state.NoticeVisible, "a notice waits while a page has the whole screen");
@@ -77,6 +100,9 @@ sealed class ServerWindowCase : TableCase
             await D.Seconds(0.5);
         }
         D.Check(state.NoticeVisible, "a window the server opens by itself is announced first");
+        if (first) D.Check(D.Field<MovieDialog>("serverNoticeMovie") == null, "the first line does not make its pictures in the game's own frame");
+        await D.Seconds(1);
+        D.Check(D.Field<MovieDialog>("serverNoticeMovie") != null, "the line of a window the server opens by itself is on the screen");
         await D.Look("notice", measure: false);
         state.TakeNotice();
         D.Call("TickServerWindows");

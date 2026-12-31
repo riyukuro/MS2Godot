@@ -188,7 +188,7 @@ public partial class HudScene
     {
         if (serverNoticeMovie != null && !IsInstanceValid(serverNoticeMovie)) serverNoticeMovie = null;
         if (!state.NoticeVisible) { UnloadServerNotice(); return; }
-        if (serverNoticeMovie == null) LoadServerNotice(state);
+        if (serverNoticeMovie == null && BoardArtRead(serverNoticeLook)) LoadServerNotice(state);
         if (serverNoticeMovie is not { Released: false }) return;
         serverNotice.Tick();
         if (spokenNotice == state.Notice) return;
