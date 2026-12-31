@@ -51,12 +51,27 @@ public partial class EffectBuildCheck : Node
         foreach (var f in mats) if (f.GetValue(ms) is ShaderMaterial m) yield return (f.Name, m);
     }
 
+    static readonly object[] tracked = typeof(GodotObject).Assembly.GetType("Godot.DisposablesTracker") is { } t
+        ? new[] { "GodotObjectInstances", "OtherInstances" }.Select(n => t.GetProperty(n, BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null)).Where(d => d != null).ToArray() : [];
+
+    /// <summary>The sizes of the two tables GodotSharp keeps of all its wrappers. A table that is full is made anew, several MB,
+    /// by the call that adds the next wrapper: whichever effect that is, the bytes are not its own.</summary>
+    static (int Objects, int Others) Tables()
+    {
+        int Size(int i)
+        {
+            var tables = tracked[i].GetType().GetField("_tables", Any).GetValue(tracked[i]);
+            return ((Array)tables.GetType().GetField("_buckets", Any).GetValue(tables)).Length;
+        }
+        return (Size(0), Size(1));
+    }
+
     static string Text(Variant v) => v.VariantType == Variant.Type.Object ? v.AsGodotObject()?.GetInstanceId().ToString() : v.ToString();
 
     public override void _Ready()
     {
         var fails = new List<string>();
-        int files = 0, unread = 0, atDefault = 0, set = 0, all = 0, steps = 0, compared = 0, shared = 0, own = 0;
+        int files = 0, unread = 0, atDefault = 0, set = 0, all = 0, steps = 0, compared = 0, shared = 0, own = 0, counted = 0, tableGrew = 0;
         long bytes = 0, bytesAll = 0, warmBytes = 0, parts = 0;
         EffectInstance.OwnMaterials = true;
         try
@@ -75,12 +90,15 @@ public partial class EffectBuildCheck : Node
                 if (scene.Meshes.Count == 0 && scene.Systems.Count == 0) continue;
                 files++;
                 bool mirror = files % 3 == 0, casts = files % 2 == 0;
+                bool grew = false;
                 EffectInstance Make(bool everything)
                 {
                     EffectInstance.WriteDefaults = everything;
+                    var before = Tables();
                     long at = GC.GetAllocatedBytesForCurrentThread();
                     var fx = new EffectInstance(scene, builder, 6, 1);
                     at = GC.GetAllocatedBytesForCurrentThread() - at;
+                    if (Tables() != before) grew = true;
                     if (everything) bytesAll += warmBytes = at; else bytes += at;
                     AddChild(fx);
                     fx.SetProcess(false);
@@ -90,9 +108,12 @@ public partial class EffectBuildCheck : Node
                 }
                 var warm = Make(true);   // the first one of a scene fills what they all share, and is not counted
                 bytesAll -= warmBytes;
+                long bytesWas = bytes, bytesAllWas = bytesAll;
+                grew = false;
                 var pair = new[] { Make(true), Make(false) };
 
-                parts += Parts(pair[1]).Count;
+                if (grew) { tableGrew++; bytes = bytesWas; bytesAll = bytesAllWas; }   // neither of the two is counted, nor its parts
+                else { counted++; parts += Parts(pair[1]).Count; }
                 foreach (var ms in Parts(pair[1]))
                     foreach (var (of, mat) in Materials(ms))
                         foreach (var (n, d) in ShaderDefault.Of(mat.Shader))
@@ -147,12 +168,12 @@ public partial class EffectBuildCheck : Node
             }
             if (own > 0) fails.Add($"{own} flipbooks have frames of their own in a second effect of the scene");
             if (bytes / Math.Max(parts, 1) > PartBytes) fails.Add($"{bytes / Math.Max(parts, 1)} B allocated for each part of a new effect, at most {PartBytes}");
-            if (compared < 1000 || shared < 10) fails.Add("too little for the check");
+            if (compared < 1000 || shared < 10 || tableGrew > counted / 20) fails.Add("too little for the check");
         }
         catch (Exception e) { fails.Add(e.ToString()); }
         EffectInstance.WriteDefaults = EffectInstance.OwnMaterials = false;
         GD.Print($"effect build: {files} files ({unread} not read): {set} values set on new materials, {atDefault} of them the shader's default (all written: {all}); "
-            + $"{bytes / Math.Max(files, 1)} B an effect ({bytesAll / Math.Max(files, 1)} B), {bytes / Math.Max(parts, 1)} B a part; {shared} flipbooks share their frames; {steps} steps, {compared} materials compared");
+            + $"{bytes / Math.Max(counted, 1)} B an effect ({bytesAll / Math.Max(counted, 1)} B), {tableGrew} not counted (a wrapper table grew), {bytes / Math.Max(parts, 1)} B a part; {shared} flipbooks share their frames; {steps} steps, {compared} materials compared");
         foreach (var f in fails.Take(20)) GD.PrintErr("effect build: FAIL " + f);
         GD.Print(fails.Count == 0 ? "effect build: PASS" : $"effect build: FAIL ({fails.Count})");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);

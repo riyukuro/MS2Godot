@@ -2291,6 +2291,7 @@ public sealed partial class GameTables
         var motions = Ms2.Formats.World.SkillTable.For(packs);
         var seen = new HashSet<uint>();
         void Read(uint id) => Skills.Skills.ReadWithLinks(id, seen, i => motions.Has((int)i));
+        Skills.Skills.LinksAhead(job.Skills.SelectMany(static s => s.SubSkillIds.Prepend(s.SkillId)));
         foreach (var s in job.Skills)
         {
             Read(s.SkillId);

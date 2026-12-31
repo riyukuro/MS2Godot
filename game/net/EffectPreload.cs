@@ -168,30 +168,52 @@ public sealed partial class EffectPreload : Node
 
     /// <summary>Reads what <see cref="AddSkill"/> walks of a skill (its row, the skills it chains to and the additional effects they
     /// give) into the shared tables: for a worker, before the main thread's walk. No list and no engine object is made.</summary>
-    public static void ReadChain(PackSet packs, SkillTable skills, int id, int level)
+    public static void ReadChain(PackSet packs, SkillTable skills, IEnumerable<(int Id, int Level)> casts) =>
+        ReadChain(packs, skills, casts.ToList(), new());
+
+    /// <summary>The same for all that npcs bring (<see cref="AddNpc"/>): their spawn buffs and their skills.</summary>
+    public static void ReadChain(PackSet packs, SkillTable skills, params IEnumerable<NpcRow> npcs)
+    {
+        List<(int, int)> own = new(), gives = new();
+        foreach (var npc in npcs)
+        {
+            for (int i = 0; i < npc.SkillIds.Length; i++) own.Add((npc.SkillIds[i], npc.SkillLevel(i)));
+            for (int i = 0; i < npc.BuffIds.Length; i++) gives.Add((npc.BuffIds[i], npc.BuffLevel(i)));
+        }
+        ReadChain(packs, skills, own, gives);
+    }
+
+    // link by link: the rows one link of the chains names stand in few files, and each file is read once for all of them
+    static void ReadChain(PackSet packs, SkillTable skills, List<(int Id, int Level)> skillsNow, List<(int Id, int Level)> buffsNow)
     {
         var buffs = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Additional;
-        var seen = new HashSet<(bool Buff, int Id, int Level)>();
-        void Buff(int buff, int lv)
+        HashSet<(int, int)> skillsSeen = new(), buffsSeen = new();
+        while (skillsNow.Count > 0 || buffsNow.Count > 0)
         {
-            lv = Math.Max(1, lv);
-            if (buff <= 0 || !seen.Add((true, buff, lv)) || buffs.GetLevel((uint)buff, (ushort)lv) is not { } data) return;
-            foreach (var (skill, skillLevel) in data.Skills) Skill((int)skill, skillLevel);
-            foreach (var (next, nextLevel) in data.Additionals) Buff((int)next, nextLevel);
-        }
-        void Skill(int skill, int lv)
-        {
-            lv = Math.Max(1, lv);
-            if (skill <= 0 || !seen.Add((false, skill, lv))) return;
-            for (int i = 0, n = skills.MotionCount(skill, lv); i < n; i++)
+            List<(int Id, int Level)> skillsNext = new(), buffsNext = new();
+            skills.Ahead(skillsNow.Select(s => s.Id));
+            buffs.Ahead(buffsNow.Where(b => b.Id > 0).Select(b => (uint)b.Id));
+            foreach (var (id, level) in skillsNow)
             {
-                if (skills.Motion(skill, lv, i) is not { } mo) continue;
-                foreach (var (next, nextLevel) in mo.ActionSkills) Skill(next, nextLevel);
-                foreach (var (buff, buffLevel) in mo.ActionAdditionals) Buff(buff, buffLevel);
+                int lv = Math.Max(1, level);
+                if (id <= 0 || !skillsSeen.Add((id, lv))) continue;
+                for (int i = 0, n = skills.MotionCount(id, lv); i < n; i++)
+                {
+                    if (skills.Motion(id, lv, i) is not { } mo) continue;
+                    foreach (var (next, nextLevel) in mo.ActionSkills) skillsNext.Add((next, nextLevel));
+                    foreach (var (buff, buffLevel) in mo.ActionAdditionals) buffsNext.Add((buff, buffLevel));
+                }
+                foreach (var (buff, buffLevel) in skills.LevelAdditionals(id, lv)) buffsNext.Add((buff, buffLevel));
             }
-            foreach (var (buff, buffLevel) in skills.LevelAdditionals(skill, lv)) Buff(buff, buffLevel);
+            foreach (var (id, level) in buffsNow)
+            {
+                int lv = Math.Max(1, level);
+                if (id <= 0 || !buffsSeen.Add((id, lv)) || buffs.GetLevel((uint)id, (ushort)lv) is not { } data) continue;
+                foreach (var (skill, skillLevel) in data.Skills) skillsNext.Add(((int)skill, skillLevel));
+                foreach (var (next, nextLevel) in data.Additionals) buffsNext.Add(((int)next, nextLevel));
+            }
+            (skillsNow, buffsNow) = (skillsNext, buffsNext);
         }
-        Skill(id, level);
     }
 
     /// <summary>A listed file that plays turned along a hit's or a missile's direction (<see cref="SkillMotion.HitEffects"/>,
@@ -285,6 +307,7 @@ public sealed partial class EffectPreload : Node
     /// <summary>An npc in play waits for the effects its spawn plays (<see cref="SpawnReady"/>): their files come before the list's.</summary>
     public void UrgentSpawn(int npcId)
     {
+        if (Reading(npcId)) urgentSpawns.Add(npcId);
         if (spawnFiles.TryGetValue(npcId, out var files)) foreach (var f in files) Hurry(f);
     }
 
@@ -354,37 +377,86 @@ public sealed partial class EffectPreload : Node
     /// effects in that frame), then its regen effect, the damage effect of a hit and the dead effect, then its skills at the
     /// row's levels (the &lt;skill ids&gt; and &lt;skill levels&gt; pairs PreloadNpcData @0x1410917a0 hands to PreloadSkill).
     /// The spawn's files come first so an npc arriving in play has them built before its body shows (<see cref="SpawnReady"/>).</summary>
-    public void AddNpc(int npcId)
+    /// <param name="inPlay">The npc arrives in play and the field's list did not name it: a worker reads its buffs' and skills' rows
+    /// first (<see cref="ReadChain(PackSet, SkillTable, IEnumerable{NpcRow})"/>; a boss's are some megabytes of objects) and the frame after
+    /// lists them (<see cref="ListRead"/>). The work is the same, beside the frames.</param>
+    public void AddNpc(int npcId, bool inPlay = false)
     {
         if (!listedNpcs.Add(npcId) || npcTable.Find(npcId) is not { } row) return;
         if (!npcDefences.Contains(row.DefenceMaterial)) npcDefences.Add(row.DefenceMaterial);
-        int kind = row.IsBoss ? Ms2.Audio.SoundMusicEffectState.CasterBoss : Ms2.Audio.SoundMusicEffectState.CasterNpc;
-        List<FilePrep> spawn = null;
-        void Spawn(string xml)
-        {
-            if (!string.IsNullOrEmpty(xml) && listed.TryGetValue(xml, out var l) && !l.Prep.Done) (spawn ??= new()).Add(l.Prep);
-        }
-        AddFile(row.KeepEffect, kind); Spawn(row.KeepEffect);
-        AddFile(row.CreateEffect, kind); Spawn(row.CreateEffect);
+        int kind = KindOf(row);
+        AddFile(row.KeepEffect, kind); AddSpawnFile(npcId, row.KeepEffect);
+        AddFile(row.CreateEffect, kind); AddSpawnFile(npcId, row.CreateEffect);
+        if (inPlay && row.SkillIds.Length + row.BuffIds.Length > 0) reading.Add((row, Task.Run(() => ReadChain(packs, skills, row))));
+        else ListChain(row);
+    }
+
+    static int KindOf(NpcRow row) => row.IsBoss ? Ms2.Audio.SoundMusicEffectState.CasterBoss : Ms2.Audio.SoundMusicEffectState.CasterNpc;
+
+    void AddSpawnFile(int npcId, string xml)
+    {
+        if (string.IsNullOrEmpty(xml) || !listed.TryGetValue(xml, out var l) || l.Prep.Done) return;
+        if (!spawnFiles.TryGetValue(npcId, out var files)) spawnFiles[npcId] = files = new();
+        files.Add(l.Prep);
+    }
+
+    /// <summary>The rest of <see cref="AddNpc"/>: what its row's buffs and skills name.</summary>
+    void ListChain(NpcRow row)
+    {
+        int kind = KindOf(row);
         for (int i = 0; i < row.BuffIds.Length; i++)
         {
             AddBuff(row.BuffIds[i], row.BuffLevel(i), kind);
-            foreach (var f in BuffFiles(BuffLevel(row.BuffIds[i], row.BuffLevel(i)))) Spawn(f);
+            foreach (var f in BuffFiles(BuffLevel(row.BuffIds[i], row.BuffLevel(i)))) AddSpawnFile(row.Id, f);
         }
-        if (spawn != null) spawnFiles[npcId] = spawn;
         AddFile(row.RegenEffect, Ms2.Audio.SoundMusicEffectState.CasterSystem);
         AddFile(row.DamageEffect, kind);
         AddFile(row.DeadEffect, kind);
         for (int i = 0; i < row.SkillIds.Length; i++) AddSkill(row.SkillIds[i], row.SkillLevel(i), kind);
     }
 
+    /// <summary>The npcs of play whose rows a worker still reads (<see cref="AddNpc"/>).</summary>
+    readonly List<(NpcRow Row, Task Read)> reading = new();
+
+    /// <summary>Whether a worker still reads an npc's rows, or they wait for their list.</summary>
+    internal bool ReadingRows => reading.Count > 0;
+
+    bool Reading(int npcId)
+    {
+        foreach (var r in reading) if (r.Row.Id == npcId) return true;
+        return false;
+    }
+
+    /// <summary>Lists the first npc whose rows are read, one a frame, and hands on the sounds it adds.</summary>
+    internal void ListRead()
+    {
+        for (int i = 0; i < reading.Count; i++)
+        {
+            var (row, read) = reading[i];
+            if (!read.IsCompleted) continue;
+            reading.RemoveAt(i);
+            if (read.IsFaulted) GD.PushWarning($"npc {row.Id} skills: {read.Exception?.InnerException?.Message}");
+            long t0 = Stopwatch.GetTimestamp();
+            ListChain(row);
+            if (urgentSpawns.Remove(row.Id)) UrgentSpawn(row.Id);
+            FieldAudio.Instance?.PredecodeNpcSounds(this);
+            FieldAudio.Instance?.PredecodeHitSounds(this);
+            ArrivalTime.Add(t0);
+            return;
+        }
+    }
+
+    /// <summary>The npcs whose body waited (<see cref="UrgentSpawn"/>) before their buffs' files were listed.</summary>
+    readonly HashSet<int> urgentSpawns = new();
+
     /// <summary>Each listed npc's spawn files (<see cref="AddNpc"/>) whose steps had not run when it was listed.</summary>
     readonly Dictionary<int, List<FilePrep>> spawnFiles = new();
 
     /// <summary>Whether the effects an npc's spawn plays (its keep and create effects, its spawn buffs' effects) are built:
-    /// true when the npc was never listed here or its files' steps all ran, so playing them parses and decodes nothing.</summary>
+    /// true when the npc was never listed here or its files are listed and their steps all ran, so playing them parses and decodes nothing.</summary>
     public bool SpawnReady(int npcId)
     {
+        foreach (var r in reading) if (r.Row.Id == npcId && r.Row.BuffIds.Length > 0) return false;     // its buffs' files are not listed yet
         if (!spawnFiles.TryGetValue(npcId, out var files)) return true;
         files.RemoveAll(static f => f.Done);
         if (files.Count > 0) return false;
@@ -461,14 +533,27 @@ public sealed partial class EffectPreload : Node
     /// npcs the field's region spawn rows pick (FindSpawnResult, <see cref="RegionSpawnTable.Candidates"/>).</summary>
     public void AddFieldNpcs(FieldMap map, RegionSpawnTable regions, int fieldId)
     {
+        var ids = new List<int>();
         foreach (var e in map.Entities)
         {
-            if (e.HasMixin("SpawnPointNPC"))
-                foreach (int id in World.FieldNpcs.NpcIds(e)) AddNpc(id);
+            if (e.HasMixin("SpawnPointNPC")) ids.AddRange(World.FieldNpcs.NpcIds(e));
             else if (regions != null && fieldId != 0 && e.HasMixin("MS2RegionSpawnBase") && int.TryParse(e.Get("SpawnPointID"), out int sp)
                      && regions.Find(fieldId, sp) is { Population: > 0 } r)
-                foreach (var (id, _) in regions.Candidates(r)) AddNpc(id);
+                foreach (var (id, _) in regions.Candidates(r)) ids.Add(id);
         }
+        npcTable.Ahead(ids);                                   // their rows in one pass over each file, not one for every npc
+        var rows = new List<NpcRow>();
+        foreach (int id in ids.Distinct()) if (!listedNpcs.Contains(id) && npcTable.Find(id) is { } row) rows.Add(row);
+        ReadTogether(() => ReadChain(packs, skills, rows));    // and those of their skills and buffs: 250 passes otherwise in a field of 47 npcs
+        foreach (int id in ids) AddNpc(id);
+    }
+
+    /// <summary>A read of many rows together before the walk that asks for them: a row that cannot be read stops that walk where it
+    /// always did, and nothing before it.</summary>
+    static void ReadTogether(Action read)
+    {
+        try { read(); }
+        catch (Exception) { }   // the walk's own read of the row reports it
     }
 
     /// <summary>The own PC's learned skills at their levels, and those their casts turn into (<see cref="CastPrefetch.AddFollowUps"/>).</summary>
@@ -479,6 +564,7 @@ public sealed partial class EffectPreload : Node
         foreach (var s in book.Skills)
             if (s.Level > 0) casts.Add((s.SkillId, s.Level));
         CastPrefetch.AddFollowUps(packs, casts);
+        ReadTogether(() => ReadChain(packs, skills, casts));
         foreach (var (id, level) in casts) AddSkill(id, level, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
     }
 
@@ -550,15 +636,25 @@ public sealed partial class EffectPreload : Node
             if (!string.IsNullOrEmpty(key)) AddKeyEffect(key, casterKind);
     }
 
-    /// <summary>An "effect_&lt;xml&gt;" or "ani_eff_&lt;xml&gt;" key's file (<see cref="Ms2.Net.Replay.PcEffectKeys"/>) at
-    /// <paramref name="casterKind"/>; any other key lists nothing.</summary>
-    void AddKeyEffect(string key, int casterKind)
+    /// <summary>The effects a playing sequence's keys play soon, those not ready yet, before the files listed so far
+    /// (<see cref="Urgent"/>), in the keys' order. No key waits for its effect: one that comes first still plays in its frame.</summary>
+    public void UrgentBodyKeys(List<(double time, string text)> keys, int casterKind)
     {
-        if (key.StartsWith(Ms2.Net.Replay.PcEffectKeys.EffectPrefix, StringComparison.Ordinal))
-            AddFile(key[Ms2.Net.Replay.PcEffectKeys.EffectPrefix.Length..], casterKind);
-        else if (key.StartsWith(Ms2.Net.Replay.PcEffectKeys.KeptPrefix, StringComparison.Ordinal))
-            AddFile(key[Ms2.Net.Replay.PcEffectKeys.KeptPrefix.Length..], casterKind);
+        if (keys == null) return;
+        foreach (var (_, key) in keys)
+            if (KeyFile(key) is { Length: > 0 } file && !Ready(file)) Urgent(file, casterKind);
     }
+
+    /// <summary>An "effect_&lt;xml&gt;" or "ani_eff_&lt;xml&gt;" key's file (<see cref="Ms2.Net.Replay.PcEffectKeys"/>); null for
+    /// any other key.</summary>
+    static string KeyFile(string key) =>
+        key == null ? null
+        : key.StartsWith(Ms2.Net.Replay.PcEffectKeys.EffectPrefix, StringComparison.Ordinal) ? key[Ms2.Net.Replay.PcEffectKeys.EffectPrefix.Length..]
+        : key.StartsWith(Ms2.Net.Replay.PcEffectKeys.KeptPrefix, StringComparison.Ordinal) ? key[Ms2.Net.Replay.PcEffectKeys.KeptPrefix.Length..]
+        : null;
+
+    /// <summary>Lists a key's effect file at <paramref name="casterKind"/>; a key of another kind lists nothing.</summary>
+    void AddKeyEffect(string key, int casterKind) => AddFile(KeyFile(key), casterKind);
 
     /// <summary>
     /// A listed effect file and the work workers do for it before its steps, none of which makes an engine object but the
@@ -1048,6 +1144,7 @@ public sealed partial class EffectPreload : Node
     public override void _Process(double delta)
     {
         if (warming.Count > 0) Sweep();
+        if (reading.Count > 0) ListRead();
         if (queue.Count == 0) return;
         using var part = SpawnCost.In(SpawnCost.Part.Preload);
         long t0 = Stopwatch.GetTimestamp();

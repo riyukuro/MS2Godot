@@ -31,6 +31,9 @@ public sealed partial class NpcLayer
         /// <summary>The sequence ids that hold their last frame when over rather than going on to Idle_A (a clamped talk
         /// sequence, NpcTalkFacing.TalkRun).</summary>
         public readonly HashSet<int> HoldsLast = new();
+        /// <summary>The sequence ids played in the field so far, whose keys' effects were put before the preload's list
+        /// (<see cref="Activate"/>).</summary>
+        public readonly HashSet<int> KeysAsked = new();
         /// <summary>Each loaded sequence's text keys by sequence id, the kf's and the kfm's companion xml's
         /// (<see cref="KfCompanionKeys"/>) in time order: the attack points a cast fires at.</summary>
         public readonly Dictionary<int, List<(double time, string text)>> Keys = new();
@@ -636,7 +639,7 @@ public sealed partial class NpcLayer
         string kfm = n.ModelKfm(row.Kfm);           // a boss's model name from the packet over the row's kfm
         // in play, a row no prep had (an npc the field's list does not name: a summon, a script's spawn) or whose workers
         // still run: the workers read and decode its model and the body comes when they are done (ArrivedBodies)
-        Preload?.AddNpc(n.NpcId);                 // an npc the field's list did not name: its skill effects build a few ms per frame (its spawn's first, which the body waits for)
+        Preload?.AddNpc(n.NpcId, InPlayOnWorkers);      // an npc the field's list did not name: its skill effects build a few ms per frame (its spawn's first, which the body waits for)
         var pending = ArrivalPrep(row, kfm, Placed(n.Position), Others(e.Pet));
         var model = pending == null ? ModelFor(row, kfm) : null;
         var root = new Node3D { Name = $"Npc{n.ObjectId}" };
@@ -1590,9 +1593,13 @@ public sealed partial class NpcLayer
 
     /// <summary>The body's sequence is activated (NiActorManager's AnimActivated): its keys come from 0 on with the next step,
     /// those up to <paramref name="phase"/> all in that one, and the one before goes on throwing its own for the
-    /// <paramref name="fade"/>. Another sequence removes the kept effects (PCBase::AnimActivated, pcbase.cpp:988-995).</summary>
+    /// <paramref name="fade"/>. Another sequence removes the kept effects (PCBase::AnimActivated, pcbase.cpp:988-995).
+    /// A sequence's first play in the field puts its keys' effects before the preload's list: a boss that just came has its
+    /// skills' effects listed first, and a key a moment after its body would parse its effect in the key's frame.</summary>
     void Activate(Inst i, float speed, double phase, double fade)
     {
+        if (Preload != null && !Covered() && i.Model.KeysAsked.Add(i.Sequence))
+            Preload.UrgentBodyKeys(i.Model.Keys.GetValueOrDefault(i.Sequence), CasterKind(i));
         i.Track ??= new KeyTrack(clocks);
         i.Track.Play(i.Model.Told.GetValueOrDefault(i.Sequence), Now, i.StunPaused ? 0 : speed, phase, fade);
         i.Ended = false;

@@ -164,10 +164,10 @@ public class SplitArchiveTests
 
     /// <summary>The keystream's piece (<see cref="PackSet.KeystreamPiece"/>: 4 KB, on Android 256 KB) changes no byte of any kind of
     /// entry, and a large one asks the platform's AES once per piece.</summary>
-    [TestCase(4096, 98)]
-    [TestCase(256 << 10, 2)]
-    [TestCase(16 * 4099, 7)]
-    public void ThePieceOfTheKeystreamChangesNoByte(int piece, int calls)
+    [TestCase(4096, 98, 98)]
+    [TestCase(256 << 10, 2, 9)]
+    [TestCase(16 * 4099, 7, 9)]
+    public void ThePieceOfTheKeystreamChangesNoByte(int piece, int calls, int inParts)
     {
         var big = new byte[400_000];
         new Random(9).NextBytes(big);
@@ -185,6 +185,12 @@ public class SplitArchiveTests
             Assert.That(packs.Read(Map, "big.aes").Length, Is.EqualTo(big.Length));
             Assert.That(PackSet.AesCalls - before, Is.EqualTo(calls));
             Assert.That(PackSet.FastAesMisses, Is.EqualTo(misses));
+            // read as a stream it comes in 9 parts of 48 KB, each its own pieces, the counter going on from one to the next
+            before = PackSet.AesCalls;
+            var streamed = new MemoryStream();
+            using (var s = packs.OpenRead(Map, "big.zlib")) s.CopyTo(streamed);
+            Assert.That(streamed.ToArray().AsSpan().SequenceEqual(big), Is.True);
+            Assert.That(PackSet.AesCalls - before, Is.EqualTo(inParts));
         }
         finally { PackSet.KeystreamPiece = was; }
     }

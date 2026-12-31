@@ -435,6 +435,15 @@ public sealed partial class NpcLayer
                 foreach (var (_, text) in c.Keys) yield return text;
     }
 
+    /// <summary>The same keys with the name of the sequence each is on (for checks).</summary>
+    internal IEnumerable<(string Sequence, string Text)> ModelSequenceKeys(int npcId)
+    {
+        if (!models.TryGetValue(npcId, out var m) || m?.Clips == null) yield break;
+        foreach (var (id, c) in m.Clips)
+            if (c?.Keys != null && m.Kfm.ById(id) is { } seq)
+                foreach (var (_, text) in c.Keys) yield return (seq.Name, text);
+    }
+
     /// <summary>The effect files the prepped models' text keys listed (<see cref="ListKeyEffects"/>), for logs and checks.</summary>
     public static int KeyEffectFiles;
 
@@ -543,6 +552,8 @@ public sealed partial class NpcLayer
     /// <summary>Whether an npc arriving in play whose row has no model yet waits for its prep's workers (<see cref="ArrivalPrep"/>)
     /// instead of reading and decoding its model in the packet's frame; null or false: the body is built at once.</summary>
     public Func<bool> BodiesOnWorkers;
+    /// <summary>An npc that comes now is read beside the frames (<see cref="BodiesOnWorkers"/>, the field in sight).</summary>
+    bool InPlayOnWorkers => BodiesOnWorkers?.Invoke() == true && !Covered();
     /// <summary>Ours, not the client's (it uses 1, 2, 5 and 10): the npc is hidden while its body is pending, as by the
     /// client's reasons (root, name tag, simple shadow).</summary>
     public const int BodyLoadingHideReason = 30;
@@ -575,7 +586,7 @@ public sealed partial class NpcLayer
     /// done with the row's spawn effects built).</summary>
     ModelPrep ArrivalPrep(NpcRow row, string kfm, Vector3 at, bool others)
     {
-        if (BodiesOnWorkers?.Invoke() != true || Covered()) return null;
+        if (!InPlayOnWorkers) return null;
         if (!string.Equals(kfm, row.Kfm, StringComparison.OrdinalIgnoreCase)) return null;
         // the model here (or the prep done): the body builds in the add, unless the row's spawn effects still build; the body
         // waits for them, as a body whose prep runs does in ArrivedBodies (with the model here, a prep taken already)
