@@ -139,9 +139,11 @@ public partial class ScreenEffectsCheck : Node
                 if (new[] { p.R8, p.G8, p.B8 }.Zip(want[i], (a, b) => Math.Abs(a - b)).Max() > Slack) fails.Add($"glow target {what} at {Probes[i]}: {p.R8},{p.G8},{p.B8}, want {like} {string.Join(",", want[i])}");
             }
         }
-        async Task Shown(string what)   // the picture of the frame being made, not of a later one
+        // the picture of the frame being made, not of a later one: at the start of the next frame reading the picture waits for
+        // this one alone. Not FramePostDraw: with a render thread that of the frame before can come first
+        async Task Shown(string what)
         {
-            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            await Frames(1);
             Picture("glow", what);
         }
         for (int i = 0; i < 600 && !bloom.Ready; i++) await Frames(1);
@@ -149,9 +151,13 @@ public partial class ScreenEffectsCheck : Node
         await Until(false, 0, "with nothing in view");
         await Frames(3);
         Picture("bloom", "with nothing in view");
-        Engine.TimeScale = 20;   // the hold is counted in the frames' time
-        for (ulong end = Time.GetTicksMsec() + 5000; pass.Size.X > 8 && Time.GetTicksMsec() < end;) await Frames(1);
-        Engine.TimeScale = 1;
+        async Task Hold(Func<bool> over)
+        {
+            Engine.TimeScale = 20;   // the hold is counted in the frames' time
+            for (ulong end = Time.GetTicksMsec() + 5000; !over() && Time.GetTicksMsec() < end;) await Frames(1);
+            Engine.TimeScale = 1;
+        }
+        await Hold(() => pass.Size.X <= 8);
         if (pass.Size.X > 8) fails.Add($"glow target after the hold: still holds {pass.Size}");
 
         var quad = Quad(300, 64, 64, 64, -400, Raw("ALBEDO = vec3(1.5, 0.0, 0.0);"), GlowPass.Bit);
@@ -181,6 +187,8 @@ public partial class ScreenEffectsCheck : Node
         pass.SetActive(false);
         await Frames(2);
         if (Drawn()) fails.Add("glow target switched off: drawn");
+        await Hold(() => !pass.IsProcessing());
+        if (pass.IsProcessing() || pass.Size.X > 8) fails.Add($"glow target switched off, after the hold: still runs or holds {pass.Size}");
         quad.Position = inView;
         pass.SetActive(true);
         await Shown("switched on with an object in view");
