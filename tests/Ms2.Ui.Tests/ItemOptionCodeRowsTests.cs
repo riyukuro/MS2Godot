@@ -97,6 +97,47 @@ public class ItemOptionCodeRowsTests
         Assert.That(o.HasConstantSource(new ItemData { ConstantId = -5 }), Is.False);
     }
 
+    /// <summary>Tooltips are made ahead off the main thread: the first questions about the same codes from eight threads at once get what one thread gets.</summary>
+    [Test]
+    [GameData]
+    public void EightThreadsAskAtOnce()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        List<int> Codes(string file) => packs.Exists("Xml", file) ? Options(packs, file).Select(e => Int(e, "code")).Distinct().ToList() : [];
+        List<int> random = Codes("table/itemoptionrandom.xml"), constant = Codes("table/itemoptionconstant.xml");
+        static string Random(ItemOptionTables o, int code) =>
+            string.Concat(Enumerable.Range(0, 0x23).Select(s => o.RandomHas(code, s, 0)).Concat(Enumerable.Range(1, 0xce).Select(p => o.RandomHas(code, -1, p))).Select(h => h == true ? '1' : h == false ? '0' : '~'));
+        static string Constant(ItemOptionTables o, int code)
+        {
+            var d = new ItemData { Id = 11300001, Type = 1, Subtype = 0xd, LevelLimit = 50, ConstantId = code };
+            return o.ConstantOptions(d, 4) is { } v ? string.Join(",", v.Stat.Concat(v.Special).Select(x => $"{x.Key}={x.Value}")) : "~";
+        }
+        var one = new GameTables(packs, "en").ItemOptions;
+        string[] wantRandom = random.Select(c => Random(one, c)).ToArray(), wantConstant = constant.Select(c => Constant(one, c)).ToArray();
+        int wrong = 0;
+        var errors = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
+        for (int round = 0; round < 4; round++)
+        {
+            var o = new GameTables(packs, "en").ItemOptions;
+            using var go = new Barrier(8);
+            var threads = Enumerable.Range(0, 8).Select(_ => new Thread(() =>
+            {
+                try
+                {
+                    go.SignalAndWait();      // all in the file's order, so they meet at the same rows
+                    for (int i = 0; i < random.Count; i++) if (Random(o, random[i]) != wantRandom[i]) Interlocked.Increment(ref wrong);
+                    for (int i = 0; i < constant.Count; i++) if (Constant(o, constant[i]) != wantConstant[i]) Interlocked.Increment(ref wrong);
+                }
+                catch (Exception e) { errors.Enqueue(e); }
+            })).ToArray();
+            foreach (var t in threads) t.Start();
+            foreach (var t in threads) t.Join();
+        }
+        TestContext.Out.WriteLine($"{random.Count} random codes, {constant.Count} constant codes");
+        Assert.That(errors, Is.Empty);
+        Assert.That(wrong, Is.Zero);
+    }
+
     /// <summary>What a session's first question about one item's options allocates on its thread.</summary>
     [Test]
     [GameData("kms")]
