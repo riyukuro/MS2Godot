@@ -4,6 +4,7 @@ using Ms2.Formats.Nif;
 using Ms2.Formats.Pack;
 using Ms2.Formats.Pixels;
 using Ms2.Formats.World;
+using LoadTrace = Ms2.Formats.Cache.LoadTrace;
 
 namespace Ms2Godot;
 
@@ -1310,6 +1311,7 @@ public sealed partial class FieldBuilder
 
     static PreppedAsset ReadAsset(NifSpec spec, PackSet packs, string archive, string entry, bool dayNight, Func<string, (float[] Map, int W, int H)?> bright)
     {
+        using var step = LoadTrace.In("model", LoadTrace.On ? archive + "|" + entry : null);
         var pa = new PreppedAsset();
         var me = new ModelAsset();
         try

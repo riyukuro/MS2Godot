@@ -100,8 +100,12 @@ public class PoolThreadEngineCallTests
             "deletes, no engine); the folder's path is made before the task starts; the warning goes through EngineCalls"),
         new("scripts/DeviceTextures.cs", "store.Value.Write(key, t)", null,
             "Keep, one converted texture written: TextureStore.Write is Ms2.Formats (LZ4 and a file, no engine) over a byte array " +
-            "nobody writes to; the store, whose opening calls the engine, was opened by Fit's read of the same key before the task " +
-            "starts; the count is Interlocked and the warning goes through EngineCalls"),
+            "nobody writes to; the store was opened by Fit's read of the same key before the task starts, its folder's path made " +
+            "with the question what the device can show; then the texture's row in TextureLinks (Ms2.Formats, under its lock, a " +
+            "file); the count is Interlocked and the warnings go through EngineCalls"),
+        new("scripts/DeviceTextures.cs", "Task.Run(WriteLinks)", null,
+            "Fit, the row of a texture found by its content: TextureLinks.Write is Ms2.Formats (its lock and a file, no engine), " +
+            "the folder's path is made with the question what the device can show; the warning goes through EngineCalls"),
         new("scripts/SetupScreen.cs", "UiCode.Build(data, servers, progress)", null,
             "the setup build: UiGenerator, crossgen2, src tables; the folders are read on the main thread first (UiCode.RootPath, " +
             "UiCode.ServerFolders, " +
@@ -321,10 +325,11 @@ public class PoolThreadEngineCallTests
             "no engine; the load warnings are pushed by the main thread when it takes the model) and ModelBuilder.FindQuiet (PackSet " +
             "lookups, no warning); the layer's kfm index is only read after its constructor; the engine meshes (NativeMeshes.Ahead) and " +
             "shaders (ModelBuilder.ReadyShaders) made between EngineCalls.Enter and Leave, which the quit waits for"),
-        new("net/NpcLayer.Prep.cs", "Task.Run(() => DecodeTextures(p))", null,
-            "a field npc model's texture pixels ahead of its prep step or spawn: ModelBuilder.DecodeOffThread reads the entry, then " +
-            "builds and loads the Image under EngineCalls.Gate while the quit has not closed it; a layer whose field left has the " +
-            "worker dispose its images under the same gate; the textures are made on the main thread (ModelBuilder.Dds)"),
+        new("net/NpcLayer.Prep.cs", "Task.Run(() => DecodeTextures(p, wanted))", null,
+            "a field npc model's texture pixels ahead of its prep step or spawn, each by the one worker that comes to it first (Begun, " +
+            "Interlocked): ModelBuilder.DecodeOffThread reads the entry, then builds and loads the Image under EngineCalls.Gate while " +
+            "the quit has not closed it; a layer whose field left, or a texture no row wants any more, has the worker dispose the " +
+            "image under the same gate; the textures are made on the main thread (ModelBuilder.Dds)"),
         new("scripts/ModelBuilder.cs", "ReadyDraws(ReadyShaders(md, plain, baked, FormUse.Later))", null,
             "the shaders and pipelines a model may draw with later (a fade, a sequence's texture transform), after the ones it draws " +
             "first: ShaderStore makes them between EngineCalls.Enter and Leave, which the quit waits for; nothing waits for the task"),
