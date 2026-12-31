@@ -109,6 +109,58 @@ public sealed class OfferBehaviour : PlacedBehaviour
     };
 }
 
+/// <summary>The bill of an offer, for mesos or ("server item") for another item. "server no" and "server yes" answer what was asked.</summary>
+public sealed class SmartBillBehaviour : PlacedBehaviour
+{
+    SmartRecommendBillingDialogController C => Field<SmartRecommendBillingDialogController>("smartRecommendBilling");
+    public override MovieDialog Dialog => Field<MovieDialog>("smartRecommendBillingMovie");
+    public override IEnumerable<object> Askers => new object[] { C };
+    public override ICollection<string> Done => new[] { "PlayerMesos", "HasRequiredItem" };
+    public override ICollection<string> Ignored => new[] { "Unloaded" };
+    protected override Type Spots => typeof(SmartBillSpot);
+    bool mesos, poor;
+
+    public override void Fresh() => (mesos, poor) = (true, false);
+    public override void Open()
+    {
+        int item = Tables.Vip.BenefitItems[0].ItemId;
+        Field<SmartBillAsks>("smartBillAsks").Clear();
+        Hud.OpenSmartRecommendBilling(new SmartRecommendItem(1, item, 1, 5, "Potions for a long fight", "Five potions at once", "Look", 0, mesos ? 1000 : 0, mesos ? 0 : item, 1, mesos ? 0 : 3));
+        (C.PlayerMesos, C.HasRequiredItem) = (() => poor ? 0 : 5000, (_, _, _) => !poor);
+    }
+    public override void CloseAtOnce() { if (Dialog != null) C.CloseAtOnce(); }
+
+    public override void Server(string what)
+    {
+        switch (what)
+        {
+            case "item": mesos = false; break;
+            case "poor": poor = true; break;
+            case "no": C?.OnPacket(new Ms2.Net.Packets.SmartRecommendBillingReply(false)); break;
+            case "yes": C?.OnPacket(new Ms2.Net.Packets.SmartRecommendBillingReply(true)); break;
+            default: base.Server(what); break;
+        }
+    }
+
+    public override string[] Script => new[]
+    {
+        "over item 0; over ok 0; over cancel 0; out; click cancel 0; reopen; click ok 0; server no; out; server yes; reopen",
+        "press ok 0; out; release; press cancel 0; out; release; key Escape; reopen; key Enter",
+        "server poor; click ok 0; out; click ok 0; server item; reopen; over item 0; out; click ok 0; reopen",
+        "server item; reopen; click ok 0; out; server no; pull title by 60,40; click cancel 0",
+    };
+
+    public override string Wander(Random r) => r.Next(7) switch
+    {
+        0 or 1 => "over " + Pick(r, "item 0", "any ok 0", "cancel 0"),
+        2 => "server no",
+        3 => Pick(r, "press cancel 0", "release"),
+        4 => "out",
+        5 => "click cancel 0",
+        _ => "reopen",
+    };
+}
+
 /// <summary>The list of the three salons, in a town whose player may go at once.</summary>
 public sealed class SalonsBehaviour : PlacedBehaviour
 {

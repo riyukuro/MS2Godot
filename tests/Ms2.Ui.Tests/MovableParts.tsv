@@ -273,7 +273,7 @@ SkillCompactControl	SkillSetWindowHost	bar
 SkillPreview	SkillPreviewWindowHost	bar
 SlimeEventBar	movie	fixed
 SmartPushStrip	NativeSmartPush	fixed
-SmartRecommendBillingDialog	movie	fixed
+SmartRecommendBillingDialog	SmartBillWindowHost	fixed
 SmartRecommendNotifyDialog	OfferWindowHost	fixed
 SnowmanEventDialog	movie	bar
 StampEventDialog	movie	bar

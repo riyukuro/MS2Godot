@@ -673,6 +673,7 @@ src/Ms2.Ui/Shop/PhoneMarketBillWindow.cs	BillField.Name	1	not a name: the field 
 src/Ms2.Ui/Shop/PhoneMarketBillWindow.cs	View.Name	1	the name the user typed: the receiver of the gift, in its own field
 src/Ms2.Ui/Shop/MarketBillView.cs	Name	1	the name the user typed: the receiver of the gift, for the packet
 game/ui/native/MeratMarketCanvas.cs	s.Name	1	masked before: the controller hands the shown name of the seller over
+game/ui/native/SmartBillCanvas.cs	view.Name	-	game data
 game/ui/native/SystemShopCanvas.cs	Named(bait, BaitName)	1	not a name of a player: the field the bait's name is written in
 src/Ms2.Ui/Hud/PhoneBeautyWindow.cs	c.Name	-	game data
 src/Ms2.Ui/Hud/PhoneVipWindow.cs	r.Name	-	game data

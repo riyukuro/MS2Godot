@@ -97,6 +97,141 @@ sealed class OfferCase : TableCase
     }
 }
 
+/// <summary>The bill of an offer, for mesos and for another item.</summary>
+sealed class SmartBillCase : TableCase
+{
+    public override string MovieField => "smartRecommendBillingMovie";
+    public override string ControllerField => "smartRecommendBilling";
+    bool items;
+    string about = "Five potions at once";
+    int Item => Model.Tables.Vip.BenefitItems[0].ItemId;
+
+    public override void Prepare() { }
+    public override void Open() => D.Hud.OpenSmartRecommendBilling(new SmartRecommendItem(1, Item, 1, 5, "", about, "Look", 0, items ? 0 : 1234567, items ? Item : 0, 1, items ? 3 : 0));
+
+    async Task Now(string name, bool forItems, string says)
+    {
+        (items, about) = (forItems, says);
+        D.Controller?.CloseAtOnce();
+        await D.Frames(3);
+        Open();
+        await D.Seconds(1.2);
+        await D.Look(name);
+    }
+
+    public override async Task Pictures()
+    {
+        await Now("mesos", false, about);
+        await D.On(SmartBillWindow.OkX + 50, SmartBillWindow.ButtonY + 20);
+        await D.Seconds(0.3);
+        await D.Look("over-ok", aside: false);
+        await D.On(SmartBillWindow.ItemX + 30, SmartBillWindow.ItemY + 30);
+        await D.Seconds(0.8);
+        await D.Look("over-item", aside: false);
+        await Now("items", true, "Five potions at once");
+        await Now("long", true, "Five potions at once for a long fight against the strongest of all");
+        await Now("again", false, "Five potions at once");
+    }
+}
+
+/// <summary>Goods of the premium club for a check: the data's own, and more than a page of them, one for each thing a card can say.</summary>
+static class ClubGoods
+{
+    public const long Now = 1_700_000_000;
+    /// <summary>A time in which the older data has a free offer of some days, so often to be had.</summary>
+    public const long InSale = 1_484_800_000;
+
+    public static List<VipGoods> Many(VipTable data)
+    {
+        var own = data.Goods;
+        int item = data.BenefitItems[0].ItemId, other = data.BenefitItems[^1].ItemId;
+        long zone = Ms2.Net.MsTime.CalcZoneOffset;
+        VipGoods Card(int i, long price, long sale, int tag = 0, int limit = 0, int reset = 0, long from = 0, long to = 0, params int[] items) => new(
+            own[i % own.Count].Id + (i < own.Count ? 0 : 5000 + i), from == 0 ? 0 : from - zone, to == 0 ? 0 : to - zone, (uint)(100 - i), 30 * 86400, price, sale, tag, 0, limit, reset,
+            items, items.Select(_ => 1).ToList(), items.Select((_, k) => k * 9 + 1).ToList(), items.Select(_ => 0L).ToList());
+        return
+        [
+            Card(0, 1500, 1200, 4, 3, 1, 0, 0, item), Card(1, 990, 990, 1, 0, 0, 0, 0, item, other), Card(2, 12345678, 9999999, 2, 2, 2, Now - 86400, Now + 86400, item, other, item),
+            Card(3, 300, 300, 3, 0, 0, Now + 86400, Now + 3 * 86400, item), Card(4, 500, 0, 5, 1, 3), Card(5, 700, 700), Card(6, 800, 700, 0, 4, 0), Card(7, 900, 900), Card(8, 1000, 1000, 1, 0, 0, 0, 0, other),
+        ];
+    }
+
+    /// <summary>The tables show these goods instead of <paramref name="own"/>; none: their own.</summary>
+    public static void Put(GameTables t, VipTable own, IReadOnlyList<VipGoods> goods)
+    {
+        var names = own.Goods.ToDictionary(g => g.Id, g => own.GoodsName(g.Id));
+        foreach (var g in goods ?? []) names.TryAdd(g.Id, names.Values.First() + " " + g.Id);
+        var table = goods == null ? own : new VipTable(goods, own.BenefitItems, own.BenefitEffects, names);
+        typeof(GameTables).GetField("vip", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(t, new Ms2.Formats.World.BalanceView<VipTable>(null, _ => table));
+    }
+
+    /// <summary>So many of each are left.</summary>
+    public static void Left(VipState club, GameTables t, int n) => club.ApplyGoodsRemaining(t.Vip.Goods.Where(g => g.HasBuyLimit).Select(g => (g.Id, Math.Min(n, g.BuyLimit))).ToList());
+}
+
+/// <summary>What the premium club costs: the data's goods, those of a sale, and three pages of them.</summary>
+sealed class VipGoodsCase : TableCase
+{
+    public override string MovieField => "vipGoodsShopMovie";
+    public override string ControllerField => "vipGoodsShop";
+    VipGoodsShopDialogController C => (VipGoodsShopDialogController)D.Controller;
+    VipState Club => D.Field<VipState>("offlineVip");
+    VipTable own;
+    bool many;
+    long now = ClubGoods.Now;
+
+    public override bool AsksWhenMade(object sent) => sent is PremiumClubRequest { Mode: 3 };
+    public override void Prepare() { }
+    public override void Open()
+    {
+        own ??= Model.Tables.Vip;
+        ClubGoods.Put(Model.Tables, own, many ? ClubGoods.Many(own) : null);
+        ClubGoods.Left(Club, Model.Tables, 9);
+        D.Hud.OpenVipGoodsShop();
+        (C.Send, C.VipEndTime, C.ServerTime) = (D.Sent.Add, static () => 0, () => now);
+        C.RefreshGoodsList();
+    }
+
+    async Task Now(string name, bool all, long at)
+    {
+        (many, now) = (all, at);
+        D.Controller?.CloseAtOnce();
+        await D.Frames(3);
+        Open();
+        await D.Seconds(1.2);
+        await D.Look(name);
+    }
+
+    public override async Task Pictures()
+    {
+        await Now("own", false, ClubGoods.Now);
+        await Now("sale", false, ClubGoods.InSale);
+        await Now("many", true, ClubGoods.Now);
+        if (D.Page != null) return;
+        foreach (var (name, x, y, press) in new (string, double, double, bool)[]
+        {
+            ("over-first", 359, 778, false), ("over-next", 463, 778, false), ("next", 463, 778, true), ("next2", 463, 778, true), ("next3", 463, 778, true), ("prev", 395, 778, true), ("first", 359, 778, true),
+            ("over-buy", 220, 435, false), ("over-item", 165, 380, false), ("over-buy-later", 640, 700, false),
+        })
+        {
+            await D.On(x, y, press);
+            await D.Seconds(0.8);
+            await D.Look(name, aside: press);
+        }
+        await D.On(400, 500);
+        await D.Roll(true);
+        await D.Seconds(0.5);
+        await D.Look("rolled");
+        await D.On(400, 160);
+        await D.Roll(true);
+        await D.Seconds(0.5);
+        await D.Look("rolled-text");
+        ClubGoods.Left(Club, Model.Tables, 0);
+        await D.Seconds(0.5);
+        await D.Look("sold");
+    }
+}
+
 /// <summary>The bill of the beauty shops, of the dye workshop and of the wedding hall.</summary>
 sealed class ServiceBillCase : TableCase
 {

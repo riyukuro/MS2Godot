@@ -323,3 +323,4 @@ The windows of the player's progress have no film and no frames to count: a list
 | Building keys | `ConstructHelpView` | the keys of the build mode; folds to its title |
 | Furnishing list | `CubePaletteView` | thousands of pieces: only the rows in sight have places and pictures; a filter or the search fills the same rows again |
 | Furnishing bill | `CubeBillView` | what the pieces of a plan cost; "yes" buys them or nothing |
+| Bill of an offer | `SmartBillView` | the item an offer sells and its price in mesos or in another item; OK comes on a moment after the price was seen and is off until the server answers |

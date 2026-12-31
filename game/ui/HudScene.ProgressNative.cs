@@ -75,7 +75,7 @@ public partial class HudScene
         get
         {
             if (progressLooks.Count == 0) progressLooks.AddRange([AchieveLook(), DailyLook(), AdventureLook(), AbilityLook(), MasteryLook(), PackageLook(), GuideLook(), LearningLook(), DictionaryLook(), FishingLook(), PetSystemLook(), OtherPetLook(), LockLook(), InstrumentLook(), SystemShopLook(), WatchLook(), SurvivalWatchLook(), SurvivalLobbyLook(), SurvivalResultLook(), ArenaLook(), RankDuelLook(), DuelResultLook(),
-                VipLook(), OfferLook(), SalonsLook(), BeautyLook(), ClosetLook(), ServiceBillLook(), SceneExitLook(),
+                VipLook(), OfferLook(), SmartBillLook(), SalonsLook(), BeautyLook(), ClosetLook(), ServiceBillLook(), SceneExitLook(),
                 EmoteLook(), CoupleEmoteLook(), EmoticonLook(), SymbolLook(), SuperChatLook(), ChatTabLook(), LootLook(), PresetLook(), PetUseLook(), SkillPreviewLook(), SkillSetLook(),
                 MeratMarketLook(), MarketBillLook(), CashShopLook(), PopupRewardLook(), RoomLook(), FinderLook(), BossRewardLook(), SearchLook(), SelectPickLook(), SettingPickLook(), AttendLook(), ClubLook(), AllianceLook(), HomeInfoLook(), HomeMenuLook(), BuildKeysLook(), HousingPointLook(), CubeBillLook(), PaletteLook(), .. ExtendedLooks()]);
             return progressLooks;

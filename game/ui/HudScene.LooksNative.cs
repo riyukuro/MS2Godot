@@ -70,6 +70,32 @@ public partial class HudScene
         page.PutAt((int)floor - page.Kit.M.Gap);
     }
 
+    // ---- the bill of an offer
+
+    ProgressLook smartBillLook;
+    ProgressLook SmartBillLook() => smartBillLook ??= new(Native.SmartBillCanvas.Movie, Native.SmartBillCanvas.Ask)
+    {
+        Shown = () => SmartRecommendBillingOpen ? smartRecommendBillingMovie : null,
+        IsNative = () => smartRecommendBilling?.Native != null,
+        Holds = () => !smartRecommendBilling.CanShowAgain,
+        Again = () => smartRecommendBillingMovie = smartRecommendBillingMovie.ReplacedBy(NewSmartBillView),
+    };
+
+    MovieDialog NewSmartBillView()
+    {
+        var c = smartRecommendBilling;
+        c.Native = null;
+        _ = ProgressLooks;
+        return NewProgressView(smartBillLook, c, PhoneSmartBillWindow.LayoutWidth,
+            () => { var h = new SmartBillWindowHost(c); return (h, (art, image, missing) => new Native.SmartBillCanvas(h, assets, art, image, missing)); },
+            kit =>
+            {
+                var page = new PhoneSmartBillWindow(kit);
+                c.Native = page.View;
+                return (new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; }), page);
+            });
+    }
+
     // ---- the salons
 
     ProgressLook salonsLook;
