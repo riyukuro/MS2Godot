@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using Ms2.Formats.Model;
 using Ms2.Formats.Nif;
 using Ms2.Formats.Pack;
 using NUnit.Framework;
@@ -79,6 +80,16 @@ public class ModelCheckTests
     }
 
     static void Check(byte[] b) => ServerPackRules.CheckContent("a.nif", b, new NifSpec(NifEnv.NifXml()));
+
+    [Test]
+    public void The_text_keys_of_a_sequence_are_limited()
+    {
+        KfAnimation Keys(int n) => new() { Duration = 1, TextKeys = Enumerable.Repeat((0.5, "p0"), n).ToList() };
+        var met = new ModelCheck.Met();
+        ModelCheck.Clip(Keys(ModelCheck.MaxTextKeys), ref met);
+        Assert.That(met.TextKeys, Is.EqualTo(ModelCheck.MaxTextKeys));
+        Assert.That(() => ModelCheck.Clip(Keys(ModelCheck.MaxTextKeys + 1), ref met), Throws.TypeOf<InvalidDataException>().With.Message.Contains("text keys"));
+    }
 
     /// <summary>The deepest model that is let in is read on a stack half as large as the smallest one a system gives a thread of the game.</summary>
     [Test]

@@ -15,13 +15,13 @@ static class ModelCheck
     /// <summary>What the check met in a file: the measures its limits are set by.</summary>
     internal struct Met
     {
-        public int Blocks, Structs, Depth, Particles, Sequences;
+        public int Blocks, Structs, Depth, Particles, Sequences, TextKeys;
         public long Held, HeldBytes, Regions, Vertices;
         public double Seconds, Sampled, Keys;
     }
 
-    // the largest of the game's own files: 7,550 particles, 3,334 s (a sequence file: 50 s), each stream once, 4 sequences
-    internal const int MaxParticles = 20_000, MaxRegionTimes = 8, MaxSequences = 64;
+    // the largest of the game's own files: 7,550 particles, 3,334 s (a sequence file: 50 s), each stream once, 4 sequences, 3 text keys
+    internal const int MaxParticles = 20_000, MaxRegionTimes = 8, MaxSequences = 64, MaxTextKeys = KfCompanionKeys.MaxKeys;
     internal const double MaxSeconds = 3600;
 
     /// <summary>The frames of all the curves that the game samples 30 times a second when it makes a clip.</summary>
@@ -170,10 +170,12 @@ static class ModelCheck
             if (n.Anim is { } ch) Curves(ch, sc.Duration);
     }
 
-    static void Clip(KfAnimation kf, ref Met met)
+    internal static void Clip(KfAnimation kf, ref Met met)
     {
         if (kf == null) return;
         Seconds(kf.Duration, ref met);
+        met.TextKeys = Math.Max(met.TextKeys, kf.TextKeys.Count);
+        if (kf.TextKeys.Count > MaxTextKeys) throw new InvalidDataException($"a sequence of {kf.TextKeys.Count} text keys");
         double sampled = (kf.Duration * 30 + 2) * (kf.MaterialAlpha.Count + kf.TextureFlip.Count + kf.TextureTransforms.Count + kf.ParticleEmitterFloats.Count);
         met.Sampled = Math.Max(met.Sampled, sampled);
         if (sampled > MaxSampled) throw new InvalidDataException($"curves of {sampled:0} frames");
