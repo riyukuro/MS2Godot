@@ -19,6 +19,8 @@ en: Windows and Linux: a new version has an Update button. It downloads and chec
 ko: Windows, Linux: \uC0C8 \uBC84\uC804 \uC54C\uB9BC\uC5D0 \uC5C5\uB370\uC774\uD2B8 \uBC84\uD2BC\uC774 \uC0DD\uACBC\uC2B5\uB2C8\uB2E4. \uBC1B\uC544\uC11C \uD655\uC778\uD55C \uB4A4 \uC0C8 \uBC84\uC804\uC744 \uC2DC\uC791\uD558\uBA70, \uD30C\uC77C\uACFC \uC124\uC815\uC740 \uADF8\uB300\uB85C \uB0A8\uC2B5\uB2C8\uB2E4.
 en: The game now looks for a new version once a day. The options turn it off: Backup & Support, Check for client updates.
 ko: \uC774\uC81C \uD558\uB8E8\uC5D0 \uD55C \uBC88 \uC0C8 \uBC84\uC804\uC774 \uC788\uB294\uC9C0 \uD655\uC778\uD569\uB2C8\uB2E4. \uC635\uC158\uC758 \uBC31\uC5C5 \uBC0F \uC9C0\uC6D0 > \uD074\uB77C\uC774\uC5B8\uD2B8 \uC5C5\uB370\uC774\uD2B8 \uD655\uC778\uC5D0\uC11C \uB04C \uC218 \uC788\uC2B5\uB2C8\uB2E4.
+en: Phones: maps load faster, most of all those you have been to before.
+ko: \uD734\uB300\uD3F0: \uB9F5\uC744 \uB354 \uBE68\uB9AC \uBD88\uB7EC\uC635\uB2C8\uB2E4. \uC774\uBBF8 \uAC00 \uBCF8 \uB9F5\uC740 \uB354\uC6B1 \uBE60\uB985\uB2C8\uB2E4.
 
 [2027-01-03]
 en: Mailbox: a new button, Collect All Mail, takes the items and money of the letters on all pages. Offers and wedding invitations stay (#265).

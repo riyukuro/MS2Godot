@@ -325,10 +325,11 @@ public class PoolThreadEngineCallTests
             "no engine; the load warnings are pushed by the main thread when it takes the model) and ModelBuilder.FindQuiet (PackSet " +
             "lookups, no warning); the layer's kfm index is only read after its constructor; the engine meshes (NativeMeshes.Ahead) and " +
             "shaders (ModelBuilder.ReadyShaders) made between EngineCalls.Enter and Leave, which the quit waits for"),
-        new("net/NpcLayer.Prep.cs", "Task.Run(() => DecodeTextures(p))", null,
-            "a field npc model's texture pixels ahead of its prep step or spawn: ModelBuilder.DecodeOffThread reads the entry, then " +
-            "builds and loads the Image under EngineCalls.Gate while the quit has not closed it; a layer whose field left has the " +
-            "worker dispose its images under the same gate; the textures are made on the main thread (ModelBuilder.Dds)"),
+        new("net/NpcLayer.Prep.cs", "Task.Run(() => DecodeTextures(p, wanted))", null,
+            "a field npc model's texture pixels ahead of its prep step or spawn, each by the one worker that comes to it first (Begun, " +
+            "Interlocked): ModelBuilder.DecodeOffThread reads the entry, then builds and loads the Image under EngineCalls.Gate while " +
+            "the quit has not closed it; a layer whose field left, or a texture no row wants any more, has the worker dispose the " +
+            "image under the same gate; the textures are made on the main thread (ModelBuilder.Dds)"),
         new("scripts/ModelBuilder.cs", "ReadyDraws(ReadyShaders(md, plain, baked, FormUse.Later))", null,
             "the shaders and pipelines a model may draw with later (a fade, a sequence's texture transform), after the ones it draws " +
             "first: ShaderStore makes them between EngineCalls.Enter and Leave, which the quit waits for; nothing waits for the task"),
