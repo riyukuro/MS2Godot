@@ -122,6 +122,8 @@ public abstract class ProgressCase
     public virtual Vector2 MovieCorner => Vector2.Zero;
     /// <summary>It opens in the middle by what it shows. The movie counts parts it hides, and opens beside it.</summary>
     public virtual bool OwnMiddle => false;
+    /// <summary>With <see cref="OwnMiddle"/>: the middle from top to bottom too, not only across.</summary>
+    public virtual bool OwnHeight => true;
     /// <summary>The window's box reaches over the edge of the screen, as the original's does: what it shows is inside.</summary>
     public virtual bool OverEdge => false;
 }
@@ -163,6 +165,7 @@ public partial class ProgressDriver : Node
         "arena" => new ArenaCase(),
         "rankduel" => new RankDuelCase(),
         "duelresult" => new DuelResultCase(),
+        "pvpranking" => new PvpRankingCase(), "pvpresult" => new PvpResultCase(), "teamscore" => new PvpTeamScoreCase(), "teamresult" => new PvpTeamResultCase(), "guildresult" => new PvpGuildResultCase(), "guildteam" => new PvpGuildTeamCase(), "worldchampion" => new WorldChampionCase(),
         "lobby" => new SurvivalLobbyCase(),
         "result" => new SurvivalResultCase(),
         "attend" => new AttendCase(),
@@ -221,7 +224,7 @@ public partial class ProgressDriver : Node
     public Node Canvas => Movie?.View?.Native as Node;
     public PlacedWindow Window => (Movie?.View?.Native as PlacedCanvas)?.Drawn;
     public PhoneWindow Page => (Movie?.View?.Native as PhonePageCanvas)?.Page;
-    bool Original => Movie?.View != null && Movie.View.Native == null;
+    public bool Original => Movie?.View != null && Movie.View.Native == null;
 
     // ---- the mouse, the finger and the keys
 
@@ -868,7 +871,6 @@ public partial class ProgressDriver : Node
     /// </summary>
     void Alike(Image movie, Image own, IEnumerable<Image> movies, IEnumerable<Image> owns, string step, IEnumerable<Rect2> aside, IEnumerable<Rect2> extra)
     {
-        const int Side = 32;
         const double Near = 8, Whole = 1.5;
         var (far, nearMost) = it.Likeness;
         movie.Convert(Image.Format.Rgba8);
@@ -879,6 +881,7 @@ public partial class ProgressDriver : Node
         static List<byte[]> Bytes(IEnumerable<Image> images) => images.Select(o => { o.Convert(Image.Format.Rgba8); return o.GetData(); }).ToList();
         int wide = own.GetWidth(), near = 0, moving = 0;
         Vector2 from = At(it.CoversFrom.X, it.CoversFrom.Y).Max(Vector2.Zero), to = At(Covered.X, Covered.Y).Min(own.GetSize());     // a window may be larger than the screen
+        int Side = Math.Clamp((int)Math.Min(to.X - from.X, to.Y - from.Y) - 2, 8, 32);     // or lower than a square
         Rect2 OnScreen(Rect2 r) => new(At(r.Position.X, r.Position.Y), At(r.End.X, r.End.Y) - At(r.Position.X, r.Position.Y));
         var light = it.Light is { } l ? OnScreen(l) : default;
         List<Rect2> apart = aside.Select(OnScreen).ToList(), left = [.. apart, .. extra.Select(OnScreen)];
@@ -931,7 +934,8 @@ public partial class ProgressDriver : Node
         if (!original && Window != null)
         {
             Vector2 middle = (At(0, 0) + At(Covered.X, Covered.Y)) / 2, screen = GetViewport().GetVisibleRect().Size / 2;
-            Check((middle - screen).Abs() is { X: <= 2, Y: <= 2 }, $"the window's middle is at {middle}, the screen's at {screen}");
+            Vector2 off = (middle - screen).Abs();
+            Check(off.X <= 2 && (!it.OwnHeight || off.Y <= 2), $"the window's middle is at {middle}, the screen's at {screen}");
         }
         if (original) movieStood = (e.x, e.y);
         else if (movieStood is var (x, y)) { Controller.Host.Set(e, "x", x); Controller.Host.Set(e, "y", y); }
