@@ -168,16 +168,16 @@ void main() {
         return null;
     }
 
-    /// <summary>Has a worker translate the draws' shaders into this install's files (<see cref="ReadyAhead"/>).</summary>
+    /// <summary>Has a worker translate the draws' shaders into this install's files (<see cref="ReadyAhead"/>); a game that ends
+    /// waits for one of them at most.</summary>
     static void TranslateDraws(RenderingDevice rd, Ms2.Formats.Cache.ShaderCodeCache codes)
     {
-        if (!EngineCalls.Enter()) return;
-        try
+        for (int i = -1; i < AllDraws.Length; i++)
         {
-            DrawVertexCode(rd, codes);
-            foreach (var draw in AllDraws) DrawFragmentCode(rd, codes, draw);
+            if (!EngineCalls.Enter()) return;
+            try { _ = i < 0 ? DrawVertexCode(rd, codes) : DrawFragmentCode(rd, codes, AllDraws[i]); }
+            finally { EngineCalls.Leave(); }
         }
-        finally { EngineCalls.Leave(); }
     }
 
     /// <summary>Render thread: a draw's shader; an invalid id when it does not translate or the driver refuses it, which is asked once.</summary>
