@@ -279,6 +279,9 @@ public sealed class ServerPack
         else if (n == MostLines + 1) log("more of these are not written");
     }
 
+    /// <summary>One line about a reader the pack broke; it is written after any number of the others.</summary>
+    internal void Failed(string line) => log?.Invoke(line);
+
     static bool Showable(string text) => !text.EnumerateRunes().Any(r => System.Text.Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.Format
         or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned);
 

@@ -85,6 +85,12 @@ public sealed class PackSet : IDisposable
     /// <summary>The hash of the data pack laid over the player's files, or an empty text.</summary>
     public string PackId => pack?.Hash ?? "";
 
+    /// <summary>Writes to the pack's log what of the game its data broke; nothing without a pack.</summary>
+    public void PackFailed(string what) => pack?.Failed(what + WithPack);
+
+    /// <summary>" (with the data pack "name")" for a message about files that could not be used; empty without a pack.</summary>
+    public string WithPack => pack == null ? "" : $" (with the data pack \"{pack.Name}\")";
+
     /// <summary>The player's own files without a server's pack: this set, or another one of the same folder.</summary>
     public PackSet Plain
     {

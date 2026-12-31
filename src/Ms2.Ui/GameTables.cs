@@ -61,9 +61,21 @@ public sealed partial class GameTables
     // is not kept, so the next caller reads again.
     static GameTables Read(System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<GameTables>> made, PackSet packs, string language)
     {
-        var t = made.GetOrAdd(language, l => new Lazy<GameTables>(() => new GameTables(packs, l)));
+        var t = made.GetOrAdd(language, l => new Lazy<GameTables>(() => Made(packs, p => new GameTables(p, l))));
         try { return t.Value; }
         catch { made.TryRemove(new(language, t)); throw; }
+    }
+
+    /// <summary>The tables, or those of the player's own files when a server's data pack makes them unreadable: a pack does not keep the
+    /// player out of the launcher.</summary>
+    internal static GameTables Made(PackSet packs, Func<PackSet, GameTables> make)
+    {
+        try { return make(packs); }
+        catch (Exception e) when (packs.PackId.Length > 0)
+        {
+            packs.PackFailed($"the game's tables can not be read, the player's own are used: {e.GetBaseException().Message}");
+            return make(packs.Plain);
+        }
     }
 
     // a table set made off the main thread while the server's numbers came could hold the constants of before
