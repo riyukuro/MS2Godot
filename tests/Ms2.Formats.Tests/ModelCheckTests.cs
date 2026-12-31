@@ -18,11 +18,39 @@ public class ModelCheckTests
 
     static readonly ParallelOptions Eight = new() { MaxDegreeOfParallelism = Math.Min(8, Environment.ProcessorCount) };
 
+    // props of the map editor of another version, which no map has and the client can not read either
+    const string Unreadable = "triggerslibrary/gamebryodata/generic/props/";
+
     [Test, GameData]
     public void The_games_own_models_pass() => Pass(20);
 
     [Test, GameData, Explicit("every model: about 20 s")]
     public void Every_model_of_the_game_passes() => Pass(1);
+
+    /// <summary>A map's grids are laid over all of its models: a point far out would make them without an end. A point that is no
+    /// number is dropped by the reader itself, with its triangles.</summary>
+    [Test, GameData]
+    public void A_model_with_a_point_far_outside_is_refused([Values(-1e30f, 2_000_000f)] float far)
+    {
+        string dir = DataSets.Dir();
+        var spec = new NifSpec(NifEnv.NifXml());
+        using var packs = new PackSet(dir);
+        int tried = 0;
+        foreach (var (archive, name) in Models(dir, packs).Where(f => f.Name.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)
+            && !f.Name.Contains(Unreadable, StringComparison.OrdinalIgnoreCase)))
+        {
+            byte[] b = packs.Read(archive, name);
+            if (ModelData.Load(NifFile.Load(spec, b)).Meshes.FirstOrDefault(m => !m.Skinned && m.Positions is { Length: >= 9 } && m.Positions.Take(3).All(v => v != 0)) is not { } mesh) continue;
+            byte[] points = System.Runtime.InteropServices.MemoryMarshal.AsBytes(mesh.Positions.AsSpan(0, 9)).ToArray();
+            if (b.AsSpan().IndexOf(points) < 0) continue;
+            ModelCheck.Check(spec, name, b);
+            // a morphing mesh has its points twice in the file
+            for (int at; (at = b.AsSpan().IndexOf(points)) >= 0;) BinaryPrimitives.WriteSingleLittleEndian(b.AsSpan(at), far);
+            Assert.That(() => ModelCheck.Check(spec, name, b), Throws.TypeOf<InvalidDataException>().With.Message.Contains("from its origin"), name);
+            if (++tried == 3) return;
+        }
+        Assert.Fail($"{tried} models with a point to move");
+    }
 
     static void Pass(int every)
     {
@@ -38,8 +66,7 @@ public class ModelCheckTests
             catch (ServerPackException e) { lock (refused) refused.Add(e.Message); }
         });
         foreach (string r in refused) TestContext.Out.WriteLine(r);
-        // props of the map editor of another version, which no map has and the client can not read either
-        Assert.That(refused.Where(r => !r.Contains("triggerslibrary/gamebryodata/generic/props/", StringComparison.OrdinalIgnoreCase)), Is.Empty);
+        Assert.That(refused.Where(r => !r.Contains(Unreadable, StringComparison.OrdinalIgnoreCase)), Is.Empty);
         Assert.That(refused, every == 1 ? Has.Count.EqualTo(9) : Has.Count.LessThan(10));
     }
 

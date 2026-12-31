@@ -205,6 +205,8 @@ the disk are named by their hash only, so no name from a pack ever becomes a pat
 | XML depth | 64 |
 | One map | 100,000 objects with 500,000 settings |
 | A place, size or range in a map (`.xblock`, `.flat`) | 1,000,000 from its origin, a number with an end; a scale 1,000 |
+| A point of a model | 1,000,000 from its origin |
+| Text keys of a sequence | 512 |
 | A picture | 4096 x 4096 for a model, 2048 x 2048 in `Resource/Image`, 1024 x 1024 in its `item/` |
 | Pixels of a PNG over 4 MB (four bytes each, eight with 16 bits a colour) | 256 times the file's size |
 | Free disk space after the download | 1 GB must be left |
