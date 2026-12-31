@@ -215,6 +215,88 @@ public class PackReadTests
         }
     }
 
+    /// <summary>Entries whose packed bytes end around the end of a part and around a cipher block after it, read in pieces of several
+    /// sizes: the last part may be a single group of base64, or end inside a block.</summary>
+    [TestCase(1)]
+    [TestCase(2)]
+    public void AnEntryThatEndsAtTheEdgeOfAPartReadsWhole(int parts)
+    {
+        const int part = PackSet.PackedPart / 4 * 3;
+        foreach (int over in new[] { -16, -1, 0, 1, 2, 3, 15, 16, 17 })
+        {
+            string text = SmallPack.TextOfPacked(parts * part + over);
+            using var small = new SmallPack(("a.xml", text));
+            using var packs = small.Open();
+            var want = System.Text.Encoding.ASCII.GetBytes(text);
+            Assert.That(packs.EntryOf("Xml", "a.xml").CompressedFileSize, Is.EqualTo(parts * part + over));
+            Assert.That(packs.Read("Xml", "a.xml"), Is.EqualTo(want), $"{over}");
+            foreach (int piece in new[] { 1, 4099, want.Length + 1 })
+            {
+                using var s = packs.OpenRead("Xml", "a.xml");
+                var got = new byte[want.Length + 1];
+                int at = 0;
+                for (int n; (n = s.Read(got, at, Math.Min(piece, got.Length - at))) > 0;) at += n;
+                Assert.That(at, Is.EqualTo(want.Length), $"{over}, pieces of {piece}");
+                Assert.That(got.AsSpan(0, at).SequenceEqual(want), $"{over}, pieces of {piece}");
+                Assert.That(s.Read(got, 0, 1), Is.Zero, "read again at the end");
+            }
+        }
+    }
+
+    /// <summary>A streamed entry with a wrong byte anywhere, or whose archive ends inside it, gives an error the tables take for a file
+    /// that does not read, never the end of a shorter file; and however a reader ends, its buffer goes back to the pool.</summary>
+    [Test]
+    public void ADamagedEntryReadInPartsIsAnErrorAndGivesItsBufferBack()
+    {
+        string text = SmallPack.TextOfPacked(PackSet.PackedPart / 4 * 3 * 3 + 5);
+        void Damaged(string what, Action<SmallPack> damage)
+        {
+            var pool = (Ms2.Formats.Cache.SparePool<byte>)PackSet.Buffers;
+            int held = -1;
+            for (int time = 0; time < 6; time++)                  // more readers than the pool holds buffers of a size
+            {
+                using var small = new SmallPack(("a.xml", text));
+                using var packs = small.Open();
+                var s = packs.OpenRead("Xml", "a.xml");           // before the damage: an archive too short for the entry gives no stream
+                damage(small);
+                var error = Assert.Catch(() => s.CopyTo(Stream.Null), what);
+                Assert.That(Ms2.Formats.Text.TableXml.Unreadable(error), $"{what}: {error}");
+                s.Dispose();
+                s.Dispose();
+                if (held < 0) held = pool.Held(PackSet.PackedPart);
+                Assert.That(pool.Held(PackSet.PackedPart), Is.EqualTo(held).And.Positive, what);
+            }
+        }
+        foreach (int at in new[] { 0, 1000, PackSet.PackedPart - 1, PackSet.PackedPart, 2 * PackSet.PackedPart + 7 })
+        {
+            Damaged($"another letter at {at}", p => p.Damage("a.xml", b => b.Span[at] = b.Span[at] == (byte)'A' ? (byte)'B' : (byte)'A'));
+            Damaged($"no letter at {at}", p => p.Damage("a.xml", b => b.Span[at] = (byte)'*'));
+            Damaged($"an end of the text at {at / 4 * 4}", p => p.Damage("a.xml", b => "AA=="u8.CopyTo(b.Span[(at / 4 * 4)..])));
+        }
+        foreach (int left in new[] { 0, 5000, PackSet.PackedPart, 2 * PackSet.PackedPart + 1 })
+            Damaged($"the archive ends after {left}", p => p.Cut(left));
+    }
+
+    /// <summary>Readers of one entry side by side, each at its own pace, and one that is closed in the middle: every one gets the entry.</summary>
+    [Test]
+    public void ReadersOfOneEntryDoNotDisturbEachOther()
+    {
+        string text = SmallPack.TextOfPacked(PackSet.PackedPart / 4 * 3 * 4 + 11);
+        using var small = new SmallPack(("a.xml", text));
+        using var packs = small.Open();
+        var want = System.Text.Encoding.ASCII.GetBytes(text);
+        var wrong = new System.Collections.Concurrent.ConcurrentBag<int>();
+        Parallel.For(0, 64, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
+        {
+            using var s = packs.OpenRead("Xml", "a.xml");
+            var got = new byte[want.Length];
+            int at = 0, end = i % 3 == 0 ? want.Length / 3 : want.Length;
+            for (int n; at < end && (n = s.Read(got, at, Math.Min(500 + i * 777, end - at))) > 0;) at += n;
+            if (at != end || !got.AsSpan(0, at).SequenceEqual(want.AsSpan(0, end))) wrong.Add(i);
+        });
+        Assert.That(wrong, Is.Empty);
+    }
+
     /// <summary>The platform-AES route (and <see cref="PackSet.OpenRead"/>'s streamed inflate) against the package reader over
     /// 4000+ entries of every archive under the data folder.</summary>
     [TestCase(4096)]
