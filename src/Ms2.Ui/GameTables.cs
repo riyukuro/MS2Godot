@@ -1499,24 +1499,9 @@ public sealed partial class GameTables
     /// </summary>
     public string AdditionalDescription(uint id, ushort level, string tag)
     {
-        LevelDescs().TryGetValue(id, out var byLevel);
-        byLevel = WithUpdatedLevels(id, byLevel);
-        string text = "";
-        if (byLevel != null)
-        {
-            Dictionary<string, string> d = null;
-            if (!byLevel.TryGetValue(level, out d))
-                foreach (var (lv, row) in byLevel)
-                {
-                    if (level < lv) break;
-                    d = row;
-                }
-            if (d != null && d.TryGetValue(tag, out var t))
-            {
-                if (t.Contains('$')) t = ObjectWords(t);
-                text = t;
-            }
-        }
+        int filed = LevelDescs().LevelOf(id, level), now = UpdatedLevel(id, level, out var updatedRow);
+        string text = (now >= 0 && now >= filed ? updatedRow.GetValueOrDefault(tag) : filed >= 0 ? levelDescs.Text(id, (ushort)filed, tag) : null) ?? "";
+        if (text.Contains('$')) text = ObjectWords(text);
         if (string.Equals(tag, "tooltipDescription", StringComparison.OrdinalIgnoreCase)
             && Additional.GetLevel(id, level) is { StringParam.Length: > 0 } lvData)
             text = Ms2.Quest.ClientFormat.Format(text, lvData.StringParam.Split(',').Cast<object>().ToArray());
@@ -1525,17 +1510,17 @@ public sealed partial class GameTables
         return text;
     }
     /// <summary>ParseSkillDesc (stringtable.cpp:1289): "name" (read first by FUN_141815650) and its tags.</summary>
-    static readonly string[] SkillDescTags = { "name", "uiDescription", "mainDescription", "functionDescription", "tooltipDescription", "guideDescription" };
-    Dictionary<uint, SortedDictionary<ushort, Dictionary<string, string>>> levelDescs;
+    internal static readonly string[] SkillDescTags = { "name", "uiDescription", "mainDescription", "functionDescription", "tooltipDescription", "guideDescription" };
+    LevelTexts levelDescs;
 
     // built whole, then published by one write: a thread that finds the field set reads every row (GameTables.Shared)
-    Dictionary<uint, SortedDictionary<ushort, Dictionary<string, string>>> LevelDescs() => Once(ref levelDescs, () =>
+    LevelTexts LevelDescs() => Once(ref levelDescs, () =>
     {
         var built = new Dictionary<uint, SortedDictionary<ushort, Dictionary<string, string>>>();
         foreach (var lang in strings?.Languages ?? Array.Empty<string>())
             if (LevelDescFile(packs, lang) is { } file)
                 foreach (var (k, v) in file) built.TryAdd(k, v);
-        return built;
+        return new LevelTexts(built);
     });
 
     /// <summary>CStringTable::FUN_141811980(4, id): the skill's name (string table 4 "skillName"); "" when unknown.</summary>
@@ -1725,12 +1710,11 @@ public sealed partial class GameTables
                     }
                     foreach (var (k, v) in file) built.TryAdd(k, v);    // the first language that has the skill
                 }
-            gms2SkillDescs = built;
+            gms2SkillDescs = new(built.SelectMany(s => s.Value, (s, l) => KeyValuePair.Create((ulong)s.Key << 16 | l.Key, l.Value)).ToArray(), inBlocks: true);
         }
-        if (!gms2SkillDescs.TryGetValue(id, out var byLevel)) return null;
-        return byLevel.GetValueOrDefault(level);
+        return gms2SkillDescs.Get((ulong)id << 16 | level);
     }
-    Dictionary<uint, Dictionary<ushort, string>> gms2SkillDescs;
+    PackedTexts<ulong> gms2SkillDescs;      // by skill and level
 
     /// <summary>
     /// CStringTable::GetItemDescription (stringtable.cpp:737): the <paramref name="tag"/> text of the item's row in
