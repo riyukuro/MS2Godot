@@ -129,6 +129,20 @@ public class RowTableTests
     }
 
     [Test]
+    public void A_small_table_stays_small()
+    {
+        var table = Encoding.UTF8.GetBytes("<ms2>" + string.Concat(Enumerable.Repeat("<a/>", 2000)) + "</ms2>");
+        Assert.That(RowTable.Apply(table, Changes(Row($"`set`:`a`,`to`:{{`n`:`{new string('x', 1000)}`}},`all`:true")), null, out var fault), Is.SameAs(table));
+        Assert.That(fault, Does.Contain("too large"));
+        // what a pack brings itself may be more than the table
+        string own = new('x', 1_000_000);
+        Assert.That(RowTable.Apply(table, Changes(Row($"`add`:`<b n='{own}'/>`,`key`:[]"), Row($"`set`:`a[1]`,`to`:{{`n`:`{own}`}}")), null, out fault), Has.Length.GreaterThan(2_000_000));
+        Assert.That(fault, Is.Null);
+        var many = RowTable.Apply(table, Changes(Enumerable.Range(0, 60_000).Select(i => Row($"`add`:`<b i='{i}'/>`,`key`:[`i`]")).ToArray()), null, out fault);
+        Assert.That((fault, many.Length), Is.EqualTo(((string)null, table.Length + Enumerable.Range(0, 60_000).Sum(i => $"<b i='{i}'/>".Length))));
+    }
+
+    [Test]
     public void A_change_that_is_nothing_but_large_is_refused()
     {
         Assert.That(() => Changes("[" + string.Join(',', Enumerable.Repeat("0", 3_000_000)) + "]"), Throws.TypeOf<ServerPackException>().With.Message.Contains("change 1: a change of"));

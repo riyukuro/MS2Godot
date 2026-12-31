@@ -104,7 +104,8 @@ in every language see them. A `*` that fits more than 100 folders changes nothin
 
 **What the client does with it.** The table is changed when it is read. The changed rows are cut into the player's own bytes;
 everything else stays byte for byte as it was. A base table that is not well-formed XML in UTF-8, or that declares another encoding, is not changed (none
-of the tables is like that; six or seven effect files are). Neither is a table whose changes take too many steps or put more than 64 MB into it.
+of the tables is like that; six or seven effect files are). Neither is a table whose changes take too many
+steps, or put more into it than their own texts and twice its size (256 KB for a small one), or more than 64 MB.
 
 **Whole files** are only for entries that the player's data does not have, and for pictures, models and sounds, which have no rows. A
 whole XML file for an entry the base already has is refused by the author's tool, with the hint to compare the two and write row
