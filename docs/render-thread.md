@@ -57,9 +57,9 @@ Environment and Viewport, methods of RenderingServer), and the game reaches it b
 - An export builds against and ships the engine's own `GodotSharp.dll`: patch 0096 has a half in C#
   ([client-builds.md](client-builds.md), step 3).
 
-`engine/repro/run.sh <godot> <txtrace|quit|matstress|handles|compositor|shaderfree|resize|quitpool|nandepth>
+`engine/repro/run.sh <godot> <txtrace|quit|matstress|handles|compositor|shaderfree|resize|quitpool|nandepth|arraylayers>
 <safe|separate> <runs> <out dir> [display]`
-runs one of the nine repro projects below and counts the errors of each bug.
+runs one of the ten repro projects below and counts the errors of each bug.
 
 ## The bugs and the fixes
 
@@ -600,6 +600,26 @@ When a native object is freed, the C# side is told through the handle of its man
 for a weak one releases it when the managed instance was already collected, and the callback then failed with `Handle is not
 initialized` (once in some dozens of runs that put many players into view and took them out again). It now looks first, under
 the lock the release takes.
+
+### 19. A texture waits for only one of the workers its layers went to (engine commits 50ba866dbe and 71223ff13e)
+
+A texture made on a loading thread goes to the graphics card by one of several transfer workers, and each layer of an array
+picks a worker of its own. The engine remembered only the last operation of a texture. When the array was used or freed, it
+waited for that one worker; the image barriers of the others were recorded later, some of them after the image was gone. Mesa's
+Radeon driver reads the image there and ends with SIGSEGV. The driver of an NVIDIA card went on, but the validation layer
+reports the destroyed image. It needs an array whose layers went to more than one worker, so it comes with several loading
+threads at once: in the game, when a monster or another new model appears.
+
+The fix: a texture keeps the last operation of every worker its layers went to, and all of them are waited for. That is 16 bytes a
+texture and one small allocation for a texture that used more than one worker; there is no new lock and nothing per draw.
+
+A second gap beside it: a worker that had been waited for counted as done a moment before it handed its barriers over, so another
+thread could use or free the texture without them. The barriers are handed over first now. It was seen only with a delay of 3 ms
+put into that moment.
+
+Repro: `engine/repro/arraylayers` makes and lets go arrays of 30 layers on two threads while four others upload plain textures, for
+10 s under the validation layer (`validation_errors` in the output of `run.sh`). It is run by hand: on an NVIDIA card it counts
+without a crash, on a Radeon the unpatched engine crashes, and Mesa's software Vulkan is too slow to show it each time.
 
 ### Results
 
