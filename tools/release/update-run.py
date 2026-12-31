@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Runs a packaged client through its update of itself, against a release server on this machine (docs/client-builds.md).
 
-    update-run.py <game folder> <new archive> <restart|quit|cancel|look> [--kill "TEXT" | --kill-at NAME | --second-at NAME] [--after SECONDS] [--limit SECONDS] [-- the game's arguments]
+    update-run.py <game folder> <new archive> <restart|quit|cancel|look> [--kill "TEXT" | --kill-at NAME | --second-at NAME] [--after SECONDS] [--limit SECONDS] [--sign right|foreign|none|other] [-- the game's arguments]
 
 <game folder> holds an unpacked package of an export with the test hooks (Ms2TestHooks=true tools/release/export.sh). <new archive>
-is the package it is to become (tools/release/package.py with another commit name). The server answers for the feed, the checksums
-and the archive, the last through a redirect as GitHub does. MS2_UPDATE_RUN lets the client press the banner's buttons itself
+is the package it is to become (tools/release/package.py with another commit name). The server answers for the feed, the signed
+text and the archive, the last through a redirect as GitHub does. The text is signed with a key made for this run, whose public half
+the client gets in MS2_UPDATE_TEST_KEY: a build without the test hooks does not read that and refuses the text. --sign foreign signs
+with a key the client does not have, --sign other signs a text that names other bytes than the archive's, --sign none leaves the
+release without a signed text. MS2_UPDATE_RUN lets the client press the banner's buttons itself
 (game/tests/UpdateRun.cs). --kill ends the game's processes --after seconds after its log says TEXT, or
 after .ms2-update holds a file or folder of that name (state, put, old, switch.pck). --second-at
 starts the game once more at that moment and lets it look for --after seconds (3) while the first one stands still (Linux), then
@@ -13,6 +16,7 @@ both go on. Ends when no process of the
 game folder is left, and prints what the client said of the update, with the seconds since the start. Give the game a user folder
 of its own (XDG_DATA_HOME on Linux, APPDATA on Windows)."""
 import argparse
+import base64
 import datetime
 import hashlib
 import http.server
@@ -22,20 +26,44 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+import update_pack  # noqa: E402
+import update_text  # noqa: E402
 
 WINDOWS = os.name == "nt"
 
 
-def server(archive, repository):
-    """The feed and the release of one archive. Returns its address."""
+def signed(archive, repository, tag, how):
+    """(the public key the client gets, the signed text of a release of this one archive)."""
+    listed = update_pack.read_list(update_text.of_package(archive)[0])
+    with open(archive, "rb") as f:
+        sha = hashlib.file_digest(f, "sha256").hexdigest()
+    if how == "other":
+        sha = sha[::-1]
+    text = update_text.body(repository, tag, tag.removeprefix("client-").ljust(40, "0"), listed[3], [(os.path.basename(archive), os.path.getsize(archive), sha)]).encode()
+    with tempfile.TemporaryDirectory(prefix="update-run-") as tmp:
+        public = []
+        for name in ("right", "foreign"):
+            key = os.path.join(tmp, name)
+            subprocess.run(["openssl", "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", key], check=True, capture_output=True)
+            public.append(subprocess.run(["openssl", "pkey", "-in", key, "-pubout"], check=True, capture_output=True, text=True).stdout)
+        signature = subprocess.run(["openssl", "dgst", "-sha256", "-sign", os.path.join(tmp, "foreign" if how == "foreign" else "right")], input=text, check=True, capture_output=True).stdout
+    return public[0], text + b"signature " + base64.b64encode(signature) + b"\n"
+
+
+def server(archive, repository, how):
+    """The feed and the release of one archive. Returns its address and the public key its text is signed for."""
     name = os.path.basename(archive)
     tag = "client-" + re.fullmatch(r"MS2Godot-([0-9a-f]+)-.*", name)[1]
-    with open(archive, "rb") as f:
-        sums = f"{hashlib.file_digest(f, 'sha256').hexdigest()}  {name}\n".encode()
+    public, text = signed(archive, repository, tag, how)
+    assets = [{"name": n, "state": "uploaded"} for n in (name, *([update_text.NAME] if how != "none" else []))]
     published = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    feed = json.dumps([{"tag_name": tag, "html_url": f"https://github.com/{repository}/releases/tag/{tag}", "published_at": published, "created_at": published,
+    feed = json.dumps([{"tag_name": tag, "html_url": f"https://github.com/{repository}/releases/tag/{tag}", "published_at": published, "created_at": published, "assets": assets,
                         "body": "Text\n<!-- whats-new\n[2099-01-02]\nen: A note of the new version.\nko: \\uC0C8\n-->\n"}]).encode()
     base = f"/{repository}/releases/download/{tag}/"
 
@@ -48,7 +76,7 @@ def server(archive, repository):
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
-            body = {"/releases": feed, base + "SHA256SUMS.txt": sums}.get(self.path.split("?")[0])
+            body = {"/releases": feed, base + update_text.NAME: text if how != "none" else None}.get(self.path.split("?")[0])
             if self.path == "/asset":
                 self.send_response(200)
                 self.send_header("Content-Length", str(os.path.getsize(archive)))
@@ -70,7 +98,7 @@ def server(archive, repository):
 
     s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Answer)
     threading.Thread(target=s.serve_forever, daemon=True).start()
-    return f"http://127.0.0.1:{s.server_port}/releases"
+    return f"http://127.0.0.1:{s.server_port}/releases", public
 
 
 def running(folder):
@@ -108,6 +136,7 @@ def main():
     a.add_argument("archive")
     a.add_argument("how", choices=["restart", "quit", "cancel", "look"])
     a.add_argument("--repository", default="riyukuro/MS2Godot")
+    a.add_argument("--sign", choices=["right", "foreign", "other", "none"], default="right")
     a.add_argument("--kill")
     a.add_argument("--kill-at")
     a.add_argument("--second-at")
@@ -115,7 +144,8 @@ def main():
     a.add_argument("--limit", type=float, default=120)
     o = a.parse_args(argv)
     folder = os.path.realpath(o.folder)
-    env = dict(os.environ, MS2_UPDATE_FEED_URL=server(o.archive, o.repository), MS2_UPDATE_RUN=o.how)
+    feed, public = server(o.archive, o.repository, o.sign)
+    env = dict(os.environ, MS2_UPDATE_FEED_URL=feed, MS2_UPDATE_TEST_KEY=public, MS2_UPDATE_RUN=o.how)
     log = os.path.join(os.path.dirname(folder), "update-run.log")
     start = time.monotonic()
     with open(log, "w", encoding="utf-8") as out:
