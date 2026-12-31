@@ -13,6 +13,7 @@ public partial class HudScene
     /// <summary>A click on a game menu entry of that server; false for another entry.</summary>
     bool ExtendedMenuAction(GameMenuDef def)
     {
+        if (ServerMenuAction(def)) return true;
         if (def.Action != ExtendedMenu.ToggleFieldRewards) return false;
         ToggleFieldRewards();
         return true;
@@ -24,6 +25,7 @@ public partial class HudScene
         if (FieldRewardsThere) yield return FieldRewardsLook();
         if (Native.WantedBoardCanvas.In(assets)) yield return WantedBoardLook();
         if (ExtendedHost.DataCountsFights) yield return DamageCountLook();
+        yield return ServerWindowLook();
     }
 
     /// <summary>The HUD is there: what the server opens by itself has its window.</summary>
@@ -31,6 +33,7 @@ public partial class HudScene
     {
         EnterWantedBoard();
         EnterSnapshotMeter();
+        EnterServerWindows();
     }
 
     void TickExtended()
@@ -38,6 +41,7 @@ public partial class HudScene
         TickFieldRewards();
         TickWantedBoard();
         TickSnapshotMeter();
+        TickServerWindows();
     }
 
     /// <summary>The HUD goes: the session no longer calls the windows.</summary>
@@ -46,6 +50,7 @@ public partial class HudScene
         fieldRewards?.Unwatch();
         LeaveWantedBoard();
         CloseDamageCountMovie();
+        LeaveServerWindows();
     }
 
     /// <summary>The settings files were taken over from another installation.</summary>
@@ -56,5 +61,7 @@ public partial class HudScene
         if (name == "fieldrewards") FieldRewardsShot();
         if (name == "wantedboard") WantedBoardShot();
         if (name == "damagecount") DamageCountShot();
+        if (name == "serverwindow") ServerWindowShot();
+        if (name == "servernotice") ServerNoticeShot();
     }
 }

@@ -18,7 +18,8 @@
 # such tools stay. The preset is tools/release/android-preset.cfg, added for the run. MS2_ANDROID_MODE=release (the client workflow)
 # makes an APK without a signature, for tools/release/sign-apk.sh, or a signed one when the GODOT_ANDROID_KEYSTORE_RELEASE_* variables
 # name a key; debug (default) signs with the debug keystore and keeps the test hooks. The APK holds the processors the template has.
-# Its version name is the short commit, its version code the number of commits in the history of HEAD (tools/release/version-code.sh),
+# Its version name is the number in tools/release/version.txt at HEAD, its version code the number of commits in the history of HEAD
+# (tools/release/version-code.sh),
 # for every build: MS2_ANDROID_VERSION_CODE sets another. The game data is never in the APK (Settings.cs: the app's external files
 # folder).
 #
@@ -72,7 +73,7 @@ options=() aot=
 if [ "$platform" = android ]; then
     code=${MS2_ANDROID_VERSION_CODE:-$("$root/tools/release/version-code.sh")} || exit 2
     [[ "$code" =~ ^[1-9][0-9]{0,8}$ ]] || { echo "export.sh: the version code must be a number above 0: $code" >&2; exit 2; }
-    name=$(git -C "$root" rev-parse --short=9 HEAD) || exit 2
+    name=$("$py" -IB "$root/tools/release/release_name.py" number) || exit 2
     options=("version/code=$code" "version/name=\"$name\"")
     [ "$mode" = debug ] || [ -n "${GODOT_ANDROID_KEYSTORE_RELEASE_PATH:-}" ] || options+=("package/signed=false")
     # the processors the template was built for: the export stops at one the preset names and the template has not

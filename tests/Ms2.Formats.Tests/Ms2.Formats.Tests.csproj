@@ -50,6 +50,7 @@
     <!-- setup's pipeline warm-up stamp, which names no Godot type -->
     <Compile Include="../../game/scripts/PipelineWarmupStamp.cs" Link="game/PipelineWarmupStamp.cs" />
     <Compile Include="../../game/scripts/PipelineWarmupGuard.cs" Link="game/PipelineWarmupGuard.cs" />
+    <Compile Include="../../game/scripts/ShaderCacheClean.cs" Link="game/ShaderCacheClean.cs" />
     <!-- the shader source hash the game project's build task makes, without the task (MS2_NO_MSBUILD_TASK) -->
     <Compile Include="../../game/msbuild/ShaderSources.cs" Link="game/ShaderSources.cs" />
   </ItemGroup>

@@ -65,9 +65,8 @@ public sealed class HousingTable
 
     readonly Dictionary<int, Row> rows;
     readonly Dictionary<uint, Price> prices;
-    /// <summary>The per-item data's pack set (null with a housing table), its index (built on first use) and the rows read.</summary>
+    /// <summary>The per-item data's pack set (null with a housing table) and the rows read.</summary>
     readonly PackSet perItemPacks;
-    Dictionary<int, string> perItemIndex;
     readonly Dictionary<int, Row> perItemRows = new();
 
     public const string HousingFile = "housing.xml";
@@ -117,8 +116,7 @@ public sealed class HousingTable
         get
         {
             if (perItemPacks == null) return rows.Values;
-            lock (perItemRows) perItemIndex ??= PerItemFiles.Index(perItemPacks);
-            return perItemIndex.Keys.Select(Get).Where(r => r != null).ToList();
+            return PerItemFiles.Of(perItemPacks).Keys.Select(id => Get((int)id)).Where(r => r != null).ToList();
         }
     }
 
@@ -133,8 +131,7 @@ public sealed class HousingTable
         lock (perItemRows)
         {
             if (perItemRows.TryGetValue(itemId, out r)) return r;   // null: read, no row
-            perItemIndex ??= PerItemFiles.Index(perItemPacks);
-            if (perItemIndex.TryGetValue(itemId, out var entry))
+            if (PerItemFiles.Of(perItemPacks).TryGetValue(itemId, out var entry))
             {
                 using var x = TableXml.Read(perItemPacks, "Xml", entry);
                 r = RowIn(itemId, Ms2.Ui.FeatureElements.SelectEnvironment(perItemPacks, x.Root));

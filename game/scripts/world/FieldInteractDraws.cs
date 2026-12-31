@@ -1047,6 +1047,7 @@ public sealed class FieldInteractDraws
                 // a spawned entity carries no MaterialColor (FieldBuilder.ColorOf of its raw entity: alpha 0)
                 spawnedMeshCache[mesh] = built = (mesh.Shimmer ? field : ModelBuilder.WithFieldColor(field, mesh, SpawnedColor, skin: false), meshBuilder.GlowOf(mesh));
             }
+            if (built.Glow != null) GlowPass.Stir();
             if (mesh.Shimmer)
             {
                 var sm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = built.Mesh, InstanceCount = 1 };

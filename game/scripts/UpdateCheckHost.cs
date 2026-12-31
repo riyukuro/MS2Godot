@@ -80,6 +80,10 @@ public static class UpdateCheckHost
     static string BuildInformationalVersion() =>
         typeof(UpdateCheckHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
 
+    /// <summary>What this game calls itself: "0.826", or "0.826 source build" when it is no package of our releases.</summary>
+    public static string Version => version ??= Ms2.Formats.Update.ReleaseName.Own(BuildInformationalVersion(), GameUpdate.OfARelease);
+    static string version;
+
     /// <summary>The time of the commit this game was built from in seconds since 1970, 0 = not known.</summary>
     internal static long BuildCommitUnix()
     {

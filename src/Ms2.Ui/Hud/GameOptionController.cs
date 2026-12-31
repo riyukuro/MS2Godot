@@ -161,6 +161,7 @@ public sealed class GameOptionController : UiController, IOptionTab
                 BuildOwnTab(opening);
             bool opened = Dialog.Call(name, args);
             AdjustTabAfterConfig(tabIdx);
+            TakeScrollBar(tabIdx);
             clientRowsStale = true;
             DimSearchRows(tabIdx);
             return opened;
@@ -340,7 +341,7 @@ public sealed class GameOptionController : UiController, IOptionTab
     void ResetOwnTabs()
     {
         ownEntries.Clear(); ownChildrenByTab.Clear(); builtExtraTabs.Clear(); adjustedTabs.Clear(); ownLayouts.Clear(); hookedDropdowns.Clear();
-        cachedTemplates = null; ownSliderDirty = false; initMovieTab = 0;
+        cachedTemplates = null; ownSliderDirty = false; initMovieTab = 0; barKeyList = null;
         ForgetSearch();
     }
 
@@ -1278,6 +1279,21 @@ public sealed class GameOptionController : UiController, IOptionTab
             if (Host.Invoke(tab, "getChildAt", (double)i) is AsDisplayObject c && !lay.Own.Contains(c) && Rt.ToBoolean(Host.Get(c, "visible")) && !IsDropdownList(c))
                 lay.Client.Add((c, Rt.ToNumber(Host.Get(c, "y"))));
         LayOutTab(tabIndex, tab, lay);
+    }
+
+    // the list of the key page filled last
+    object barKeyList;
+
+    /// <summary>The movie has one scroll bar for the key lists and the pages. The list of a key page that was left is still due to
+    /// draw, and then takes the bar back with its own range: a page of ours opened next (they stand beside the key pages, the
+    /// client's do not) could be wheeled by that much only. The list lets go of the bar first, then the page takes it.</summary>
+    void TakeScrollBar(int tabIndex)
+    {
+        if (barKeyList == null || OwnEntryAt(tabIndex)?.Built is not { } tab || Host.Get(Host.Entity, "m_scrollBar") is not { } bar || Rt.IsNullish(bar)) return;
+        Host.Set(barKeyList, "scrollBar", null);
+        Host.Invoke(barKeyList, "validateNow");
+        barKeyList = null;
+        Host.Set(tab, "scrollBar", bar);
     }
 
     /// <summary>Places the page: the client's rows from their own places, moved down for our rows above them, our rows under a client row,
@@ -2522,6 +2538,7 @@ public sealed class GameOptionController : UiController, IOptionTab
         Host.Invoke(list, "invalidate");
         Host.Invoke(list, "validateNow");
         if (!Rt.IsNullish(tab)) Host.Invoke(tab, "refreshScrollBar");
+        barKeyList = list;
         EnsureKeyRowClearButtons(list);
         return true;
     }

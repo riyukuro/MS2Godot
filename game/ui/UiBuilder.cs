@@ -446,6 +446,7 @@ public partial class TextNode : Node2D
     /// ("staticText" is never clipped).</summary>
     public TextNode(UiScope scope, JsonNode def, Rect2 bounds, string kind, double sx, double sy, NineCtx nine = null)
     {
+        ScriptKeep.Hold(this);
         Made++;
         Def = def;
         imageScope = scope;

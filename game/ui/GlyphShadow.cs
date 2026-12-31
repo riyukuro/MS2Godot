@@ -34,6 +34,7 @@ public partial class GlyphShadow : Node2D
 
     public GlyphShadow(TextNode text, Color color, float blur, float strength, Vector2 offset)
     {
+        ScriptKeep.Hold(this);
         Created++;
         this.text = text; this.color = color; this.blur = blur; this.strength = strength; this.offset = offset;
         Name = NodeName;

@@ -323,6 +323,8 @@ WatchAGameDialog	movie	forgets
 WebBrowserDialog	movie	bar
 WantedBoardDialog	WantedBoardWindowHost	bar
 DamageCountDialog	DamageCountWindowHost	bar
+ServerWindowDialog	ServerWindowHost	bar
+ServerNotice	NativeServerNotice	fixed
 WebBrowserPopup	movie	bar
 WeddingAffinityDialog	movie	bar
 WeddingBillboardDialog	movie	forgets

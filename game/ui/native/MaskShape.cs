@@ -41,7 +41,7 @@ internal static class MaskShape
 
     static void Cut(List<Vector2[]> into, Vector2[] from, Vector2[] by, bool splits)
     {
-        var parts = Geometry2D.ClipPolygons(from, by);
+        var parts = Polygons.Without(from, by);
         bool holed = false;
         foreach (var p in parts) holed |= Geometry2D.IsPolygonClockwise(p) != Geometry2D.IsPolygonClockwise(parts[0]);
         // a hole within goes away when the piece is halved through it
@@ -50,7 +50,7 @@ internal static class MaskShape
             var (all, hole) = (Box(from), Box(by));
             float middle = hole.GetCenter().X;
             foreach (var half in new[] { new Rect2(all.Position, new Vector2(middle - all.Position.X, all.Size.Y)), new Rect2(middle, all.Position.Y, all.End.X - middle, all.Size.Y) })
-                foreach (var p in Geometry2D.IntersectPolygons(from, new Vector2[] { half.Position, new(half.End.X, half.Position.Y), half.End, new(half.Position.X, half.End.Y) }))
+                foreach (var p in Polygons.Common(from, new Vector2[] { half.Position, new(half.End.X, half.Position.Y), half.End, new(half.Position.X, half.End.Y) }))
                     Cut(into, p, by, false);
             return;
         }

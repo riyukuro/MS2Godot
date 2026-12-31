@@ -11,11 +11,14 @@ public sealed record ProfileParts(bool Keys)
     public const string StateSection = "client";
     /// <summary>In it: the newest version of the update notes the player has seen.</summary>
     public const string NewsSeenKey = "news_seen";
+    /// <summary>The section with the keys of undo and redo while building, which are keys and nothing else.</summary>
+    public const string BuildKeysSection = "build_keys";
 
     /// <summary>Whether an entry of settings.cfg is not part of the profile: saving leaves it out, loading leaves it alone.</summary>
     public bool LeavesOut(string section, string key) =>
         section.Equals(StateSection, StringComparison.OrdinalIgnoreCase)
-        || !Keys && section.Equals("photo_mode", StringComparison.OrdinalIgnoreCase) && key.StartsWith("key_", StringComparison.OrdinalIgnoreCase);
+        || !Keys && (section.Equals(BuildKeysSection, StringComparison.OrdinalIgnoreCase)
+            || section.Equals("photo_mode", StringComparison.OrdinalIgnoreCase) && key.StartsWith("key_", StringComparison.OrdinalIgnoreCase));
 }
 
 /// <summary>A stored settings profile: its name, whether it holds keys, and its file.</summary>

@@ -66,7 +66,7 @@ public class FallSetNameDataTests
     {
         var packs = TestData.Packs(DataSets.Dir());
         var sets = GameTables.Shared(packs, "en").SetItems;
-        var prefixes = sets.All.SelectMany(s => s.Parts.Values.Select(p => p.AnimationPrefix)).Where(p => p.Length > 0).Distinct().ToList();
+        var prefixes = sets.All.SelectMany(s => s.Parts.Select(p => p.AnimationPrefix)).Where(p => p.Length > 0).Distinct().ToList();
         Assert.That(prefixes, Is.Not.Empty);
         var bad = new List<string>();
         int own = 0;

@@ -6,6 +6,7 @@ using Ms2.Ui;
 using Ms2.Ui.Extended;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Shop;
+using Ms2.Ui.ServerWindows;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -58,6 +59,7 @@ public class LoadLayerTests
         (typeof(TooltipController), -1),                                    // its own movie (gfxmanager.cpp:1133)
         (typeof(InventoryController), CommonDepth.Dialog),                  // a UIDialog (uidialog.cpp:202)
         (typeof(CommunityPopupController), CommonDepth.Damage),             // a UIHeadUpDisplay (uiheadupdisplay.cpp:33)
+        (typeof(ServerNoticeController), CommonDepth.Damage),               // ours: the line of a server's window, beside the ticker
         (typeof(ChangeJobEffectController), CommonDepth.Damage),            // a UIHeadUpDisplay (uichangejobeffect.h:14, uiheadupdisplay.cpp:33)
         (typeof(ChapterBookController), CommonDepth.GuideEvent),            // uichapterbook.cpp:56 m_2c = 0x23
         (typeof(RandomCouponController), CommonDepth.GuideEvent),           // uirandomcoupon.cpp:81 m_2c = 0x23, LoadSwf(m_2c) on show
@@ -205,13 +207,13 @@ public class LoadLayerTests
 
     /// <summary>Windows with no class in the client this port follows: our own Design Lab windows over the client's list and mail
     /// windows, the survival windows, which follow a later client's data, the field rewards, the wanted board and the window beside the
-    /// damage meters of a server with extensions, and the house page of phones.
+    /// damage meters of a server with extensions, the windows a server describes, and the house page of phones.
     /// They keep the dialogs' layer.</summary>
     static readonly Type[] WithoutAClientClass =
     {
         typeof(DesignLabBrowseController), typeof(DesignLabEditorController), typeof(MapleSurvivalBuyBundleDialogController),
         typeof(MapleSurvivalDialogController), typeof(MapleSurvivalPassDialogController), typeof(MapleSurvivalSkinDialogController),
-        typeof(PhoneHouseController), typeof(RewardDashboardDialogController), typeof(WantedBoardDialogController), typeof(DamageCountDialogController), typeof(StormBarController), typeof(SurvivalGameResultDialogController), typeof(SurvivalKillLogDialogController),
+        typeof(PhoneHouseController), typeof(RewardDashboardDialogController), typeof(WantedBoardDialogController), typeof(DamageCountDialogController), typeof(ServerWindowDialogController), typeof(StormBarController), typeof(SurvivalGameResultDialogController), typeof(SurvivalKillLogDialogController),
         typeof(SurvivalObserverDialogController),
     };
 

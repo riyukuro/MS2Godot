@@ -147,6 +147,8 @@ public partial class NativeArtCostCheck : Node
         ("field rewards", FieldRewardsCanvas.Movie, FieldRewardsCanvas.Ask, 800),
         ("wanted board", WantedBoardCanvas.Movie, WantedBoardCanvas.Ask, 800),
         ("damage breakdown", DamageCountCanvas.Movie, DamageCountCanvas.Ask, 800),
+        ("server window", ServerWindowCanvas.Movie, ServerWindowCanvas.Ask, 800),
+        ("server notice", ServerNoticeCanvas.Movie, ServerNoticeCanvas.Ask, 150),
         ("dungeon finder", FinderCanvas.Movie, FinderCanvas.Ask, 2200),
         ("dungeon room", RoomCanvas.Movie, RoomCanvas.Ask, 1500),
         ("mailbox", MailCanvas.Movie, MailCanvas.Ask, 1600),

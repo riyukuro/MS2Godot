@@ -703,7 +703,7 @@ public sealed class PhotoModeTests
         return dir.FullName;
     }
 
-    sealed class KeyPageHost : IGameOptionDialogHost, IOptionTab
+    internal sealed class KeyPageHost : IGameOptionDialogHost, IOptionTab
     {
         public IReadOnlyList<KeyRow> LastRows { get; private set; }
         public IKeyTable Keys { get; }

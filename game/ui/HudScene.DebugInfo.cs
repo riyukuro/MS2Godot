@@ -54,7 +54,7 @@ public partial class HudScene
         string patch = ReadPatchVersion();
         var r = new DebugInfoReport
         {
-            Commit = commit, Dirty = dirty,
+            Version = Ms2Godot.UpdateCheckHost.Version, Commit = commit, Dirty = dirty,
             Engine = (string)Engine.GetVersionInfo()["string"],
             Os = OS.GetName() + " " + OS.GetVersionAlias(),
             Renderer = $"{RenderingServer.GetVideoAdapterName()} ({RenderingServer.GetCurrentRenderingMethod()}, {RenderingServer.GetCurrentRenderingDriverName()})",

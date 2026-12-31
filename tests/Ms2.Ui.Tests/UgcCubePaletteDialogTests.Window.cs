@@ -94,6 +94,64 @@ public partial class UgcCubePaletteDialogTests
 
     static (int, int, int, int, string, bool, bool) Filter(UgcCubePaletteDialogController c) => (c.Filter.Category, c.Filter.Box, c.Filter.Tag, c.Filter.SortType, c.Filter.Text ?? "", c.Filter.UsableOnly, c.Filter.OwnedOnly);
 
+    /// <summary>What stands in for the list of building steps behind the two buttons.</summary>
+    sealed class FakeSteps
+    {
+        public bool Undo, Redo;
+        public readonly List<string> Presses = new();
+        public void Wire(Rig r)
+        {
+            (r.C.CanUndoStep, r.C.CanRedoStep) = (() => Undo, () => Redo);
+            (r.C.UndoStep, r.C.RedoStep) = (() => Presses.Add("undo"), () => Presses.Add("redo"));
+            r.C.StepKeyName = redo => redo ? "" : "Ctrl+Z";
+        }
+    }
+
+    /// <summary>Undo and redo of the window: grey without a step, each press is one step, and nothing else in the window is chosen or asked for.</summary>
+    [Test, GameData]
+    public void TheWindowsUndoAndRedoTakeOneStepAPress()
+    {
+        var steps = new FakeSteps();
+        var r = new WindowRig(before: steps.Wire);
+        var shown = (r.C.ShownRow, r.C.Holder.Cubes.Count, Filter(r.C));
+        bool Off(CubePaletteSpot s) => r.W.PlaceOf(new((int)s, 0)).Value.Off;
+        void Changed() { ((INativeCubePalette)r.C.Native).StepsChanged(); r.Wait(.1); }
+        Assert.That((Off(CubePaletteSpot.Undo), Off(CubePaletteSpot.Redo)), Is.EqualTo((true, true)));
+        r.Click(CubePaletteSpot.Undo);
+        r.Click(CubePaletteSpot.Redo);
+        Assert.That(steps.Presses, Is.Empty, "grey");
+
+        steps.Undo = true;
+        Changed();
+        Assert.That((Off(CubePaletteSpot.Undo), Off(CubePaletteSpot.Redo)), Is.EqualTo((false, true)));
+        r.Click(CubePaletteSpot.Undo);
+        r.Click(CubePaletteSpot.Undo, quick: true);
+        r.Click(CubePaletteSpot.Redo);
+        Assert.That(steps.Presses, Is.EqualTo(new[] { "undo", "undo" }), "a quick second press is a second step");
+
+        (steps.Undo, steps.Redo) = (false, true);
+        Changed();
+        Assert.That((Off(CubePaletteSpot.Undo), Off(CubePaletteSpot.Redo)), Is.EqualTo((true, false)));
+        r.Click(CubePaletteSpot.Redo);
+        r.Click(CubePaletteSpot.Undo);
+        Assert.That(steps.Presses, Is.EqualTo(new[] { "undo", "undo", "redo" }));
+        Assert.That(r.R.Sent, Is.Empty);
+        Assert.That((r.C.ShownRow, r.C.Holder.Cubes.Count, Filter(r.C)), Is.EqualTo(shown));
+    }
+
+    /// <summary>The tip names the key where the player has one; the two stand clear of the checks beside them.</summary>
+    [Test, GameData]
+    public void TheWindowsUndoSaysItsKeyAndStandsClearOfTheChecks()
+    {
+        var steps = new FakeSteps { Undo = true, Redo = true };
+        var r = new WindowRig(before: steps.Wire);
+        Assert.That(r.W.View.StepTip(false), Does.EndWith(" (Ctrl+Z)"));
+        Assert.That(r.W.View.StepTip(true), Is.Not.Empty.And.Not.Contain("("));
+        var row = new[] { CubePaletteSpot.Usable, CubePaletteSpot.Undo, CubePaletteSpot.Redo, CubePaletteSpot.Owned }.Select(s => r.W.PlaceOf(new((int)s, 0)).Value).ToArray();
+        for (int i = 1; i < row.Length; i++) Assert.That(row[i].X, Is.GreaterThanOrEqualTo(row[i - 1].X + row[i - 1].Width), $"{i}");
+        Assert.That(row.Select(p => p.Y + p.Height / 2).Max() - row.Select(p => p.Y + p.Height / 2).Min(), Is.LessThanOrEqualTo(1), "one line");
+    }
+
     /// <summary>Every click in the window leaves the list, and asks the server for, what the movie's callback does.</summary>
     [Test, GameData]
     public void InTheWindowTheSameChoicesAskForTheSameAsInTheMovie()

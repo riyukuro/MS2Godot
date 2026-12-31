@@ -2587,6 +2587,7 @@ public partial class FieldNode : Node2D
 
     public FieldNode(AsTextField tf, UiAssets assets, string rootMovieKey = null)
     {
+        ScriptKeep.Hold(this);
         this.tf = tf; this.assets = assets; this.rootMovieKey = rootMovieKey;
         AddChild(clip);
         clip.Inner.AddChild(face);
@@ -2867,6 +2868,7 @@ public partial class FieldText : Node2D
 
     public FieldText(AsTextField tf, UiScope scope, Pool pool = null)
     {
+        ScriptKeep.Hold(this);
         this.tf = tf; this.scope = scope; this.pool = pool;
         // a field made during a sync pass is synced before its holder joins the tree: it syncs once it is in
         TreeEntered += () => Callable.From(() => { if (GodotObject.IsInstanceValid(this)) Sync(); }).CallDeferred();

@@ -204,6 +204,24 @@ static class SessionResetProbe
         }
     }
 
+    /// <summary>A building run waits for the server and holds another piece than the build tool: its emptied list alone would
+    /// still count as busy.</summary>
+    internal static void BuildStepsGoWithTheSession(object session)
+    {
+        var old = Member<BuildHistory>(session, "BuildSteps");
+        var phase = typeof(BuildHistory).GetField("phase", Any)!;
+        phase.SetValue(old, Enum.Parse(phase.FieldType, "Restore"));
+        typeof(BuildHistory).GetField("handChanged", Any)!.SetValue(old, true);
+        old.Reset();
+        Assert.That(old.Busy, Is.True, "the case is one the plain reset leaves");
+
+        Production(session).ResetAll();
+
+        var next = Member<BuildHistory>(session, "BuildSteps");
+        Assert.That(next, Is.Not.SameAs(old));
+        Assert.That((next.Busy, next.CanUndo, next.CanRedo), Is.EqualTo((false, false, false)));
+    }
+
     /// <summary>One value the test put into a session: where, and what a new session holds there.</summary>
     sealed record Mark(string Field, object Owner, FieldInfo Info, object Fresh, object Put, bool Inner);
 
