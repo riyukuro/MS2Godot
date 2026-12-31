@@ -14,6 +14,10 @@ boot_splash/bg_color=Color(0.866667, 0.462745, 0.164706, 1)
 boot_splash/image="res://branding/ms2-cover.png"
 boot_splash/stretch_mode=4
 
+[audio]
+
+general/mpeg_frames_max_first_decodes_per_mix=50
+
 [autoload]
 
 QuitFinalizers="*res://scripts/QuitFinalizers.cs"

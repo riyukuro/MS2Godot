@@ -273,8 +273,8 @@ ground, a crowd): the load readied the models it knew, and these were not among 
 | the same hit, on the player's body | 3 pipelines | the glow twin that a hit's chaos light layer makes for each mesh was readied for portraits only, and nothing readied a body the main thread reads itself (the own player) |
 
 **The list.** `res://tests/shader_form_scan.tscn` reads every model, effect and item of a data set and writes each shader form it can
-draw in to `game/shaders/shader_forms.txt`: 763 forms (149 field, 258 character, 291 effect, 65 glow; 1,874 with their vertex formats)
-from 29,262 files of the Korean data; the 746 of the Global data are all among them. A scan takes 13-15 s and fails on a form the list lacks.
+draw in to `game/shaders/shader_forms.txt`: 784 forms (170 field, 258 character, 291 effect, 65 glow; 1,895 with their vertex formats)
+from 29,262 files of the Korean data; the 767 of the Global data are all among them. A scan takes 13-15 s and fails on a form the list lacks.
 A vertex format counts as part of a form: the engine gives every surface with normals a tangent too, and a list without it compiled the
 field's forms for a layout no mesh has.
 `shader_compile` draws every one of them.

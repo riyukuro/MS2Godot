@@ -35,7 +35,8 @@ namespace Ms2Godot.Tests;
 /// - a hold ended by a handler of another dress in the same pass is dressed once;
 /// - a layer freed with a prep running lets it go;
 /// - workers on a slow disk stop no frame: the player waits past a second, the ones in kept gear come meanwhile;
-/// - a player who wears nothing waits for no read: it is shown in the frame of its packet.
+/// - a player who wears nothing waits for no read: it is shown in the frame of its packet;
+/// - the textures of a worn effect's first mesh particle are kept until it comes, and go after the last wearer.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class RemoteGearPrepCheck : Node3D
@@ -486,6 +487,7 @@ public partial class RemoteGearPrepCheck : Node3D
         await PrepShare();
         await Leave();
         await Faults();
+        await Later();
 
         // a layer freed while its prep runs lets the prep go
         plain.Tracker.AddUser(new UserAddedEvent(0, User(70, 0, 40), false));
