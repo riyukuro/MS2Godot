@@ -102,6 +102,7 @@ public partial class AtlasReadAheadCheck : Node
         Is(t2 != null && t2.GetImage().GetData().AsSpan().SequenceEqual(plain[f2]), $"{f2}: the main thread's read differs");
 
         await Packed(assets, packs, picked[1].Files.Skip(1).ToList(), plain, Is);
+        await Shared(Is);
 
         // MS2_UICACHE=off: no read-ahead (the archive is read as before)
         var was = System.Environment.GetEnvironmentVariable("MS2_UICACHE");
@@ -207,6 +208,62 @@ public partial class AtlasReadAheadCheck : Node
         GD.Print($"atlas read-ahead: {tree.Movie} shown later {later.Named} named {later.LetGo} let go {later.Main} main reads; {balloon.Movie} empty {empty.Named} named {empty.LetGo} let go");
         GD.Print($"atlas read-ahead: {picked[0].Movie} {files1.Count} and {movie2} {files2.Count} atlases");
         Finish(fails);
+    }
+
+    /// <summary>Two windows that draw from the same atlases: the one that asked first goes before the other is drawn, at any moment of
+    /// the read. The other's first frame finds them read all the same, and nothing is left behind when it goes too.</summary>
+    async System.Threading.Tasks.Task Shared(Action<bool, string> Is)
+    {
+        const string movie = Ui.Native.RewardNotifyCanvas.Movie;
+        // a set of packs of its own each time: no atlas is there yet
+        async System.Threading.Tasks.Task Case(string what, int frames, bool twoGo, bool phone, bool drawn = false)
+        {
+            var was = UiAssets.PacksWaiting;
+            int after = UiAssets.PackAfterMs;
+            (UiAssets.PacksWaiting, UiAssets.PackAfterMs) = (phone, 30);
+            try
+            {
+                using var own = new PackSet(Settings.DataDir);
+                var ui = new UiAssets(own);
+                Ui.Native.NativeWindowArt Art() => Ui.Native.NativeWindowArt.Finish(null, ui, movie, Ui.Native.RewardNotifyCanvas.Ask);
+                var arts = new List<Ui.Native.NativeWindowArt> { Art(), Art(), Art() };
+                for (int i = 0; i < frames; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                if (drawn)
+                {
+                    // it takes them all, and one of the others asks when they are there; no picture holds them any more after it
+                    foreach (var f in arts[0].Files) ui.Atlas(f);
+                    arts[2].EndReads();
+                    arts[2] = Art();
+                }
+                arts[0].EndReads();
+                if (drawn)
+                {
+                    ui.LetGoRecent();
+                    for (int i = 0; i < 3; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+                    Is(arts[1].Files.All(f => ui.AtlasThere(f, out _)), $"{what}: the window that asked before it was drawn lost an atlas");
+                    arts[1].EndReads();
+                }
+                if (twoGo) arts[1].EndReads();
+                var last = arts[2];
+                last.Opened();
+                for (int i = 0; i < 600 && !last.PagesRead(); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                int main = UiAssets.AtlasMainReads, waits = UiAssets.AtlasWaits, took = 0;
+                foreach (var f in last.Files.Take(UiAssets.AtlasesWaiting)) if (ui.Atlas(f) != null) took++;
+                Is(took > 1, $"{movie}: {took} atlases, the check of two windows proves nothing");
+                Is(UiAssets.AtlasMainReads == main, $"{what}: the window that stays reads {UiAssets.AtlasMainReads - main} of {took} atlases in its first frame");
+                foreach (var a in arts) a.EndReads();
+                for (int i = 0; i < 300 && last.Files.Any(ui.AtlasNamed); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                Is(ui.ReadAheadBytes == 0 && !last.Files.Any(ui.AtlasNamed), $"{what}: {ui.ReadAheadBytes} bytes stay read after all windows went");
+                GD.Print($"atlas read-ahead: {what}: {UiAssets.AtlasMainReads - main} of {took} read by the frame, {UiAssets.AtlasWaits - waits} waited for");
+            }
+            finally { (UiAssets.PacksWaiting, UiAssets.PackAfterMs) = (was, after); }
+        }
+        await Case("one goes at once", 0, false, false);
+        await Case("one goes while they are read", 1, false, false);
+        await Case("one goes when they are read", 60, false, false);
+        await Case("two go", 60, true, false);
+        await Case("one goes, on a phone", 60, false, true);
+        await Case("one is drawn and goes", 60, false, false, drawn: true);
     }
 
     /// <summary>On a phone: what waits is packed after a while, on a worker, and gives the same pixels at its take; one let go or taken while

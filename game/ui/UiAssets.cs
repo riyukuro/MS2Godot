@@ -760,11 +760,12 @@ public sealed class UiAssets
         {
             if (Known(shared, file, out var t)) { if (t != null) Keep(file, t, 0); return t; }
             Texture2D tex = null;
+            List<AtlasReads> heirs = null;
             long bytes = 0;
             try
             {
                 double waited = 0;
-                var ahead = TakeAtlasRead(file, ref waited, out bool named);
+                var ahead = TakeAtlasRead(file, ref waited, out bool named, out heirs);
                 var entry = ahead?.Entry ?? Packs.FindByFileName("Resource/Gfx", file);
                 bool self = ahead == null && entry != null;
                 long before = self ? GC.GetAllocatedBytesForCurrentThread() : 0;
@@ -778,6 +779,8 @@ public sealed class UiAssets
             if (tex == null) GD.PushWarning($"UI atlas {file} not available");
             shared[file] = tex == null ? null : new WeakReference<Texture2D>(tex);
             if (tex != null) Keep(file, tex, Math.Max(bytes, 1));
+            if (tex != null && heirs != null)
+                foreach (var h in heirs) if (!h.Dropped) h.Loaded.Add(tex);
             return tex;
         }
     }
@@ -807,14 +810,17 @@ public sealed class UiAssets
         /// <summary>Called on the main thread after a frame took one of them (read ahead or still queued), outside the
         /// readers' lock: the owner waits for no frame before that.</summary>
         internal Action OnTaken;
+        /// <summary>What it asked for that is loaded already, or that another dialog's frame took: only pictures hold an atlas else, and
+        /// those of the other dialog go with it.</summary>
+        internal readonly HashSet<Texture2D> Loaded = new();
         internal AtlasReads(PackSet packs, string name) { Packs = packs; Name = name; }
 
-        internal bool Holds(string file) => Files.Exists(r => r.File == file);
+        internal bool Holds(string file) => Files.Exists(r => r.File == file && r.Owner == this);
 
         /// <summary>Every one of them taken or let go: none is held or left to read.</summary>
         internal bool AllGone
         {
-            get { lock (readGate) { foreach (var r in Files) if (r.State != 3) return false; return true; } }
+            get { lock (readGate) { foreach (var r in Files) if (r.State != 3 && r.Owner == this) return false; return true; } }
         }
 
         /// <summary>The ones read and taken so far, and the read ones held (decoded, waiting for a frame) with their bytes,
@@ -826,7 +832,7 @@ public sealed class UiAssets
                 int held = 0;
                 long bytes = 0;
                 foreach (var r in Files)
-                    if (r.State == 2) { held++; bytes += r.Pixels?.Held ?? 0; }
+                    if (r.State == 2 && r.Owner == this) { held++; bytes += r.Pixels?.Held ?? 0; }
                 return (Read, Taken, held, bytes);
             }
         }
@@ -835,7 +841,10 @@ public sealed class UiAssets
     internal sealed class AtlasRead
     {
         public string File, Entry;
+        /// <summary>Whose it is now: when that one lets go of it, it is the next of <see cref="Heirs"/>'s.</summary>
         public AtlasReads Owner;
+        /// <summary>The others that asked for it meanwhile, in order.</summary>
+        public List<AtlasReads> Heirs;
         /// <summary>0 queued, 1 being read, 2 read (waiting in <see cref="Pixels"/>), 3 taken or let go.</summary>
         public int State;
         public AtlasCache.Pixels Pixels;
@@ -923,7 +932,7 @@ public sealed class UiAssets
     {
         foreach (var r in reads.Files)
         {
-            if (r.State != 2 || r.Pixels is not { Packed: not null } px) continue;
+            if (r.State != 2 || r.Owner != reads || r.Pixels is not { Packed: not null } px) continue;
             r.State = 1;
             reads.Waiting--;
             reads.Reading++;
@@ -932,9 +941,10 @@ public sealed class UiAssets
                 try { px.Unpack(); } catch (Exception) { px = null; }     // the main thread reads it again
                 lock (readGate)
                 {
-                    reads.Reading--;
-                    if (reads.Dropped) { px?.Release(); r.State = 3; AtlasReadsLetGo++; Forget(reads.Packs, r); }
-                    else { (r.Pixels, r.State, r.Since) = (px, 2, System.Environment.TickCount64); reads.Waiting++; PackLater(r); }
+                    var owner = r.Owner;        // another one's by now, maybe
+                    owner.Reading--;
+                    if (owner.Dropped) { px?.Release(); r.State = 3; AtlasReadsLetGo++; Forget(owner.Packs, r); }
+                    else { (r.Pixels, r.State, r.Since) = (px, 2, System.Environment.TickCount64); owner.Waiting++; PackLater(r); }
                     System.Threading.Monitor.PulseAll(readGate);
                 }
             });
@@ -984,41 +994,90 @@ public sealed class UiAssets
     /// (each atlas is read when it is asked for). <paramref name="name"/> names the dialog in the perf line.
     /// An atlas queued behind the <see cref="AtlasesWaiting"/> another dialog holds becomes this one's: a window made ahead and
     /// not opened holds them until it is drawn, and no reader comes to what stands behind them before that.
+    /// With <paramref name="shares"/> one that is on its way for another dialog comes to this one when that lets go of it untaken, so
+    /// there is something to hold (not null) though nothing is read for it yet. <paramref name="into"/>: what the same dialog asked for
+    /// before, which gets the ones that are missing now.
     /// </summary>
-    public AtlasReads ReadAtlases(IReadOnlyList<string> files, string name)
+    public AtlasReads ReadAtlases(IReadOnlyList<string> files, string name, bool shares = false, AtlasReads into = null)
     {
-        if (files == null || files.Count == 0 || !AtlasCache.ReadsAhead(Packs)) return null;
+        if (files == null || files.Count == 0 || !AtlasCache.ReadsAhead(Packs)) return into;
         var shared = SharedAtlases;
-        var reads = new AtlasReads(Packs, name);
+        var reads = into ?? new AtlasReads(Packs, name);
+        int before = reads.Files.Count;
+        bool waits = false;
         lock (shared)
             lock (readGate)
             {
                 var pending = pendingReads.GetOrCreateValue(Packs);
-                int moved = 0;
+                int moved = 0, given = 0;
                 foreach (var f in files)
                 {
-                    if (string.IsNullOrEmpty(f) || Known(shared, f, out _) || Packs.FindByFileName("Resource/Gfx", f) is not { } entry) continue;
+                    if (string.IsNullOrEmpty(f)) continue;
+                    if (Known(shared, f, out var there))
+                    {
+                        if (shares && there != null) reads.Loaded.Add(there);
+                        continue;
+                    }
+                    if (Packs.FindByFileName("Resource/Gfx", f) is not { } entry) continue;
                     if (pending.TryGetValue(f, out var had))
                     {
-                        if (had.State != 0 || had.Owner == reads || had.Owner.Rest || had.Owner.Waiting + had.Owner.Reading < AtlasesWaiting) continue;
+                        if (had.Owner == reads) continue;
+                        if (had.State == 1 && had.Owner.Dropped) { Give(had, reads); given++; continue; }      // its reader would let it go
+                        if (had.State != 0 || had.Owner.Rest || had.Owner.Waiting + had.Owner.Reading < AtlasesWaiting)
+                        {
+                            if (!shares) continue;
+                            waits = true;
+                            if (had.Heirs?.Contains(reads) != true) (had.Heirs ??= new()).Add(reads);
+                            continue;
+                        }
                         had.State = 3;      // its dialog's readers pass over it
                         moved++;
                     }
                     var r = new AtlasRead { File = f, Entry = entry, Owner = reads };
+                    if (had != null)
+                    {
+                        // whoever had it wants it still, if this one lets go of it
+                        (r.Heirs = had.Heirs ?? new()).Remove(reads);
+                        r.Heirs.Insert(0, had.Owner);
+                    }
                     reads.Files.Add(r);
                     pending[f] = r;
                 }
-                if (reads.Files.Count == 0) return null;
-                AtlasReadsNamed += reads.Files.Count - moved;
+                if (reads.Files.Count == 0 && !waits && reads.Loaded.Count == 0) return null;
+                AtlasReadsNamed += reads.Files.Count - before - moved - given;
                 StartReads(reads);
             }
         return reads;
     }
 
+    // under readGate: from now on it is read, or waits, for that one
+    static void Give(AtlasRead r, AtlasReads to)
+    {
+        if (r.State == 1) { r.Owner.Reading--; to.Reading++; }
+        if (r.State == 2) { r.Owner.Waiting--; to.Waiting++; }
+        r.Owner = to;
+        to.Files.Add(r);
+        if (r.State == 0) StartReads(to);
+    }
+
+    // under readGate: its dialog lets go of it; whether another one had asked for it
+    static bool PassOn(AtlasRead r)
+    {
+        while (r.Heirs is { Count: > 0 } heirs)
+        {
+            var next = heirs[0];
+            heirs.RemoveAt(0);
+            if (next.Dropped) continue;
+            Give(r, next);
+            return true;
+        }
+        return false;
+    }
+
     // under readGate: a queued atlas left, fewer than AtlasesWaiting waiting, not let go
     static bool Readable(AtlasReads reads)
     {
-        while (reads.Next < reads.Files.Count && reads.Files[reads.Next].State != 0) reads.Next++;
+        while (reads.Next < reads.Files.Count && (reads.Files[reads.Next].State != 0 || reads.Files[reads.Next].Owner != reads)) reads.Next++;
         return !reads.Dropped && (reads.Rest || reads.Waiting + reads.Reading < AtlasesWaiting) && reads.Next < reads.Files.Count;
     }
 
@@ -1063,6 +1122,7 @@ public sealed class UiAssets
             lock (readGate)
             {
                 inFlight--;
+                reads = r.Owner;        // another one's by now, maybe
                 reads.Reading--;
                 reads.Read++;
                 if (reads.Dropped)
@@ -1129,13 +1189,13 @@ public sealed class UiAssets
     /// caller reads it, and the readers skip it), and lets the readers go on with the dialog's next queued atlas. Main
     /// thread, under the atlases' lock.
     /// </summary>
-    AtlasCache.Pixels TakeAtlasRead(string file, ref double waitedMs, out bool named)
+    AtlasCache.Pixels TakeAtlasRead(string file, ref double waitedMs, out bool named, out List<AtlasReads> heirs)
     {
         AtlasReads owner;
         AtlasCache.Pixels px = null;
         lock (readGate)
         {
-            named = false;
+            (named, heirs) = (false, null);
             if (!pendingReads.TryGetValue(Packs, out var pending) || !pending.TryGetValue(file, out var r)) return null;
             named = true;
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -1152,6 +1212,7 @@ public sealed class UiAssets
                 if (px is { Packed: not null }) UnpackRest(r.Owner);
             }
             r.State = 3;
+            (heirs, r.Heirs) = (r.Heirs, null);
             Forget(Packs, r);
             StartReads(r.Owner);
             owner = r.Owner;
@@ -1209,7 +1270,8 @@ public sealed class UiAssets
 
     /// <summary>
     /// Lets go of the atlases <paramref name="reads"/> read and no frame took (their buffers go back to the spares) and of
-    /// the ones still queued; one being read is let go by its reader when done. Main thread.
+    /// the ones still queued; one being read is let go by its reader when done. What another dialog asked for meanwhile is that one's now.
+    /// Main thread.
     /// </summary>
     public static void DropAtlasReads(AtlasReads reads)
     {
@@ -1218,12 +1280,14 @@ public sealed class UiAssets
         {
             if (reads.Dropped) return;
             reads.Dropped = true;
+            reads.Loaded.Clear();
             int left = 0;
             foreach (var r in reads.Files)
             {
-                if (r.State == 1) continue;
+                if (r.State == 3 || r.Owner != reads || PassOn(r) || r.State == 1) continue;
                 if (r.State == 2) { LetGoPixels(r); left++; }
-                if (r.State != 3) { r.State = 3; Forget(reads.Packs, r); }
+                r.State = 3;
+                Forget(reads.Packs, r);
             }
             reads.Waiting = 0;
             AtlasReadsLetGo += left;

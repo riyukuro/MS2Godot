@@ -79,7 +79,7 @@ public sealed class NativeWindowArt
     internal static Task<NativeWindowArt> StartPage(UiAssets assets, string movie, Action<NativePictures> ask) => AheadTask.Run(() =>
     {
         var art = new NativeWindowArt(assets, movie, ask);
-        art.reads = assets.ReadAtlases(art.files, movie);
+        art.reads = assets.ReadAtlases(art.files, movie, shares: true);
         return art;
     });
 
@@ -122,7 +122,8 @@ public sealed class NativeWindowArt
 
     void ReadAhead(IReadOnlyList<string> wanted)
     {
-        reads ??= assets.ReadAtlases(wanted, movie);
+        // another window that has one of them on its way may go before this one is drawn
+        reads = assets.ReadAtlases(wanted, movie, shares: true, reads);
         Pictures.Ahead.UnionWith(wanted);
     }
 
