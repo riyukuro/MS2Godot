@@ -87,22 +87,22 @@ Each window records:
 - `gpu_avg_ms`, `gpu_max_ms`: the GPU time of the viewport's frame. They are recorded only.
 - `render_cpu_avg_ms`, `render_cpu_max_ms`: the render thread's CPU time for culling and draw submission. They are recorded only.
 
-The baseline's 10 runs (one gpu session each, on an RTX 3060 shared with other jobs) gave the same draw calls, objects drawn, texture and buffer memory in every run, and the same primitives but for 43 of 600,000 in `move` and 2 in `open.worldmap`. Video memory has two values 4 MB apart in each window. The times move a lot, since other jobs use the GPU too, and are recorded only. The rows below are those runs' highest counts and the range of their times.
+The baseline's 10 runs (one gpu session each, on an RTX 3060 shared with other jobs) gave the same texture and buffer memory in every run, and the same draw calls, objects drawn and primitives but for two runs (one with 1 draw call, 1 object and 2 primitives less in `open.skill`, one with 38 of 600,000 primitives more in `move`). Video memory has two or three values 4 MB apart in a window; the cause of that step is not known. The times move a lot, since other jobs use the GPU too, and are recorded only. The rows below are those runs' highest counts and the range of their times.
 
 | Window | Draw calls | Primitives | Objects drawn | Video / texture / buffer MB | GPU ms avg (worst frame) | Render CPU ms avg |
 |---|---|---|---|---|---|---|
-| `idle` | 632 | 578,069 | 2,219 | 277.0 / 165.0 / 52.2 | 1.6-7.5 (3.4-28.1) | 0.6-3.3 |
-| `idle_3_open` | 959 | 589,415 | 4,360 | 333.0 / 215.8 / 56.0 | 1.6-3.4 (3.8-14.3) | 0.7-2.1 |
-| `idle_live` | 651 | 578,815 | 2,661 | 303.8 / 189.1 / 53.6 | 1.6-4.3 (3.6-11.8) | 0.5-1.7 |
-| `move` | 669 | 599,763 | 2,678 | 303.8 / 189.1 / 53.6 | 1.4-3.3 (3.6-11.7) | 0.6-1.6 |
-| `remotes` | 1,074 | 738,486 | 3,343 | 309.6 / 191.9 / 56.4 | 1.7-3.5 (3.9-15.1) | 0.7-2.4 |
-| `open.inventory` | 707 | 579,357 | 2,956 | 279.1 / 167.1 / 52.2 | 1.5-8.7 (2.6-23.3) | 0.6-2.5 |
-| `open.myinfo` | 736 | 586,689 | 3,028 | 293.1 / 175.9 / 56.0 | 1.3-6.5 (1.7-11.2) | 0.7-1.2 |
-| `open.skill` | 782 | 579,101 | 2,816 | 300.2 / 185.5 / 53.6 | 1.3-9.3 (2.0-9.8) | 0.5-2.1 |
-| `open.quest` | 673 | 578,683 | 2,618 | 285.2 / 170.5 / 53.6 | 1.1-9.4 (1.9-12.2) | 0.5-2.3 |
-| `open.worldmap` | 1,095 | 586,927 | 6,741 | 319.7 / 205.0 / 53.6 | 1.3-9.2 (2.2-12.6) | 0.6-1.7 |
-| `open.shop` | 843 | 581,605 | 4,074 | 315.6 / 200.8 / 53.6 | 1.1-5.9 (1.7-12.2) | 0.6-1.6 |
-| `open.options` | 737 | 579,765 | 2,998 | 303.8 / 189.1 / 53.6 | 1.9-5.0 (3.8-10.8) | 0.5-1.7 |
+| `idle` | 632 | 578,069 | 2,219 | 277.2 / 165.0 / 52.2 | 1.7-5.6 (3.3-18.4) | 1.2-2.7 |
+| `idle_3_open` | 959 | 589,415 | 4,360 | 337.0 / 215.8 / 56.0 | 1.5-2.6 (3.9-16.4) | 1.2-2.7 |
+| `idle_live` | 651 | 578,815 | 2,661 | 307.8 / 189.1 / 53.6 | 1.4-2.5 (4.1-13.9) | 0.8-2.6 |
+| `move` | 669 | 599,758 | 2,678 | 307.8 / 189.1 / 53.6 | 1.5-2.3 (4.3-15.1) | 0.9-2.7 |
+| `remotes` | 1,074 | 738,486 | 3,343 | 313.5 / 191.9 / 56.4 | 1.6-2.5 (4.0-19.2) | 1.2-2.9 |
+| `open.inventory` | 707 | 579,357 | 2,956 | 279.4 / 167.1 / 52.2 | 1.2-4.9 (2.3-14.4) | 1.2-1.8 |
+| `open.myinfo` | 736 | 586,689 | 3,028 | 297.0 / 175.9 / 56.0 | 1.7-3.3 (3.5-12.3) | 0.8-2.9 |
+| `open.skill` | 782 | 579,101 | 2,816 | 304.2 / 185.5 / 53.6 | 1.6-4.4 (3.5-12.9) | 0.7-3.0 |
+| `open.quest` | 673 | 578,683 | 2,618 | 289.2 / 170.5 / 53.6 | 1.3-6.3 (2.9-11.7) | 1.2-3.2 |
+| `open.worldmap` | 1,095 | 586,927 | 6,741 | 323.7 / 205.0 / 53.6 | 1.7-6.4 (3.4-21.1) | 0.7-3.9 |
+| `open.shop` | 843 | 581,605 | 4,074 | 319.6 / 200.8 / 53.6 | 1.3-2.7 (2.9-6.2) | 0.7-5.5 |
+| `open.options` | 737 | 579,765 | 2,998 | 307.8 / 189.1 / 53.6 | 1.4-4.5 (2.9-13.3) | 0.8-5.9 |
 
 `PerfGate baseline-add tools/perfgate/baseline.json gpu. RUN...` makes only the rows that start with the prefix, and keeps every other row and its limit as it is. The runs' inputs must be the baseline's. It records the prefix and the run count under `added`, and the runs' device as `gpu_device`.
 
@@ -127,20 +127,20 @@ The baseline is built from several runs (`PerfGate baseline OUT RUN...`). A coun
 | primitives (`gpu.*`) | 1% or 4,096 |
 | video, texture and buffer memory (`gpu.*`) | 2% or 4 MB |
 
-The idle windows' wrapper counts have one more rule. In an install session the idle window counts only a fraction of what a later session's does (0.2 to 4.4 wrappers a frame in the 10 baseline runs, all types in the same proportion, so the activity covers part of the window), and `PerfGate baseline` sets an install idle window's wrapper limits from the session case's worst plus the floor, not from the spread of that fraction. A leak of one wrapper a frame is over the limit in either case: the floor is 0.1 a frame, not a frame.
+The idle windows' wrapper counts have one more rule. In an install session the idle window can count only a fraction of what a later session's does (the present baseline has 0 to 0.06 a frame in both), and `PerfGate baseline` sets an install idle window's wrapper limits from the session case's worst plus the floor, not from the spread of that fraction. The floor is 0.1 a frame, but limits are rounded up to a whole number, so the limit is 1 a frame: a leak of one wrapper in every frame fails in `idle_3_open` and `idle_live` (0.02 and 0.06 without it), and can just pass in `idle`.
 
 The noise behind the floors comes from the baseline's 10 runs (30 sessions, two runs at a time) of the same tree on a loaded machine:
 
-- **Main-thread bytes:** the first open of the inventory and of the quest window is the same to 1 KB. Four others have a second value in some sessions: options 52 KB more (13 of 30), the shop 64 KB (12 of 30), skill 18 KB (6 of 30), my-info 49 KB (2 of 30). The cause of that step is not known. The world map moves by up to 122 KB of 18.3 MB. Repeats stay within 41 KB of their median (7% of the skill window's 246 KB, 1.6% of the world map's 2.5 MB). The idle windows' bytes per frame move by up to 5%, the walk's (`move`) by up to 12% (753 to 863 bytes a frame).
+- **Main-thread bytes:** the first open of the inventory and of the quest window is the same to 1 KB. Four others have a second value in some sessions: options 53 KB less (2 of 30), the shop 64 KB less (2 of 30) and once 198 KB more, skill 18 KB more (18 of 30), my-info 49 KB more (5 of 30). The cause of these steps is not known. The world map moves by up to 101 KB of 18.3 MB. Repeats stay within 41 KB of their median (7% of the skill window's 246 KB, 1.6% of the world map's 2.5 MB), but for one of the shop's 90, which was 109 KB over its 607 KB, also with no known cause. The idle windows' bytes per frame move by up to 5%, the walk's (`move`) by up to 13% (860 to 969 bytes a frame).
 - **Atlases the main thread read itself** (`open.<dialog>.<kind>.atlas_main_reads`, and `atlas_main_unnamed`: the ones no dialog had named to read ahead): counts, checked like the rest. A first open reads every atlas it names on a reader, so a read-ahead that stopped working shows as more main-thread reads and fails here. The main thread's own reads use one buffer set it holds itself (`AtlasCache` `MainSet`), so their bytes in `main_bytes` do not depend on whether a full collection had cleared the shared spares. Where a reader has not come round yet (a loaded machine), the main thread reads the atlas itself. An open that read more atlases there than the run's least open of that dialog and kind (first, repeat) gives `main_bytes` without those reads' own bytes: `atlas_main_reads` counts them. What every open reads there stays in `main_bytes`.
 - **Tables parsed on first use** (`cache_parses`, in every window; the session's log names them): the limit is 0, whatever the baseline holds. The setup step, which `run.sh` runs first, writes every table of `CacheStore`; a window that parses one and writes its file means a table the setup does not build. `SetupBuildsEveryTableCensusTests` checks the same thing in the source. A session of `hud.tscn` with no setup before it (a new build on an old data folder) reads high in its first opens for that reason alone.
-- **JIT methods (main thread):** a repeat compiles 0 to 3 methods. First opens move by up to 8 from their median (inventory 160 to 172), and the field load by up to 38 of 10,550.
-- **Objects and nodes:** a window's first open, its repeats and the other windows stay within 4 of their median. The field load moves by 57 of 13,471.
+- **JIT methods (main thread):** a repeat compiles 0 to 6 methods. First opens move by up to 11 from their median (inventory 157 to 171), and the field load by up to 47 of 10,590.
+- **Objects and nodes:** a window's first open, its repeats and the other windows stay within 5 of their median, but for the world map's first open (65 to 87, median 75). The field load moves by 57 of 13,471.
 - **What does not follow the frames is held in a gate session.** A random effect part picks its child by a tick that the clock at the process start sets until the first cast: the gate sets it to 1 (`GateFrameClock`), so each session's steps make the same effect nodes. The field music keeps its segment (`FieldAudio.GateHoldMusic`). A 3D sound goes through all of the client's own work, but the engine does not play it, and it ends after its length by the game's clock (`FieldAudio.GateHold3d`): the engine's playback object lives as long as the audio thread mixes, which is wall time, and moved every window with a step or a hit in it by -10 to 33 objects. So the gate does not measure the engine's own playing of a 3D sound. The twenty other players are shown 8 frames after their add, and the main thread waits there for the workers that read their gear (`RemoteLayer.GateHoldFrames`): shown as soon as the workers were done, they landed up to 3 frames apart from session to session, and so did the ends of their steps' effects. An effect that has ended is used again and one that has not is not, so the character tab's window made one effect of 16 objects more in some sessions.
 - **Kept objects:** every open, first or repeat, stays within 5 of its median. A leak the size of worldmap's first open (443 kept) fails either way.
-- **Collections:** exact, except in the field load, which moves by up to 3.
+- **Collections:** exact, except in the field load, which moves by up to 2.
 
-Leave-one-out over those 10 runs (a baseline from 9, compare the 10th) passes 8 of 10. The two others fail on one row each, my-info's first open, on the two sessions with the 49 KB step: the baseline of all ten has seen it in both kinds of session (limit 1.72 MB, 82 KB above it). Build a baseline from 10 runs, not fewer: a step this rare is easily missed.
+Leave-one-out over those 10 runs (a baseline from 9, compare the 10th) passes 9 of 10. The other fails on one row, the shop's repeat of 715 KB named above (limit without it 631 KB). The baseline of all ten has seen it, so that row's limit (842 KB) is wider than its other 89 opens need. Build a baseline from 10 runs, not fewer: a step this rare is easily missed.
 
 **Runtime:** a `--full` run took about 6 minutes in the baseline's runs, two at a time: setup about 40 s, 25 to 40 s per session, and the gpu session about 4 minutes. The gpu session renders every frame in the window, and on the gate machine copying each frame to the `Xvnc` display is most of a frame's cost. With other work on the machine it has taken up to 570 s; it is stopped at 600 s. That excludes the build and any wait for a heavy slot.
 
