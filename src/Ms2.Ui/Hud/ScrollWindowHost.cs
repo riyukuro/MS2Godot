@@ -17,7 +17,7 @@ public sealed partial class ScrollWindowHost : NativeWindowHost
         this.controller = controller;
         Window = window;
         Window.Opening = Build;
-        Window.Grown = () => Fit(Sizes.Height);
+        Window.Grown = was => FitMiddle(window.Plan.Height + was, Sizes.Height);
         Window.StageHigh = () => Player.StageH;
         Wire(window, controller);
         Window.SlotMembers = controller.SlotMembers;

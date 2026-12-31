@@ -191,7 +191,7 @@ public abstract partial class MovablePartsTests
     public void AWindowClosedWhileItIsHeldOpensInItsFirstPlace([Values] bool held)
     {
         if (Part != 0) return;
-        var row = Rows.Single(r => r.Controller == "LearningQuest");
+        var row = Rows.Single(r => r.Controller == "HousingPointDialog");
         var g = Grip(() => Open(row, true), out _).Value;
         var a = Open(row, true);
         var home = a.At;

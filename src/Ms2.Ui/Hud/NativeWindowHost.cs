@@ -530,6 +530,20 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         if (over > 0) Rest = (Rest.X, Math.Max(0, Rest.Y - over));
     }
 
+    /// <summary>The same for a window whose texts give it its height: one that stands in the middle of the stage stays in the middle. One
+    /// that stands elsewhere, by the player's hand or beside another window, keeps its top.</summary>
+    protected void FitMiddle(double was, double height)
+    {
+        if (Entity == null) return;
+        double Top(double high) => (Player.StageH - high * Entity.scaleY) / 2;
+        if (was > 0 && Math.Abs(Rest.Y - Top(was)) <= 1)
+        {
+            Rest = (Rest.X, Math.Max(0, Math.Floor(Top(height))));
+            Host.Controller.StandsAt(Rest);
+        }
+        Fit(height);
+    }
+
     static double EaseOut(double t) => 1 - (1 - t) * (1 - t);
 
     void Step(double dt)

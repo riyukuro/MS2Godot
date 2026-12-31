@@ -17,8 +17,6 @@ public enum BillSpot
 public sealed class MarketBillWindow : PlacedWindow
 {
     public const double W = 486, BaseHeight = 544, GiftHeight = 131;
-    /// <summary>The original stands as if it had this height whatever it shows, so the window stays where it is when it grows.</summary>
-    public const double CentredHeight = 540;
     public const double RowsX = 26, RowsY = 70, RowWidth = 416, RowHeight = 88, RowPitch = 92, RowsHigh = 272;
     public const double BarX = 442, BarWide = 22, Arrow = 22;
     public const double PacksX = 30, PacksY = 167, PackWidth = 409, PackHeight = 39, PacksHigh = 195;
@@ -42,7 +40,7 @@ public sealed class MarketBillWindow : PlacedWindow
     public MarketBillWindow(MarketBillView view) : base(2)
     {
         View = view;
-        view.CentredSize = (W, CentredHeight);
+        view.CentredSize = (W, Height);
         view.Moved = Moved;
         view.Back = CloseOver;
         Rows.Hide(); Packs.Hide();
@@ -94,6 +92,7 @@ public sealed class MarketBillWindow : PlacedWindow
         Lower = NoticeLower + noticed + NoticeRoom - NoticeHigh;
         if (Math.Abs(height - Height) < 0.01) return;
         height = Height;
+        View.CentredSize = (W, height);
         Resized();
     }
 

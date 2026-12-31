@@ -502,6 +502,35 @@ public partial class ItemScrollWindowTests
         Assert.That(r.Sent, Is.EqualTo(Once(r)));
     }
 
+    /// <summary>A window in the middle of the stage grows up and down and stays in the middle. One the player
+    /// has moved keeps its top.</summary>
+    [GameData]
+    [Test]
+    public void AWindowGrowsFromTheMiddle([Values] bool moved)
+    {
+        var r = New(ScrollKind.Repack).Start(BoardLook.Desktop);
+        r.Pick(1);
+        var pc = r.Hand.Pc;
+        void Wait() { for (int i = 0; i < 60; i++) pc.Advance(1 / 60.0); }
+        double Top() => pc.Entity.LocalToGlobal(0, 0).Y;
+        double Middle() => pc.Entity.LocalToGlobal(0, (pc.Window.Plan.Height + pc.Window.Taller) / 2).Y;
+        Wait();
+        if (moved)
+        {
+            var (x, y) = pc.Entity.LocalToGlobal(60, 12);
+            pc.Player.MouseMove(x, y); pc.Player.MouseButton(true);
+            pc.Player.MouseMove(x + 40, y - 50); pc.Player.MouseButton(false);
+            Wait();
+        }
+        else Assert.That(Middle(), Is.EqualTo(pc.Player.StageH / 2).Within(1.5), "it opens in the middle");
+        double top = Top();
+        pc.Window.GrowBy(30);
+        Wait();
+        Assert.That(pc.Window.Taller, Is.EqualTo(30).Within(1e-6));
+        if (moved) Assert.That(Top(), Is.EqualTo(top).Within(0.01), "the top stays where the player put it");
+        else Assert.That(Middle(), Is.EqualTo(pc.Player.StageH / 2).Within(1.5), "it is higher and in the middle");
+    }
+
     /// <summary>The list of the types a scroll takes makes the window higher. The window stays so with an item in, when the list is not out.</summary>
     [GameData]
     [Test]

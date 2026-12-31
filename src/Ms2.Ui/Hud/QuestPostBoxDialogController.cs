@@ -44,10 +44,8 @@ public sealed class QuestPostBoxDialogController : UiController
     /// it through UITalkManager::BeginTalkWithoutNpc(script, the quest's start npc (m_2e8), 4, 0).</summary>
     public event Action<int> PostSelected;
 
-    /// <summary>The ctor (@0x140e7f2e0) clears m_80: the dialog's settings file is neither read nor written (UIDialog's
-    /// vfunc_4 / vfunc_5 return at once, uidialog.cpp:263, :281).</summary>
-    public override void SaveTransform() { }
-    public override void LoadTransform() { }
+    // The original's ctor (@0x140e7f2e0) clears m_80, so its settings file is neither read nor written (uidialog.cpp:263, :281) and it always
+    // opens in its first place. Ours keeps the place the player gave it, as the other windows with a title bar do.
 
     /// <summary>OnLoadComplete (@0x140e7f4e0): UIDialog's, RefreshQuestList, then the quest event listener added (the host
     /// sends <see cref="OnQuestStarted"/> while the dialog is up).</summary>

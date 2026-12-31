@@ -917,6 +917,9 @@ public abstract class UiController
     /// position when not yet saved).</summary>
     public (float X, float Y) OpenPosition() => hasOpenPos ? openPos : Position();
 
+    /// <summary>Ours: the window has moved while it opens or stands, because it has another height.</summary>
+    internal void StandsAt((double X, double Y) place) { if (hasOpenPos) openPos = ((float)place.X, (float)place.Y); }
+
     /// <summary>UIDialog::vfunc_66 (@0x141924cb0, uidialog.cpp:597): remembers m_d8 before startOpen runs (uidialog.cpp:701).
     /// Subclasses such as UIShopDialog override this to place beside another window before the open tween starts.</summary>
     protected virtual void OnOpenPosition()

@@ -125,14 +125,15 @@ public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, I
     {
         more = Math.Clamp(more, 0, Room);
         if (more == Taller) return;
+        double was = Taller;
         Taller = more;
-        Grown?.Invoke();
+        Grown?.Invoke(was);
     }
     /// <summary>By how much it can: its button has to stay on the stage. Texts that need more are made smaller.</summary>
     public double Room => StageHigh == null ? double.PositiveInfinity : Math.Max(0, Math.Floor(StageHigh() - Plan.Height));
     public Func<double> StageHigh;
-    /// <summary>The window has another height: what takes the mouse follows.</summary>
-    public Action Grown;
+    /// <summary>The window has another height than it had with this <see cref="Taller"/>: what takes the mouse follows.</summary>
+    public Action<double> Grown;
 
     public ScrollHit HitTest(double x, double y)
     {
