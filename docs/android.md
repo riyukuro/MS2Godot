@@ -263,20 +263,25 @@ The engine takes its renderer before the game's code runs, so a phone that needs
 the game is opened. The log says `renderer choice: ...` with the driver's own description, and the bug report text says why. Each
 renderer has its own warm-up.
 
-Mobile costs less on a phone's GPU, and leaves this out:
+Mobile costs less on a phone's GPU and looks nearly the same. Its colour buffer cannot be written by a compute pass, so the
+screen effects are drawn over the scene there (`Ms2Bloom.Raster.cs`), with the same numbers:
 
 | Effect | On Mobile |
 |---|---|
-| Bloom (the HDR option) | missing: it is computed on the picture, which Mobile keeps where a compute pass cannot write |
-| Glow of selected and quest objects | missing, same reason |
-| Outline of the target | missing, same reason |
-| Heat shimmer | missing, same reason |
-| Depth of field | missing, same reason |
+| Bloom (the HDR option) and the glow of selected and quest objects | as on Forward+ |
+| Outline of the target | as on Forward+ |
+| Heat shimmer (its own option) | as on Forward+ |
+| Depth of field | missing. No option of the game's windows turns it on, only `advancedEffect` in the options file |
 | Colour conversion | drawn, by another way: the picture is as bright as on Forward+ |
-| Many additive effects over each other | can come out brighter: the engine patch that limits each layer as the original did is for Forward+ |
+| Colours above the brightest the screen has | each map mesh is limited before it is blended, as in the original. The sum of several additive layers over each other can come out brighter: the engine patch that limits it after each layer is for Forward+ |
 | FSR | the scale works, the FSR filter does not: plain bilinear, so softer |
-| Lights | at most 8 point and 8 spot lights on one mesh |
-| Water, ground marks of skills, screen brightness | their shaders build for Mobile; not compared by eye |
+| Lights | the 24 nearest, as on Forward+ |
+
+The memory at 1280x720, and in a portrait window of 1080x2340: the bloom's three targets 0.7 and 1.9 MB, held while HDR is on; the
+copy of the scene for the heat shimmer 3.7 and 10.1 MB, made when a haze comes on screen and freed some seconds after it. The outline needs
+none of its own.
+
+`res://tests/screen_effects.tscn` compares the effects pixel by pixel; it runs on either renderer and wants the same colours.
 
 All of the game's shaders build for Mobile. On a desktop, `--rendering-method mobile` shows it.
 

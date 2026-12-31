@@ -3,7 +3,8 @@
 // texture (with the decal and dark maps), all in gamma space: textures are sampled raw, not as sRGB. The client's scene
 // target is A8R8G8B8 whatever the HDR setting (PostProcessingService::CreateRenderTargetSurface @0x1416a3cd0,
 // postprocessingservice.cpp:1518-1528), which saturates every output before the blend and the bloom pass (Ms2Bloom).
-// STILL-OPEN: only the alpha_boost form saturates here so far; the other forms leave values over 1 to the bloom pass.
+// Every form saturates here on the Mobile renderer, whose buffer holds values up to 2; on Forward+ the 8-bit buffer does it.
+// STILL-OPEN: with a half float buffer (HDR output) only the alpha_boost form does, the others leave values over 1 to the bloom pass.
 // The output is the gamma value itself. The client blends in gamma space: D3D9 keeps D3DRS_SRGBWRITEENABLE and
 // D3DSAMP_SRGBTEXTURE at their initial 0 (NiDX9RenderState.cpp:132, :209), nothing in the client or engine sets them,
 // so its target holds the values the shaders write and every blend mixes those. The field's colour buffer holds gamma
@@ -813,6 +814,18 @@ void fragment() {
 		a = min(a, 1.0);
 		fog_out = vec4(0.0);
 	}
+#endif
+#if CURRENT_RENDERER == RENDERER_MOBILE
+#ifndef RT
+	// the client's A8R8G8B8 target limits what a pixel shader writes to 1 before it blends it, as the 8-bit buffer of the
+	// Forward+ renderer does. This renderer's buffer holds values up to 2: the fog here, then the limit (c and c0 each, as above)
+	c = clamp(mix(c, fog_out.rgb, fog_out.a), 0.0, 1.0);
+	c0 = clamp(mix(c0, fog_out.rgb, fog_out.a), 0.0, 1.0);
+#ifdef LAMP_TERM
+	lamp_c0.a *= 1.0 - fog_out.a;
+#endif
+	fog_out = vec4(0.0);
+#endif
 #endif
 #if defined(LIT) && defined(RT)
 	// additive forms traced: the analytic colour as linear emission
