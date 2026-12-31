@@ -279,7 +279,8 @@ screen effects are drawn over the scene there (`Ms2Bloom.Raster.cs`), with the s
 
 The memory at 1280x720, and in a portrait window of 1080x2340: the bloom's three targets 0.7 and 1.9 MB, held while HDR is on; the
 copy of the scene for the heat shimmer 3.7 and 10.1 MB, made when a haze comes on screen and freed some seconds after it. The outline needs
-none of its own.
+none of its own. With HDR on, the picture the glow is taken from is drawn in every frame, as on Forward+; with HDR off and nobody
+outlined, no screen effect is drawn at all. The effects' pipelines are made in the first frame, behind the loading cover.
 
 A driver that refuses one of these draws costs the effect that needs it and nothing else: the log says `renderer: Mobile, the driver
 refuses the draw ...` with what is missing, and the game goes on.
