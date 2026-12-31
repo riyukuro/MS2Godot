@@ -8,7 +8,7 @@
 Achieve	AchieveWindowHost	bar
 ActionTooltip	NativeActionTooltip	fixed
 AdPushDialog	movie	fixed
-AdPushLimitedDialog	movie	fixed
+AdPushLimitedDialog	AdPushLimitedWindowHost	bar
 AdventureLevel	AdventureLevelWindowHost	bar
 AdventureLevelExpBar	NativeExpBar	fixed
 AdventureLevelOld	AdventureLevelWindowHost	bar

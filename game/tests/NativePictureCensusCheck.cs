@@ -131,6 +131,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, VipCanvas.Movie, VipCanvas.Ask, typeof(VipCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, OfferCanvas.Movie, OfferCanvas.Ask, typeof(OfferCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, VipGoodsShopCanvas.Movie, VipGoodsShopCanvas.Ask, typeof(VipGoodsShopCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, AdPushLimitedCanvas.Movie, AdPushLimitedCanvas.Ask, typeof(AdPushLimitedCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, SmartBillCanvas.Movie, SmartBillCanvas.Ask, typeof(SmartBillCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, SalonsCanvas.Movie, SalonsCanvas.Ask, typeof(SalonsCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, ServiceBillCanvas.Movie, ServiceBillCanvas.Ask, typeof(ServiceBillCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));

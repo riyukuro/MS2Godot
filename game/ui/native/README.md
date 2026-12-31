@@ -324,4 +324,5 @@ The windows of the player's progress have no film and no frames to count: a list
 | Furnishing list | `CubePaletteView` | thousands of pieces: only the rows in sight have places and pictures; a filter or the search fills the same rows again |
 | Furnishing bill | `CubeBillView` | what the pieces of a plan cost; "yes" buys them or nothing |
 | Bill of an offer | `SmartBillView` | the item an offer sells and its price in mesos or in another item; OK comes on a moment after the price was seen and is off until the server answers |
+| Limited offer | `LimitedOfferView` | an offer of the market that is sold for a while, with one or two prices; its price can be pressed a moment after it was seen, and once; closing it leaves its badge |
 | Shop of the premium club | `VipGoodsView` | what the club gives, and its goods, four a page; a bought one's button is off until the server answers, five seconds at most; a changed list begins again from its first page |

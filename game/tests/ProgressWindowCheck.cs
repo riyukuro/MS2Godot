@@ -57,6 +57,7 @@ public abstract class ProgressCase
     public abstract string MovieField { get; }
     public abstract string ControllerField { get; }
     public virtual UiController Controller => D.Field<UiController>(ControllerField);
+    public virtual MovieDialog Movie => D.Field<MovieDialog>(MovieField);
     public abstract Type Page { get; }
     public virtual bool IsOpen => Controller is { IsClosed: false };
     /// <summary>The state of the check's own, made once before the first open, so that it is no part of what an open costs.</summary>
@@ -181,6 +182,7 @@ public partial class ProgressDriver : Node
         "palette" => new PaletteCase(),
         "vip" => new VipCase(),
         "vipgoods" => new VipGoodsCase(),
+        "limited" => new LimitedOfferCase(),
         "salons" => new SalonsCase(),
         "offer" => new OfferCase(),
         "offerbill" => new SmartBillCase(),
@@ -220,7 +222,7 @@ public partial class ProgressDriver : Node
     public void Set(string name, object value) => typeof(HudScene).GetField(name, Private | BindingFlags.Static)!.SetValue(Hud, value);
     public object Call(string name, params object[] args) => typeof(HudScene).GetMethod(name, Private)!.Invoke(Hud, args);
 
-    public MovieDialog Movie => Field<MovieDialog>(it.MovieField);
+    public MovieDialog Movie => it.Movie;
     public UiController Controller => it.Controller;
     public Node Canvas => Movie?.View?.Native as Node;
     public PlacedWindow Window => (Movie?.View?.Native as PlacedCanvas)?.Drawn;

@@ -132,6 +132,7 @@ public class NativeWindowSoundTests
         [nameof(CubePaletteWindow)] = new[] { "None", "Body", "Bar", "Track", "Close", "Search", "Picture" },
         [nameof(VipWindow)] = new[] { "None", "Body", "Bar", "Track", "Effect" },
         [nameof(OfferWindow)] = new[] { "None", "Body", "Bar", "Item" },
+        [nameof(AdPushLimitedWindow)] = new[] { "None", "Body", "Bar", "Goods" },
         [nameof(VipGoodsShopWindow)] = new[] { "None", "Body", "Bar", "Track", "Effect", "Item" },
         [nameof(SmartBillWindow)] = new[] { "None", "Body", "Bar", "Item" },
         [nameof(SalonsWindow)] = new[] { "None", "Body" },

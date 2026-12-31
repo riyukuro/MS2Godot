@@ -9,11 +9,11 @@ namespace Ms2Godot.Ui.Native;
 public sealed partial class VipGoodsShopCanvas : PlacedCanvas
 {
     public const string Movie = "uivipgoodsshopdialog";
-    const string Dialog = "UIVIPGoodsShopDialog", Card = Dialog + "_GoodsListRenderer", Film = Card + "/@1,0", BuyButton = Dialog + "_btn_merat", Strike = Dialog + "_mc_textstrike",
+    const string Dialog = "UIVIPGoodsShopDialog", Card = Dialog + "_GoodsListRenderer", Film = Card + "/@1,0", BuyButton = Dialog + "_btn_merat",
         FirstPage = Dialog + "_btn_page_first", PrevPage = "export_btn_page_prev", NextPage = "export_btn_page_next", Bar = "export_scroll", Tag = "export_market_saletag", Sparks = "export_effect_particle3",
         Paper = "ikNode_1", About = "m_benefitDesc", Number = "m_page", Effect = "m_vipEffectIcon",
         ItemName = "m_goodsName", Period = "m_salesDuration", Limit = "m_buyLimit", ItemsText = "m_bonusItemText", ItemsGround = "m_itemBg";
-    const double AboutLine = 20, MostStrike = 160;
+    const double AboutLine = 20;
     const float SparksBy = 1.942f;
     static readonly StringName NodeName = "VipGoodsShopCanvas";
     static readonly Vector2 SparksAt = new(25.5f, 113.5f);
@@ -52,7 +52,7 @@ public sealed partial class VipGoodsShopCanvas : PlacedCanvas
         p.Sweep(Sparks);
         Only(p, Card, ItemsGround);
         foreach (string s in cardTexts) Only(p, Card, s);
-        Rests(p, BuyButton, f => p.Get(BuyButton, f, buySize)); AskStrikes(p, Strike, MostStrike);
+        Rests(p, BuyButton, f => p.Get(BuyButton, f, buySize));
         Rests(p, FirstPage); Rests(p, PrevPage); Rests(p, NextPage);
         for (int i = 1; i < tags.Length; i++) TagOf(p, i);
         AskSlots(p); AskSlotLight(p, VipGoodsShopWindow.ItemSize);
@@ -212,7 +212,7 @@ public sealed partial class VipGoodsShopCanvas : PlacedCanvas
         var old = Named(face, "m_originalPrice");
         string before = r.OldPrice.ToString(CultureInfo.InvariantCulture);
         DrawRich(l, old, before, at, shrinks: true);
-        DrawPicture(l, StrikeOf(pics, Strike, Math.Min(MostStrike, DrawnWidth(old, before) + 2)), at + new Vector2(old.Rect.Position.X, old.Rect.Position.Y + 9));
+        DrawStrike(l, old, before, at);
     }
 
     void DrawTag(RowView v, ClubGoodsRow r, Vector2 at)

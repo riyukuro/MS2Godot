@@ -484,6 +484,11 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         DrawRich(l, t with { Rect = turned.Box, Scale = Vector2.One }, s, Vector2.Zero, shrinks: true);
     }
 
+    /// <summary>The line through the price before a reduction: as long as the drawn price, two units further at both sides.</summary>
+    protected void DrawStrike(DrawLayer l, PictureText old, string price, Vector2 at) =>
+        RenderingServer.CanvasItemAddRect(l.Id, new Rect2(at + old.Rect.Position + new Vector2(2, 11), DrawnWidth(old, price) + 4, 2), StrikeColor);
+    static readonly Color StrikeColor = Color.Color8(112, 112, 112);
+
     /// <summary>The line through a price of before, <paramref name="wide"/> long: it comes in steps, so that a list of prices does not make a picture for each length.</summary>
     protected static NativePicture StrikeOf(NativePictures p, string symbol, double wide) => p.Get(symbol, 0, Scaled(StrikeWidth(wide) / StrikeWide, 1));
     protected static double StrikeWidth(double wide) => Math.Ceiling(wide / StrikeStep) * StrikeStep;

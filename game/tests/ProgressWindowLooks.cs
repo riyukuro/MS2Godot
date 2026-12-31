@@ -526,3 +526,97 @@ sealed class WardrobeCase : TableCase
         await D.Seconds(0.8);
     }
 }
+
+/// <summary>Limited offers as the market sends them.</summary>
+static class LimitedOffers
+{
+    static readonly System.Reflection.BindingFlags own = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+
+    /// <param name="currency">1 merets, 2 the other ones, 3 either.</param>
+    public static MeratProduct Of(GameTables tables, int id, int board = 1, byte currency = 1, long price = 1500, long sale = 990, string name = "Limited package", int left = 5) => new()
+    {
+        Kind = 0,
+        Key = new MeratKey(id, 0),
+        Premium = new MeratPremiumProduct
+        {
+            Id = id, Type = 3, Name = name, Price = price, SalePrice = sale, Currency = currency, Value104 = 7200, LimitCount = 5, SoldCount = 5 - left, BannerTag = board, ValueF4 = 1,
+            StartDate = 1_000_000_000, EndDate = 4_000_000_000,
+            LimitProducts = { Item(tables, 0, 3), Item(tables, 1, 1) },
+        },
+    };
+
+    static MeratPremiumProduct Item(GameTables tables, int n, int count) => new() { ItemId = tables.Vip.BenefitItems[n % tables.Vip.BenefitItems.Count].ItemId, Grade = 1, Quantity = count };
+
+    /// <summary>Opens the window of an offer as the display does for one the market sent.</summary>
+    public static AdPushLimitedDialogController Open(HudScene hud, AdPushEntityLimitedBundle bundle)
+    {
+        var made = ((AdPushLimitedDialogController Window, Action Unload)?)typeof(HudScene).GetMethod("OpenAdPushLimited", own)!.Invoke(hud, [bundle]);
+        var (window, unload) = made!.Value;
+        // the stack of the minimized offers takes the window away
+        window.MinimizeToggled += (_, small) =>
+        {
+            if (!small) return;
+            window.Close();
+            unload();
+        };
+        return window;
+    }
+}
+
+/// <summary>A limited offer in each state the market can send it in.</summary>
+sealed class LimitedOfferCase : TableCase
+{
+    public override string MovieField => null;          // each offer has a window of its own
+    public override string ControllerField => null;
+    public override MovieDialog Movie => D.Hud.NewestLimitedOffer.Movie;
+    public override UiController Controller => D.Hud.NewestLimitedOffer.C;
+    MeratProduct product;
+
+    public override void Prepare() { }
+    public override void Open() => LimitedOffers.Open(D.Hud, new AdPushEntityLimitedBundle(1, product ??= LimitedOffers.Of(Model.Tables, 1)));
+
+    async Task Now(string name, MeratProduct p)
+    {
+        product = p;
+        D.Controller?.CloseAtOnce();
+        await D.Frames(3);
+        Open();
+        await D.Seconds(1.2);
+        await D.Look(name);
+    }
+
+    public override async Task Pictures()
+    {
+        var t = Model.Tables;
+        await Now("board1", LimitedOffers.Of(t, 1));
+        if (D.Page == null)
+        {
+            foreach (var (name, x, y, press) in new (string, double, double, bool)[]
+            {
+                ("over-buy", 446, 312, false), ("over-close", 537, 22, false), ("over-goods", 200, 200, false),
+            })
+            {
+                await D.On(x, y, press);
+                await D.Seconds(0.8);
+                await D.Look(name, aside: press);
+            }
+            await D.On(300, 700);
+        }
+        await Now("board2", LimitedOffers.Of(t, 2, board: 2, name: "A limited package with a long name of two lines or more"));
+        await Now("no-board", LimitedOffers.Of(t, 3, board: 0));
+        await Now("two-prices", LimitedOffers.Of(t, 4, currency: 3));
+        await Now("other-money", LimitedOffers.Of(t, 5, currency: 2, price: 990));
+        await Now("free", LimitedOffers.Of(t, 6, price: 0, sale: 0));
+        await Now("sold", LimitedOffers.Of(t, 7, left: 0));
+        var limit = LimitedOffers.Of(t, 8);
+        (limit.Premium.BuyLimit, limit.Premium.BuyLimitMax, limit.Premium.BuyCount) = (1, 1, 1);
+        await Now("limit", limit);
+        var over = LimitedOffers.Of(t, 9);
+        over.Premium.EndDate = 1_000_000_001;
+        await Now("expired", over);
+        var cafe = LimitedOffers.Of(t, 10, price: 1234567, sale: 1234567);
+        cafe.Premium.PcCafe = 1;
+        await Now("cafe", cafe);
+        product = null;
+    }
+}

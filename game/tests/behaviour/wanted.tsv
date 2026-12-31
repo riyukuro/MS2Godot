@@ -413,3 +413,8 @@ club_shop	change	effect \d+<=32	.*	The light that beats on the benefit's picture
 club_shop	motion	the rest|buy \d+	.*	The lights that wander over the cards and on the items, in another phase.
 club_shop	time	window	.*	The window never stands still: lights wander over its cards.
 club_shop	picture|change	buy \d+<=50	.*	the engine sets a short price between two pixels where the movie sets it on one
+club_shop	picture	track \d+	.*	The native bar counts the lines of the text as they are drawn, so its thumb is a few pixels shorter than the movie's.
+club_shop	change	(track|up) \d+	over any track \d+|click any buy \d+	The mouse stands on the end of the movie's longer thumb and beside the shorter native one.
+limited_offer	sound	button_click .* times, the native window [1-9].*	(click|press) buy \d+	The movie asks for the click of the button and of the card under it. One press is one sound in the native window.
+limited_offer	sound	button_click.*	click @446,312	Nothing can be bought there any more: the native window does not answer the press with the sound of a button.
+limited_offer	change	the rest	server (sold|both|over)	The same frame of the board, which the native window draws on whole pixels: the dark ground covers one line more of the ten counted there.

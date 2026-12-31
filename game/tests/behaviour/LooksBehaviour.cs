@@ -129,6 +129,52 @@ public sealed class VipGoodsBehaviour : PlacedBehaviour
     };
 }
 
+/// <summary>A limited offer. "server sold", "server bought", "server both" and "server over": it is opened with none left, bought as often as one may, both, or with its time over.</summary>
+public sealed class LimitedOfferBehaviour : PlacedBehaviour
+{
+    AdPushEntityLimitedBundle offer;
+    AdPushLimitedDialogController C => Hud.NewestLimitedOffer.C;
+    public override MovieDialog Dialog => Hud.NewestLimitedOffer.Movie;
+    public override IEnumerable<object> Askers => new object[] { C };
+    public override ICollection<string> Done => new[] { "ServerTime", "SalePrice", "MinimizeToggled" };       // the last one closes the window
+    public override ICollection<string> Ignored => new[] { "Unloaded" };
+    protected override Type Spots => typeof(LimitedOfferSpot);
+
+    public override void Fresh() => offer = new(1, LimitedOffers.Of(Tables, 1));
+    public override void Open() => LimitedOffers.Open(Hud, offer);
+    public override void CloseAtOnce() { if (Dialog != null) C.CloseAtOnce(); }
+    public override IEnumerable<(string, string)> State() { yield return ("badge", offer.Minimized ? "yes" : "no"); }
+
+    public override void Server(string what)
+    {
+        if (what is not ("sold" or "bought" or "both" or "over")) { base.Server(what); return; }
+        offer = new(1, LimitedOffers.Of(Tables, 1, left: what is "sold" or "both" ? 0 : 5));
+        var p = offer.Product.Premium;
+        if (what is "bought" or "both") (p.BuyLimit, p.BuyLimitMax, p.BuyCount) = (1, 1, 1);
+        if (what == "over") p.EndDate = 1_000_000_001;
+        CloseAtOnce();
+        Open();
+    }
+
+    public override string[] Script => new[]
+    {
+        "over goods 0; over buy 0; over close 0; out; click buy 0; out; click buy 0; out; reopen",
+        "press buy 0; out; release; press close 0; out; release; key Enter; key Escape; reopen",
+        "pull title by 60,40; over buy 0; pull title by -900,0; click close 0; reopen",
+        "server sold; over goods 0; out; click @446,312; out; click close 0; reopen",
+        "server bought; over goods 0; out; click @446,312; out; server both; click @446,312; out; server over; click @446,312; out; reopen",
+    };
+
+    public override string Wander(Random r) => r.Next(5) switch
+    {
+        0 => "over " + Pick(r, "goods 0", "buy 0", "close 0"),
+        1 => "click buy 0",
+        2 => "out",
+        3 => Pick(r, "reopen", "press buy 0", "release"),
+        _ => "pull title by " + Pick(r, "40,20", "-60,10"),
+    };
+}
+
 /// <summary>The offer that slides in. "server late": its time is over.</summary>
 public sealed class OfferBehaviour : PlacedBehaviour
 {
