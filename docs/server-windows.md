@@ -164,7 +164,8 @@ that. It refuses a press when
 3. the button is not there or not on,
 4. that button, or the row it stands in, was changed in a way that alters what it does (`text`, `on`, `ask`, `cost`, `items`, or the row added
    again under the same id) after the revision the press names, or
-5. a value is outside what the part allows.
+5. a value is outside what the part allows, or belongs to a choice whose options were changed after that revision: it travels as the place of
+   the option, which may be another option by now.
 
 The revision of a press after a question is the one the question was asked in: the player agreed to that price.
 
