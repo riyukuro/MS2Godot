@@ -223,6 +223,9 @@ public class SnapshotMeterFeedTests
 
     [TestCase("")]
     [TestCase("<Other/>")]
+    [TestCase("<SnapshotMeter theme='yellow'><party value='3'")]
+    [TestCase("\0\u0001\uffff not a file of ours")]
+    [TestCase("<SnapshotMeter><party value='99999999999'/><partyColumn/></SnapshotMeter>")]
     [TestCase("<SnapshotMeter theme='green'><party value='77' bossOnly='x'/><partyColumn of='-1'/><partyColumn of='3'/><partyColumn of='3'/></SnapshotMeter>")]
     public void ABrokenFileIsReadAsFarAsItMakesSense(string text)
     {

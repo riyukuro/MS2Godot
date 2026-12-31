@@ -67,6 +67,7 @@ public static class SnapshotMeterFigures
             SnapshotFigure.Meso => m.Meso,
             SnapshotFigure.Healing => Sum(m.HealSelf, m.HealOther),
             SnapshotFigure.Kills => m.Kills,
+            // the raid's and the own damage by their names are values a second (inferred), and the packet has the second one only as a sum
             SnapshotFigure.RaidDamage => line.RaidPerSecond,
             _ => PerSecond(line.OwnDamage, fightMs),
         };

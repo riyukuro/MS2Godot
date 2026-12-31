@@ -10,11 +10,14 @@ public enum MeterDialog : byte { Party, Solo }
 /// <summary>What a breakdown takes apart.</summary>
 public enum MeterTopic : byte { Damage, OwnDamage, RaidDamage, Healing }
 
-/// <summary>What an entry of a breakdown stands for.</summary>
+/// <summary>What an entry of a breakdown stands for. That <see cref="KillHeal"/> is the health a kill gives back is known by its name alone
+/// (inferred); what its number stands for is not known.</summary>
 public enum MeterSource : byte { Skill, Buff, Pet, KillHeal }
 
-/// <summary>What a character did to all enemies, or to bosses alone. The rates count in 1/10000. <see cref="RaidDamage"/> has what its buffs
-/// gave to others on top, <see cref="OwnDamage"/> is without what the buffs of others gave to it.</summary>
+/// <summary>What a character did to all enemies, or to bosses alone. The rates count in 1/10000.
+/// <para>Inferred from the names, the bounds and the breakdowns, not proven: <see cref="RaidDamage"/> has what its buffs gave to others on
+/// top, <see cref="OwnDamage"/> is without what the buffs of others gave to it. Nothing is computed from that meaning, the values are shown
+/// as they come.</para></summary>
 public readonly record struct MeterLine(long Damage, long PerSecond, ushort Share, ushort Accuracy, ushort Critical, int Hits, int Misses,
     long RaidDamage, long RaidPerSecond, long OwnDamage)
 {
@@ -61,8 +64,8 @@ static class MeterBody
 /// counted over, u16 rows (at most <see cref="Most"/>), and per row i64 character, the line for all enemies, the line for bosses, i64 damage
 /// taken, i64 experience, i64 mesos, i32 kills, i64 healing on itself, i64 on others, u16 share of the healing, u16 its critical rate, i32
 /// its ticks. A line is i64 damage, i64 a second, u16 share, u16 hit rate, u16 critical rate (each at most <see cref="Whole"/>), i32 hits,
-/// i32 misses, i64 raid damage, i64 a second, i64 own damage (at most the damage, and at most the raid damage). No value is negative and
-/// nothing follows the rows; any other body is malformed and leaves the snapshot as it was.
+/// i32 misses, i64 raid damage, i64 a second, i64 own damage (at most the damage, and at most the raid damage). No value but the
+/// dungeon is negative and nothing follows the rows; any other body is malformed and leaves the snapshot as it was.
 /// <para>A snapshot comes again and again: it is read into the same object, and reading allocates nothing.</para>
 /// </summary>
 public sealed class MeterSnapshot
@@ -95,7 +98,7 @@ public sealed class MeterSnapshot
         int fight = MeterBody.Int(body[2..]), dungeon = MeterBody.Int(body[7..]), gain = MeterBody.Int(body[11..]), count = MeterBody.Rate(body[15..]);
         byte ended = body[6];
         body = body[Head..];
-        if (fight < 0 || ended > 1 || dungeon < 0 || gain < 0 || count > Most || body.Length != count * MeterMember.Size) return false;
+        if (fight < 0 || ended > 1 || gain < 0 || count > Most || body.Length != count * MeterMember.Size) return false;
         for (int i = 0; i < count; i++) if (!MeterMember.TryRead(body[(i * MeterMember.Size)..], out _)) return false;
         if (rows.Length < count) rows = new MeterMember[Math.Max(count, 10)];
         for (int i = 0; i < count; i++) MeterMember.TryRead(body[(i * MeterMember.Size)..], out rows[i]);
@@ -107,7 +110,8 @@ public sealed class MeterSnapshot
     public void Empty() => (FightMs, Ended, DungeonId, GainMs, Count) = (0, false, 0, 0, 0);
 }
 
-/// <summary>What one skill, buff or pet, or healing for kills, had a part of.</summary>
+/// <summary>What one skill, buff or pet, or healing for kills, had a part of. Any number is taken: one the data does not know has no name
+/// and no icon, and that is all.</summary>
 public readonly record struct MeterPiece(MeterSource Source, int Id, long Amount);
 
 /// <summary>A part of a breakdown: its entries and the <paramref name="Other"/> that none of them names add up to its total.</summary>
@@ -121,7 +125,7 @@ public readonly record struct MeterQuestion(MeterDialog Dialog, long CharacterId
 /// endian: u8 kind, the question (u8 dialog, i64 character, u8 bosses only, u8 view), i32 milliseconds of the fight, i64 total, i64 a second,
 /// then one section for <see cref="MeterTopic.OwnDamage"/> and two for the others: i64 total, u8 entries, per entry u8 source, i32 id, i64
 /// amount, and i64 for the rest. For <see cref="MeterTopic.Damage"/> the first section is the total and the second a part of it, for the others
-/// the sections add up to the total. No value is negative and nothing follows; any other body is malformed and ignored whole.
+/// the sections add up to the total. No value but an entry's id is negative and nothing follows; any other body is malformed and ignored whole.
 /// </summary>
 public sealed class MeterBreakdown
 {
@@ -171,7 +175,7 @@ public sealed class MeterBreakdown
         for (int i = 0; i < count; i++, body = body[EntryBytes..])
         {
             var e = entries[i] = new((MeterSource)body[0], MeterBody.Int(body[1..]), MeterBody.Long(body[5..]));
-            if (e.Source > MeterSource.KillHeal || e.Id < 0 || e.Amount < 0 || e.Amount > left) return false;
+            if (e.Source > MeterSource.KillHeal || e.Amount < 0 || e.Amount > left) return false;
             left -= e.Amount;
         }
         if (MeterBody.Long(body) != left) return false;

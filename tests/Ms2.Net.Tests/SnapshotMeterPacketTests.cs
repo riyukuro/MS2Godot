@@ -40,7 +40,7 @@ public class SnapshotMeterPacketTests {
         var s = new MeterSnapshot();
         var whole = Snapshot(0, 5, 0, 0, 5, A, B);
         Assert.That(s.Read(whole), Is.True);
-        var bad = new List<byte[]> { Array.Empty<byte>(), (byte[]) [.. Snapshot(0, 9, 0, 0, 9, B), 0], Snapshot(2, 9, 0, 0, 9, B), Snapshot(0, 9, 2, 0, 9, B), Snapshot(0, -1, 0, 0, 9, B), Snapshot(0, 9, 0, -1, 9, B), Snapshot(0, 9, 0, 0, -1, B) };
+        var bad = new List<byte[]> { Array.Empty<byte>(), (byte[]) [.. Snapshot(0, 9, 0, 0, 9, B), 0], Snapshot(2, 9, 0, 0, 9, B), Snapshot(0, 9, 2, 0, 9, B), Snapshot(0, -1, 0, 0, 9, B), Snapshot(0, 9, 0, 0, -1, B) };
         for (int n = 0; n < whole.Length; n++) bad.Add(whole[..n]);
         foreach (var l in new[] { All with { Damage = -1 }, All with { PerSecond = -1 }, All with { Share = 10001 }, All with { Accuracy = 10001 }, All with { Critical = 10001 }, All with { Hits = -1 }, All with { Misses = -1 },
             All with { RaidDamage = -1, OwnDamage = -2 }, All with { RaidPerSecond = -1 }, All with { OwnDamage = -1 }, All with { OwnDamage = All.Damage + 1 }, All with { RaidDamage = All.OwnDamage - 1 } })
@@ -86,6 +86,17 @@ public class SnapshotMeterPacketTests {
         Assert.That(MeterBreakdown.TryRead(Breakdown(Ask(MeterTopic.Healing), 60, (45, [Kill], 5), (15, [], 15)), out _), Is.True);
     }
 
+    /// <summary>What the numbers of a dungeon and of an entry can be is not known, so none of them costs the player the count.</summary>
+    [Test] public void AnyIdIsTaken([Values(int.MinValue, -1, 0, int.MaxValue)] int id) {
+        var s = new MeterSnapshot();
+        Assert.That(s.Read(Snapshot(0, 9, 0, id, 9, B)), Is.True);
+        Assert.That((s.DungeonId, s.Count), Is.EqualTo((id, 1)));
+        foreach (var source in Enum.GetValues<MeterSource>()) {
+            Assert.That(MeterBreakdown.TryRead(Breakdown(Ask(MeterTopic.OwnDamage), 500, (500, [new(source, id, 500)], 0)), out var m), Is.True);
+            Assert.That(m.Sections[0].Entries[0].Id, Is.EqualTo(id));
+        }
+    }
+
     [Test] public void ABreakdownWhoseSumsDoNotFitIsIgnored() {
         (string Why, byte[] Body)[] bad = [
             ("the first section is not the total", Breakdown(Ask(MeterTopic.Damage), 600, (500, [Skill], 0), (100, [], 100))),
@@ -98,7 +109,6 @@ public class SnapshotMeterPacketTests {
             ("one section too few", Breakdown(Ask(MeterTopic.Damage), 500, (500, [Skill], 0))),
             ("one section too many", Breakdown(Ask(MeterTopic.OwnDamage), 500, (500, [Skill], 0), (0, [], 0))),
             ("an unknown source", Breakdown(Ask(MeterTopic.OwnDamage), 500, (500, [Skill with { Source = (MeterSource) 4 }], 0))),
-            ("a negative id", Breakdown(Ask(MeterTopic.OwnDamage), 500, (500, [Skill with { Id = -1 }], 0))),
             ("a negative amount", Breakdown(Ask(MeterTopic.OwnDamage), 500, (500, [Skill with { Amount = -1 }], 501))),
             ("an unknown view", Breakdown(Ask((MeterTopic) 4), 500, (500, [Skill], 0), (0, [], 0))),
             ("an unknown dialog", Breakdown(Ask(MeterTopic.OwnDamage) with { Dialog = (MeterDialog) 2 }, 500, (500, [Skill], 0))),

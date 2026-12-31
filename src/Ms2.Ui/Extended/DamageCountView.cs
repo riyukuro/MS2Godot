@@ -183,8 +183,8 @@ public sealed class DamageCountView : WindowView
     public string NoneText => Say(Waits ? WaitLabel : EmptyLabel);
     public static string Number(long n) => n.ToString("N0", CultureInfo.InvariantCulture);
 
-    /// <summary>The key of the head over a section of a breakdown. The packet names none: which is which follows from how their totals add
-    /// up and from the texts the data has for them.</summary>
+    /// <summary>The key of the head over a section of a breakdown. The packet names none: which is which is inferred from how their totals
+    /// add up and from the texts the data has for them. Only the heads depend on it, not the numbers.</summary>
     public static string HeadKey(MeterTopic topic, int section) => (topic, section) switch
     {
         (MeterTopic.Healing, 0) => "s_dps_breakdown_heal_self",

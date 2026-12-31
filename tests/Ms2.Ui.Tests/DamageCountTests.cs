@@ -247,6 +247,37 @@ public class DamageCountTests
         Assert.That(r.View.Lines.Select(static l => l.Rate), Is.All.Zero);
     }
 
+    /// <summary>Numbers the data does not know, as each kind of entry: their number is their name.</summary>
+    [Test, GameData]
+    public void WhatTheDataDoesNotKnowIsShownByItsNumber([Values] bool phone, [Values(int.MinValue, -1, int.MaxValue)] int id)
+    {
+        var r = new Rig(phone);
+        r.Answer(r.Asked(), 600, 60, S(600, P(MeterSource.Skill, id, 300), P(MeterSource.Buff, id, 200), P(MeterSource.Pet, id, 100)), S(0));
+        string name = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.That(r.View.Lines.Skip(1).Select(static l => (l.Name, l.Icon)), Is.EqualTo(new[] { (name, ""), (name, ""), (name, "") }));
+        r.Later(10_000); r.Fight(70_000);
+        r.Answer(r.Asked(), 5, 1, S(5, P(MeterSource.KillHeal, id, 5)), S(0));
+        Assert.That(r.View.Lines[1].Name, Is.EqualTo("s_dps_breakdown_onkill"), "healing for kills has its name whatever its number is");
+    }
+
+    /// <summary>As many entries as a packet can hold in both sections, and then none.</summary>
+    [Test, GameData]
+    public void TheLongestBreakdownIsListedWholeAndAnEmptyOneSaysSo([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        MeterPiece[] many = [.. Enumerable.Range(1, 255).Select(static i => P(MeterSource.Skill, -i, i))];
+        long sum = many.Sum(static p => p.Amount);
+        r.Answer(r.Asked(), sum, 100, S(sum, many), S(sum, many));
+        Assert.That(r.View.Lines, Has.Count.EqualTo(2 * 256));
+        Assert.That((r.View.Lines[1].Name, r.View.Lines[^1].Name), Is.EqualTo(("-255", "-1")));
+        if (phone) r.Hand.PartsFit("many");
+        r.Later(10_000); r.Fight(1000);
+        r.Answer(r.Asked(), 0, 0, S(0), S(0));
+        Assert.That((r.View.Lines.Count, r.View.Waits), Is.EqualTo((0, false)));
+        Assert.That(r.View.NoneText, Is.EqualTo(r.View.Say(DamageCountView.EmptyLabel)));
+        if (phone) r.Hand.PartsFit("none");
+    }
+
     [Test, GameData]
     public void AMemberWhoLeavesTakesTheBreakdownAlong([Values] bool phone)
     {
