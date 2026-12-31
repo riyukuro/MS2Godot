@@ -225,6 +225,26 @@ public class MeratMarketPageTests
         }
     }
 
+    /// <summary>The name both pages give an offer: its own, else the one of its thing, which is not the worn one it is compared with.</summary>
+    [Test]
+    public void AnOfferWithoutANameHasTheOneOfItsThing()
+    {
+        var thing = new Dictionary<string, object> { ["tooltip"] = "export_common_tooltip_tooltipItem", ["itemName"] = "A capsule" };
+        IDictionary<string, object> tip = thing;
+        int asked = 0;
+        var view = new MeratMarketView { OfferTip = _ => { asked++; return tip; } };
+        MarketRow Row(string name) => new(new Dictionary<string, object> { ["itemName"] = name });
+        Assert.That((view.NameOf(Row("A hat")), asked), Is.EqualTo(("A hat", 0)), "no tooltip is made for a name that is there");
+        Assert.That(view.NameOf(Row("")), Is.EqualTo("A capsule"));
+        tip = new Dictionary<string, object> { ["tooltip"] = "export_common_tooltip_tooltipCompare", ["itemName"] = "Both", ["lhsTooltip"] = new Dictionary<string, object> { ["itemName"] = "The worn one" }, ["rhsTooltip"] = thing };
+        Assert.That(view.NameOf(Row("")), Is.EqualTo("A capsule"));
+        Assert.That(view.OwnTip(Row("")), Is.SameAs(thing));
+        tip = new Dictionary<string, object> { ["text"] = "A line" };
+        Assert.That(view.NameOf(Row("")), Is.Empty);
+        tip = null;
+        Assert.That((view.NameOf(Row("")), view.OwnTip(Row(""))), Is.EqualTo(("", (IReadOnlyDictionary<string, object>)null)));
+    }
+
     /// <summary>What a row says of itself is changed, as an answer of the server does.</summary>
     static void Become(MeratBuyWindowTests.Rig r, MarketRow row, params (string Key, object Value)[] what)
     {
