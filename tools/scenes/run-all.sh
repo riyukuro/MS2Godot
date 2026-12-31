@@ -8,9 +8,12 @@
 #   SCENES_OUT         the folder for logs and results.tsv (default: tmp/scenes-<time> under the tree's parent folder)
 #   SCENES_TIMEOUT     seconds a scene may run (default 600)
 #   SCENES_WRAP        a command put in front of each Godot run (e.g. the machine's heavy-slot script)
-#   XDG_DATA_HOME     where Godot's user:// folder lives. A run never uses the player's own profile (user://settings.cfg, saved options): with
-#                      this unset, or the default one of the account, each scene gets a fresh profile of its own in its folder under SCENES_OUT;
-#                      any other folder you set is used as given (a scene row's own XDG_DATA_HOME still wins)
+#   XDG_DATA_HOME      where Godot's user:// folder lives. A run never uses the player's own profile (user://settings.cfg, saved
+#                      options): with this unset, relative (Godot takes no such path) or the account's default one, each scene gets
+#                      a profile of its own in its folder under SCENES_OUT, removed again when the scene passed; any other folder
+#                      you set is used as given (a scene row's own XDG_DATA_HOME still wins)
+#   SCENES_UIGEN_SEED  a script that fills a profile with the windows' cache, called as "fill FOLDER": the profiles made here
+#                      start from it, not cold
 #   MS2_PERF_SYNCCHECK when set (here or in a scene's row), a scene whose full syncs logged differences fails (rc 3)
 #   MS2_SCENES_SERVER  ip:port of a login server, with MS2_RETRY_ACCOUNT=user:password: runs the live scenes; else skipped
 # Needs an X display below 2560x1440 (window_row), on your own Xvnc with x11, and a window manager on it (e.g. openbox) for the
@@ -26,10 +29,11 @@ export MS2_NIFXML=${MS2_NIFXML:-$tree/external/nifxml/nif.xml}
 # opens on the user's desktop
 command -v dbus-run-session >/dev/null || { echo "run-all: dbus-run-session is needed (package dbus)" >&2; exit 2; }
 # the player's own profile is where Godot looks with no XDG_DATA_HOME set
-own_profile=${XDG_DATA_HOME:-}; [ -n "$own_profile" ] && [ "${own_profile%/}" != "${HOME:-/nonexistent}/.local/share" ] || own_profile=
+own_profile=${XDG_DATA_HOME:-}
+[[ $own_profile == /* ]] && [ "$(realpath -m "$own_profile")" != "$(realpath -m "${HOME:-/nonexistent}/.local/share")" ] || own_profile=
 out=${SCENES_OUT:-$(dirname "$tree")/tmp/scenes-$(date +%H%M%S)}
 tmo=${SCENES_TIMEOUT:-600}
-mkdir -p "$out"
+mkdir -p "$out" && out=$(cd "$out" && pwd) || exit 2   # a full path: Godot takes no other as XDG_DATA_HOME, and would use the player's profile
 size=$(xdpyinfo -display "$DISPLAY" 2>/dev/null | awk '/dimensions:/{print $2; exit}')
 dw=${size%x*}; dh=${size#*x}; [ -n "$size" ] || { dw=0; dh=0; size=unknown; }
 echo "run-all: display $DISPLAY $size, data $MS2_DATA, out $out"
@@ -110,7 +114,10 @@ for s in "${scenes[@]}"; do
   fi
   tmp=$out/$s.d; mkdir -p "$tmp"
   denv=
-  [ -n "$own_profile" ] || denv="XDG_DATA_HOME=$tmp/profile"
+  if [ -z "$own_profile" ]; then
+    denv="XDG_DATA_HOME=$tmp/profile"
+    [ -z "${SCENES_UIGEN_SEED:-}" ] || [[ " $env " == *" XDG_DATA_HOME="* ]] || bash "$SCENES_UIGEN_SEED" fill "$tmp/profile" > "$tmp/seed.log" 2>&1
+  fi
   if [[ $need == bare\>=* ]] && ! bare_ok "${need#bare>=}"; then
     if ! own_start "${need#bare>=}" "$tmp"; then
       printf 'FAIL\t%s\t-\t0\t%s\n' "$s" "no display of its own: $(tail -1 "$tmp/xvnc.log" | cut -c1-160)" | tee -a "$out/results.tsv"
@@ -165,6 +172,8 @@ for s in "${scenes[@]}"; do
     [ $rc = 0 ] || break
   done
   own_stop
+  # the profile made for this scene holds nothing to look at once it passed, and a run of all scenes would keep a hundred of them
+  if [ $rc = 0 ] && [ -z "$own_profile" ] && [ -d "$out/$s.d/profile" ]; then rm -rf -- "$out/$s.d/profile"; fi
   secs=$(( $(date +%s) - start ))
   # rc 2 with a "<check>: SKIP <reason>" line: the scene cannot run in this setup (e.g. path tracing is off in the engine settings),
   # unless it printed a failure as well
