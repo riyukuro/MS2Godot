@@ -1,0 +1,316 @@
+# Server data packs
+
+A server can have items, maps, texts and pictures that the game's files do not have. Today its players need a second, whole copy
+of the game folder for that. A **server data pack** holds only what the server changed or added. The client lays it over the
+player's own game files while the player is on that server. The player's files are never written to.
+
+State: this page is the design. The reader, the layer, the checks and the author's tool come first, switched on by a local folder.
+The download, the question to the player and the server's side come after (each section says which).
+
+## In short
+
+- A pack is a folder: `list.json` and the files it names, each stored under its SHA-256. The list's own SHA-256 names the pack.
+- Tables and texts are changed **row by row**. A pack never carries a changed copy of a table the game already has.
+- The client answers every read from the pack first and from the player's archive second, in one place.
+- One pack at a time, for one run of the client. Joining a server with a pack restarts the client, as a server with an own game
+  folder does today.
+- A pack is data from strangers. No code of any kind can be in it, and one bad file refuses the whole pack.
+
+## The pack
+
+```
+list.json
+files/<sha256 in small hex letters>
+```
+
+```json
+{
+  "format": 1,
+  "id": "example",
+  "name": "Example pack",
+  "revision": 3,
+  "base": { "region": "KMS", "version": 2525 },
+  "needed": true,
+  "requires": [],
+  "files": [
+    { "rows": true, "size": 812, "sha256": "..." },
+    { "archive": "Resource/Image", "entry": "server/example/token.png", "size": 5120, "sha256": "..." },
+    { "path": "Sound/example.fsb", "size": 90112, "sha256": "..." }
+  ],
+  "assets": [ { "id": "...", "archive": "Resource/Model/Map", "entry": "example/gate.nif" } ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `format` | 1. Another number: this client cannot use the pack |
+| `id`, `name`, `revision` | For people and for the folder's name in the author's tools. The client tells packs apart by the list's hash only |
+| `base` | The game data the pack is made for: `KMS` 2525 or `GMS2` 12. It must be the data the player has |
+| `needed` | true: nobody plays there without the pack. false: it may be left out (see "What may be left out") |
+| `requires` | Words for abilities a client must have. A word the client does not know refuses the pack |
+| `files` | Every file with its size and hash. One of three places: `rows` (row changes), `archive` + `entry`, or `path` (a loose file) |
+| `assets` | New model ids for map objects (`urn:llid`), which the game keeps in an index of its own |
+
+A field the client does not know is ignored, a missing one that must be there refuses the pack. What must not be ignored by an old
+client gets a word in `requires`.
+
+Files are fetched one by one by their hash. After a change on the server only the new hashes are missing, so only they are fetched.
+Files lie unpacked: the size in the list is the size in memory and on the disk. A web server may compress the transfer; the client
+stops at the listed size.
+
+`base` names the version of the game, not a patch of its texts. Players have slightly different files of the same version (a
+translation, for example). Row changes still fit those, and that is one more reason for them.
+
+## Row changes
+
+A file with `rows` is JSON: a list of changes, each for one table or for the same table in each language.
+
+```json
+{ "changes": [
+  { "file": "string/en/itemname.xml", "set": "key[@id='20000001']", "to": { "name": "Token of the Example" } },
+  { "file": "string/*/itemname.xml", "add": "<key id='20999001' class='' name='Example Coin' />", "key": ["id"] },
+  { "file": "table/example.xml", "remove": "group[@id='3']/v[@grade='2']" }
+] }
+```
+
+`file` is an entry of the `Xml` archive. The game's names, attributes and elements are used as they are; the author's tool shows
+them.
+
+- **`set`** changes attributes of the named rows: `to` gives the new values, `null` takes an attribute away.
+- **`add`** carries one whole element. `key` names the attributes that make it the same row as another one. If the base has a row
+  with the same key, the new one takes its place, at the same position. If not, it goes to the end of its parent, or
+  `before` / `after` a named row. `in` names the parent; without it, the root element.
+- **`remove`** takes the named rows out, with what is in them.
+
+**Naming a row.** Element names from the root's children down, separated by `/`, each with conditions: `[@id='5']` (equal),
+`[@feature]` (has it), `[not(@feature)]` (does not have it), `[2]` (the second of those that fit). Nothing else of XPath.
+
+**Several rows with the same key.** The game's tables have them: one per feature, locale or grade. A name that fits several rows
+changes **none** of them, unless the change says `"all": true`. The author's tool reports it as an error and shows the rows, so the
+author adds a condition. For `add`, the attributes `feature` and `locale` always belong to the key.
+
+**The base row is missing.** `set` and `remove` do nothing. An `add` goes to the end of its parent when its `before` or `after` row
+is missing, and nowhere when its `in` is missing. The client writes one line to its log for each change that found nothing and goes
+on. The author's tool counts it as an error against the author's data.
+
+**Order.** Every name refers to the base table as the player has it, not to the result of an earlier change. The changes of a pack
+apply in the order of the list and of the file; of two that set the same attribute the later one counts. Rows keep their order,
+and added rows keep the order in which they were added. This matters: in many tables the later of two rows wins.
+
+**Language folders.** `*` stands for exactly one folder: the change goes into each language the player's data has. A change that
+names a language counts over one with `*`, wherever it stands. A server with English names only writes them once with `*`, and players
+in every language see them.
+
+**What the client does with it.** The table is changed when it is read. The changed rows are cut into the player's own bytes;
+everything else stays byte for byte as it was. A base table that is not well-formed XML in UTF-8 is not changed (none
+of the tables is; six or seven effect files are).
+
+**Whole files** are only for entries that the player's data does not have, and for pictures, models and sounds, which have no rows. A
+whole XML file for an entry the base already has is refused by the author's tool, with the hint to compare the two and write row
+changes. The client leaves such a file out and says so in the log. One exception is by design: maps (`.xblock`), which are lists of
+objects without a stable order; they are replaced whole.
+
+Taking a whole file away is not possible in this version. Nothing we looked at needs it: a row that names the file can be removed.
+
+## The layer
+
+**One place.** Every reader goes through `PackSet` (`src/Ms2.Formats/Pack`). When it opens an archive, it builds the table of names of its
+entries. A pack's files for that archive are put into the same table at that moment. From then on they are entries like all others:
+
+- a read, a size, a stream: the entry says where its bytes are, in the archive or in the pack;
+- "is there such a file", the list of all entries, the search by file name alone: the same table, so new items, maps, models and
+  icons are found by every search without a change in the search;
+- a table with row changes is an entry of the archive with a note; the read applies the changes.
+
+**What it costs without a pack:** one comparison of a number per read. No look-up, no allocation and no longer way to a name.
+Tests count the allocations of a read and compare them with the numbers from before.
+
+**Loose files** follow the same rule: `PackSet` gives the path of a loose file, the pack's before the player's. Used by the sound banks
+(`Sound/`) and the font list. A sound bank with the game's name replaces the game's, a new one is found beside it.
+
+**Readers that go past the shared set:**
+
+| Reader | With a pack |
+|---|---|
+| Sound banks, by folder | Get the pack's files through the loose file rule |
+| Font list `Resource/gfx/fontconfig.txt` | Not changeable by a pack (it names files to open) |
+| Reading ahead of whole archives at the start | Unchanged: it warms the disk cache with the player's files |
+| Hashes of the `Gfx` archive for the kept UI files | Unchanged: a pack cannot touch `Gfx` |
+| Check of a picked game folder, copying a folder, the converter for UI files | The player's own files only, on purpose |
+| Replays, viewers and probes for developers | The player's own files only |
+
+**New models.** A map names its models by an id, and the game keeps the ids in an index archive. `assets` adds ids to that index. An id
+that the game already has cannot be given to another file: replace the model's file instead.
+
+**One pack per run.** The pack is chosen before the first archive opens and stays until the client ends. Many things are kept in memory
+by name (drawn icons, built models, parsed tables). With one pack per run none of them can come from another server.
+Joining a server that needs another pack, and leaving it, restart the client. It is the same restart as for a server with its own game
+folder, and it lands on the same server.
+
+**Balance tables** ([server-extensions.md](server-extensions.md), bit 9) are laid over the changed tables, so they win: the server says there
+what it really counts with.
+
+## What the client keeps on disk
+
+| Kept | Made from | With a pack |
+|---|---|---|
+| UI code, layouts, font and picture sheets | The `Gfx` archive | Same for all servers: a pack cannot change `Gfx` |
+| Converted textures (phones) | Named by the hash of the texture's own bytes | A changed picture has another name, so the old one cannot be shown |
+| Compiled shaders | Shader text | Same for all servers: no shaders in a pack |
+| Balance tables | Their hash | Unchanged |
+| Packs | The hash of the list, each file by its own hash | Two servers with the same file keep it once |
+
+So no kept file needs the name of a pack, and none has to be thrown away when a pack changes. A new kept file that is made from more than
+one file, or named by anything else than its content, must take `PackSet.PackId` into its name.
+
+## Safety
+
+The author of a pack is a stranger to the player. The rules are checked by the client before anything of the pack is used. A pack
+that breaks one is refused as a whole, with the reason. The author's tool uses the same code, so an author sees it first.
+
+**No code.** Archives a pack may add to: `Xml`, `Resource/Exported`, `Resource/Image`, `Resource/Library` and `Resource/Model/*`.
+All others are refused: `Resource/Gfx` (movies with code), `Resource/Shaders`, `Resource/Movie`, Lua, and any archive this page does not name.
+
+**By content, not by name.** Each file must have an ending from this list, and its content must be of that kind:
+
+| Kind | Endings | Checked |
+|---|---|---|
+| XML | `.xml`, `.flat`, `.xblock` | Well-formed UTF-8, no DOCTYPE, no own entities, depth, no web address |
+| Model | `.nif`, `.kf`, `.kfm` | Header of a version the client reads, block and string counts against the file's size |
+| Picture | `.png`, `.dds` | Header, size in pixels, bytes against the size |
+| Animated texture list | `.ifl` | Plain text, file names without folders |
+| Sound | `.fsb`, `.fev`, only as loose files in `Sound/` | Header, lengths against the file's size |
+
+**Paths.** Only letters, digits, space and `_ - . ( ) + & ' ,` between `/`. No empty part, no `.` or `..`, no part that ends in a dot or a space, no
+drive, no name that Windows keeps for devices, 200 characters at most. Two names that differ only in case are one name, which may come once. Files on
+the disk are named by their hash only, so no name from a pack ever becomes a path.
+
+**Limits:**
+
+| What | At most |
+|---|---|
+| The list | 8 MB |
+| Files | 20,000 |
+| One file | 64 MB |
+| All files | 1 GB |
+| Row changes | 200,000 |
+| XML depth | 64 |
+| A picture | 4096 x 4096 |
+| Free disk space after the download | 1 GB must be left |
+
+**Web addresses.** The game's tables hold addresses that a button opens in the browser. A value in a row change or a new XML file that has a web address in
+it is refused, and so is a change of a row or an attribute whose name says it holds one (`url`). A pack cannot send a player to a page.
+
+**Damaged files.** A correct header proves little. Every reader that a pack can reach is run with damaged input: cut off, single bytes changed, counts and
+lengths set to extremes. A reader may refuse a file or show nothing. It must not crash, not run on without end and not take memory that the
+file's size does not explain. This is a test that stays, with a fixed seed.
+
+**What a hostile pack can still do:**
+
+| It can | What stands against it |
+|---|---|
+| Show ugly or offensive pictures and texts | The player said yes to this server; the pack goes when the server's entry goes |
+| Give a cheap item the name or picture of a dear one, also in a trade window | The server hands out the items and could do that anyway. All its players see the same: names, texts and item pictures can only be in a needed pack |
+| Write texts that ask for a password | A server can write such a text in the chat or a mail today. The login window, the pack's question and the security notices take their texts from the player's own files or from the client, never from a pack. The game itself has no other window that takes a password for the account |
+| Make a map too heavy to play | The limits above; leaving the server ends it |
+| Lead to a web page | It cannot: see above. Links that players write in the chat are asked about as before |
+| Change another server's or the plain game | It cannot: one pack per run, kept by its hash, the player's files are only read |
+
+**What may be left out.** A pack with `needed: false` may hold only models, sounds and pictures that are not item pictures. With names or
+item pictures in it two players in one trade would see different things.
+
+## Names for other parts of the client
+
+Other features take a picture or a text from a pack, for example a window that a server describes. There is one kind of name for the game's own things and
+for a pack's, and whoever uses it need not know which of the two it is.
+
+**A picture** is named by its path in `Resource/Image`: `item/icon/20000001.png`, `server/example/token.png`. An author puts new pictures under `server/`, where the game
+has nothing, so a later game file cannot have the same name.
+
+**A text** is named by a word in the game's own form: `$item:20000001$`, `$npc:...$`, `$map:...$` as today, and `$server:<key>$` for a text the pack brings. The texts lie in
+`string/<language>/server/text.xml` as `<key id="..." value="..." />`; keys have small letters, digits, `_` and `.`, 64 at most.
+
+**When it is missing** (no pack, an older pack, a mistyped name):
+
+- A picture: the answer is "not there". The window keeps the picture's place empty in its given size. It is never searched for by file name alone, because that could find another
+  picture.
+- A text: the player's language, then English, then the plain text that came with the name, then an empty text. The word itself is never shown.
+
+`ServerNames` in `src/Ms2.Formats/Pack` answers both: `Picture(name)` and `Text(name, language, plain)`. The names are checked by the rules for paths and keys above, because they
+come from a server too.
+
+## The offer (not built yet)
+
+Extension bit 12, command 11 ([server-extensions.md](server-extensions.md)). The login server and the game servers have it.
+
+1. In the hello, the server offers bit 12. A client that knows packs asks for it. Original clients and older ones see nothing new.
+2. The server sends command 11, kind 0, before the login: the list's SHA-256 (32 bytes), `u8` needed, `i64` size of all files, `unicode string` name, `unicode string` address.
+3. The client answers with kind 1: the hash of the pack it runs with (zeros: none). A server with a needed pack takes no login from a client that answers another hash; the client would not log in either.
+4. The files are at `<address>/list.json` and `<address>/files/<sha256>`. Any web server can serve them; nothing has to run there.
+
+**Address.** `https` with a certificate the system trusts, on any host, as for the login ticket (bit 8). A self-hoster without a certificate can use plain `http`, but only on the host
+the player already connects to. That gives a server no way to make a client ask other machines in the player's network. No redirects. The
+hash comes over the game connection, and everything fetched is checked against it, so a plain `http` transfer can be cut or watched but not changed by
+someone who does not also change the game connection. Someone who can do that can also do everything the server can.
+
+**The question.** Before the first download the player sees the server's name from the player's own list, the pack's name, the size to fetch, and that the pack changes how the
+game looks and reads on this server only. Yes or no.
+
+- **No** to a needed pack: back to the server list. It is asked again at the next try.
+- **No** to an optional pack: the game goes on without it. Asked again when the pack changes, not before.
+- **Yes** also covers later changes of this server's pack up to 50 MB each. A larger one is asked about, with its size.
+
+**Phones.** The size is shown. Over mobile data the download needs a second yes, also for changes. A stopped download goes on where it was, file by
+file. The screen may go off.
+
+**Checking.** After the download each file is checked as in "Safety", once. The result is kept beside the list by its hash. At each start only names and sizes are compared; a read checks
+the hash of a file the first time it is used in a run.
+
+**Removing.** The server's edit window shows the pack's name and size, with a button to remove it. Removing the server removes its pack. Files that another
+server's pack also names stay.
+
+**Players who cannot restart by themselves.** The Flatpak client cannot start itself again. It offers to close, and the next start goes on to the server, as for a server with its own
+game folder.
+
+## Whole archives (not built yet)
+
+Some servers have changed so much that whole archives are easier. The same list can name them: an `archives` field with the archive's path, and for its two files size and hash.
+`requires` then has the word `archives`, so that a client without it refuses the pack instead of running with half of it. An archive from the list stands in the
+place of the player's archive of that name; rows and files of the pack are laid over it.
+
+The rules stay: only the archives that a pack may add to, and every entry checked as a file of a pack would be. This needs higher limits, which the player's question shows, and so
+it is a step of its own.
+
+## The server's side (not built yet)
+
+A server reads items, npcs and maps out of the same game files when it fills its database. An owner must write a change once, so the pack's source folder feeds both.
+
+- The author's folder may also hold row changes and files for the `Server` archive (drop tables and other things only a server reads). The tool leaves them
+  out of the players' list and names them.
+- The server's import opens the archives with a library of its own, which has no layer. The tool therefore writes **merged archives**: `merge` takes the
+  game folder and the author's folder and writes a data folder for the import, in which the changed archives are new and the others are links. The import itself needs no change.
+- The merge applies the row changes with the client's own code. Server and client cannot read them differently.
+
+## For authors
+
+An author's folder:
+
+```
+pack.json              id, name, revision, base, needed, assets
+rows/*.json            row changes
+Xml/...                new files, laid out like the archives
+Resource/Image/...
+Sound/...
+```
+
+`tools/server-data`:
+
+| Command | Does |
+|---|---|
+| `check <folder> --data <game folder>` | All rules of the client, and every row change against the game's data |
+| `build <folder> --data <game folder> --out <folder>` | Checks, then writes `list.json` and `files/` |
+| `compare <game folder> <changed folder> --out <folder>` | Writes an author's folder from the differences of two game folders: row changes for tables, whole files for the rest. It lists what a pack cannot carry |
+
+To try a pack, start the client with the user argument `--server-data=<built folder>`. It is a setting for developers and authors and in no menu.
+
+A pack must hold only what its author may give away. The tool does not put a table's unchanged rows into a pack, but it cannot know who made a picture.
