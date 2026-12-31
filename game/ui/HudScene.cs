@@ -467,6 +467,7 @@ public partial class HudScene : Node, IUiStageHost
         itemUseInventory = null;
         CleanupAdPush();
         UnhookCubePalette();             // the build palette's movie goes with the scene; the session's hooks into it go here
+        FreeCutSceneSwf();               // a film that is still read ahead: its atlases would stay held as well
         // the same for the world map's tile reads: a map still open here has no close to drop the ones no frame took, and the
         // read-ahead store is the pack set's (shared by every scene), so they would stay held
         if (worldMapTileReads != null) { assets.DropPrefetched(worldMapTileReads); worldMapTileReads = null; }
