@@ -291,6 +291,9 @@ sealed class SalonExtrasCase : SalonCase
         view.SetFind(Ms2.Formats.World.ReservedWords.StripTags(view.Looks[4].Name).ToUpperInvariant());
         await D.Seconds(1);
         await D.Look("hair-found");
+        view.SetFind("no look has this name");
+        await D.Seconds(0.5);
+        await D.Look("hair-none");
         view.SetFind("");
         await D.Seconds(0.5);
         await Open(1, 2);

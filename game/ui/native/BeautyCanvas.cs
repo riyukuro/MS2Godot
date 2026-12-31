@@ -130,6 +130,8 @@ public sealed partial class BeautyCanvas : PlacedCanvas
         DrawFee(back);
     }
 
+    static readonly Color NoneColor = Color.Color8(0xdd, 0xdd, 0xdd);     // the title's own colour is as dark as the looks' ground
+
     void DrawLooks(DrawLayer back)
     {
         string symbol = LooksOf(view);
@@ -138,7 +140,7 @@ public sealed partial class BeautyCanvas : PlacedCanvas
         var title = Named(Only(pics, symbol, TitleField), TitleField);
         DrawTextWithin(back, title, assets.Str(view.LooksTitle), at, title.Rect.Size.X - 4);
         if (view.NoneWord is { } none)
-            DrawTextWithin(back, title, assets.Str(none), at + new Vector2(0, (float)(BeautyWindow.TileY + BeautyWindow.TilePitch) - title.Rect.Position.Y), title.Rect.Size.X - 4, middle: true);
+            DrawTextWithin(back, title, assets.Str(none), at + new Vector2(0, (float)(BeautyWindow.TileY + BeautyWindow.TilePitch) - title.Rect.Position.Y), title.Rect.Size.X - 4, NoneColor, middle: true);
         if (!view.Special) return;
         DrawRich(back, Named(Only(pics, symbol, Comment), Comment), assets.Str(BeautyView.RandomWord), at, middle: true, shrinks: true, freely: true);
         RenderingServer.CanvasItemSetTransform(random.Id, new Transform2D(0, at + randomAt));
