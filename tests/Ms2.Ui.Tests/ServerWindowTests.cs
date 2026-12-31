@@ -1,0 +1,473 @@
+using System.Text;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
+using Ms2.Ui.ServerWindows;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>The window a server describes, with a mouse and for fingers: every kind of part, what a press sends, and what the server changes.</summary>
+[DataFixture]
+public class ServerWindowTests
+{
+    const int AnItem = 20000021, Another = 13000001, AnNpc = 11003520;
+
+    sealed class Rig
+    {
+        public double Now = 100;
+        public readonly List<IOutPacket> Sent = [];
+        public readonly List<MessageBoxData> Boxes = [];
+        public bool BoxStands = true;
+        public readonly ServerWindowState State;
+        public readonly ServerWindowDialogController C;
+        public readonly ProgressHand Hand;
+        public ServerWindow Pc => (ServerWindow) Hand.Pc;
+        public ServerWindowView View => C.Native;
+        public ServerWindowColumn Column => Pc != null ? Pc.Column : ((PhoneServerWindow) Hand.Page).Column;
+
+        public Rig(bool phone, string json, PhoneScreen? screen = null, double text = 1, Func<IReadOnlyList<int>, Task> prefetch = null)
+        {
+            State = new(Sent.Add, () => "en", () => Now) { Covered = () => false, Engaged = () => false };
+            State.Connected(ExtensionSet.Of(ServerExtension.ServerWindows));
+            State.Take(new ServerWindowMessage.Offer(1, Encoding.UTF8.GetBytes("""{"entries":[{"id":"board","title":"Event board"}]}""")));
+            State.Ask("board");
+            State.Take(new ServerWindowMessage.Open(1, 1, ServerWindowCause.Act, Sent.OfType<ServerWindowAsk>().Last().Act, Encoding.UTF8.GetBytes(json)));
+            Assert.That(State.Shown, Is.Not.Null, "the description is good: " + State.TakeTrouble());
+            Sent.Clear();
+            var data = ProgressData.Of;
+            C = new()
+            {
+                State = State, Names = new ServerWindowNames(data.Tables), Clock = () => Now, ShowBox = Boxes.Add, QuestionStands = _ => BoxStands, Npcs = data.Npcs, Prefetch = prefetch,
+            };
+            Hand = new(C, data.Model(60), phone, () => { var h = new ServerWindowHost(C); ((ServerWindow) h.Window).Measure(new ServerWindowLayoutTests.Ink()); return (h, h.Window); },
+                kit => { var page = new PhoneServerWindow(kit); C.Native = page.View; return (page, new PhoneProgressHost(C, page, () => { if (C.Native == page.View) C.Native = null; })); }, screen, text);
+            Hand.Each = Tick;
+            Tick();
+        }
+
+        public void Tick() { State.Tick(); C.Tick(); }
+        public void Later(double seconds) { Now += seconds; Tick(); Hand.Page?.Settle(); }
+        public void Change(uint revision, string json) { State.Take(new ServerWindowMessage.Change(1, revision, Encoding.UTF8.GetBytes(json))); Tick(); }
+        public void Answer(uint act, bool done, string json) { State.Take(new ServerWindowMessage.Answer(1, act, done, Encoding.UTF8.GetBytes(json))); Tick(); }
+
+        (int Row, int Piece) Find(string of, ServerPieceKind kind, int index, string button)
+        {
+            var blocks = Column.Blocks;
+            for (int i = 0; i < blocks.Count; i++)
+                if (blocks[i].Part != null && (kind == ServerPieceKind.Option || blocks[i].Row.Length == 0 ? blocks[i].Part : blocks[i].Part + "/" + blocks[i].Row) == of)
+                    for (int j = 0; j < blocks[i].Pieces.Count; j++)
+                        if (blocks[i].Pieces[j] is var p && p.Kind == kind && (button == null || p.Button == button) && (index < 0 || p.Index == index)) return (i, j);
+            Assert.Fail($"{kind} of {of}");
+            return default;
+        }
+
+        void On(string phone, string of, ServerPieceKind kind, ServerSpot spot, int index = -1, string button = null)
+        {
+            if (Pc == null) { Hand.Tap(phone); return; }
+            var (row, piece) = Find(of, kind, index, button);
+            Pc.List.Show(row, Column.Blocks[row].Height);
+            Pc.MarkAll();
+            Hand.Click(spot, ServerWindow.HitOf(spot, row, piece).Index);
+        }
+
+        /// <summary>A phone takes a second tap at the same place only after a while.</summary>
+        void Rested() { if (Pc == null) Hand.Run(1); }
+
+        /// <summary>One press on a button, by the way a player has.</summary>
+        public void Press(string of, string button) { Rested(); On($"button {of}/{button}", of, ServerPieceKind.Button, ServerSpot.Button, button: button); Tick(); }
+        public void Foot(int i, string button) { if (Pc != null) Hand.Click(ServerSpot.Foot, i); else Hand.Tap("foot " + button); Tick(); }
+        public void Tab(int i) { if (Pc != null) Hand.Click(ServerSpot.Tab, i); else Hand.Tap("tab " + i); Tick(); }
+        public void Field(string of) { Rested(); On("choice " + of, of, ServerPieceKind.Field, ServerSpot.Field); Tick(); }
+        public void Option(string of, int i) { On($"option {of} {i}", of, ServerPieceKind.Option, ServerSpot.Option, i); Tick(); }
+        public void Step(string of, bool more) { On((more ? "more " : "less ") + of, of, more ? ServerPieceKind.More : ServerPieceKind.Less, more ? ServerSpot.More : ServerSpot.Less); Tick(); }
+
+        public long Value(string part) => View.Held.Now.Entries.First(e => e.Id == part) switch { ServerPart.Number n => View.Held.ValueOf(n), ServerPart.Choice c => View.Held.ValueOf(c), _ => -1 };
+
+        /// <summary>The one press that was sent since the last time.</summary>
+        public ServerWindowPress Pressed()
+        {
+            Assert.That(Sent, Has.Count.EqualTo(1));
+            var p = (ServerWindowPress) Sent[0];
+            Sent.Clear();
+            return p;
+        }
+
+        /// <summary>All that the window says now, in the drawn window's column or on the page.</summary>
+        public string Says() => Pc == null ? Hand.Says() : string.Join("\n", Column.Blocks.SelectMany(b => b.Pieces).Select(p => p.Text).Where(t => t != null).Append(View.Line).Append(View.Warning).Append(View.Title));
+        public string Clocks() => string.Join(" ", Enumerable.Range(0, Column.Blocks.Count).SelectMany(i => Column.Blocks[i].Pieces.Where(p => p.Kind == ServerPieceKind.Time).Select(p => ServerWindowLayout.Clock(Column.Left(View, i, p)))));
+    }
+
+    static readonly string Full = $$"""
+        {"title":"Event board","tabs":[{"id":"one","title":"Today","parts":[
+          {"part":"text","id":"info","text":"Goals of the day","style":"heading"},
+          {"part":"picture","id":"face","picture":{"npc":{{AnNpc}} } },
+          {"part":"bar","id":"all","text":"All goals","value":1,"of":3},
+          {"part":"countdown","id":"ends","text":"Ends in","seconds":90,"over":"It is over"},
+          {"part":"items","id":"prizes","items":[{"item":{{AnItem}},"count":3},{"item":{{Another}} }]},
+          {"part":"buttons","id":"more","buttons":[{"id":"help","text":"Help"},{"id":"odd","text":"Odd","on":false}]},
+          {"part":"list","id":"goals","rows":[
+            {"id":"hunt","picture":{"sign":"quest"},"title":"Hunt","text":"Defeat ten","value":3,"of":10,"seconds":60,"items":[{"item":{{AnItem}} }],"button":{"id":"claim","text":"Claim","on":false,"why":"Not done yet"} },
+            {"id":"dive","picture":{"sign":"done"},"title":"Dive","value":1,"of":1,"mark":true,"button":{"id":"claim","text":"Claim"} }]},
+          {"part":"table","id":"best","columns":[{"title":"Name"},{"title":"Points","side":"right"}],"rows":[
+            {"id":"a","cells":["First","90"]},{"id":"b","cells":["A name that is far too long for the column it stands in, whatever its size is on the screen","80"],"mark":true}]}]},
+         {"id":"two","title":"Shop","parts":[
+          {"part":"number","id":"n","text":"Amount","min":1,"max":99,"value":1},
+          {"part":"choice","id":"c","text":"Colour","value":"b","options":[{"id":"a","text":"Red"},{"id":"b","text":"Blue"},{"id":"g","text":"Green"}]},
+          {"part":"list","id":"shop","rows":[{"id":"cake","title":"Cake","button":{"id":"buy","text":"Buy","cost":{"mesos":20,"times":"n"} } },
+            {"id":"tea","title":"Tea","button":{"id":"buy","text":"Buy","ask":"Really <b>tea</b>?"} }]}]}],
+         "foot":[{"id":"next","text":"Next"},{"id":"shut","text":"Shut","on":false,"why":"Later"}]}
+        """;
+
+    [Test, GameData]
+    public void EveryKindOfPartIsShown([Values] bool phone)
+    {
+        var r = new Rig(phone, Full);
+        string says = r.Says();
+        foreach (string s in new[] { "Goals of the day", "All goals", "Hunt", "Defeat ten", "Dive", "First", "90" }) Assert.That(says, Does.Contain(s));
+        Assert.That(r.Clocks(), Is.EqualTo("1:30 1:00"));
+        Assert.That(r.View.Title, Is.EqualTo("Event board"));
+        var pieces = r.Column.Blocks.SelectMany(b => b.Pieces).ToArray();
+        Assert.That(pieces.Where(p => p.Kind == ServerPieceKind.Picture).Select(p => r.View.PictureOf(p.Picture)).ToArray(), Has.Length.EqualTo(3).And.All.Not.Null.And.All.Not.Empty);
+        var slots = pieces.Where(p => p.Kind == ServerPieceKind.Slot).Select(p => r.View.SlotOf(p.Item)).ToArray();
+        Assert.That(slots, Has.Length.EqualTo(3).And.All.Not.Null);
+        r.Tab(1);
+        Assert.That(r.Says(), Does.Contain("Amount").And.Contain("Blue").And.Contain("Cake"));
+        Assert.That(r.Sent, Is.Empty, "looking tells the server nothing");
+    }
+
+    [Test, GameData]
+    public void OnePressSendsOnce([Values] bool phone)
+    {
+        var r = new Rig(phone, Full);
+        r.Press("goals/dive", "claim");
+        r.Press("goals/dive", "claim");
+        var p = r.Pressed();
+        Assert.That((p.Window, p.Revision, p.Part, p.Row, p.Button), Is.EqualTo((1u, 1u, "goals", "dive", "claim")));
+        r.Answer(p.Act, true, """{"text":"Have fun"}""");
+        Assert.That(r.Says(), Does.Contain("Have fun"));
+        Assert.That(r.View.LineIsGood, Is.True);
+        r.Foot(0, "next");
+        p = r.Pressed();
+        Assert.That((p.Part, p.Row, p.Button), Is.EqualTo((WindowDescription.FootName, "", "next")));
+        r.Later(ServerWindowState.LineStands + 1);
+        Assert.That(r.View.Line, Is.Empty);
+        r.Later(ServerWindowState.AnswerWait);
+        r.Press("more", "help");
+        p = r.Pressed();
+        Assert.That((p.Part, p.Row, p.Button), Is.EqualTo(("more", "", "help")));
+    }
+
+    [Test, GameData]
+    public void AButtonThatIsOffSaysWhy([Values] bool phone)
+    {
+        var r = new Rig(phone, Full);
+        r.Press("goals/hunt", "claim");
+        Assert.That(r.Says(), Does.Contain("Not done yet"));
+        Assert.That(r.Sent, Is.Empty);
+        r.Later(ServerWindowState.LineStands + 1);
+        if (phone) r.Hand.Run(4);
+        // one without a reason only does nothing: on the drawn window its place takes no press
+        if (phone) r.Press("more", "odd");
+        Assert.That(r.View.Line, Is.Empty);
+        r.Foot(1, "shut");
+        Assert.That(r.Says(), Does.Contain("Later"));
+        Assert.That(r.Sent, Is.Empty);
+    }
+
+    [Test, GameData]
+    public void AQuestionComesBeforeThePress([Values] bool phone)
+    {
+        var r = new Rig(phone, Full);
+        r.Tab(1);
+        r.Press("shop/tea", "buy");
+        Assert.That((r.Sent.Count, r.Boxes.Count), Is.EqualTo((0, 1)));
+        Assert.That(r.Boxes[0].Msg, Does.StartWith($"<font color='{ServerWindowDialogController.FromColor}'>").And.Contain("Really &lt;b&gt;tea&lt;/b&gt;?"), "a server writes no markup");
+        r.Boxes[0].Callback(1, r.Boxes[0]);
+        r.Tick();
+        Assert.That(r.Sent, Is.Empty, "no");
+        r.Press("shop/tea", "buy");
+        r.Boxes[1].Callback(0, r.Boxes[1]);
+        r.Boxes[1].Callback(0, r.Boxes[1]);
+        r.Tick();
+        Assert.That(r.Pressed().Row, Is.EqualTo("tea"));
+    }
+
+    [Test, GameData]
+    public void TheQuestionNamesAmountAndTotal([Values] bool phone)
+    {
+        var r = new Rig(phone, Full);
+        r.Hand.Words["s_ms2godot_server_window_cost_times"] = "{0} x {1} = {2}";
+        r.Hand.Words["s_ms2godot_say_n0_mesos"] = "{0} mesos";
+        r.Tab(1);
+        r.Step("n", true);
+        r.Step("n", true);
+        Assert.That(r.Value("n"), Is.EqualTo(3));
+        r.Press("shop/cake", "buy");
+        Assert.That(r.Boxes.Single().Msg, Does.EndWith("\n3 x 20 mesos = 60 mesos"));
+        r.Boxes[0].Callback(0, r.Boxes[0]);
+        Assert.That(r.Pressed().Values, Is.EquivalentTo(new[] { ("n", 3), ("c", 1) }));
+    }
+
+    [Test, GameData]
+    public void AQuestionThatVanishesIsANo([Values] bool phone)
+    {
+        var r = new Rig(phone, Full);
+        r.Tab(1);
+        r.Press("shop/tea", "buy");
+        r.BoxStands = false;
+        r.Tick();
+        Assert.That(r.State.Shown.Question, Is.Null);
+        Assert.That(r.Sent, Is.Empty);
+    }
+
+    [Test, GameData]
+    public void AChoiceOpensAndTakesOne([Values] bool phone)
+    {
+        var r = new Rig(phone, Full);
+        r.Tab(1);
+        r.Field("c");
+        Assert.That(r.View.IsOpen("c"), Is.True);
+        r.Option("c", 2);
+        Assert.That((r.View.IsOpen("c"), r.Value("c")), Is.EqualTo((false, 2L)));
+        r.Field("c");
+        Assert.That(r.C.EscapeKey(), Is.True);
+        Assert.That((r.View.IsOpen("c"), r.C.IsClosed), Is.EqualTo((false, false)), "back closes the options first");
+        r.Field("c");
+        r.Field("c");
+        Assert.That((r.View.IsOpen("c"), r.Value("c")), Is.EqualTo((false, 2L)), "a second press closes them");
+        Assert.That(r.Sent, Is.Empty);
+    }
+
+    [Test, GameData]
+    public void ANumberStaysInItsBounds([Values] bool phone)
+    {
+        var r = new Rig(phone, Full);
+        r.Tab(1);
+        r.Step("n", false);
+        Assert.That(r.Value("n"), Is.EqualTo(1));
+        r.View.Slide("n", 1);
+        Assert.That(r.Value("n"), Is.EqualTo(99));
+        r.Step("n", true);
+        Assert.That(r.Value("n"), Is.EqualTo(99));
+        r.View.Slide("n", 0);
+        Assert.That(r.Value("n"), Is.EqualTo(1));
+    }
+
+    [Test, GameData]
+    public void TheClocksRunAndEnd([Values] bool phone)
+    {
+        var r = new Rig(phone, Full);
+        r.Hand.Redraws("a second went by", () => r.Later(1));
+        Assert.That(r.Clocks(), Is.EqualTo("1:29 0:59"));
+        if (phone) Assert.That(r.Hand.Says(), Does.Contain("1:29").And.Contain("0:59"));
+        r.Later(100);
+        Assert.That(r.Says(), Does.Contain("It is over").And.Not.Contain("0:59"));
+        Assert.That(r.Sent, Is.Empty);
+    }
+
+    [Test, GameData]
+    public void TheServerChangesTheOpenWindow([Values] bool phone)
+    {
+        var r = new Rig(phone, Full);
+        r.Hand.Redraws("progress", () => r.Change(2, """{"set":[{"id":"goals/hunt","value":10,"button":{"id":"claim","text":"Claim"}}],"remove":["goals/dive"]}"""));
+        Assert.That(r.Says(), Does.Not.Contain("Dive"));
+        r.Press("goals/hunt", "claim");
+        var p = r.Pressed();
+        Assert.That((p.Row, p.Revision), Is.EqualTo(("hunt", 2u)));
+    }
+
+    /// <summary>The button under a finger is another one when the finger leaves: nothing is pressed.</summary>
+    [Test, GameData]
+    public void AChangeUnderAHeldPressPressesNothingElse([Values] bool phone)
+    {
+        var r = new Rig(phone, """{"title":"T","parts":[{"part":"list","id":"l","rows":[{"id":"a","title":"A","button":{"id":"b","text":"B"}},{"id":"c","title":"C","button":{"id":"d","text":"D"}}]}]}""");
+        int piece = r.Column.Blocks[0].Pieces.TakeWhile(p => p.Kind != ServerPieceKind.Button).Count();
+        r.Hand.HoldWhile("button l/a/b", ServerSpot.Button, ServerWindow.HitOf(ServerSpot.Button, 0, piece).Index, () => { r.Change(2, """{"remove":["l/a"]}"""); r.Hand.Page?.Settle(); });
+        r.Tick();
+        Assert.That(r.Sent, Is.Empty);
+    }
+
+    [Test, GameData]
+    public void ItemsAreReadBesideTheFrame([Values] bool phone)
+    {
+        var asked = new List<int>();
+        var reading = new TaskCompletionSource();
+        // an item no other test looks at
+        int item = 0;
+        var tables = ProgressData.Of.Tables;
+        foreach (int id in new[] { 11300000, 11300010, 11400000, 11500000, 11700000, 12200000 }) if (item == 0 && !tables.Items.HasLoaded(id)) item = id;
+        if (item == 0) Assert.Ignore("every item was read already");
+        var r = new Rig(phone, $$"""{"title":"T","parts":[{"part":"items","id":"i","items":[{"item":{{item}} }]}]}""", prefetch: ids => { asked.AddRange(ids); return reading.Task; });
+        r.Hand.Run(0.2);
+        Assert.That(r.View.SlotOf(new(item, 0, 1)), Is.Null, "the drawing asks for the cell");
+        r.Hand.Run(0.2);
+        Assert.That(asked, Is.EqualTo(new[] { item }), "once");
+        Assert.That(r.View.SlotOf(new(item, 0, 1)), Is.Null);
+        reading.SetResult();
+        r.Hand.Redraws("the data came", r.Tick);
+        var cell = r.Column.Blocks.SelectMany(b => b.Pieces).First(p => p.Kind == ServerPieceKind.Slot);
+        Assert.DoesNotThrow(() => r.View.SlotOf(cell.Item));
+        Assert.That(asked, Has.Count.EqualTo(1));
+    }
+
+    [Test, GameData]
+    public void WhatDoesNotExistLeavesItsPlaceEmpty([Values] bool phone)
+    {
+        var r = new Rig(phone, """
+            {"title":"T","parts":[{"part":"picture","id":"p","picture":{"npc":1999999999}},{"part":"picture","id":"q","picture":{"item":1999999999}},
+             {"part":"items","id":"i","items":[{"item":1999999999}]},{"part":"text","id":"t","text":{"item":1999999999}},{"part":"text","id":"u","text":"last"}]}
+            """);
+        r.Hand.Run(0.2);
+        Assert.That(r.Says(), Does.Contain("last"));
+    }
+
+    [Test, GameData]
+    public void ClosingTellsTheServerOnce([Values] bool phone)
+    {
+        var r = new Rig(phone, Full);
+        r.C.Close();
+        r.Hand.Close();
+        r.Tick();
+        Assert.That(r.Sent, Is.EqualTo(new IOutPacket[] { new ServerWindowClosed(1) }));
+        Assert.That(r.State.Shown, Is.Null);
+    }
+
+    [Test, GameData]
+    public void TheServersCloseClosesIt([Values] bool phone)
+    {
+        var r = new Rig(phone, Full);
+        r.State.Take(new ServerWindowMessage.Close(1));
+        r.Hand.Run(1);
+        Assert.That(r.C.IsClosed, Is.True);
+        Assert.That(r.Sent, Is.Empty, "the server knows");
+    }
+
+    [Test, GameData]
+    public void TheOtherFormShowsTheSame([Values] bool phone)
+    {
+        var r = new Rig(phone, Full);
+        r.Tab(1);
+        r.Step("n", true);
+        r.Hand.Switch(!phone, r.C.Keep);
+        r.Tick();
+        Assert.That((r.View.Tab, r.Value("n")), Is.EqualTo((1, 2L)));
+        Assert.That(r.Sent, Is.Empty, "the server is not told of a closing");
+        r.C.Close();
+        r.Hand.Close();
+        Assert.That(r.Sent, Has.Count.EqualTo(1), "this one is a closing");
+    }
+
+    static readonly PhoneScreen[] screens = BoardHand.Screens;
+
+    [Test, GameData]
+    public void EveryPartOfThePhonesPageFits([Values(0, 1, 2)] int screen, [Values(1, 1.5, 2)] double text)
+    {
+        var r = new Rig(true, Full, screens[screen], text);
+        r.Hand.PartsFit("goals");
+        r.Press("goals/hunt", "claim");
+        r.Hand.PartsFit("a line");
+        r.Tab(1);
+        r.Hand.PartsFit("shop");
+        r.Field("c");
+        r.Hand.PartsFit("options");
+    }
+
+    /// <summary>The longest texts and the most things a description may have.</summary>
+    static string Absurd()
+    {
+        string word = new('W', WindowLimits.LongText), few = new('W', WindowLimits.ShortText), many = string.Join(' ', Enumerable.Repeat("mmmm", 90));
+        string rows = string.Join(",", Enumerable.Range(0, 45).Select(i => $$"""{"id":"r{{i}}","title":"{{(i % 2 == 0 ? word : many)}}","text":"{{many}}","value":999999999,"of":1000000000,"seconds":9999999,"button":{"id":"b","text":"{{few}}"} }"""));
+        string buttons = string.Join(",", Enumerable.Range(0, WindowLimits.ButtonsEach).Select(i => $$"""{"id":"b{{i}}","text":"{{few}}"}"""));
+        string columns = string.Join(",", Enumerable.Range(0, WindowLimits.Columns).Select(_ => $$"""{"title":"{{few}}"}""")), cells = string.Join(",", Enumerable.Repeat($"\"{word}\"", WindowLimits.Columns));
+        string tabs = string.Join(",", Enumerable.Range(1, WindowLimits.Tabs - 1).Select(i => $$"""{"id":"t{{i}}","title":"{{few}}"}"""));
+        string foot = string.Join(",", Enumerable.Range(0, WindowLimits.Foot).Select(i => $$"""{"id":"f{{i}}","text":"{{few}}"}"""));
+        return $$"""
+            {"title":"{{few}}","tabs":[{"id":"t0","title":"{{few}}","parts":[{"part":"text","id":"t","text":"{{word}}"},{"part":"buttons","id":"bs","buttons":[{{buttons}}]},
+             {"part":"choice","id":"c","text":"{{many}}","options":[{"id":"a","text":"{{word}}"},{"id":"b","text":"{{many}}"}]},{"part":"number","id":"n","text":"{{word}}","min":0,"max":2000000000,"value":7},
+             {"part":"bar","id":"b","text":"{{word}}","value":5,"of":3},{"part":"countdown","id":"d","text":"{{word}}","seconds":9999999},
+             {"part":"table","id":"tb","columns":[{{columns}}],"rows":[{"id":"x","cells":[{{cells}}]}]},{"part":"list","id":"l","rows":[{{rows}}]}]},{{tabs}}],"foot":[{{foot}}]}
+            """;
+    }
+
+    [Test, GameData]
+    public void AbsurdTextsStayInside([Values(0, 1, 2)] int screen, [Values(1, 2)] double text)
+    {
+        var r = new Rig(true, Absurd(), screens[screen], text);
+        r.Hand.PartsFit("absurd");
+        r.Hand.DragList(r.Hand.Page.Areas.First(a => a.Name == "main"), 1500, 30);
+        r.Hand.PartsFit("further down");
+    }
+
+    [Test, GameData]
+    public void AbsurdTextsStayInTheDrawnWindow()
+    {
+        var r = new Rig(false, Absurd());
+        foreach (var b in r.Column.Blocks)
+            foreach (var p in b.Pieces)
+                Assert.That(p.X >= 0 && p.Y >= -0.01 && p.X + p.W <= ServerWindow.ColumnWidth + 0.01 && p.Y + p.H <= b.Height + 0.01, Is.True, $"{p.Kind} of {b.Part}/{b.Row}: {p}");
+        Assert.That(r.Pc.Height, Is.LessThanOrEqualTo(ServerWindow.MostH));
+    }
+
+    [Test, GameData]
+    public void ACutTableRowSaysAllOfItself()
+    {
+        var r = new Rig(true, Full);
+        r.Hand.Tap("row best/b");
+        Assert.That(r.Hand.Says(), Does.Contain("whatever its size"));
+    }
+
+    [Test, GameData]
+    public void AGamepadReachesEverything([Values(0, 1)] int tab)
+    {
+        var r = new Rig(false, Full);
+        r.Tab(tab);
+        r.Hand.PadReachesAll();
+    }
+
+    [Test, GameData]
+    public void TheDrawnWindowStaysWhole()
+    {
+        var r = new Rig(false, Full);
+        r.C.Keep();   // the hand closes it and opens it again
+        r.Hand.StaysWhole(0, () => r.View.Fit, ServerSpot.Tab);
+    }
+
+    [Test, GameData]
+    public void AWindowThatGrowsStaysOnTheStage()
+    {
+        var r = new Rig(false, """{"title":"T","parts":[{"part":"list","id":"l","rows":[{"id":"a","title":"A"}]}]}""");
+        double low = r.Pc.Height, stage = r.C.Host.Player.StageH;
+        r.C.Host.Set(r.C.Host.Entity, "y", stage - low);
+        r.Change(2, """{"add":[{"to":"l","at":1,"row":{"id":"b","title":"B"}},{"to":"l","at":2,"row":{"id":"c","title":"C"}},{"to":"l","at":3,"row":{"id":"d","title":"D"}},{"to":"l","at":4,"row":{"id":"e","title":"E"}},{"to":"l","at":5,"row":{"id":"f","title":"F"}}]}""");
+        Assert.That(r.Pc.Height, Is.GreaterThan(low));
+        Assert.That(r.C.EntityY + r.Pc.Height, Is.EqualTo(stage).Within(.01));
+        // the player's own place, partly below the stage, is not changed
+        r.C.Host.Set(r.C.Host.Entity, "y", stage - 60);
+        r.Change(3, """{"add":[{"to":"l","at":6,"row":{"id":"g","title":"G"}},{"to":"l","at":7,"row":{"id":"h","title":"H"}}]}""");
+        Assert.That(r.C.EntityY, Is.EqualTo(stage - 60).Within(.01));
+    }
+
+    [Test, GameData]
+    public void ARestingWindowCostsNothing([Values] bool phone)
+    {
+        var r = new Rig(phone, """{"title":"T","parts":[{"part":"text","id":"t","text":"a"},{"part":"list","id":"l","rows":[{"id":"a","title":"A","value":1,"of":2,"button":{"id":"b","text":"B"}}]}],"foot":[{"id":"x","text":"X"}]}""");
+        r.Hand.RestsForNothing();
+        void Frames() { for (int i = 0; i < 100; i++) r.Tick(); }
+        Frames();
+        Assert.That(Alloc.Least(Frames), Is.Zero, "looking each frame whether anything changed");
+    }
+
+    /// <summary>Every sign is a picture both data sets have.</summary>
+    [Test, GameData]
+    public void EverySignHasItsPicture()
+    {
+        var packs = ProgressData.Of.Packs;
+        string star = ProgressData.Of.Tables.CommonResource(ServerSigns.StarKey);
+        Assert.That(star, Is.Not.Null.And.Not.Empty);
+        foreach (var s in Enum.GetValues<ServerSign>())
+            if (s is not (ServerSign.None or ServerSign.Star)) Assert.That(ServerSigns.Of(s), Does.Contain("#"), s.ToString());
+        Assert.That(ServerSigns.Symbols, Has.Length.EqualTo(Enum.GetValues<ServerSign>().Length - 2));
+    }
+}

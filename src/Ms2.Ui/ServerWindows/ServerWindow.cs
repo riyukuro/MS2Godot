@@ -39,6 +39,8 @@ public sealed class ServerWindow : PlacedWindow
     public (double Y, double H) Warning { get; private set; }
     public double FootY { get; private set; }
     double height = LeastH;
+    /// <summary>The height goes by this much, so that few pictures serve all windows.</summary>
+    const double Step = 10;
 
     public ServerWindow(ServerWindowView view) : base(1)
     {
@@ -79,7 +81,7 @@ public sealed class ServerWindow : PlacedWindow
         double warning = View.Warning.Length == 0 ? 0 : layout.TextHeight(View.Warning, ServerInk.Small, W - 2 * Edge);
         if (warning > 0) low += warning + 6;
         double least = opened == View.Held ? height : LeastH;
-        height = Math.Clamp(Math.Ceiling(top + Column.Height + 4 + low), least, MostH);
+        height = Math.Clamp(Math.Ceiling((top + Column.Height + 4 + low) / Step) * Step, least, MostH);
         FootY = height - FootSpace - Column.Sizes.Button;
         Warning = (height - low + 2, warning);
         View.CentredSize = (W, height);
@@ -101,9 +103,10 @@ public sealed class ServerWindow : PlacedWindow
     void Ticked()
     {
         if (!Column.Counts) return;
-        bool some = false;
-        if (Column.Tick(View, i => { List.Mark(i); some = true; })) Moved(false);
-        else if (some) Mark(PlacedMarks.Content);
+        bool ended = Column.Tick(View);
+        foreach (int i in Column.Ran) List.Mark(i);
+        if (ended) Moved(false);
+        else if (Column.Ran.Count > 0) Mark(PlacedMarks.Content);
     }
 
     /// <summary>The box of the server's answer, which lies over the end of the column for a while.</summary>

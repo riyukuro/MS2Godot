@@ -6020,4 +6020,41 @@ It can be returned for 7 days while they have not taken it out.</value>
     <value>Nothing counted yet.</value>
     <comment>The same window: stands in the place of the lines while nothing was counted for this member.</comment>
   </data>
+  <data name="$s_ms2godot_server_window_from" xml:space="preserve">
+    <value>From the server</value>
+    <comment>A window whose contents the server the player is on describes: the client's own line under the title, which the server cannot change, so that nobody takes the window for one of the game's.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_password" xml:space="preserve">
+    <value>Never enter a password or PIN here.</value>
+    <comment>The same window: a warning of the client's under a field for a number.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_part" xml:space="preserve">
+    <value>A newer client is needed to see this part.</value>
+    <comment>The same window: stands in the place of a part this client does not know yet.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_newer" xml:space="preserve">
+    <value>The server sent a window that needs a newer client.</value>
+    <comment>A message in the chat: the server sent a window this client cannot show at all.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_refused" xml:space="preserve">
+    <value>The server did not accept this.</value>
+    <comment>The same window: a press of a button was refused and the server gave no reason.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_cost" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Price: {0}</value>
+    <comment>The question before a button is pressed: what it costs. {0} is the price with its currency.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_cost_times" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Amount: {0}, {1} each
+Total: {2}</value>
+    <comment>The same question when an amount is chosen. {0} is the amount, {1} the price of one with its currency, {2} the price of all with its currency.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_merets" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} merets</value>
+    <comment>A price in merets, the currency of the cash shop. {0} is the number.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_items" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} x {1}</value>
+    <comment>A price in items. {0} is the item's name, {1} how many.</comment>
+  </data>
 </root>

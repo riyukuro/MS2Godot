@@ -4481,4 +4481,32 @@ Il peut être rendu pendant 7 jours tant qu'il n'en est pas sorti.</value>
   <data name="$s_ms2godot_meter_empty" xml:space="preserve">
     <value>Rien de compté pour l’instant.</value>
   </data>
+  <data name="$s_ms2godot_server_window_from" xml:space="preserve">
+    <value>Envoyé par le serveur</value>
+  </data>
+  <data name="$s_ms2godot_server_window_password" xml:space="preserve">
+    <value>Ne saisissez jamais de mot de passe ni de code PIN ici.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_part" xml:space="preserve">
+    <value>Un client plus récent est nécessaire pour voir cette partie.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_newer" xml:space="preserve">
+    <value>Le serveur a envoyé une fenêtre qui demande un client plus récent.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_refused" xml:space="preserve">
+    <value>Le serveur n'a pas accepté cette demande.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_cost" xml:space="preserve">
+    <value>Prix : {0}</value>
+  </data>
+  <data name="$s_ms2godot_server_window_cost_times" xml:space="preserve">
+    <value>Quantité : {0}, {1} l'unité
+Total : {2}</value>
+  </data>
+  <data name="$s_ms2godot_server_window_merets" xml:space="preserve">
+    <value>{0} merets</value>
+  </data>
+  <data name="$s_ms2godot_server_window_items" xml:space="preserve">
+    <value>{0} x {1}</value>
+  </data>
 </root>

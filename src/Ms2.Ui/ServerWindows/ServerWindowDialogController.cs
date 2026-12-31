@@ -14,7 +14,7 @@ namespace Ms2.Ui.ServerWindows;
 public sealed class ServerWindowDialogController : UiController
 {
     public const string Name = "ServerWindowDialog", MovieName = "uiitemgetoptiondialog";
-    public const string CostKey = "$s_ms2godot_server_window_cost", TimesKey = "$s_ms2godot_server_window_cost_times", MesosKey = "$s_ms2godot_server_window_mesos",
+    public const string CostKey = "$s_ms2godot_server_window_cost", TimesKey = "$s_ms2godot_server_window_cost_times", MesosKey = "$s_ms2godot_say_n0_mesos",
         MeretsKey = "$s_ms2godot_server_window_merets", ItemsKey = "$s_ms2godot_server_window_items";
     /// <summary>The colour of the client's own line on a question, which a server cannot write in.</summary>
     public const string FromColor = "#8fc8ff";
@@ -34,6 +34,9 @@ public sealed class ServerWindowDialogController : UiController
     /// <summary>Reads the data of items on a worker, which never fails.</summary>
     public Func<IReadOnlyList<int>, Task> Prefetch;
 
+    /// <summary>The field's npcs, for their portraits.</summary>
+    public Ms2.Formats.World.NpcTable Npcs;
+
     /// <summary>The window the engine draws.</summary>
     public ServerWindowView Native
     {
@@ -46,6 +49,7 @@ public sealed class ServerWindowDialogController : UiController
             value.Clock = () => Clock();
             value.Pressed = (part, row, button) => State?.Press(part, row, button);
             value.SlotOf = SlotOf;
+            value.PictureOf = PictureOf;
         }
     }
     ServerWindowView native;
@@ -53,7 +57,14 @@ public sealed class ServerWindowDialogController : UiController
     string Localize(string key) => (key.StartsWith('$') ? Host?.Player?.Translate?.Invoke(key) : Model?.Tables?.Common(key)) ?? key;
 
     public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
-    public override AsObject FindEntity() => Native != null ? Native.Open(Host) : base.FindEntity();
+    public override AsObject FindEntity()
+    {
+        if (Native is not { } v) return base.FindEntity();
+        // what it shows gives its height, by which it is placed
+        v.Model = Model;
+        if (State?.Shown is { } held) v.Show(held, Names);
+        return v.Open(Host);
+    }
     public override bool CoversStage => Native is { CoversStage: true };
     protected override bool AlignEntity(double stageW, double stageH) => Native?.Align(Host, stageW, stageH) ?? base.AlignEntity(stageW, stageH);
     public override void Layout(double stageW, double stageH)
@@ -68,13 +79,29 @@ public sealed class ServerWindowDialogController : UiController
         keeps = false;
         if (Native is not { } v) return;
         v.Model = Model;
+        stood = v.CentredSize.Height;
         Tick();
+    }
+
+    double stood;
+
+    /// <summary>A window that was whole on the stage stays so when a change makes it higher.</summary>
+    void Stands(ServerWindowView v)
+    {
+        var (before, now) = (stood, v.CentredSize.Height);
+        if (now == before) return;
+        stood = now;
+        double stageW = Host.Player.StageW > 0 ? Host.Player.StageW : Host.ClientStageW, stageH = Host.Player.StageH > 0 ? Host.Player.StageH : Host.ClientStageH;
+        double fit = v.Fit, y = Position().Y;
+        v.FitTo(stageW, stageH);
+        if (v.CoversStage || now < before || y + before * fit > stageH + 1) return;
+        if (y + now * v.Fit > stageH) Host.Set(Host.Entity, "y", Math.Max(0, stageH - now * v.Fit));
     }
 
     /// <summary>Each frame: what the server changed, the clocks, and the question a press waits for.</summary>
     public void Tick()
     {
-        if (IsClosed || Native is not { } v || Host?.Entity == null || State is not { } state) return;
+        if (IsClosed || CloseRuns || Native is not { } v || Host?.Entity == null || State is not { } state) return;
         if (state.Shown is not { } held)
         {
             Close();
@@ -93,6 +120,7 @@ public sealed class ServerWindowDialogController : UiController
             v.Show(held, Names);
         }
         else v.Tick();
+        Stands(v);
         Question(held);
     }
 
@@ -154,16 +182,34 @@ public sealed class ServerWindowDialogController : UiController
     Task reading;
     readonly HashSet<int> read = new();
 
+    /// <summary>Whether an item's data can be asked for. Its file is read beside the frame; its cell is empty until then.</summary>
+    bool Ready(GameTables tables, int id)
+    {
+        if (Prefetch == null || tables.Items.HasLoaded(id)) return true;
+        if (reading != null) return false;
+        // what was read and is not there does not exist: asked once
+        if (read.Contains(id)) return true;
+        reading = Prefetch(Missing(tables));
+        return false;
+    }
+
+    /// <summary>Where the pictures a server pack brings lie among the data's pictures.</summary>
+    public const string PackFolder = "Resource/Image/server/";
+
+    string PictureOf(ServerPicture p)
+    {
+        if (p.Sign == ServerSign.Star) return Model?.Tables?.CommonResource(ServerSigns.StarKey);
+        if (p.Sign != ServerSign.None) return ServerSigns.Of(p.Sign);
+        if (p.Pack is { Length: > 0 } name) return PackFolder + name;
+        if (p.Npc > 0) return Npcs?.Find(p.Npc)?.Portrait;
+        if (Model?.Tables is not { } tables) return null;
+        return p.Item > 0 && Ready(tables, p.Item) ? tables.Items.Get(p.Item)?.IconPath : null;
+    }
+
     ItemInfoSlot SlotOf(ServerItem item)
     {
         if (slots.TryGetValue(item, out var slot)) return slot;
-        if (Model?.Tables is not { } tables || slots.Count >= MostSlots) return null;
-        if (Prefetch != null && !tables.Items.HasLoaded(item.Id) && !read.Contains(item.Id))
-        {
-            // the file of an item is read beside the frame; the cell is empty until then
-            if (reading == null) reading = Prefetch(Missing(tables));
-            return null;
-        }
+        if (Model?.Tables is not { } tables || slots.Count >= MostSlots || !Ready(tables, item.Id)) return null;
         if (Item.Create(tables.Items, item.Id, Math.Max(1, item.Rank)) is { } made)
         {
             made.SetCountClamped(item.Count);
@@ -181,7 +227,13 @@ public sealed class ServerWindowDialogController : UiController
         void Add(IReadOnlyList<ServerItem> items) { foreach (var i in items) if (!tables.Items.HasLoaded(i.Id)) ids.Add(i.Id); }
         foreach (var part in Native.Held.Now.All)
             if (part is ServerPart.Items items) Add(items.Cells);
-            else if (part is ServerPart.List list) foreach (var row in list.Rows) Add(row.Items);
+            else if (part is ServerPart.Image { Picture.Item: > 0 and var one }) { if (!tables.Items.HasLoaded(one)) ids.Add(one); }
+            else if (part is ServerPart.List list)
+                foreach (var row in list.Rows)
+                {
+                    Add(row.Items);
+                    if (row.Picture is { Item: > 0 and var its } && !tables.Items.HasLoaded(its)) ids.Add(its);
+                }
         read.UnionWith(ids);
         return ids.ToArray();
     }

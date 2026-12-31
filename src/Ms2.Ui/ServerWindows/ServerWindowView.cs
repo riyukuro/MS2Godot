@@ -23,6 +23,8 @@ public sealed class ServerWindowView : WindowView
     public Action<string, string, string> Pressed = static (_, _, _) => { };
     /// <summary>The slot of an item cell, made when it is first shown; null while the item's data is not there yet.</summary>
     public Func<ServerItem, ItemInfoSlot> SlotOf = static _ => null;
+    /// <summary>The address of a picture: a file of the data, or "movie#symbol". Null for one the game does not have, or not yet.</summary>
+    public Func<ServerPicture, string> PictureOf = static _ => null;
     /// <summary>What it shows is not what it showed; true: it is another window, or another tab of it, and begins at its top.</summary>
     public Action<bool> Moved = static _ => { };
 
@@ -192,10 +194,13 @@ public sealed class ServerWindowColumn(ServerWindowSizes sizes, IServerWindowInk
     /// <summary>Whether time passes on it.</summary>
     public bool Counts => clocks.Count > 0;
 
-    /// <summary>Each frame of a window with countdowns: calls <paramref name="tick"/> with the blocks that show another second. True when
-    /// one ended, so that the text for its end takes its place.</summary>
-    public bool Tick(ServerWindowView view, Action<int> tick)
+    /// <summary>The blocks that show another second since the last <see cref="Tick"/>.</summary>
+    public readonly List<int> Ran = [];
+
+    /// <summary>Each frame of a window with countdowns: fills <see cref="Ran"/>. True when one ended, so that the text for its end takes its place.</summary>
+    public bool Tick(ServerWindowView view)
     {
+        Ran.Clear();
         bool ended = false;
         for (int i = 0; i < clocks.Count; i++)
         {
@@ -204,7 +209,7 @@ public sealed class ServerWindowColumn(ServerWindowSizes sizes, IServerWindowInk
             if (now == showed) continue;
             clocks[i] = (block, piece, now > 0, now);
             ended |= ran && now == 0;
-            tick(block);
+            if (!Ran.Contains(block)) Ran.Add(block);
         }
         return ended;
     }

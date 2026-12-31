@@ -164,8 +164,8 @@ public class ServerWindowLayoutTests
     public void ACountdownTicksItsOwnBlockAndItsEndTakesThePlace()
     {
         var rig = new Rig("""{"part":"text","text":"a"},{"part":"countdown","id":"c","text":"Ends in","seconds":3,"over":"It is over"}""");
-        var ticked = new List<int>();
-        bool Tick(double seconds) { rig.Now += seconds; ticked.Clear(); return rig.Column.Tick(rig.View, ticked.Add); }
+        var ticked = rig.Column.Ran;
+        bool Tick(double seconds) { rig.Now += seconds; return rig.Column.Tick(rig.View); }
         Assert.That((Tick(0.2), ticked.Count), Is.EqualTo((false, 0)), "2.8 seconds still say 3");
         Assert.That((Tick(1), ticked.Single()), Is.EqualTo((false, 1)));
         Assert.That((Tick(0), ticked.Count), Is.EqualTo((false, 0)));

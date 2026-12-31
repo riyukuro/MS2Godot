@@ -61,11 +61,15 @@ public sealed record ServerWindowSizes
     public double ButtonMost { get; init; } = 190;
     /// <summary>From a button's side to its text.</summary>
     public double ButtonPad { get; init; } = 14;
+    /// <summary>The widths of buttons go by this much, so that few pictures serve all texts.</summary>
+    public double ButtonStep { get; init; } = 8;
     /// <summary>The height of a choice's line, of an option and of a number.</summary>
     public double Entry { get; init; } = 30;
     public double Arrow { get; init; } = 26;
     public double Value { get; init; } = 84;
     public double Track { get; init; } = 22;
+    /// <summary>The least height of a table's row.</summary>
+    public double TableRow { get; init; }
     /// <summary>A table of more columns shows its rows as cards.</summary>
     public int Columns { get; init; } = WindowLimits.Columns;
 }
@@ -153,10 +157,16 @@ public sealed class ServerWindowLayout(ServerWindowSizes sizes, IServerWindowInk
         if (line.Length == 0) return line;
         double most = (wide - (line.Length - 1) * sizes.Space) / line.Length, each = sizes.ButtonLeast;
         foreach (var b in buttons) each = Math.Max(each, WidthOf(b.Text.Line(texts, WindowLimits.ShortText), ServerInk.Button) + 2 * sizes.ButtonPad);
-        each = Math.Min(Math.Max(each, 0), most);
+        each = Stepped(each, most);
         double x = (wide - line.Length * each - (line.Length - 1) * sizes.Space) / 2;
         for (int i = 0; i < line.Length; i++, x += each + sizes.Space) line[i] = ButtonAt(window, texts, part, "", buttons[i], x, 0, each);
         return line;
+    }
+
+    double Stepped(double width, double most)
+    {
+        double up = Math.Ceiling(width / sizes.ButtonStep) * sizes.ButtonStep;
+        return up <= most ? up : Math.Floor(most / sizes.ButtonStep) * sizes.ButtonStep;
     }
 
     ServerPiece ButtonAt(HeldWindow window, IServerWindowNames texts, string part, string row, ServerButton b, double x, double y, double w) =>
@@ -237,9 +247,9 @@ public sealed class ServerWindowLayout(ServerWindowSizes sizes, IServerWindowInk
         bool under = false;
         if (button != null)
         {
-            beside = Math.Clamp(WidthOf(button.Text.Line(names, WindowLimits.ShortText), ServerInk.Button) + 2 * sizes.ButtonPad, sizes.ButtonLeast, sizes.ButtonMost);
+            beside = Stepped(Math.Max(WidthOf(button.Text.Line(names, WindowLimits.ShortText), ServerInk.Button) + 2 * sizes.ButtonPad, sizes.ButtonLeast), sizes.ButtonMost);
             under = room - sizes.Space - beside < width / 2;
-            if (under) beside = Math.Min(beside, room); else room -= sizes.Space + beside;
+            if (under) beside = Stepped(beside, room); else room -= sizes.Space + beside;
         }
         double y = 0;
         double Next() => y == 0 ? 0 : y += sizes.Line;
@@ -355,11 +365,11 @@ public sealed class ServerWindowLayout(ServerWindowSizes sizes, IServerWindowInk
             }
             Cells(i => t.Columns[i].Title.Line(names, WindowLimits.ShortText), ServerInk.Small, 0, small);
             if (pieces.Count > 0) into.Add(Block(t.Id, "", small, sizes.RowGap));
-            double inset = Math.Min(pad, 4);
+            double high = Math.Max(sizes.TableRow, line + 2 * Math.Min(pad, 4));
             foreach (var r in t.Rows)
             {
-                Cells(i => i < r.Cells.Count ? r.Cells[i].Line(names) : "", ServerInk.Normal, inset, line);
-                into.Add(Block(t.Id, r.Id, line + 2 * inset, 2, true, r.Mark));
+                Cells(i => i < r.Cells.Count ? r.Cells[i].Line(names) : "", ServerInk.Normal, (high - line) / 2, line);
+                into.Add(Block(t.Id, r.Id, high, 2, true, r.Mark));
             }
         }
         if (t.Rows.Count == 0) Note(into, t.Id, t.Empty?.In(names));
