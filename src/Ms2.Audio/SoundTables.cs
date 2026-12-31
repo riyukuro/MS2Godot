@@ -339,7 +339,7 @@ public sealed class GroundEffectTable
                     foreach (var e in eff.Elements("effect"))
                     {
                         b.Files.Add((string)e.Attribute("filePath") ?? "");
-                        b.Percents.Add((int?)e.Attribute("percent") ?? 0);
+                        b.Percents.Add(Ms2.Formats.World.ReservedWords.Atoi((string)e.Attribute("percent") ?? ""));
                     }
                     blocks.Add(b);
                 }
