@@ -197,7 +197,11 @@ It is run by hand and is not part of the gate: these are times, so they need a q
 | `windows.worst01` | 5.47-6.84 | 6.22-7.48 | 2.68-3.54 |
 
 - With each run held to the limits of the others, none of 59 values was over. A single round is over its limit now and then (4 of 177), which is why a run needs three.
-- On the RTX 3060 with all cores, a loss made on purpose (1.5 ms in every 20th frame) was over the limits of `bosshits` (both) and `mobs100.worst1`. It was not over `windows.worst1` (2.91, limit 2.98): the opens themselves are slower than the frames that waited. There a loss shows when it is in the opens. The six-core and Radeon limits were not tried with a loss.
+- **What was tried with a loss made on purpose: one run, on the RTX 3060 with all cores** (1.5 ms in every 20th frame). Both limits of `bosshits` and the one of `mobs100` were exceeded. **`windows` missed it** (2.91, limit 2.98): the opens are slower than the frames that waited, and hide them. **The six-core and the Radeon limits have not been tried with a loss.**
+- What the limits should catch, calculated by adding a loss to the frame times in the logs of the baseline's runs (for the loss that was tried, the measured values of `bosshits` and `mobs100` lie inside the calculated ones):
+  - 1 ms in every 20th frame: both `worst1` limits of `bosshits` and `mobs100` on the RTX 3060 with all cores. With six cores none for certain. On the Radeon five of the eight, if the loss is in the drawing.
+  - 2 ms in every 20th frame: every limit but the Radeon's `town50.worst1`, which needs 3 ms.
+  - `windows`: 1 ms in the frames in which a window opens or closes and the ones after them, on all three.
 - On the Radeon the median frame is 7 to 18 ms against 1 to 2 ms on the RTX 3060, so the GPU sets it. A loss on the main thread should stay hidden there until it is longer than the GPU's frame: those limits are for the drawing, the RTX 3060's for the main thread.
 - The values without a limit have two causes. In `town50` the slow frames are the game's own and the same ones in every run: another player's skill cast (131 of 425 of them take over 5 ms, the slowest about 20 ms), and their length varies. In the other cases some frames are slow in one round and not in the next.
 
