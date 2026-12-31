@@ -472,7 +472,7 @@ public sealed partial class EquipApplier
                 if (part.Type != "nif" || string.IsNullOrEmpty(part.FilePath)) continue;
                 if (Ms2.Formats.World.EffectLod.PartSkipped(part.LodSkipLevel, Ms2.Formats.World.EffectLod.Step)) continue;
                 string entry = Ui.EffectNif.EntryOf(part.FilePath), key = "fx:" + entry;
-                if (!p.Listed.Add(key) || Ui.EffectNif.Kept(packs, entry) || !packs.Exists(Ui.EffectNif.EffectArchive, entry)) continue;
+                if (!p.Listed.Add(key) || Ui.EffectNif.Ready(mb, packs, entry) || !packs.Exists(Ui.EffectNif.EffectArchive, entry)) continue;
                 if (!gearModels.TryGetValue(key, out var m)) gearModels[key] = m = new GearModel { Key = key, FxEntry = entry };
                 Ref(p, m);
             }

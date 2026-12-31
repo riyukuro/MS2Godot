@@ -34,6 +34,21 @@ public static partial class EffectNif
     /// <summary>Whether <see cref="Build"/> of the entry reads no file (its model and its particle scene are kept). Main thread.</summary>
     public static bool Kept(PackSet packs, string entry) => NifCache.HasModel(packs, ModelKey(entry)) && NifCache.HasModel(packs, ParticlesKey(entry));
 
+    /// <summary><see cref="Kept"/>, and the textures its first mesh particle loads are kept too: the entry needs no worker. Main thread.</summary>
+    public static bool Ready(ModelBuilder builder, PackSet packs, string entry)
+    {
+        if (!NifCache.HasModel(packs, ModelKey(entry)) || NifCache.Peek<ParticleScene>(packs, ParticlesKey(entry)) is not { } ps) return false;
+        foreach (var key in CloneKeys(builder, ps)) if (!NifCache.HasTexture(packs, key)) return false;
+        return true;
+    }
+
+    /// <summary>The <see cref="NifCache"/> keys of the textures the scene's mesh-particle clones load, by the builder's order.</summary>
+    static IEnumerable<string> CloneKeys(ModelBuilder builder, ParticleScene ps)
+    {
+        foreach (var n in ps.CloneTextures)
+            if (builder.FindTexture(n, false, null) is { Entry: not null } at) yield return builder.TextureKey(at.Archive, at.Entry);
+    }
+
     /// <summary>A kept entry's model and the table of its meshes, null when it is not kept (main thread).</summary>
     internal static (ModelData Md, BuilderMeshes Meshes)? MeshesOf(ModelBuilder builder, PackSet packs, string entry) =>
         NifCache.Peek<Parts>(packs, ModelKey(entry)) is { } p && p.Spec == builder.Spec ? (p.Md, p.Meshes) : null;
@@ -71,9 +86,7 @@ public static partial class EffectNif
         Find(ModelBuilder.EffectDir(entry));      // the model's names by the effect texture lookup (ModelBuilder.BuildEffect)
         if (a.Particles.Scene != null) Net.EffectPreload.TextureNames(a.Particles.Scene, names);
         Find(null);                               // the systems' by the builder's order (EffectInstance)
-        if (a.Particles.Scene != null) Net.EffectPreload.TextureNames(a.Particles.Scene, names, masters: true);
-        foreach (var n in names)
-            if (builder.FindTexture(n, false, null) is { Entry: not null } at) a.Later.Add(builder.TextureKey(at.Archive, at.Entry));
+        a.Later.UnionWith(CloneKeys(builder, a.Particles));
         ModelBuilder.ReadyShaders(md, plain: true, baked: false);
         Net.EffectInstance.ReadyShaders(a.Particles.Scene);
         return a;
