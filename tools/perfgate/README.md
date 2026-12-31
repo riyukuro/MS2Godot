@@ -113,7 +113,7 @@ The baseline is built from several runs (`PerfGate baseline OUT RUN...`). A coun
 | Kind | Floor |
 |---|---|
 | bytes | 2% or 16 KB |
-| bytes per frame (idle windows) | 5% or 8 KB |
+| bytes per frame (300-frame windows, main thread) | 5% or 64 B |
 | bytes per effect frame | 5% or 8 B |
 | objects, nodes, the remotes spawn's wrappers | 3% or 16 |
 | kept objects: first opens, and each dialog's first repeat (`open.<dialog>.repeat1.kept_objects`) | 3% or 64 |

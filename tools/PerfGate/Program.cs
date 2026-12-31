@@ -268,7 +268,7 @@ static double Median(IEnumerable<double> v) { var a = v.OrderBy(x => x).ToArray(
 static bool IsWrapperCount(string name) => name.EndsWith("wrappers_per_frame") || name.Contains("finalized_") && name.EndsWith("_per_frame") || name.EndsWith(".wrappers_kept");
 
 static (double Rel, double Abs) CountTolerance(string name) =>
-    name.EndsWith("bytes_per_frame") ? (0.05, 8192)   // the idle windows: ±10 KB a frame run to run
+    name.EndsWith("bytes_per_frame") ? (0.05, 64)   // the 300-frame windows: one more small allocation in every frame must fail; their own scatter (up to 110) is in the baseline's
     : name.EndsWith("wrappers_per_frame") || name.Contains("finalized_") && name.EndsWith("_per_frame") ? (0.05, 0.1)   // wrappers a frame: one more a frame on top of the rest must fail (a leak per call is that size)
     : name.EndsWith(".wrappers_kept") ? (0.05, 16)   // an open's
     : name.EndsWith("bytes") ? (0.02, 16384)
@@ -350,13 +350,16 @@ static JsonObject WithReasons(JsonObject made, string oldPath)
 
 static bool Names(string pattern, string name) => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(pattern, name, ignoreCase: false);
 
+static string ReasonFor(JsonObject reasons, string name) =>
+    reasons?.Where(r => Names(r.Key, name)).Select(r => (string)r.Value).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
+
 // The limits that went up by more than their own tolerance, and why. A smaller rise needs no reason (it can be the runs'
 // scatter), but it is listed: every renewal may add one, and only the list shows a row that climbs. So are the rows the new
 // baseline no longer has, which nothing checks from then on.
 static int Raised(JsonObject old, JsonObject made)
 {
     if (old["metrics"] is not JsonObject om || made["metrics"] is not JsonObject nm) throw new GateError("a baseline has no metrics");
-    var reasons = made["reasons"] as JsonObject ?? new JsonObject();
+    var reasons = made["reasons"] as JsonObject;
     int raised = 0, bare = 0;
     var small = new List<string>();
     foreach (var (name, row) in nm)
@@ -370,7 +373,7 @@ static int Raised(JsonObject old, JsonObject made)
             continue;
         }
         raised++;
-        string why = reasons.Where(r => Names(r.Key, name)).Select(r => (string)r.Value).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
+        string why = ReasonFor(reasons, name);
         if (why == null) bare++;
         Console.WriteLine($"{(why == null ? "FAIL" : "raised")} {name}: limit {a:0.##} -> {b:0.##}: {why ?? "no reason in the file"}");
     }
@@ -453,7 +456,12 @@ static int Compare(JsonObject baseline, JsonObject runFile)
         {
             checkedN++;
             double worst = v.Max(), lim = b["limit"].GetValue<double>(), bmax = b["max"].GetValue<double>();
-            if (worst > lim) { Console.WriteLine($"FAIL {name}: {worst:0.##} > limit {lim:0.##} (baseline max {bmax:0.##})"); fails++; }
+            if (worst > lim)
+            {
+                string why = ReasonFor(baseline["reasons"] as JsonObject, name);
+                Console.WriteLine($"FAIL {name}: {worst:0.##} > limit {lim:0.##} (baseline max {bmax:0.##}){(why == null ? "" : $"; the limit's reason: {why}")}");
+                fails++;
+            }
             else if (bmax > 0 && worst < b["min"].GetValue<double>() * 0.9 - CountTolerance(name).Abs)
                 notes.Add($"note {name}: {worst:0.##}, baseline {b["min"]}..{bmax:0.##} (lower: a baseline update may be due)");
         }
@@ -475,6 +483,9 @@ static int Compare(JsonObject baseline, JsonObject runFile)
     if (Environment.GetEnvironmentVariable("PERFGATE_TIMES") == "1") foreach (var t in times) Console.WriteLine(t);
     else Console.WriteLine($"perfgate: {times.Count} metrics recorded only, not checked (times and the rest IsTime lists; PERFGATE_TIMES=1 prints them)");
     Console.WriteLine(fails == 0 ? $"perfgate: OK, {checkedN} count metrics within their limits" : $"perfgate: FAIL, {fails} of {checkedN} count metrics past their limits");
+    if (fails > 0)
+        Console.WriteLine("perfgate: what a row counts is in tools/perfgate/README.md; a run with MS2_PERF_GATE_DUMP=1 prints what each window allocated by type. "
+            + "If the change cannot have done it, run the gate on origin/main too: red there as well means the baseline is out of date");
     return fails == 0 ? 0 : 1;
 }
 

@@ -90,7 +90,7 @@
     "buffs.install.main_bytes_per_frame": {
       "min": 521,
       "max": 521.9,
-      "limit": 8715
+      "limit": 587
     },
     "buffs.install.nodes": {
       "min": 10,
@@ -180,7 +180,7 @@
     "buffs.session.main_bytes_per_frame": {
       "min": 521,
       "max": 522.3,
-      "limit": 8716
+      "limit": 588
     },
     "buffs.session.nodes": {
       "min": 10,
@@ -270,7 +270,7 @@
     "char_stats.install.main_bytes_per_frame": {
       "min": 3328.5,
       "max": 3391,
-      "limit": 11646
+      "limit": 3624
     },
     "char_stats.install.nodes": {
       "min": 5,
@@ -360,7 +360,7 @@
     "char_stats.session.main_bytes_per_frame": {
       "min": 3328.9,
       "max": 3384.4,
-      "limit": 11632
+      "limit": 3610
     },
     "char_stats.session.nodes": {
       "min": 5,
@@ -450,7 +450,7 @@
     "char_tab.install.main_bytes_per_frame": {
       "min": 1431.1,
       "max": 1442.5,
-      "limit": 9646
+      "limit": 1527
     },
     "char_tab.install.nodes": {
       "min": -15,
@@ -540,7 +540,7 @@
     "char_tab.session.main_bytes_per_frame": {
       "min": 1428.9,
       "max": 1441.7,
-      "limit": 9647
+      "limit": 1527
     },
     "char_tab.session.nodes": {
       "min": -15,
@@ -1740,7 +1740,7 @@
     "hover.install.main_bytes_per_frame": {
       "min": 26129.7,
       "max": 26214.3,
-      "limit": 34491
+      "limit": 27610
     },
     "hover.install.nodes": {
       "min": 18,
@@ -1830,7 +1830,7 @@
     "hover.session.main_bytes_per_frame": {
       "min": 25931.2,
       "max": 26296.9,
-      "limit": 34855
+      "limit": 27978
     },
     "hover.session.nodes": {
       "min": 18,
@@ -2070,7 +2070,7 @@
     "idle.install.main_bytes_per_frame": {
       "min": 218.1,
       "max": 229.3,
-      "limit": 8433
+      "limit": 305
     },
     "idle.install.nodes": {
       "min": 0,
@@ -2160,7 +2160,7 @@
     "idle.session.main_bytes_per_frame": {
       "min": 218.1,
       "max": 232.8,
-      "limit": 8440
+      "limit": 312
     },
     "idle.session.nodes": {
       "min": 0,
@@ -2250,7 +2250,7 @@
     "idle_3_open.install.main_bytes_per_frame": {
       "min": 200,
       "max": 201.5,
-      "limit": 8395
+      "limit": 267
     },
     "idle_3_open.install.nodes": {
       "min": 0,
@@ -2340,7 +2340,7 @@
     "idle_3_open.session.main_bytes_per_frame": {
       "min": 199.7,
       "max": 201.9,
-      "limit": 8397
+      "limit": 269
     },
     "idle_3_open.session.nodes": {
       "min": 0,
@@ -2430,7 +2430,7 @@
     "idle_live.install.main_bytes_per_frame": {
       "min": 2360.5,
       "max": 2361.7,
-      "limit": 10555
+      "limit": 2481
     },
     "idle_live.install.nodes": {
       "min": 0,
@@ -2520,7 +2520,7 @@
     "idle_live.session.main_bytes_per_frame": {
       "min": 2335.4,
       "max": 2365.8,
-      "limit": 10589
+      "limit": 2515
     },
     "idle_live.session.nodes": {
       "min": 0,
@@ -2610,7 +2610,7 @@
     "killcast.install.main_bytes_per_frame": {
       "min": 472.1,
       "max": 473.7,
-      "limit": 8668
+      "limit": 540
     },
     "killcast.install.nodes": {
       "min": 5,
@@ -2700,7 +2700,7 @@
     "killcast.session.main_bytes_per_frame": {
       "min": 472.1,
       "max": 473.3,
-      "limit": 8667
+      "limit": 539
     },
     "killcast.session.nodes": {
       "min": 5,
@@ -2790,7 +2790,7 @@
     "move.install.main_bytes_per_frame": {
       "min": 859.5,
       "max": 861.9,
-      "limit": 9057
+      "limit": 929
     },
     "move.install.nodes": {
       "min": 10,
@@ -2880,7 +2880,7 @@
     "move.session.main_bytes_per_frame": {
       "min": 859.5,
       "max": 969.3,
-      "limit": 9272
+      "limit": 1144
     },
     "move.session.nodes": {
       "min": 10,
@@ -4700,7 +4700,7 @@
     "remotes.install.main_bytes_per_frame": {
       "min": 5161.3,
       "max": 5163.5,
-      "limit": 13358
+      "limit": 5424
     },
     "remotes.install.nodes": {
       "min": 168,
@@ -4790,7 +4790,7 @@
     "remotes.session.main_bytes_per_frame": {
       "min": 5160.4,
       "max": 5162.9,
-      "limit": 13358
+      "limit": 5424
     },
     "remotes.session.nodes": {
       "min": 168,
@@ -5060,7 +5060,7 @@
     "skill_raise.install.main_bytes_per_frame": {
       "min": 2113.3,
       "max": 2115.1,
-      "limit": 10309
+      "limit": 2223
     },
     "skill_raise.install.nodes": {
       "min": 15,
@@ -5150,7 +5150,7 @@
     "skill_raise.session.main_bytes_per_frame": {
       "min": 2113.4,
       "max": 2115.8,
-      "limit": 10311
+      "limit": 2224
     },
     "skill_raise.session.nodes": {
       "min": 15,
@@ -5240,7 +5240,7 @@
     "skill_rank.install.main_bytes_per_frame": {
       "min": 1741.9,
       "max": 1744.6,
-      "limit": 9940
+      "limit": 1835
     },
     "skill_rank.install.nodes": {
       "min": 1,
@@ -5330,7 +5330,7 @@
     "skill_rank.session.main_bytes_per_frame": {
       "min": 1741.5,
       "max": 1743.8,
-      "limit": 9939
+      "limit": 1834
     },
     "skill_rank.session.nodes": {
       "min": 1,
@@ -5420,7 +5420,7 @@
     "target.install.main_bytes_per_frame": {
       "min": 464.4,
       "max": 465.2,
-      "limit": 8658
+      "limit": 530
     },
     "target.install.nodes": {
       "min": -10,
@@ -5510,7 +5510,7 @@
     "target.session.main_bytes_per_frame": {
       "min": 464.4,
       "max": 466.5,
-      "limit": 8661
+      "limit": 533
     },
     "target.session.nodes": {
       "min": -10,

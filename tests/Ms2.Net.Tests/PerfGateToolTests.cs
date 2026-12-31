@@ -174,6 +174,38 @@ public class PerfGateToolTests
         Assert.That(said, Does.Contain("a run without b"));
     }
 
+    // a run of the gate with one row; the windows' values are of a real run
+    string GateRun(string name, string row, double value)
+    {
+        File.WriteAllText(At(name), $$"""{ "inputs": { "a": "b" }, "metrics": { "{{row}}": [{{value.ToString(CultureInfo.InvariantCulture)}}] } }""");
+        return At(name);
+    }
+
+    [TestCase("idle.session.main_bytes_per_frame", 218.1, 88)]     // a closure and its delegate, once a frame
+    [TestCase("remotes.session.main_bytes_per_frame", 5160.4, 20 * 24)]   // a boxed number for each of the 20 players
+    public void OneMoreAllocationAFrameIsOverTheLimit(string row, double bytes, double more)
+    {
+        var (exit, said) = Tool("baseline", At("base.json"), GateRun("r1.json", row, bytes), GateRun("r2.json", row, bytes + 4));
+        Assert.That(exit, Is.Zero, said);
+        (exit, said) = Tool("compare", At("base.json"), GateRun("scatter.json", row, bytes + 30));
+        Assert.That(exit, Is.Zero, said);
+        (exit, said) = Tool("compare", At("base.json"), GateRun("loss.json", row, bytes + more));
+        Assert.That(exit, Is.EqualTo(1), said);
+        Assert.That(said, Does.Contain("FAIL " + row));
+    }
+
+    [Test]
+    public void AFailedRowSaysWhyItsLimitIsHighAndWhereToLook()
+    {
+        File.WriteAllText(At("base.json"), """{ "inputs": { "a": "b" }, "reasons": { "w.*": "the new window" }, "metrics": { "w.gc0": { "min": 1, "max": 1, "limit": 3 } } }""");
+        var (exit, said) = Tool("compare", At("base.json"), GateRun("loss.json", "w.gc0", 4));
+        Assert.That(exit, Is.EqualTo(1), said);
+        Assert.That(said, Does.Contain("FAIL w.gc0: 4 > limit 3 (baseline max 1); the limit's reason: the new window").And.Contain("MS2_PERF_GATE_DUMP=1"));
+        (exit, said) = Tool("compare", At("base.json"), GateRun("good.json", "w.gc0", 3));
+        Assert.That(exit, Is.Zero, said);
+        Assert.That(said, Does.Not.Contain("MS2_PERF_GATE_DUMP"));
+    }
+
     [Test]
     public void SmallRisesAndRowsGoneAreListed()
     {
