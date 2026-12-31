@@ -16,7 +16,9 @@ namespace Ms2Godot.Tests;
 /// picture. <c>-- --out DIR</c> gets a picture per page. Quits with 1 when a line stands on another height, more than a pixel aside, or
 /// when more than a twentieth of its box differs clearly. A line with letters the font lacks has to be as wide and as high only: a movie's
 /// stands lower. <c>--part letters</c>: only the letters another font gives (<see cref="Letters"/>); <c>--part wrapped</c>: only
-/// the centred and right-aligned texts of several lines (<see cref="Wrapped"/>).
+/// the centred and right-aligned texts of several lines (<see cref="Wrapped"/>); <c>--texts N</c>: these with N of the game's own
+/// texts too, in the client's language. These are counted, not failed: a text that ends just at the field's edge breaks at another word in
+/// a movie, which wraps with the engine's own widths.
 /// </summary>
 public partial class NativeTextLineCheck : Node2D
 {
@@ -99,6 +101,15 @@ public partial class NativeTextLineCheck : Node2D
         foreach (float zoom in new[] { 1f, 1.5f, 2f })
             foreach (string font in new[] { "$Font_SD_Neo_1", "$Font_SD_Neo_3" })
                 await Wrapped(rt, scope, assets, zoom, font);
+        if (int.TryParse(Arg("--texts"), out int own))
+        {
+            var texts = GameTexts(assets, own);
+            GD.Print($"native text line: {texts.Length} of the game's texts, {texts.Count(t => t.Contains('<'))} with tags");
+            foreach (float zoom in new[] { 1f, 1.5f })
+                foreach (string font in new[] { "$Font_SD_Neo_1", "$Font_SD_Neo_3" })
+                    foreach (var page in texts.Chunk((int)(1080 / (130 * zoom)) * (int)(1920 / ((W + 10) * 2 * zoom)) / 6 * 6))
+                        await Wrapped(rt, scope, assets, zoom, font, page);
+        }
         if (Arg("--part") == "wrapped") return;
         foreach (int text in new[] { 100, 150 })
             foreach (float zoom in new[] { 1f, 1.5f, 2f })
@@ -369,9 +380,9 @@ public partial class NativeTextLineCheck : Node2D
     /// The engine rounds the advances along a whole paragraph, so a later line is not as wide in it as by itself, which is how the
     /// field measures it.
     /// </summary>
-    async Task Wrapped(Runtime rt, UiScope scope, UiAssets assets, float zoom, string font)
+    async Task Wrapped(Runtime rt, UiScope scope, UiAssets assets, float zoom, string font, string[] texts = null)
     {
-        const float High = 62, Row = 70;
+        float High = texts == null ? 62 : 122, Row = High + 8;
         var hold = new Node2D { Scale = new Vector2(zoom, zoom) };
         AddChild(hold);
         var painter = new TextPainter(assets);
@@ -380,9 +391,9 @@ public partial class NativeTextLineCheck : Node2D
         int rows = (int)(1080 / (Row * zoom)), columns = (int)(1920 / ((W + 10) * 2 * zoom)), n = 0;
         foreach (float size in new[] { 12f, 14f, 15f })
             foreach (string align in new[] { "center", "right" })
-                for (int from = 0; from < 4 && n < rows * columns; from++, n++)
+                for (int from = 0; from < (texts == null ? 4 : rows * columns / 6) && n < rows * columns; from++, n++)
                 {
-                    string line = string.Join(' ', words.Skip(from * 3).Take(13));
+                    string line = texts != null ? texts[n % texts.Length] : string.Join(' ', words.Skip(from * 3).Take(13));
                     var def = new JsonObject { ["fontClass"] = font, ["size"] = (double)size, ["color"] = "#ffe0a0ff", ["align"] = align,
                         ["initial"] = "", ["multiline"] = true, ["wordWrap"] = true, ["html"] = true, ["readOnly"] = true };
                     var at = new Vector2(n / rows * (W + 10) * 2, n % rows * Row + 2);
@@ -417,11 +428,21 @@ public partial class NativeTextLineCheck : Node2D
             // a letter or two on the border between two parts of a pixel may take the other one; a line that is aside differs by hundreds
             if (apart <= 40 && Ink(v, b.Size).Size.X > 0) continue;
             aside++;
-            fails.Add($"{name}: {apart} pixels differ, the movie's text covers {Ink(u, a.Size)}, ours {Ink(v, b.Size)}");
+            string differs = $"{name}: {apart} pixels differ, the movie's text covers {Ink(u, a.Size)}, ours {Ink(v, b.Size)}";
+            if (texts == null) fails.Add(differs);
+            else GD.Print($"native text line: {differs}");
         }
         GD.Print($"native text line: {cells.Count} texts of several lines, {font}, window {zoom * 100:0} %: {aside} differ, at most {most} pixels");
         RemoveChild(hold);
         hold.QueueFree();
+    }
+
+    /// <summary>Texts of the game that need more than one line of the field, taken evenly from all of them.</summary>
+    static string[] GameTexts(UiAssets assets, int count)
+    {
+        var all = new Ms2.Formats.World.GameStrings(assets.Packs, assets.Language).CommonTables().Common.OrderBy(r => r.Key, StringComparer.Ordinal)
+            .Select(r => r.Value).Where(t => t is { Length: > 40 and < 160 } && t.Count(c => c == '\n') < 3 && !t.Contains("<img", StringComparison.OrdinalIgnoreCase)).Distinct().ToArray();
+        return all.Length <= count ? all : Enumerable.Range(0, count).Select(i => all[(long)i * all.Length / count]).ToArray();
     }
 
     static Rect2I Ink(byte[] p, Vector2I size)
