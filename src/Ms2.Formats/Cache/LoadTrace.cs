@@ -14,6 +14,7 @@ namespace Ms2.Formats.Cache;
 /// for each step on the thread that does it:
 /// <code>start us  wall us  thread CPU us  thread  main 0/1  step  bytes in  bytes out  allocated bytes  name</code>
 /// Steps inside others are rows of their own: what a step took alone is its time without the rows inside it on the same thread.
+/// A step another thread ended than began it (a table read ahead) has no processor time and no allocated bytes: both are a thread's own counts.
 /// Off, a step costs the test of a static field.
 /// </summary>
 public static class LoadTrace
@@ -65,6 +66,7 @@ public static class LoadTrace
     {
         readonly string step, name;
         readonly long at, cpu, alloc, bytesIn;
+        readonly int thread;
         /// <summary>The bytes the step gave.</summary>
         public long Out;
 
@@ -72,6 +74,7 @@ public static class LoadTrace
         {
             (this.step, this.name, this.bytesIn) = (step, name, bytesIn);
             Out = 0;
+            thread = Environment.CurrentManagedThreadId;
             alloc = GC.GetAllocatedBytesForCurrentThread();
             cpu = ThreadCpu();
             at = Stopwatch.GetTimestamp();
@@ -81,10 +84,13 @@ public static class LoadTrace
         {
             if (step == null) return;
             long end = Stopwatch.GetTimestamp();
+            int ender = Environment.CurrentManagedThreadId;
+            bool same = ender == thread;
             Add(new Row
             {
-                At = at, Wall = end - at, Cpu = ThreadCpu() - cpu, In = bytesIn, Out = Out, Alloc = GC.GetAllocatedBytesForCurrentThread() - alloc,
-                Thread = Environment.CurrentManagedThreadId, Step = step, Name = name,
+                At = at, Wall = end - at, Cpu = same ? ThreadCpu() - cpu : 0, In = bytesIn, Out = Out,
+                Alloc = same ? GC.GetAllocatedBytesForCurrentThread() - alloc : 0,
+                Thread = ender, Step = step, Name = name,
             });
         }
     }
