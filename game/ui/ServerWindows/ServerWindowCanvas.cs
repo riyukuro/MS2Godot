@@ -48,8 +48,11 @@ public sealed partial class ServerWindowCanvas : PlacedCanvas, IServerWindowInk
         Title(p);
         Rests(p, Press);
         AskStretched(p, Tab, ServerWindow.TabWidth / TabOwnWidth, part: tabParts);
-        AskStretched(p, DropDown, ServerWindow.ColumnWidth / 2 / DropDownWide);
-        AskStretched(p, ListRow, ServerWindow.ColumnWidth / 2 / ListRowWide);
+        foreach (double wide in new[] { ServerWindow.WholeWidth, ServerWindow.BarredWidth })
+        {
+            AskStretched(p, DropDown, wide / 2 / DropDownWide);
+            AskStretched(p, ListRow, wide / 2 / ListRowWide);
+        }
         Only(p, CheckBox, TextField);
         AskSlots(p);
         var sizes = new ServerWindowSizes();
@@ -230,10 +233,10 @@ public sealed partial class ServerWindowCanvas : PlacedCanvas, IServerWindowInk
         var l = v.Under;
         if (b.Ground)
         {
-            Fill(l, 0, 0, ServerWindow.ColumnWidth, b.Height, rowGround);
+            Fill(l, 0, 0, b.W, b.Height, rowGround);
             if (b.Mark)
             {
-                Fill(l, 0, 0, ServerWindow.ColumnWidth, b.Height, marked);
+                Fill(l, 0, 0, b.W, b.Height, marked);
                 Fill(l, 0, 0, 3, b.Height, gold);
             }
         }

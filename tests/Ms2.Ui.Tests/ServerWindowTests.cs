@@ -407,7 +407,7 @@ public class ServerWindowTests
         var r = new Rig(false, Absurd());
         foreach (var b in r.Column.Blocks)
             foreach (var p in b.Pieces)
-                Assert.That(p.X >= 0 && p.Y >= -0.01 && p.X + p.W <= ServerWindow.ColumnWidth + 0.01 && p.Y + p.H <= b.Height + 0.01, Is.True, $"{p.Kind} of {b.Part}/{b.Row}: {p}");
+                Assert.That(p.X >= 0 && p.Y >= -0.01 && p.X + p.W <= r.Pc.ColumnWidth + 0.01 && p.Y + p.H <= b.Height + 0.01, Is.True, $"{p.Kind} of {b.Part}/{b.Row}: {p}");
         Assert.That(r.Pc.Height, Is.LessThanOrEqualTo(ServerWindow.MostH));
     }
 
@@ -478,6 +478,25 @@ public class ServerWindowTests
             Assert.That(line.Box.Y >= card.Box.Y && line.Box.Bottom <= card.Box.Bottom && line.Box.X >= card.Box.X && line.Box.Right <= card.Box.Right, Is.True, line.Name);
         r.Option("c", 0);
         Assert.That(r.Value("c"), Is.EqualTo(0));
+    }
+
+    /// <summary>A column that does not scroll has as much room right of it as left; one that does leaves room for the bar, and keeps it.</summary>
+    [Test, GameData]
+    public void AColumnThatDoesNotScrollStandsInTheMiddle()
+    {
+        var r = new Rig(false, $$"""
+            {"title":"T","parts":[{"part":"list","id":"l","rows":[{"id":"a","title":"A","button":{"id":"b","text":"Get"} },{"id":"b","title":"B"}]},{"part":"text","id":"t","text":"{{string.Join("\\n", Enumerable.Repeat("Line", 12))}}"},
+             {"part":"choice","id":"c","value":"o0","options":[{{string.Join(',', Enumerable.Range(0, 12).Select(i => $$"""{"id":"o{{i}}","text":"Option {{i}}"}"""))}}]}]}
+            """);
+        double Right() => ServerWindow.W - r.Pc.List.X - r.Column.Blocks.Max(b => b.X + b.W);
+        double Button() => r.Column.Blocks.SelectMany(b => b.Pieces).First(p => p.Kind == ServerPieceKind.Button).X;
+        Assert.That((r.Pc.List.X, Right(), r.Pc.List.Width), Is.EqualTo((ServerWindow.Edge, ServerWindow.Edge, ServerWindow.WholeWidth)), "as much room on both sides");
+        r.Field("c");
+        double beside = Button();
+        Assert.That(r.Column.Height, Is.GreaterThan(r.Pc.List.Height), "the open list makes it scroll");
+        Assert.That(Right(), Is.EqualTo(ServerWindow.Edge + ServerWindow.BarWidth + 4), "beside the bar");
+        r.Field("c");
+        Assert.That(Button(), Is.EqualTo(beside), "and there it stays");
     }
 
     /// <summary>A window that obeys every rule of the page and means ill: what stands at a limit, does not exist, or is as wide, as long or
@@ -583,7 +602,7 @@ public class ServerWindowTests
                 r.View.ShowTab(t);
                 r.Tick();
                 r.Hand.Page?.Settle();
-                double wide = phone ? double.MaxValue : ServerWindow.ColumnWidth;
+                double wide = phone ? double.MaxValue : r.Pc.ColumnWidth;
                 foreach (var b in r.Column.Blocks)
                     foreach (var p in b.Pieces)
                         if (!(p.X >= 0 && p.Y >= -.01 && p.W >= 0 && p.H >= 0 && p.X + p.W <= wide + .01 && p.Y + p.H <= b.Height + .01)) Assert.Fail($"window {i}: {p.Kind} of {b.Part}/{b.Row}: {p}\n{json}");

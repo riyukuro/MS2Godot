@@ -13,7 +13,9 @@ public sealed class ServerWindow : PlacedWindow
 {
     public const double W = 520, LeastH = 190, MostH = 560, Edge = 21, FieldX = 7, FieldY = 39.1, FieldWidth = W - 2 * FieldX;
     public const double CloseX = W - 35, CloseY = 6, TabY = 48, TabWidth = 149, TabHeight = 32, FootSpace = 12;
-    public const double BarWidth = 24, BarArrow = 25, ColumnWidth = W - 2 * Edge - BarWidth - 4, LinePad = 8;
+    public const double BarWidth = 24, BarArrow = 25, LinePad = 8;
+    /// <summary>The column's width: between the window's edges, and beside the bar when it scrolls.</summary>
+    public const double WholeWidth = W - 2 * Edge, BarredWidth = WholeWidth - BarWidth - 4;
     /// <summary>The knob of a number's track.</summary>
     public const double Knob = 14;
     // the places of a block's pieces: more than one block can have
@@ -33,6 +35,10 @@ public sealed class ServerWindow : PlacedWindow
 
     public ServerWindowView View { get; }
     public ServerWindowColumn Column { get; }
+    /// <summary>The width the column has now.</summary>
+    public double ColumnWidth => barred ? BarredWidth : WholeWidth;
+    // once it needed the bar it keeps the room for it, or a list that opens and closes would move the buttons each time
+    bool barred;
     public RowList List => Lists[0];
     public IReadOnlyList<ServerPiece> Foot { get; private set; } = [];
     /// <summary>The client's own line over the foot: its top and height, 0 without one.</summary>
@@ -51,7 +57,7 @@ public sealed class ServerWindow : PlacedWindow
         view.Ticked = Ticked;
         view.Back = Back;
         List.Bar.MinThumb = 20;
-        List.Place(Edge, TabY, ColumnWidth, LeastH - TabY);
+        List.Place(Edge, TabY, WholeWidth, LeastH - TabY);
     }
 
     public override double Width => W;
@@ -71,8 +77,7 @@ public sealed class ServerWindow : PlacedWindow
 
     void Moved(bool other)
     {
-        if (other) page = new();
-        bool moved = Column.Place(View, ColumnWidth);
+        if (other) (page, barred) = (new(), false);
         var layout = Column.Layout;
         Foot = View.Held == null ? [] : layout.Buttons(View.Held, View.Names, WindowDescription.FootName, View.Foot, W - 2 * Edge);
 
@@ -80,6 +85,13 @@ public sealed class ServerWindow : PlacedWindow
         if (Foot.Count > 0) low += Column.Sizes.Button + 8;
         double warning = View.Warning.Length == 0 ? 0 : layout.TextHeight(View.Warning, ServerInk.Small, W - 2 * Edge);
         if (warning > 0) low += warning + 6;
+        bool moved = Column.Place(View, ColumnWidth);
+        if (!barred && top + Column.Height + 4 + low > MostH)
+        {
+            barred = true;
+            Column.Place(View, ColumnWidth);
+            moved = true;
+        }
         double least = opened == View.Held ? height : LeastH;
         height = Math.Clamp(Math.Ceiling((top + Column.Height + 4 + low) / Step) * Step, least, MostH);
         FootY = height - FootSpace - Column.Sizes.Button;
