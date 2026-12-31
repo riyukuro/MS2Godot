@@ -78,54 +78,13 @@ public class ModelCheckTests
         Assert.That(read, Is.GreaterThan(files.Count * 2));
     }
 
-    /// <summary>A model of nodes; each holds the ones named.</summary>
-    static byte[] Nodes(int count, Func<int, int[]> children)
-    {
-        using var m = new MemoryStream();
-        using var w = new BinaryWriter(m);
-        w.Write(Encoding.ASCII.GetBytes("Gamebryo File Format, Version 20.6.5.0\n"));
-        w.Write(0x14060500u);
-        w.Write((byte)1);
-        w.Write(0u);
-        w.Write(count);
-        w.Write((ushort)1);
-        w.Write(6);
-        w.Write(Encoding.ASCII.GetBytes("NiNode"));
-        for (int i = 0; i < count; i++) w.Write((ushort)0);
-        for (int i = 0; i < count; i++) w.Write(82 + 4 * children(i).Length);
-        w.Write(1);
-        w.Write(4);
-        w.Write(4);
-        w.Write(Encoding.ASCII.GetBytes("node"));
-        w.Write(0);
-        for (int i = 0; i < count; i++)
-        {
-            w.Write(0);                                 // name
-            w.Write(0);                                 // extra data
-            w.Write(-1);                                // controller
-            w.Write((ushort)14);
-            for (int k = 0; k < 3; k++) w.Write(0f);
-            for (int k = 0; k < 9; k++) w.Write(k % 4 == 0 ? 1f : 0f);
-            w.Write(1f);
-            w.Write(0);                                 // properties
-            w.Write(-1);                                // collision
-            var held = children(i);
-            w.Write(held.Length);
-            foreach (int c in held) w.Write(c);
-            w.Write(0);                                 // effects
-        }
-        w.Write(1);
-        w.Write(0);
-        return m.ToArray();
-    }
-
     static void Check(byte[] b) => ServerPackRules.CheckContent("a.nif", b, new NifSpec(NifEnv.NifXml()));
 
     /// <summary>The deepest model that is let in is read on a stack half as large as the smallest one a system gives a thread of the game.</summary>
     [Test]
     public void The_deepest_model_needs_little_stack()
     {
-        byte[] b = Nodes(NifGraph.MaxDepth, i => i + 1 < NifGraph.MaxDepth ? [i + 1] : []);
+        byte[] b = PackFolder.Nodes(NifGraph.MaxDepth, i => i + 1 < NifGraph.MaxDepth ? [i + 1] : []);
         Exception fault = null;
         var t = new Thread(() => { try { Check(b); } catch (Exception e) { fault = e; } }, 512 << 10);
         t.Start();
@@ -137,20 +96,20 @@ public class ModelCheckTests
     public void Blocks_that_hold_each_other_without_end_are_refused()
     {
         void Refused(byte[] b, string why) => Assert.That(() => Check(b), Throws.TypeOf<ServerPackException>().With.Message.Contains(why));
-        Refused(Nodes(NifGraph.MaxDepth + 1, i => i < NifGraph.MaxDepth ? [i + 1] : []), "129 deep");
-        Refused(Nodes(200_000 / 82, i => i + 1 < 200_000 / 82 ? [i + 1] : []), "deep");
-        Refused(Nodes(3, i => [(i + 1) % 3]), "holds itself");
-        Refused(Nodes(2, i => i == 0 ? [1] : [1]), "holds itself");
-        Refused(Nodes(60, i => i < 59 ? [i + 1, i + 1] : []), "blocks and");
-        Refused(Nodes(2, i => i == 0 ? [2] : []), "names block 2 of 2");
-        Refused(Nodes(2, i => i == 0 ? [-2] : []), "names block -2 of 2");
-        Check(Nodes(2, i => i == 0 ? [1, -1] : []));
+        Refused(PackFolder.Nodes(NifGraph.MaxDepth + 1, i => i < NifGraph.MaxDepth ? [i + 1] : []), "129 deep");
+        Refused(PackFolder.Nodes(200_000 / 82, i => i + 1 < 200_000 / 82 ? [i + 1] : []), "deep");
+        Refused(PackFolder.Nodes(3, i => [(i + 1) % 3]), "holds itself");
+        Refused(PackFolder.Nodes(2, i => i == 0 ? [1] : [1]), "holds itself");
+        Refused(PackFolder.Nodes(60, i => i < 59 ? [i + 1, i + 1] : []), "blocks and");
+        Refused(PackFolder.Nodes(2, i => i == 0 ? [2] : []), "names block 2 of 2");
+        Refused(PackFolder.Nodes(2, i => i == 0 ? [-2] : []), "names block -2 of 2");
+        Check(PackFolder.Nodes(2, i => i == 0 ? [1, -1] : []));
     }
 
     [Test]
     public void A_count_larger_than_the_file_takes_no_memory()
     {
-        byte[] b = Nodes(1, _ => []);
+        byte[] b = PackFolder.Nodes(1, _ => []);
         var spec = new NifSpec(NifEnv.NifXml());
         BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(b.Length - 16), 0x1fffffff);        // the children
         void Read() { try { ModelCheck.Check(spec, "a.nif", b); } catch (InvalidDataException) { return; } Assert.Fail("it was read"); }
