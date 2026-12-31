@@ -114,7 +114,7 @@ public static class ServerPackRules
         {
             fault = KindOf(name) switch
             {
-                Kind.Xml => XmlFault(b),
+                Kind.Xml => XmlFault(b, MapCheck.For(name)),
                 Kind.Model or Kind.Animation => ModelFault(b),
                 Kind.ModelList => b.AsSpan().StartsWith(";Gamebryo KFM File Version "u8) ? null : "it is no model list",
                 Kind.Png => PngFault(b, PictureSide(place ?? name)),
@@ -132,7 +132,7 @@ public static class ServerPackRules
         catch (InvalidDataException e) { throw new ServerPackException($"{name}: {e.Message}", e); }
     }
 
-    static string XmlFault(byte[] b)
+    static string XmlFault(byte[] b, MapCheck map)
     {
         try
         {
@@ -146,6 +146,7 @@ public static class ServerPackRules
                     return "it names another encoding than UTF-8";
                 if (x.NodeType is XmlNodeType.EntityReference or XmlNodeType.DocumentType) return "it has a document type or an entity of its own";
                 if (HasAddress(x.Value)) return "it has a web address in it";
+                if (map != null && x.NodeType == XmlNodeType.Element && map.Fault(x) is { } wild) return wild;
                 if (x.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) texts.Append(x.Value);
                 while (x.MoveToNextAttribute())
                     if (HasAddress(x.Value) || NamesAddress(x.Name) && x.Value.Length > 0) return $"it has a web address in it ({x.Name})";

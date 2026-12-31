@@ -217,6 +217,16 @@ public class ServerPackTests
         yield return Case("a model and no description of models", "nif.xml", f => f.Add("Resource/Model/Item", "a.kfm", ";Gamebryo KFM File Version 2.2.0.0b\n"));
         yield return Case("two faults, the first is told", "server/1.png", f => { for (int i = 1; i < 40; i++) f.Add("Resource/Image", $"server/{i}.png", $"no picture {i}"); });
         yield return Case("a web address", "web address", f => f.Add("Xml", "a.xml", "<a b='http://x'/>"));
+        static string Map(string property, string value, int objects = 1) => "<game><entitySet>" + string.Concat(Enumerable.Repeat(
+            $"<entity id='a' modelName='b'><property name='{property}'><set value='{value}'/></property></entity>", objects)) + "</entitySet></game>";
+        yield return Case("a map of a million objects", "more than 100000 objects", f => f.Add("Resource/Exported", "xblock/a.xblock", Map("Position", "0, 0, 0", 100_001)));
+        yield return Case("a map of a million settings", "settings", f => f.Add("Resource/Exported", "xblock/a.xblock", $"<game><entity id='a'><property name='a'>{string.Concat(Enumerable.Repeat("<set value='1'/>", 500_001))}</property></entity></game>"));
+        foreach (var (property, value) in new[] { ("Position", "0, 1e30, 0"), ("Position", "NaN, 0, 0"), ("Rotation", "0, 0, -Infinity"), ("Scale", "1e9"), ("ShapeDimensions", "1, 1, 1e999"),
+                     ("Range", "1000001"), ("AttachedObjects", "a;urn:llid:1;0,0,1e30"), ("AttachedObjects", "a;urn:llid:1;0,0,0;0,0,0;1e9") })
+        {
+            yield return Case($"a map with a {property} of {value}", $"a {property} of", f => f.Add("Resource/Exported", "xblock/a.xblock", Map(property, value)));
+            yield return Case($"a kind of object with a {property} of {value}", $"a {property} of", f => f.Add("Resource/Exported", "flat/a.flat", $"<model><property name='{property}'><set value='{value}'/></property></model>"));
+        }
         yield return Case("a table in an optional pack", "every player needs", f => { f.Add("Xml", "a.xml", "<a/>"); f.List["needed"] = false; });
         yield return Case("rows in an optional pack", "every player needs", f => { f.Rows(Name("a.xml", "1", "x")); f.List["needed"] = false; });
         yield return Case("an item picture in an optional pack", "every player needs", f => { f.Add("Resource/Image", "Item/a.png", PackFolder.Png()); f.List["needed"] = false; });
@@ -233,6 +243,25 @@ public class ServerPackTests
         folder.Add("Resource/Image", "item/a.png", PackFolder.Png(1024, 1024)).Add("Resource/Image", "server/item/a.png", PackFolder.Png(2048, 512));
         var pack = folder.Open();
         Assert.That(pack.Files, Has.Count.EqualTo(2));
+    }
+
+    [Test]
+    public void A_large_map_is_good()
+    {
+        using var folder = new PackFolder();
+        string one = "<entity id='a' modelName='b'><property name='Position'><set value='-60000, 0, 1.5e3'/></property><property name='Scale'><set value='60'/></property>"
+            + "<property name='SpawnPointID'><set value='1800000000'/></property><property name='AttachedObjects'><set index='0' value='a;urn:llid:1;0,0,9;0,90,0;1'/></property></entity>";
+        folder.Add("Resource/Exported", "xblock/a.xblock", "<game><entitySet>" + string.Concat(Enumerable.Repeat(one, 50_000)) + "</entitySet></game>");
+        Assert.That(folder.Open().Files, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>What the rules do not name is still no number without an end to the reader.</summary>
+    [Test]
+    public void A_number_without_an_end_is_none()
+    {
+        var e = new Ms2.Formats.World.FieldEntity { Raw = Ms2.Formats.World.XBlock.Parse(System.Text.Encoding.UTF8.GetBytes(
+            "<game><entity id='a'><property name='FOV'><set value='NaN'/></property><property name='Way'><set value='1, 1e999, -Infinity'/></property></entity></game>")).Entities[0] };
+        Assert.That((e.Number("FOV", 7), e.Vector("Way").X, e.Vector("Way").Y, e.Vector("Way").Z), Is.EqualTo((7d, 1d, 0d, 0d)));
     }
 
     static JsonObject Asset() => new() { ["id"] = "00000000-0000-0000-0000-000000000001", ["archive"] = "Resource/Model/Map", ["entry"] = "server/a.nif" };

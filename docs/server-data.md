@@ -182,7 +182,7 @@ All others are refused: `Resource/Gfx` (movies with code), `Resource/Shaders`, `
 
 | Kind | Endings | Checked |
 |---|---|---|
-| XML | `.xml`, `.flat`, `.xblock` | Well-formed UTF-8 that names no other encoding, no DOCTYPE, no own entities, depth, no web address |
+| XML | `.xml`, `.flat`, `.xblock` | Well-formed UTF-8 that names no other encoding, no DOCTYPE, no own entities, depth, no web address. In a map also the number of objects and where and how large they are |
 | Model | `.nif`, `.kf`, `.kfm` | Header of a version the client reads, block and string counts against the file's size. Then the whole file as the game reads it, and the sizes, counts and lengths it asks for against limits above the largest of the game's own models |
 | Picture | `.png`, `.dds` | Header, size in pixels, bytes against the size |
 | Animated texture list | `.ifl` | Plain text, file names without folders |
@@ -203,6 +203,8 @@ the disk are named by their hash only, so no name from a pack ever becomes a pat
 | Row changes | 200,000, all files with row changes together 64 MB, one change 4 MB |
 | Different tables with row changes | 20,000 |
 | XML depth | 64 |
+| One map | 100,000 objects with 500,000 settings |
+| A place, size or range in a map (`.xblock`, `.flat`) | 1,000,000 from its origin, a number with an end; a scale 1,000 |
 | A picture | 4096 x 4096 for a model, 2048 x 2048 in `Resource/Image`, 1024 x 1024 in its `item/` |
 | Pixels of a PNG over 4 MB (four bytes each, eight with 16 bits a colour) | 256 times the file's size |
 | Free disk space after the download | 1 GB must be left |
