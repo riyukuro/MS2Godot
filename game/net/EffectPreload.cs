@@ -773,8 +773,9 @@ public sealed partial class EffectPreload : Node
     }
 
     /// <summary>Every texture file a scene's effect can load (EffectInstance's texture loads: the meshes' and the systems'
-    /// maps, the lent maps, the flipbooks' frames and the systems' textures); a name it does not load costs only a decode.</summary>
-    internal static void TextureNames(EffectScene sc, HashSet<string> names)
+    /// maps, the lent maps, the flipbooks' frames and the systems' textures); a name it does not load costs only a decode.
+    /// With <paramref name="masters"/> only those of the mesh-particle systems' clones.</summary>
+    internal static void TextureNames(EffectScene sc, HashSet<string> names, bool masters = false)
     {
         void Mesh(EffectMesh em)
         {
@@ -784,7 +785,8 @@ public sealed partial class EffectPreload : Node
             foreach (var fl in em.Flips)
                 if (fl.Sources != null) foreach (var t in fl.Sources) if (!string.IsNullOrEmpty(t)) names.Add(t);
         }
-        foreach (var em in sc.Meshes) Mesh(em);
+        foreach (var em in sc.Meshes) if (!masters || em.Master) Mesh(em);
+        if (masters) return;
         foreach (var d in sc.Systems)
         {
             if (!string.IsNullOrEmpty(d.Texture)) names.Add(d.Texture);
