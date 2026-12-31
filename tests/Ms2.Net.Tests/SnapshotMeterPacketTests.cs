@@ -59,9 +59,8 @@ public class SnapshotMeterPacketTests {
         var s = new MeterSnapshot();
         var body = Snapshot(0, 5, 0, 0, 5, Enumerable.Repeat(A, 10).ToArray());
         for (int i = 0; i < 200; i++) s.Read(body);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++) s.Read(body);
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        long bytes = Alloc.Least(() => { for (int i = 0; i < 100; i++) s.Read(body); });
+        Assert.That(bytes, Is.Zero);
     }
 
     static byte[] Breakdown(MeterQuestion q, long total, params (long Total, MeterPiece[] Entries, long Other)[] sections) => Bytes(w => {

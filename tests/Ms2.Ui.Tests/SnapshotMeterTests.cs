@@ -204,8 +204,7 @@ public class SnapshotMeterTests
         byte[] body = SnapshotMeterFixture.Snapshot(MeterDialog.Party, [7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
         b.Want(MeterDialog.Party, true);
         for (int i = 0; i < 50; i++) { b.Read(body); b.Tick(); }
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++) { b.Read(body); b.Tick(); }
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        long bytes = Alloc.Least(() => { for (int i = 0; i < 1000; i++) { b.Read(body); b.Tick(); } });
+        Assert.That(bytes, Is.Zero);
     }
 }

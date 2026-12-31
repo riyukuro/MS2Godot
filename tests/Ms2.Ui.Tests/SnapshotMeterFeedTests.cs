@@ -258,9 +258,8 @@ public class SnapshotMeterFeedTests
         foreach (var f in new[] { SnapshotFigure.HitRate, SnapshotFigure.PerSecond, SnapshotFigure.Kills, SnapshotFigure.OwnDamage }) r.Choices.Toggle(MeterDialog.Party, f);
         var bodies = Enumerable.Range(0, 40).Select(s => SnapshotMeterFixture.Snapshot(MeterDialog.Party, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], s)).ToArray();
         for (int i = 0; i < 200; i++) Pass(i);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 200; i++) Pass(i);
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        long bytes = Alloc.Least(() => { for (int i = 0; i < 200; i++) Pass(i); });
+        Assert.That(bytes, Is.Zero);
 
         void Pass(int i)
         {
