@@ -120,6 +120,7 @@ public sealed partial class MessageBoxWindowHost : NativeWindowHost
     }
 
     protected override bool LinkAt(double x, double y) => Window.HitTest(x, y).Part == BoxSpot.Link;
+    protected override uint CursorAt(double x, double y) => Window.HitTest(x, y).Part == BoxSpot.Input ? CursorDelegate.Text : base.CursorAt(x, y);
 
     protected override void Built(AsMovieClip entity)
     {

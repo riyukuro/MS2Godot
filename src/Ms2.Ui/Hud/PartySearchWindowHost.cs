@@ -114,6 +114,9 @@ public sealed partial class PartyRegisterWindowHost : NativeWindowHost
 
     protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == RegisterSpot.DragBar;
 
+    protected override uint CursorAt(double x, double y) =>
+        Window.HitTest(x, y) is { Part: RegisterSpot.Title } h && Window.Enabled(h) ? CursorDelegate.Text : base.CursorAt(x, y);
+
     protected override WindowLook? Finds(double x, double y)
     {
         var h = Window.HitTest(x, y);
