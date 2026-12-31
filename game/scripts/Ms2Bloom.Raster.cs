@@ -226,6 +226,7 @@ void main() {
             drawTried[i] = false;
         }
         drawPipes.Clear();
+        made = default;
     }
 
     /// <summary>What a texture is drawn to with, asked of the device once a texture. A freed texture takes its framebuffer
@@ -313,6 +314,35 @@ void main() {
         return tex;
     }
 
+    readonly record struct Shown(long Format, bool Bloom, bool Outline, bool Haze, bool Hidden, bool Samples);
+    Shown made;
+
+    /// <summary>The pipelines of every effect these options can show, made in the first frame with them, behind the loading cover:
+    /// left to the first outlined target or the first haze, that frame waited for the driver.</summary>
+    void MakeAhead(Shown now, Rid color)
+    {
+        if (now == made) return;
+        made = now;
+        if (now.Outline) { PipeOf(Draw.Limit, now.Format); PipeOf(Draw.Outline, now.Format); }
+        if (now.Bloom) PipeOf(Draw.Add, now.Format);
+        if (!now.Haze) return;
+        PipeOf(Draw.Bend, now.Format);
+        using var format = rd.TextureGetFormat(color);
+        PipeInto(Draw.Copy, format.Format);
+        // only the one in use: a driver is not asked for a multisampled depth it may not read
+        if (now.Hidden) PipeInto(now.Samples ? Draw.DepthSamples : Draw.Depth, RenderingDevice.DataFormat.R32Sfloat);
+    }
+
+    /// <summary>The pipeline of a draw into a target of our own that is not there yet; a small one stands in for it.</summary>
+    void PipeInto(Draw draw, RenderingDevice.DataFormat format)
+    {
+        var small = Target(new Vector2I(4, 4), format);
+        var to = BufferOf(small);
+        if (to.Buffer.IsValid) PipeOf(draw, to.Format);
+        drawn.Remove(small);
+        if (small.IsValid) rd.FreeRid(small);   // its framebuffer goes with it
+    }
+
     /// <summary>The frame's draws (Mobile renderer): with the bloom on, its bright pass and blur at quarter size, then one list on the
     /// scene with the bloom, the haze and the outline. Nothing at all with HDR off and nothing outlined.</summary>
     void DrawPasses(RenderSceneBuffersRD buffers, RenderData renderData, Vector2I size, Vector2I window)
@@ -324,11 +354,13 @@ void main() {
         {
             if (bright.IsValid) FreeTargets();
             if (sceneCopy.IsValid) FreeShimmerTargets();
-            if (!mask.IsValid || size.X < 1 || size.Y < 1) return;
+            if (outline == null || size.X < 1 || size.Y < 1) return;   // the character views end here
         }
         var color = buffers.GetColorLayer(0, false);
         var scene = BufferOf(color);
         if (!scene.Buffer.IsValid) return;
+        MakeAhead(new(scene.Format, bloom, outline != null, bloom && Shimmer != null, Shimmer is { Occlude: true }, buffers.GetMsaa3D() != RenderingServer.ViewportMsaa.Disabled), color);
+        if (!bloom && !mask.IsValid) return;
         var shimmer = bloom ? HazeTarget(size, renderData, color) : default;
         if (bloom)
         {
@@ -340,8 +372,6 @@ void main() {
                 bright = Target(q);
                 blurH = Target(q);
                 blurV = Target(q);
-                // the scene's other draws too, here behind the loading cover and not at the first target pointed at
-                for (var d = Draw.Add; d <= Draw.Outline; d++) PipeOf(d, scene.Format);
             }
             var texel = 1f / (window.X / 4);   // the client steps both blur passes by 1 / width
             var glowPass = Glow;
