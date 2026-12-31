@@ -1,5 +1,5 @@
 #!/bin/bash
-# engine/repro/run.sh <godot binary> <txtrace|quit|matstress|handles|compositor|shaderfree|resize|quitpool|nandepth> <safe|separate> <runs> <out dir> [display]
+# engine/repro/run.sh <godot binary> <txtrace|quit|matstress|handles|compositor|shaderfree|resize|quitpool|nandepth|arraylayers> <safe|separate> <runs> <out dir> [display]
 # Runs one repro project <runs> times on an X11 display (default $DISPLAY; Vulkan, Forward+), each run from a fresh
 # copy of the project in <out dir>, and prints one line per run plus a total:
 #   rc, glyph upload errors (_texture_2d_update / Required size for texture update), quit errors (finalize),
@@ -14,12 +14,15 @@
 # handles is a C# project: it needs the .NET build of Godot and the dotnet SDK (it is built once per run, before Godot
 # starts), and its run line adds the count of wrong reads from its HANDLES line ("none" when it crashed first).
 # nandepth runs on an editor binary (a template takes no --path) and adds the count of sort errors, which does not change rc.
+# arraylayers runs under the Vulkan validation layer (it must be installed) and adds the count of its errors; the exit code is 1
+# when a run failed, had such an error, or ran without the layer. Without the fix an NVIDIA GPU only gives the errors, and Mesa's
+# Radeon driver crashes (the process only). On Mesa's software Vulkan it makes too few arrays in its time to prove anything.
 set -u
 godot=$1 repro=$2 mode=$3 runs=$4 out=$5 disp=${6:-${DISPLAY:-}}
 here=$(cd "$(dirname "$0")" && pwd)
-case $repro in txtrace) secs=120 ;; quit) secs=60 ;; matstress) secs=180 ;; handles) secs=300 ;; compositor) secs=120 ;; shaderfree) secs=60 ;; resize) secs=60 ;; quitpool) secs=30 ;; nandepth) secs=120 ;; *) echo "unknown repro $repro" >&2; exit 2 ;; esac
+case $repro in txtrace) secs=120 ;; quit) secs=60 ;; matstress) secs=180 ;; handles) secs=300 ;; compositor) secs=120 ;; shaderfree) secs=60 ;; resize) secs=60 ;; quitpool) secs=30 ;; nandepth) secs=120 ;; arraylayers) secs=60 ;; *) echo "unknown repro $repro" >&2; exit 2 ;; esac
 mkdir -p "$out"; out=$(cd "$out" && pwd)
-tot_bad=0 tot_glyph=0 tot_fin=0 tot_list=0 tot_hang=0
+tot_bad=0 tot_glyph=0 tot_fin=0 tot_list=0 tot_hang=0 tot_val=0
 for i in $(seq 1 "$runs"); do
     p="$out/$repro-$mode-$i"
     mkdir -p "$p/proj"
@@ -29,8 +32,11 @@ for i in $(seq 1 "$runs"); do
     else
         cp "$here/$repro/project.godot" "$here/$repro/main.tscn" "$here/$repro/main.gd" "$p/proj/"
     fi
+    layer=()
+    [ "$repro" = arraylayers ] && layer=(VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation VK_LAYER_DUPLICATE_MESSAGE_LIMIT=5
+        VK_LAYER_DEBUG_ACTION=VK_DBG_LAYER_ACTION_LOG_MSG VK_LAYER_LOG_FILENAME="$p/validation.txt")
     : > "$p/out.txt" # the flood check below reads its size before the backgrounded redirect may have made it
-    timeout -s KILL "$secs" env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_SESSION_TYPE=x11 DISPLAY="$disp" \
+    timeout -s KILL "$secs" env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_SESSION_TYPE=x11 DISPLAY="$disp" "${layer[@]}" \
         "$godot" --display-driver x11 --audio-driver Dummy --resolution 1280x720 --render-thread "$mode" \
         --log-file "$p/godot.log" --path "$p/proj" > "$p/out.txt" 2>&1 &
     tpid=$!
@@ -67,8 +73,15 @@ for i in $(seq 1 "$runs"); do
         extra=" reads=${reads:-none}"
     fi
     [ "$repro" = nandepth ] && extra=" sort_errors=$(grep -c "bad comparison function" "$p/out.txt")"
+    if [ "$repro" = arraylayers ]; then
+        # the layer makes its file at the start; no file: it did not run, and that is no pass
+        val=none; [ -f "$p/validation.txt" ] && val=$(grep -c "VUID-" "$p/validation.txt")
+        extra=" validation_errors=$val"
+        [ "$val" = 0 ] || tot_val=$((tot_val + 1))
+    fi
     echo "run $i rc=$rc glyph_errors=$glyph finalize_errors=$fin list_errors=$list hang=$hang over_memory=$overmem peak_mb=$(sort -k2 -n "$p/mem.txt" 2> /dev/null | tail -n 1 | cut -d" " -f2)$extra"
     [ $rc = 0 ] || tot_bad=$((tot_bad + 1))
     tot_glyph=$((tot_glyph + glyph)) tot_fin=$((tot_fin + fin)) tot_list=$((tot_list + list)) tot_hang=$((tot_hang + hang))
 done
 echo "TOTAL $repro $mode runs=$runs nonzero_rc=$tot_bad glyph_errors=$tot_glyph finalize_errors=$tot_fin list_errors=$tot_list hangs=$tot_hang"
+[ "$repro" != arraylayers ] || [ $((tot_bad + tot_val)) = 0 ]

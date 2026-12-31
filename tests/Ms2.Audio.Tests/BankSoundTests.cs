@@ -40,6 +40,27 @@ public class BankSoundTests
         }
     }
 
+    /// <summary>A sound read ahead for the disk's sake only: all its bytes pass the buffer, none stays with the clip, and one that
+    /// has its bytes already is not read again.</summary>
+    [Test, GameData]
+    public void ASoundReadThroughIsNotKept()
+    {
+        var d = DataSets.Dir();
+        var dir = string.IsNullOrEmpty(d) ? null : Path.Combine(d, "Sound");
+        if (!Directory.Exists(dir)) Assert.Ignore($"{DataSets.Var} has no Sound folder");
+        var lib = new SoundLibrary(dir);   // its own: a shared one's clips may have their bytes
+        var clips = EventResolveCostTests.FootstepEvents().SelectMany(p => lib.ResolveEventClips(p) ?? []).Where(c => c is { PayloadBytes: > 0 }).Distinct().Take(20).ToList();
+        Assert.That(clips, Is.Not.Empty);
+        var buffer = new byte[1000];   // shorter than a sound: read in pieces
+        foreach (var c in clips)
+        {
+            Assert.That(c.ReadThrough(buffer), Is.EqualTo(c.PayloadBytes), c.Name);
+            Assert.That(c.PayloadRead, Is.False, c.Name);
+            Assert.That(c.Mp3, Has.Length.EqualTo(c.PayloadBytes), c.Name);
+            Assert.That(c.ReadThrough(buffer), Is.Zero, c.Name);
+        }
+    }
+
     /// <summary>A sound's measured channels are every clip's of that sound and nobody else's: another data folder may have a bank
     /// and a sound of the same names with other channels.</summary>
     [Test]

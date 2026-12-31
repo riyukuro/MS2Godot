@@ -251,9 +251,9 @@ public sealed partial class ReservedWords
         // GMS2: no itemdata/, one item/<a>/<bb>/<id>.xml per item (PerItemFiles, the item table's own rule). The GMS2 exe's
         // item table (@0x140765520) builds "./Data/Xml/item/" + id + ".xml" and reads one item at a time.
         // STILL-OPEN: whether its find also tests the file's environments; every item file counts here.
-        var perItem = new Lazy<Dictionary<int, string>>(() => Ms2.Formats.World.PerItemFiles.Index(packs));
+        var perItem = new Lazy<IReadOnlyDictionary<long, string>>(() => Ms2.Formats.World.PerItemFiles.Of(packs));
         var files = new System.Collections.Concurrent.ConcurrentDictionary<long, HashSet<long>>();
-        ItemExists = id => perItem.Value.Count > 0 ? id is > 0 and <= int.MaxValue && perItem.Value.ContainsKey((int)id)
+        ItemExists = id => perItem.Value.Count > 0 ? id is > 0 and <= int.MaxValue && perItem.Value.ContainsKey(id)
             : files.GetOrAdd(id / 100000, number => ItemIds(packs, number, available)).Contains(id);
     }
 

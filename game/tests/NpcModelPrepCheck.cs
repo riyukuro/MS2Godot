@@ -17,7 +17,8 @@ namespace Ms2Godot.Tests;
 /// that a spawn in play reads no model file and decodes no texture on the main thread.
 /// - without the prep (the shape before it) a first spawn reads its model and decodes its textures on the main thread;
 /// - a listed row spawned before its turn takes its prep (waits for its worker) and decodes nothing on the main thread,
-///   and its clips are made under the loading screen (its attack in play makes none);
+///   and its clips are made under the loading screen (its attack in play makes none); while it waits the other listed
+///   rows' workers begin, as a town's npcs all come in one frame;
 /// - under the loading screen the listed rows are built, a covered frame's steps within the budget plus one step;
 /// - after that a spawn of each reads no model and decodes nothing, and has the body a spawn without the prep has (its
 ///   meshes and bones);
@@ -81,8 +82,36 @@ public partial class NpcModelPrepCheck : Node3D
         GD.Print($"npc model prep: npc {ids[1]} spawned before its turn in {ms:0.0} ms (its workers waited for), {reads} model reads and {decodes} texture decodes on the main thread");
         Check(NpcLayer.PrepTakenBySpawn == taken0 + 1, "the spawn before its turn did not take its prep");
         Check(reads == 0 && decodes == 0, $"npc {ids[1]} before its turn: {reads} model reads, {decodes} decodes on the main thread");
+        // a town's npcs come in one frame: while the spawn waited for its row, the others' workers began
+        GD.Print($"npc model prep: {layer.ModelsBegun} of {layer.ModelsQueued} other rows begun during that wait");
+        Check(layer.ModelsBegun > 0, $"none of the {layer.ModelsQueued} other rows begun while a spawn waited for its own");
         takenObj = obj;
+        Town(gate);
         AddChild(new Step { Run = Frame });
+    }
+
+    /// <summary>A town's npcs all in one covered frame, in another order than they are listed: each spawn waits for its row
+    /// while the others' workers move on, and every texture is decoded once whoever shares it.</summary>
+    void Town(OffscreenAnimation gate)
+    {
+        if (FieldData.XBlockOf(packs, 2000001) is not { } block) return;
+        var map = Ms2.Formats.World.FieldMap.Load(packs, new FlatLibrary(packs), block);
+        var rows = map.Entities.Where(e => e.HasMixin("SpawnPointNPC")).SelectMany(e => FieldNpcs.NpcIds(e)).Distinct()
+            .Where(id => table.Find(id) is { } r && !string.IsNullOrEmpty(r.Kfm)).ToList();
+        var town = new NpcLayer(packs, new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs), table, this) { GateOf = () => gate };
+        int read0 = NpcLayer.PrepReadOff, off0 = NpcLayer.PrepDecodedOff, twice0 = NpcLayer.PrepDecodedTwice, idle0 = NpcLayer.PrepNotDrawn, late0 = NpcLayer.PrepBegunBySpawn, main0 = NpcLayer.SpawnDecodes;
+        town.PrepareModels(rows);
+        var order = rows.ToList();
+        var random = new System.Random(5);
+        for (int i = order.Count - 1; i > 0; i--) { int j = random.Next(i + 1); (order[i], order[j]) = (order[j], order[i]); }
+        long t0 = Stopwatch.GetTimestamp();
+        foreach (int id in order) Spawn(town, id);
+        double ms = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        int twice = NpcLayer.PrepDecodedTwice - twice0, main = NpcLayer.SpawnDecodes - main0;
+        GD.Print($"npc model prep: a town's {rows.Count} rows in one frame in {ms:0} ms: {NpcLayer.PrepReadOff - read0} models read and {NpcLayer.PrepDecodedOff - off0} textures decoded by workers ({twice} twice, {NpcLayer.PrepNotDrawn - idle0} not drawn), {main} decoded on the main thread, {NpcLayer.PrepBegunBySpawn - late0} rows not begun when their npc came");
+        Check(twice == 0, $"a town's npcs: {twice} textures decoded twice");
+        Check(main == 0, $"a town's npcs: {main} textures decoded on the main thread");
+        town.DropModelPrep();
     }
 
     (double Ms, int Reads, int Decodes, Node3D Body) Spawn(NpcLayer l, int id)

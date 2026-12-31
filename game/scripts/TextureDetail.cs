@@ -43,8 +43,14 @@ public static class TextureDetail
     {
         var small = DdsTopLevel.Drop(file);
         if (small.Length == file.Length) return file;
-        Interlocked.Increment(ref Halved);
-        Interlocked.Add(ref SavedBytes, file.Length - small.Length);
+        Count(file.Length - small.Length);
         return small;
+    }
+
+    /// <summary>Counts a picture that came without its largest level of <paramref name="bytes"/>.</summary>
+    internal static void Count(int bytes)
+    {
+        Interlocked.Increment(ref Halved);
+        Interlocked.Add(ref SavedBytes, bytes);
     }
 }

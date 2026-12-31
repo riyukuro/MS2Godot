@@ -156,6 +156,13 @@ public sealed partial class EffectInstance
     static readonly System.Collections.Concurrent.ConcurrentDictionary<Shader, (Shader From, string Set)> fixedFrom = new();
     static readonly System.Text.RegularExpressions.Regex Switches = new(@"^uniform (bool|int) (\w+)(?:\s*:[^=;]*)? = (\w+);", System.Text.RegularExpressions.RegexOptions.Multiline);
 
+    // a form's switches with their defaults. Kept: a drop's glow makes a leader for every moment its items come to rest at, and
+    // reading the text back from the engine and searching it was 4 of the 5 ms of each
+    readonly record struct Switch(StringName Param, string Name, bool Bool, string Default);
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<Shader, Switch[]> switchesOf = new();
+    static Switch[] SwitchesIn(string code) => Switches.Matches(code)
+        .Select(static m => new Switch(m.Groups[2].Value, m.Groups[2].Value, m.Groups[1].Value == "bool", m.Groups[3].Value)).ToArray();
+
     /// <summary>
     /// The form of a leader's draw with its material's switches (which maps it has, their uv sets, clamps and filters, the vertex
     /// colour terms, the light form) as constants: a leader never changes one, and a pixel of a pillar that lies under twenty
@@ -166,13 +173,12 @@ public sealed partial class EffectInstance
     {
         var from = mat.Shader;
         var set = new List<string>();
-        foreach (System.Text.RegularExpressions.Match m in Switches.Matches(from.Code))
+        foreach (var w in switchesOf.TryGetValue(from, out var kept) ? kept : switchesOf[from] = SwitchesIn(from.Code))
         {
-            using var name = new StringName(m.Groups[2].Value);
-            using var v = mat.GetShaderParameter(name);
+            using var v = mat.GetShaderParameter(w.Param);
             if (v.VariantType == Variant.Type.Nil) continue;
-            string now = m.Groups[1].Value == "bool" ? v.AsBool() ? "true" : "false" : v.AsInt32().ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (now != m.Groups[3].Value) set.Add(m.Groups[2].Value + "=" + now);
+            string now = w.Bool ? v.AsBool() ? "true" : "false" : v.AsInt32().ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (now != w.Default) set.Add(w.Name + "=" + now);
         }
         string sets = string.Join(',', set);
         var made = fixedShaders.Of(from.GetInstanceId() + " " + sets, (from, sets), static f =>
@@ -183,6 +189,25 @@ public sealed partial class EffectInstance
         });
         mat.Shader = made;
     }
+
+#if MS2_TESTHOOKS
+    /// <summary>The leader's draws whose form does not have its material's switches as constants, read afresh out of the form's text (checks).</summary>
+    internal IEnumerable<string> WrongSwitches()
+    {
+        foreach (var mat in meshes.SelectMany(static ms => new[] { ms.Mat, ms.Glow }).Concat(systems.Select(static ps => ps.Mat)))
+        {
+            if (mat == null) continue;
+            if (!fixedFrom.TryGetValue(mat.Shader, out var f)) { yield return "a draw without a form of its own switches"; continue; }
+            string text = mat.Shader.Code;
+            foreach (var w in SwitchesIn(f.From.Code))
+            {
+                using var v = mat.GetShaderParameter(w.Param);
+                string now = v.VariantType == Variant.Type.Nil ? w.Default : w.Bool ? v.AsBool() ? "true" : "false" : v.AsInt32().ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (!text.Contains($"const {(w.Bool ? "bool" : "int")} {w.Name} = {now};", StringComparison.Ordinal)) yield return $"{w.Name} is not {now}";
+            }
+        }
+    }
+#endif
 
     internal static string FixedCode(string code, string sets)
     {

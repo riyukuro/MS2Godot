@@ -313,8 +313,9 @@ public sealed class GameStrings
         {
             lock (set)
                 if (set.Rows.TryGetValue(key, out var had)) return had;   // read by the reader this one waited for
-            var rows = Table(name, valueAttr);
-            if (string.Equals(name, "mapname", StringComparison.OrdinalIgnoreCase)) rows = DesignLabField.WithMapName(rows, Languages[0]);   // our own name of the Design Lab
+            var read = Table(name, valueAttr);
+            if (string.Equals(name, "mapname", StringComparison.OrdinalIgnoreCase)) read = DesignLabField.WithMapName(read, Languages[0]);   // our own name of the Design Lab
+            var rows = NumberedTexts.Of(read);
             lock (set)
             {
                 if (set.Rows.TryGetValue(key, out var had)) return had;   // adopted meanwhile (Adopt takes no gate)
@@ -328,10 +329,13 @@ public sealed class GameStrings
     /// The shared rows of the table: the ones already shared, else <paramref name="rows"/> (the same table read
     /// before), which are shared from now on and must not change.
     /// </summary>
-    public IReadOnlyDictionary<string, string> Adopt(string name, Dictionary<string, string> rows)
+    public IReadOnlyDictionary<string, string> Adopt(string name, IReadOnlyDictionary<string, string> rows)
     {
         var set = sets.GetValue(packs, _ => new SetTables());
         string key = SharedKey(name);
+        lock (set)
+            if (set.Rows.TryGetValue(key, out var had)) return had;
+        rows = NumberedTexts.Of(rows);
         lock (set)
         {
             if (set.Rows.TryGetValue(key, out var had)) return had;
@@ -345,7 +349,7 @@ public sealed class GameStrings
     /// (FUN_141814310, stringtable.cpp:1076) skips a row with empty text and stores the rest with CAtlMap::SetAt, so of two
     /// rows that parse to the same number the later one wins; here the later in the rows' order. Such pairs of the shared
     /// tables have one text (KMS npcname 02040998 and 2040998, SharedNameTablesTests), so that order never changes a name.
-    /// Built once from <see cref="Shared"/>.
+    /// The same rows as <see cref="Shared"/> (<see cref="NumberedTexts.Ids"/>); a table with word keys gets a table by number, built once.
     /// </summary>
     public IReadOnlyDictionary<int, string> SharedIds(string name)
     {
@@ -354,6 +358,7 @@ public sealed class GameStrings
         lock (set)
             if (set.Ids.TryGetValue(key, out var had)) return had;
         var rows = Shared(name);
+        if (rows is NumberedTexts numbered) return numbered.Ids;
         var t = new Dictionary<int, string>(rows.Count);
         foreach (var (k, v) in rows)
             if (!string.IsNullOrEmpty(v) && int.TryParse(k, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)) t[n] = v;

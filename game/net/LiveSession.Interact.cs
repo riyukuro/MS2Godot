@@ -430,6 +430,8 @@ public partial class LiveSession
             return;
         }
         if (!CubeCraft.InCubeMode || CubeCraft.Current == null) return;
+        // the answers of an undo or redo: the craft keeps the piece in the hand
+        if (buildHistory is { } steps && (m.Mode == ResponseCubeCraft.ModeSetMode ? steps.OnMode(m.CraftMode) : steps.OnHeld(m.Item))) return;
         if (m.Mode == ResponseCubeCraft.ModeSetMode) CubeCraft.SetCraftMode(m.CraftMode);
         else CubeCraft.SetCraftItem(m.Item);
         GD.Print($"live: ResponseCube 0x{m.Mode:x} craft {CubeCraft.Current?.Mode} item {CubeCraft.Current?.Item?.ItemId ?? 0}");
@@ -536,6 +538,7 @@ public partial class LiveSession
             case ResponseCubeCraft.ModeSetItem: OnResponseCubeCraft(ResponseCubeCraft.Read(p.Reader())); return;
             case CubeNoticeHold.ModeHold:
             case CubeNoticeHold.ModeRelease:
+                if (mode == CubeNoticeHold.ModeHold) buildHistory?.Reset();   // a layout or a clear begins
                 if (CubeNotices.Apply(mode, player != null && IsInstanceValid(player))) InteractUiDialogClose?.Invoke(Ms2.Ui.Hud.InventoryController.UiId);
                 if (LiveCheck) GD.Print($"live: ResponseCube 0x{mode:x}: item notices held {CubeNotices.Held}");
                 return;
@@ -588,7 +591,7 @@ public partial class LiveSession
             case ResponseCubePlace.ModeReplace:
             {
                 var placed = ResponseCubePlace.Read(p.Reader());
-                switch (CubeCraft.OnPlaceAnswer(placed, selfObject, Me.Dead))
+                switch (KeepGuide(placed.Cell, () => CubeCraft.OnPlaceAnswer(placed, selfObject, Me.Dead)))
                 {
                     case Ms2.Ui.CubeCraftState.PlaceAnswer.Placed: FieldAudio.Instance?.PlayUi(Ms2.Ui.CubeCraftState.PlaceSound); break;
                     case Ms2.Ui.CubeCraftState.PlaceAnswer.SameItemHeld: ShowSameItemHeld(); break;
@@ -599,7 +602,7 @@ public partial class LiveSession
                 var fieldCells = FieldCubeCells();
                 // FUN_1410c4850 / FUN_1410c4e20 set the design changed flag after their CreateCube (cubemapinformationservice_3.cpp:2717-2772)
                 bool design = fieldCells?.MarksDesignChanged(placed, exists, fieldEntry.TimerEnabled) ?? false;
-                bool added = fieldCells?.Apply(placed, exists) ?? false;
+                bool added = ApplyBuildAnswer(placed.Mode, placed.Error, placed.CharacterId, placed.Cell, () => fieldCells?.Apply(placed, exists) ?? false);
                 if (design) CubeMap.SetDesignChanged(true, OwnAccountId);
                 if (LiveCheck) GD.Print($"live: ResponseCube 0x{placed.Mode:x} error {placed.Error} cell 0x{placed.Cell:x} item {placed.Item?.ItemId ?? 0}{(added ? ", cube added" : "")}{(design ? ", design changed" : "")}");
                 if (added && selfObject != -1 && placed.CharacterId == selfObject) OwnCubesEdited?.Invoke();
@@ -609,7 +612,7 @@ public partial class LiveSession
             case ResponseCubeRemove.Mode:
             {
                 var removed = ResponseCubeRemove.Read(p.Reader());
-                switch (CubeCraft.OnRemoveAnswer(removed, selfObject, Me.Dead))
+                switch (KeepGuide(removed.Cell, () => CubeCraft.OnRemoveAnswer(removed, selfObject, Me.Dead)))
                 {
                     case Ms2.Ui.CubeCraftState.PlaceAnswer.Removed: FieldAudio.Instance?.PlayUi(Ms2.Ui.CubeCraftState.RemoveSound); break;
                     case Ms2.Ui.CubeCraftState.PlaceAnswer.SameItemHeld: ShowSameItemHeld(); break;
@@ -617,7 +620,7 @@ public partial class LiveSession
                 }
                 var fieldCells = FieldCubeCells();
                 bool design = fieldCells?.MarksDesignChanged(removed, fieldEntry.TimerEnabled) ?? false;   // FUN_1410c4b50, :2733-2741
-                bool gone = fieldCells?.Apply(removed) ?? false;
+                bool gone = ApplyBuildAnswer(ResponseCubeRemove.Mode, removed.Error, removed.CharacterId, removed.Cell, () => fieldCells?.Apply(removed) ?? false);
                 if (design) CubeMap.SetDesignChanged(true, OwnAccountId);
                 if (gone && selfObject != -1 && removed.CharacterId == selfObject) OwnCubesEdited?.Invoke();
                 if (LiveCheck) GD.Print($"live: ResponseCube 0xc error {removed.Error} cell 0x{removed.Cell:x}{(gone ? ", cube removed" : "")}{(design ? ", design changed" : "")}");
@@ -632,7 +635,7 @@ public partial class LiveSession
                     case Ms2.Ui.CubeCraftState.PlaceAnswer.SameItemHeld: ShowSameItemHeld(); break;
                     case Ms2.Ui.CubeCraftState.PlaceAnswer.BuildNotice: ShowBuildNotice(turned.Error); break;
                 }
-                bool done = FieldCubeCells()?.Apply(turned) ?? false;
+                bool done = ApplyBuildAnswer(ResponseCubeRotate.Mode, turned.Error, turned.CharacterId, turned.Cell, () => FieldCubeCells()?.Apply(turned) ?? false);
                 if (done && selfObject != -1 && turned.CharacterId == selfObject) OwnCubesEdited?.Invoke();
                 if (LiveCheck) GD.Print($"live: ResponseCube 0xe error {turned.Error} cell 0x{turned.Cell:x} rotation {turned.Rotation}{(done ? ", cube turned" : "")}");
                 return;
@@ -645,6 +648,7 @@ public partial class LiveSession
             {
                 var resized = ResponseCubeResize.Read(r, mode);
                 if (resized.Error != 0) { ShowBuildNotice(resized.Error); return; }
+                buildHistory?.Reset();
                 bool ran = FieldCubeCells()?.Apply(resized) ?? false;
                 if (ran) AreaRuleTail();
                 if (LiveCheck) GD.Print($"live: ResponseCube 0x{mode:x} area {resized.Area} height {resized.Height}{(ran ? ", area rule ran" : "")}");
@@ -1773,6 +1777,7 @@ public partial class LiveSession
     /// (or 11 / 16 for an attachable item in craft mode 2) goes out when it gets that far.</summary>
     public Ms2.Ui.CubeCraftState.PlacementStop ConfirmPlacement()
     {
+        if (buildHistory is { Running: true }) { BuildStepsHold(); return Ms2.Ui.CubeCraftState.PlacementStop.NoCraft; }
         EnsureCubeLocks();
         var stop = CubeCraft.ConfirmPlacement(Me.Dead, ItemDataOf, out var send);
         GD.Print(send switch
@@ -1781,7 +1786,7 @@ public partial class LiveSession
             CubeAttachRequest a => $"live: RequestCube mode {a.Mode} cell 0x{a.CellKey:x} item {a.Item?.ItemId ?? 0} angle {a.Angle} side {a.Side}",
             _ => $"live: put-down stopped: {stop}",
         });
-        if (send != null) Send(send);
+        if (send != null) SendBuild(send);
         int notice = Ms2.Ui.CubeCraftState.NoticeOf(stop);
         if (notice != 0) ShowBuildNotice(notice);
         // FUN_141275260(0x6c9, 1, 1), then PlaySystemSound(DAT_143acf6b8, "") (cubecraft_2.cpp:1041-1042)
