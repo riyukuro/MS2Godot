@@ -156,10 +156,13 @@ public static class ServerPackRules
         catch (DecoderFallbackException) { return "it is not UTF-8"; }
     }
 
+    /// <summary>The length of the byte order mark some editors begin a file with: a JSON reader takes it for a fault.</summary>
+    internal static int Mark(ReadOnlySpan<byte> b) => b.StartsWith((ReadOnlySpan<byte>)[0xef, 0xbb, 0xbf]) ? 3 : 0;
+
     /// <summary>A strict reader of a pack's XML: UTF-8 whatever the declaration says, with or without its byte order mark, no document type.</summary>
     internal static XmlReader Reader(byte[] b)
     {
-        int mark = b.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xef, 0xbb, 0xbf]) ? 3 : 0;
+        int mark = Mark(b);
         return XmlReader.Create(new StreamReader(new MemoryStream(b, mark, b.Length - mark, false), strict, false), new XmlReaderSettings
         {
             DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, CloseInput = true, MaxCharactersInDocument = MaxFile,

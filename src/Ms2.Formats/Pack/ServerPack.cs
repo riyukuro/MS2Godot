@@ -78,7 +78,7 @@ public sealed class ServerPack
     {
         try
         {
-            using var doc = JsonDocument.Parse(list, new JsonDocumentOptions { MaxDepth = 8 });
+            using var doc = JsonDocument.Parse(list.AsMemory(ServerPackRules.Mark(list)), new JsonDocumentOptions { MaxDepth = 8 });
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) throw new FormatException("it is no object");
             // the format and the abilities come first: what follows may look different in a later one

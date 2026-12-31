@@ -76,6 +76,21 @@ public class AuthorToolTests
     }
 
     [Test]
+    public void A_byte_order_mark_of_an_editor_does_no_harm()
+    {
+        using var game = Game();
+        using var a = new Author();
+        a.Put("pack.json", "\ufeff{`id`:`mine`,`name`:`Mine`,`revision`:3,`base`:{`region`:`KMS`,`version`:2525},`needed`:true}")
+            .Put("rows/a.json", "\ufeff{`changes`:[{`file`:`string/en/itemname.xml`,`set`:`key[@id='1']`,`to`:{`name`:`Helm`}}]}");
+        var (code, text) = Run("build", a.Folder, "--data", game.Dir, "--out", a.Built);
+        Assert.That(code, Is.Zero, text);
+        string list = Path.Combine(a.Built, "list.json");
+        File.WriteAllBytes(list, [0xef, 0xbb, 0xbf, .. File.ReadAllBytes(list)]);
+        using var laid = game.Open(ServerPack.Open(a.Built));
+        Assert.That(Encoding.UTF8.GetString(laid.Read("Xml", "string/en/itemname.xml")), Is.EqualTo(Items.Replace("Cap", "Helm")));
+    }
+
+    [Test]
     public void Every_fault_is_said_at_once()
     {
         using var game = Game();

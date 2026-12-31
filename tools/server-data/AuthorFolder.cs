@@ -44,7 +44,8 @@ sealed class AuthorFolder
         if (!File.Exists(path)) throw new ToolException($"{Head} is missing in {folder}");
         try
         {
-            head = JsonNode.Parse(File.ReadAllBytes(path), null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject
+            byte[] b = File.ReadAllBytes(path);
+            head = JsonNode.Parse(b.AsSpan(ServerPackRules.Mark(b)), null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject
                 ?? throw new ToolException($"{Head}: it is no object");
             head.ToJsonString();
             foreach (string f in fields) if (head[f] == null) report.Error($"{Head}: \"{f}\" is missing");

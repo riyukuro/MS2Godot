@@ -38,6 +38,7 @@ public sealed class RowChange
     public static void Parse(string name, ReadOnlyMemory<byte> json, List<RowChange> all, Action<string> odd = null)
     {
         int at = -1;
+        json = json[ServerPackRules.Mark(json.Span)..];
         try
         {
             // one change after the other: a document of the whole file takes many times the file's size
