@@ -151,6 +151,41 @@ public class ShaderCacheCleanTests
     }
 
     [Test]
+    public void TheStartIsTheEarlierOfTheProcessAndTheEngine()
+    {
+        // engine started 100 s ago (tick count in ms), the process start read says 40 s ago: the engine's is earlier
+        Assert.That(ShaderCacheClean.Start(Now - 40, Now, 100_000), Is.EqualTo(Now - 100));
+        // a process start read earlier than the engine's (a phone's app process forks early): the process start
+        Assert.That(ShaderCacheClean.Start(Now - 500, Now, 100_000), Is.EqualTo(Now - 500));
+        // the process start cannot be read (or is not positive): the engine's alone
+        Assert.That(ShaderCacheClean.Start(-1, Now, 100_000), Is.EqualTo(Now - 100));
+        Assert.That(ShaderCacheClean.Start(0, Now, 100_000), Is.EqualTo(Now - 100));
+        // the engine's clock is unusable: the process start alone; neither: -1
+        Assert.That(ShaderCacheClean.Start(Now - 40, Now, -1), Is.EqualTo(Now - 40));
+        Assert.That(ShaderCacheClean.Start(-1, Now, -1), Is.EqualTo(-1));
+        Assert.That(ShaderCacheClean.Start(-1, 5, 100_000), Is.EqualTo(-1), "an engine start before the epoch is not a start");
+    }
+
+    [Test]
+    public void AnUnreadableProcessStartStillCleansFromTheEnginesOwnStart()
+    {
+        string old = Group("SceneShaderRD", 'a', Old, (Sha('1'), Old));
+        string run = Group("SceneShaderRD", 'b', Now - 20, (Sha('1'), Now - 20));
+        long start = ShaderCacheClean.Start(-1, Now, 60_000);
+        var d = ShaderCacheClean.Observe("seen aaaa\n", null, "bbbb", start, Now, c => ShaderCacheClean.Witness(root, c, Now));
+        Assert.That(d.CleanBefore, Is.Not.EqualTo(0), d.Why);
+        var r = ShaderCacheClean.Run(root, d.CleanBefore, Now);
+        Assert.That(Directory.Exists(old), Is.False);
+        Assert.That(File.Exists(Path.Combine(run, Sha('1'))));
+    }
+
+    [Test]
+    public void TheProcessStartReadNeverThrows()
+    {
+        Assert.DoesNotThrow(() => ShaderCacheClean.ProcessStart());
+    }
+
+    [Test]
     public void AnotherRunningClientDefersTheClean()
     {
         string leases = Path.Combine(tmp, "users");

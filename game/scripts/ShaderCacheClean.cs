@@ -268,7 +268,7 @@ public static class ShaderCacheClean
     public static bool ClockSteady(long wall0, long mono0Ms, long wall1, long mono1Ms) =>
         Math.Abs(wall1 - wall0 - (mono1Ms - mono0Ms) / 1000) <= 5;
 
-    /// <summary>This process's start, Unix seconds; -1 when it cannot be read.</summary>
+    /// <summary>This process's start, Unix seconds; -1 when it cannot be read (on a phone the /proc read can fail in any way).</summary>
     public static long ProcessStart()
     {
         try
@@ -276,6 +276,18 @@ public static class ShaderCacheClean
             using var p = Process.GetCurrentProcess();
             return new DateTimeOffset(p.StartTime.ToUniversalTime()).ToUnixTimeSeconds();
         }
-        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { return -1; }
+        catch (Exception) { return -1; }
+    }
+
+    /// <summary>
+    /// The start the cutoff is taken from: the earlier of the process start and the engine's own start (now minus its tick count,
+    /// which lies before the renderer made its folders); the engine's alone when the process start is unknown or not positive;
+    /// -1 when neither is usable. An earlier start only keeps more files, never fewer.
+    /// </summary>
+    public static long Start(long processStart, long now, long engineTicksMs)
+    {
+        long engine = engineTicksMs >= 0 ? now - engineTicksMs / 1000 : -1;
+        if (engine <= 0) return processStart > 0 ? processStart : -1;
+        return processStart > 0 ? Math.Min(processStart, engine) : engine;
     }
 }

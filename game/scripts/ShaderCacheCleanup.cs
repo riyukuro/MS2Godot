@@ -29,8 +29,9 @@ static class ShaderCacheCleanup
         {
             lease ??= ShaderCacheClean.Lease(Global(LeasePath));
             engine = ShaderCacheClean.Engine(key);
-            long now = Now(), start = ShaderCacheClean.ProcessStart();
-            (wall0, mono0) = (now, (long)Time.GetTicksMsec());
+            long now = Now(), ticks = (long)Time.GetTicksMsec();
+            long start = ShaderCacheClean.Start(ShaderCacheClean.ProcessStart(), now, ticks);
+            (wall0, mono0) = (now, ticks);
             string stamp = FileAccess.FileExists("user://pipeline-warmup.txt") ? FileAccess.GetFileAsString("user://pipeline-warmup.txt") : null;
             string state = FileAccess.FileExists(StatePath) ? FileAccess.GetFileAsString(StatePath) : null;
             string root = Global(CachePath);
