@@ -75,6 +75,11 @@ public class CubeCellMapTests
         m.RemoveCube(key);
         Assert.That(m.EntityCount, Is.Zero);
         Assert.That(m.HasCubeAtKey(key), Is.False);
+        // a map cube put in the emptied cell again is the one that counts from then on
+        var moved = new Vector3(30020, -450, 300);
+        Assert.That(m.AddMapCube((200, -3, 2), moved, new CubeTraits { Kind = 2, Group = 5 }), Is.True);
+        Assert.That(m.TryMapCell(key, out _, out var at) ? at : default, Is.EqualTo(moved));
+        Assert.That(m.MapCellKeys, Has.Count.EqualTo(1));
 
         m = new CubeCellMap();
         m.AddMapCube((200, -3, 2), own.Value, new CubeTraits { Kind = 1, Group = 5, Floor = 2, ObjCode = 9 });

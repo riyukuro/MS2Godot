@@ -14,7 +14,7 @@ sealed class NameTable
     readonly Texts files, folders;
     readonly int[] folder;                  // each entry's place in the folders
     readonly Row[] rows;
-    PackIndex.Head[] kinds = [];            // the version, part and flag the entries have: an archive has a handful of them
+    PackIndex.Head[] kinds;                 // the version, part and flag the entries have: an archive has a handful of them
     uint[] offsetHigh;                      // the offsets' upper halves, null when there are none (an archive under 4 GB)
     int[] ordinal;                          // null when each entry's is its row
     readonly int[] first, next;             // the rows by whole name, 1-based, 0 = none
@@ -114,13 +114,24 @@ sealed class NameTable
         set
         {
             var kind = Kind(value);
-            int k = Array.IndexOf(kinds, kind);
-            if (k < 0) { k = kinds.Length; kinds = [.. kinds, kind]; }
+            int k = 0, have = kinds?.Length ?? 0;
+            while (k < have && !(kinds[k].Version == kind.Version && kinds[k].Part == kind.Part && kinds[k].BufferFlag == kind.BufferFlag)) k++;
+            if (k == have)
+            {
+                var more = new PackIndex.Head[have + 1];
+                kinds?.CopyTo(more, 0);
+                more[k] = kind;
+                kinds = more;
+            }
             rows[row] = new Row((uint)value.Offset, value.EncodedFileSize, (uint)value.CompressedFileSize, (uint)value.FileSize, k);
             uint high = (uint)(value.Offset >> 32);
             if (high != 0) offsetHigh ??= new uint[rows.Length];
             if (offsetHigh != null) offsetHigh[row] = high;
-            if (value.Ordinal != row) ordinal ??= Enumerable.Range(0, rows.Length).ToArray();
+            if (value.Ordinal != row && ordinal == null)
+            {
+                ordinal = new int[rows.Length];
+                for (int i = 0; i < ordinal.Length; i++) ordinal[i] = i;
+            }
             if (ordinal != null) ordinal[row] = value.Ordinal;
         }
     }

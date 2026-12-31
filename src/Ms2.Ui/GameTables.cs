@@ -1710,11 +1710,15 @@ public sealed partial class GameTables
                     }
                     foreach (var (k, v) in file) built.TryAdd(k, v);    // the first language that has the skill
                 }
-            gms2SkillDescs = new(built.SelectMany(s => s.Value, (s, l) => KeyValuePair.Create((ulong)s.Key << 16 | l.Key, l.Value)).ToArray(), inBlocks: true);
+            var keys = new List<long>();
+            var texts = new List<string>();
+            foreach (var (skill, levels) in built)
+                foreach (var (l, text) in levels) { keys.Add((long)skill << 16 | l); texts.Add(text); }
+            gms2SkillDescs = new(keys.ToArray(), texts.ToArray(), inBlocks: true);
         }
-        return gms2SkillDescs.Get((ulong)id << 16 | level);
+        return gms2SkillDescs.Get((long)id << 16 | level);
     }
-    PackedTexts<ulong> gms2SkillDescs;      // by skill and level
+    PackedTexts gms2SkillDescs;      // by skill and level
 
     /// <summary>
     /// CStringTable::GetItemDescription (stringtable.cpp:737): the <paramref name="tag"/> text of the item's row in

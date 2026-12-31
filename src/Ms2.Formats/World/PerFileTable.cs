@@ -110,13 +110,7 @@ public static class PerFileTable
             this.packs = packs;
             ids = index.Keys.ToArray();
             places = index.Values.ToArray();
-            for (int i = 1; i < ids.Length; i++)
-                if (ids[i] < ids[i - 1])
-                {
-                    sorted = Enumerable.Range(0, ids.Length).ToArray();
-                    Array.Sort((long[])ids.Clone(), sorted);
-                    break;
-                }
+            sorted = Cache.IdSort.Order(ids);
         }
 
         int RowOf(long id)

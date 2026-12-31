@@ -64,13 +64,22 @@ public sealed class NumberedTexts : IReadOnlyDictionary<string, string>
         }
         if (!ascending)
         {
-            var from = new int[count];
-            for (int i = 0; i < count; i++) from[i] = i;
-            Array.Sort(numbers, from);
-            texts = Array.ConvertAll(from, i => texts[i]);
-            if (places != null) places = Array.ConvertAll(from, i => places[i]);
+            var keys = new long[count];
+            for (int i = 0; i < count; i++) keys[i] = numbers[i];
+            var from = Cache.IdSort.Order(keys);
+            var words = texts;
+            var before = places;
+            texts = new string[count];
+            if (before != null) places = new int[count];
             order = new int[count];
-            for (int i = 0; i < count; i++) order[from[i]] = i;
+            for (int i = 0; i < count; i++)
+            {
+                int row = from[i];
+                numbers[i] = (int)keys[row];
+                texts[i] = words[row];
+                if (before != null) places[i] = before[row];
+                order[row] = i;
+            }
         }
         if (others.Length > 0) otherByKey = new(others, StringComparer.Ordinal);
         Ids = new ById(this, places);

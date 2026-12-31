@@ -1,5 +1,5 @@
 using System.Globalization;
-using System.Runtime.InteropServices;
+using Ms2.Formats.Cache;
 using Ms2.Formats.Pack;
 using Ms2.Formats.Text;
 using Ms2.Ui;
@@ -16,14 +16,12 @@ public sealed class RegionSpawnTable
     public sealed record Region(int SpawnPointId, int MinDifficulty, int MaxDifficulty, int Population, string[] Tags);
     internal readonly record struct NpcSpawn(int NpcId, string[] Main, string[] Sub, int RareDegree, int Difficulty);
 
-    readonly record struct Place(int FieldId, int SpawnPointId) : IComparable<Place>
-    {
-        public int CompareTo(Place o) => FieldId != o.FieldId ? FieldId.CompareTo(o.FieldId) : SpawnPointId.CompareTo(o.SpawnPointId);
-    }
+    /// <summary>Field and spawn point as one number, in order of the field and then the spawn point, both signed.</summary>
+    static long Place(int fieldId, int spawnPointId) => (long)fieldId << 32 | (uint)(spawnPointId ^ int.MinValue);
     readonly record struct Row(int MinDifficulty, int MaxDifficulty, int Population, string[] Tags);
 
     // the regions in order of field and spawn point, plain values: a region is made for the one who asks
-    readonly Place[] places;
+    readonly long[] places;
     readonly Row[] rows;
     /// <summary>CNpcDataTable::m_mapSpawn: one row per npc id, the last read kept (SetAt); in id order, as FindSpawnResult
     /// walks its hits (a CRBMap by npc id).</summary>
@@ -35,29 +33,65 @@ public sealed class RegionSpawnTable
         string[] Same(string[] tags)
         {
             if (tags.Length == 0) return [];
-            ref var same = ref CollectionsMarshal.GetValueRefOrAddDefault(lists, string.Join(',', tags), out _);
-            return same ??= tags;
+            string all = string.Join(',', tags);
+            return lists.TryGetValue(all, out var same) ? same : lists[all] = tags;
         }
         // LoadMapSpawnTag (fielddata.cpp:488): the available <region> of each mapCode and spawnPointID (FUN_14028fd90)
-        var regions = new Dictionary<Place, Row>();
+        var known = new Dictionary<long, int>();
+        var keys = new long[1024];
+        var read = new Row[1024];
         if (Root(packs, "table/mapspawntag.xml") is { Exists: true } tags)
             foreach (var r in FeatureElements.Collect(packs, tags, "region", "mapCode", "spawnPointID"))
                 if (int.TryParse(r["mapCode"], out int map) && int.TryParse(r["spawnPointID"], out int sp))
-                    regions[new(map, sp)] = new Row(I(r, "difficultyMin"), I(r, "difficulty"), I(r, "population"), Same(List(r["tag"])));
-        (places, rows) = (regions.Keys.ToArray(), regions.Values.ToArray());
-        Array.Sort(places, rows);
+                {
+                    long key = Place(map, sp);
+                    if (!known.TryGetValue(key, out int at))
+                    {
+                        known[key] = at = known.Count;
+                        if (at == keys.Length)
+                        {
+                            Array.Resize(ref keys, 2 * at);
+                            var more = new Row[2 * at];
+                            Array.Copy(read, more, at);
+                            read = more;
+                        }
+                        keys[at] = key;
+                    }
+                    read[at] = new Row(I(r, "difficultyMin"), I(r, "difficulty"), I(r, "population"), Same(List(r["tag"])));      // the last one stays
+                }
+        var order = IdSort.Order(keys.AsSpan(0, known.Count));
+        (places, rows) = (new long[known.Count], new Row[known.Count]);
+        for (int i = 0; i < rows.Length; i++)
+        {
+            int from = order?[i] ?? i;
+            (places[i], rows[i]) = (keys[from], read[from]);
+        }
         // LoadRegionSpawn (npcdata.cpp:1249): a row of another locale or a feature that is off is skipped
-        var spawns = new Dictionary<int, NpcSpawn>();
+        var knownNpcs = new Dictionary<int, int>();
+        var spawns = new NpcSpawn[1024];
         if (packs.Exists("Xml", NpcSpawnData))
         {
             foreach (var r in Root(packs, NpcSpawnData).Elements("NpcRegionSpawnData"))
                 if (FeatureElements.IsAvailable(packs, r) && int.TryParse(r["npcID"], out int id)) Keep(Spawn(id, r));
         }
         else foreach (var r in NpcFileRows(packs)) Keep(r);
-        npcs = spawns.Values.ToArray();
-        Array.Sort(npcs, static (a, b) => a.NpcId.CompareTo(b.NpcId));
+        var ids = new long[knownNpcs.Count];
+        for (int i = 0; i < ids.Length; i++) ids[i] = spawns[i].NpcId;
+        order = IdSort.Order(ids);
+        npcs = new NpcSpawn[ids.Length];
+        for (int i = 0; i < npcs.Length; i++) npcs[i] = spawns[order?[i] ?? i];
 
-        void Keep(NpcSpawn r) => spawns[r.NpcId] = r with { Main = Same(r.Main), Sub = Same(r.Sub) };
+        void Keep(NpcSpawn r)
+        {
+            if (!knownNpcs.TryGetValue(r.NpcId, out int at)) knownNpcs[r.NpcId] = at = knownNpcs.Count;
+            if (at == spawns.Length)
+            {
+                var more = new NpcSpawn[2 * at];
+                Array.Copy(spawns, more, at);
+                spawns = more;
+            }
+            spawns[at] = r with { Main = Same(r.Main), Sub = Same(r.Sub) };
+        }
     }
 
     static NpcSpawn Spawn(int id, TableXml.Node r) =>
@@ -94,16 +128,17 @@ public sealed class RegionSpawnTable
     /// <summary>The field's region spawn row for a spawn point id, or null (towns have none).</summary>
     public Region Find(int fieldId, int spawnPointId)
     {
-        int i = Array.BinarySearch(places, new Place(fieldId, spawnPointId));
-        if (i < 0) return null;
+        long place = Place(fieldId, spawnPointId);
+        int i = IdSort.First(places, place);
+        if (i == places.Length || places[i] != place) return null;
         var r = rows[i];
         return new Region(spawnPointId, r.MinDifficulty, r.MaxDifficulty, r.Population, r.Tags);
     }
 
     public bool HasRegions(int fieldId)
     {
-        int i = Array.BinarySearch(places, new Place(fieldId, int.MinValue));
-        return i >= 0 || ~i < places.Length && places[~i].FieldId == fieldId;
+        int i = IdSort.First(places, Place(fieldId, int.MinValue));
+        return i < places.Length && (int)(places[i] >> 32) == fieldId;
     }
 
     /// <summary>CLua::CalcNpcSpawnWeight (the script, cut to an int as the client does).</summary>

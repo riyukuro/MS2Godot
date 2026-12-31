@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Ms2.Formats.Cache;
@@ -9,65 +8,84 @@ namespace Ms2.Formats.Cache;
 /// microsecond; a string and a dictionary entry per row took four times what this holds. Long texts that repeat each other (a skill's
 /// levels) can lie in packed blocks besides, a few microseconds an ask. Never changed, any thread.
 /// </summary>
-public sealed class PackedTexts<K> where K : unmanaged, IComparable<K>
+public sealed class PackedTexts
 {
-    readonly K[] ids;
+    readonly uint[] ids;        // the numbers, or
+    readonly long[] wide;       // these when one of them does not fit
     readonly int[] at;          // where the text of each id starts: its length in bytes (7 bits a byte), then the bytes
     readonly byte[] texts;      // null when in blocks
     readonly BlockBytes blocks;
 
-    /// <param name="rows">The texts, none of them null and no number twice.</param>
+    /// <param name="numbers">The numbers, in any order and none twice.</param>
+    /// <param name="words">The text of each number, none of them null.</param>
     /// <param name="inBlocks">Whether the texts are packed in blocks (<see cref="BlockBytes"/>).</param>
-    public PackedTexts(IReadOnlyCollection<KeyValuePair<K, string>> rows, bool inBlocks = false)
+    public PackedTexts(ReadOnlySpan<long> numbers, ReadOnlySpan<string> words, bool inBlocks = false)
     {
-        ids = new K[rows.Count];
-        var words = new string[rows.Count];
-        int n = 0;
-        foreach (var (id, text) in rows) { ids[n] = id; words[n++] = text; }
-        Array.Sort(ids, words);
+        int n = numbers.Length;
+        if (words.Length != n) throw new ArgumentException("a text for each number", nameof(words));
+        var order = IdSort.Order(numbers);
+        bool narrow = true;
+        foreach (long id in numbers) narrow &= id == (uint)id;
+        if (narrow) ids = new uint[n]; else wide = new long[n];
         at = new int[n];
         var known = new Dictionary<string, int>(StringComparer.Ordinal);
-        var to = new List<byte>();
+        byte[] to = new byte[256];
+        int used = 0;
         for (int i = 0; i < n; i++)
         {
-            ref int place = ref CollectionsMarshal.GetValueRefOrAddDefault(known, words[i], out bool there);
-            if (!there)
+            int row = order?[i] ?? i;
+            if (narrow) ids[i] = (uint)numbers[row]; else wide[i] = numbers[row];
+            string text = words[row];
+            if (!known.TryGetValue(text, out int place))
             {
-                place = to.Count;
-                int length = Encoding.UTF8.GetByteCount(words[i]), start;
+                known.Add(text, place = used);
+                int length = Encoding.UTF8.GetByteCount(text);
+                if (to.Length - used < length + 5) Array.Resize(ref to, Math.Max(to.Length * 2, used + length + 5));
                 for (int left = length; ; left >>= 7)
                 {
-                    to.Add((byte)(left < 0x80 ? left : left & 0x7f | 0x80));
+                    to[used++] = (byte)(left < 0x80 ? left : left & 0x7f | 0x80);
                     if (left < 0x80) break;
                 }
-                start = to.Count;
-                CollectionsMarshal.SetCount(to, start + length);
-                Encoding.UTF8.GetBytes(words[i], CollectionsMarshal.AsSpan(to)[start..]);
+                used += Encoding.UTF8.GetBytes(text, to.AsSpan(used));
             }
             at[i] = place;
         }
-        if (inBlocks) blocks = BlockBytes.Of(CollectionsMarshal.AsSpan(to));
-        else texts = to.ToArray();
+        if (inBlocks) blocks = BlockBytes.Of(to.AsSpan(0, used));
+        else texts = to.AsSpan(0, used).ToArray();
     }
 
-    public int Count => ids.Length;
+    public int Count => at.Length;
 
-    /// <summary>The numbers of the rows, in order.</summary>
-    public ReadOnlySpan<K> Ids => ids;
+    /// <summary>The number of a row, the rows being in the order of their numbers.</summary>
+    public long Id(int row) => ids != null ? ids[row] : wide[row];
 
     /// <summary>The text of a number, null without one. A string of its own for each caller.</summary>
-    public string Get(K id) => Array.BinarySearch(ids, id) is >= 0 and var i ? Text(i) : null;
+    public string Get(long id) => First(id) is var i && i < at.Length && Id(i) == id ? Text(i) : null;
 
-    /// <summary>The highest number that is not above <paramref name="id"/>, null when all are.</summary>
-    public K? Floor(K id)
+    /// <summary>The highest number that is not above <paramref name="id"/>; false when all are.</summary>
+    public bool Floor(long id, out long found)
     {
-        int i = Array.BinarySearch(ids, id);
-        if (i < 0) i = ~i - 1;
-        return i < 0 ? null : ids[i];
+        int i = First(id);
+        if (i == at.Length || Id(i) != id) i--;
+        found = i < 0 ? 0 : Id(i);
+        return i >= 0;
+    }
+
+    // the first row whose number is not below this one
+    int First(long id)
+    {
+        if (ids == null) return IdSort.First(wide, id);
+        int lo = 0, hi = ids.Length;
+        while (lo < hi)
+        {
+            int mid = (int)((uint)(lo + hi) >> 1);
+            if (ids[mid] < id) lo = mid + 1; else hi = mid;
+        }
+        return lo;
     }
 
     /// <summary>The bytes held for the numbers and the texts (tests).</summary>
-    internal long Held => ids.Length * (System.Runtime.CompilerServices.Unsafe.SizeOf<K>() + 4L) + (texts?.Length ?? blocks.Held);
+    internal long Held => at.Length * (ids != null ? 8L : 12L) + (texts?.Length ?? blocks.Held);
 
     string Text(int i)
     {

@@ -27,7 +27,7 @@ public sealed class ConditionParam
     {
         var p = new ConditionParam { Text = text ?? "" };
         if (p.Text.StartsWith("dict:", StringComparison.Ordinal)) { p.Flags |= 8; return p; }
-        List<(long, long)> ranges = null;
+        (long, long)[] ranges = null;       // one or two
         List<long> ids = null;
         foreach (var item in FieldMissions.Tokens(p.Text, ", "))
         {
@@ -35,7 +35,10 @@ public sealed class ConditionParam
             {
                 var pair = FieldMissions.Tokens(item, "-");
                 if (pair.Length != 2) continue;
-                (ranges ??= new()).Add((FieldMissions.Int(pair[0]), FieldMissions.Int(pair[1])));
+                var longer = new (long, long)[(ranges?.Length ?? 0) + 1];
+                ranges?.CopyTo(longer, 0);
+                longer[^1] = (FieldMissions.Int(pair[0]), FieldMissions.Int(pair[1]));
+                ranges = longer;
                 p.Flags |= 1;
             }
             else if (item.Contains(':'))
@@ -52,7 +55,7 @@ public sealed class ConditionParam
                 if (ids != null) p.Flags |= 2;
             }
         }
-        p.Ranges = ranges.Fixed();
+        p.Ranges = ranges;
         p.Ids = ids.Fixed();
         return p;
     }

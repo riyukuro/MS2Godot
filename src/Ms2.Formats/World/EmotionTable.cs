@@ -105,7 +105,7 @@ public sealed class EmotionTextureAnimation
 sealed class EmotionParts
 {
     readonly Dictionary<string, string> texts = new(StringComparer.Ordinal);
-    readonly Dictionary<(string Target, int Loop, int Count, EmotionTextureFrame First), List<EmotionTextureAnimation>> animations = new();
+    readonly Dictionary<string, List<EmotionTextureAnimation>> animations = new(StringComparer.Ordinal);      // by first picture
 
     /// <summary>The text, "" for none.</summary>
     public string Text(string s)
@@ -117,12 +117,19 @@ sealed class EmotionParts
 
     public EmotionTextureAnimation Animation(EmotionTextureAnimation a)
     {
-        var key = (a.Target, a.LoopFrame, a.Frames.Count, a.Frames[0]);
+        string key = a.Frames[0].File ?? "";
         if (!animations.TryGetValue(key, out var like)) animations[key] = like = new(1);
         foreach (var b in like)
-            if (b.Frames.SequenceEqual(a.Frames)) return b;
+            if (b.Target == a.Target && b.LoopFrame == a.LoopFrame && Same(b.Frames, a.Frames)) return b;
         like.Add(a);
         return a;
+    }
+
+    static bool Same(IReadOnlyList<EmotionTextureFrame> a, IReadOnlyList<EmotionTextureFrame> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++) if (!a[i].Equals(b[i])) return false;
+        return true;
     }
 }
 

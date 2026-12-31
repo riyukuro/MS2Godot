@@ -417,7 +417,8 @@ public sealed class FevProject
         if (eprpOff >= 0) ReadEnvelopePoints(eprpOff);
         int groupsStart = ReadCategoryTree(afterBanks, null);
         ReadEventGroups(groupsStart);
-        allEvents = eventsByGroupAndName.Values.ToArray();
+        allEvents = new FevEvent[eventsByGroupAndName.Count];
+        eventsByGroupAndName.Values.CopyTo(allEvents, 0);
     }
 
     /// <summary>The effect id of an event's volume envelope.</summary>
@@ -638,16 +639,22 @@ public sealed class FevProject
     {
         if (evDefs.Count == 0) return;
         ev.Defs = evDefs.ToArray();
-        ev.DefLoops = evLoops.TrueForAll(l => l == evLoops[0]) ? Same(sameLoops, (evLoops.Count, evLoops[0]), evLoops) : evLoops.ToArray();
-        ev.DefStartDistances = evStarts.TrueForAll(s => s == AnyDistance) ? Same(anyStarts, evStarts.Count, evStarts) : evStarts.ToArray();
+        bool loops = evLoops[0], oneKind = true, anywhere = true;
+        foreach (bool l in evLoops) oneKind &= l == loops;
+        foreach (var (from, to) in evStarts) anywhere &= from == float.NegativeInfinity && to == float.PositiveInfinity;
+        int size = evLoops.Count * 2 + (loops ? 1 : 0);
+        if (!oneKind) ev.DefLoops = evLoops.ToArray();
+        else if (sameLoops.TryGetValue(size, out var have)) ev.DefLoops = have;
+        else sameLoops[size] = ev.DefLoops = evLoops.ToArray();
+        if (!anywhere) ev.DefStartDistances = evStarts.ToArray();
+        else if (anyStarts.TryGetValue(evStarts.Count, out var any)) ev.DefStartDistances = any;
+        else anyStarts[evStarts.Count] = ev.DefStartDistances = evStarts.ToArray();
     }
 
-    static readonly (float From, float To) AnyDistance = (float.NegativeInfinity, float.PositiveInfinity);
     /// <summary>While parsing, the arrays nearly every event has: all its sounds loop or none does, and each starts at any distance. One
-    /// array of each length stands for all of them; nobody writes to an event's arrays.</summary>
-    Dictionary<(int Count, bool Loops), bool[]> sameLoops = new();
+    /// array of each length stands for all of them (the loops by twice the length, one more when they loop); nobody writes to an event's arrays.</summary>
+    Dictionary<int, bool[]> sameLoops = new();
     Dictionary<int, (float From, float To)[]> anyStarts = new();
-    static T[] Same<K, T>(Dictionary<K, T[]> made, K key, List<T> values) => made.TryGetValue(key, out var have) ? have : made[key] = values.ToArray();
 
     const int OneShotFlag = 0x80000;
 
@@ -843,7 +850,7 @@ public sealed class FevProject
         {
             evDefs.Add(ord);
             evLoops.Add(loops);
-            evStarts.Add(AnyDistance);
+            evStarts.Add((float.NegativeInfinity, float.PositiveInfinity));
             // a place the runtime could not hold (outside 0..1) is left as anywhere
             if (param >= 0 && start >= 0 && length > 0 && start + length <= 1.0001f && !(start == 0 && length >= 1))
                 defPlaces.Add((evDefs.Count - 1, param, start, length));

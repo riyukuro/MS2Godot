@@ -1,11 +1,12 @@
 using System.Collections;
 using System.Runtime.CompilerServices;
 
-namespace Ms2.Formats.Cache;
+namespace Ms2.Quest;
 
 /// <summary>
 /// The rows of a table's entry: read once, never changed. One array and no list object around it, and none at all for an entry without
-/// rows, which most entries of a big table are: a list per entry costs 32 bytes before it holds anything.
+/// rows, which most entries of a big table are: a list per entry costs 32 bytes before it holds anything. It stands in the library that
+/// uses it: one of plain values from another library is in no built file and is compiled in the running game.
 /// </summary>
 [CollectionBuilder(typeof(FixedRows), nameof(FixedRows.Of))]
 public readonly struct FixedRows<T> : IReadOnlyList<T>

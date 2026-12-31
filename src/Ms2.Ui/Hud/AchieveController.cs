@@ -656,7 +656,7 @@ public sealed partial class AchieveController : UiController
     static bool ListsConditions(int type) => type is 0x3b or 8 or 10 or 0x31 or 0xc5 or 0xd1 or 0x10a;
 
     /// <summary>AcCollectedIds (@0x1418adcd0): the code ids of the current grade's condition.</summary>
-    static Ms2.Formats.Cache.FixedRows<long>? CollectedIds(Achieve a) => a.Data?.Grade(a.CurGrade)?.Condition?.Code.Ids;
+    static Ms2.Quest.FixedRows<long>? CollectedIds(Achieve a) => a.Data?.Grade(a.CurGrade)?.Condition?.Code.Ids;
 
     /// <summary>FUN_1418abaa0 (:973): reqCondition, each listed id's text and mark.</summary>
     void CondList(Dictionary<string, object> row, Achieve a)

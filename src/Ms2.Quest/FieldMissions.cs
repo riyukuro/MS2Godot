@@ -403,10 +403,17 @@ public sealed partial class ReservedWords
     /// dozens of them. Tables that are one (the plurals of a language without them) stay one.</summary>
     void PackTables()
     {
-        var made = new Dictionary<Dictionary<long, string>, PackedTexts<uint>>(ReferenceEqualityComparer.Instance);
+        var made = new Dictionary<Dictionary<long, string>, PackedTexts>(ReferenceEqualityComparer.Instance);
         foreach (var (table, d) in tables)
         {
-            if (!made.TryGetValue(d, out var texts)) made[d] = texts = new(d.Where(kv => kv.Key == (uint)kv.Key).Select(kv => KeyValuePair.Create((uint)kv.Key, kv.Value)).ToArray());
+            if (!made.TryGetValue(d, out var texts))
+            {
+                long[] ids = new long[d.Count];
+                string[] names = new string[d.Count];
+                int n = 0;
+                foreach (var (id, name) in d) if (id == (uint)id) (ids[n], names[n++]) = (id, name);
+                made[d] = texts = new(ids.AsSpan(0, n), names.AsSpan(0, n));
+            }
             packed[table] = texts;
         }
         tables.Clear();
@@ -481,7 +488,7 @@ public sealed partial class ReservedWords
     public Func<int, string> QuestName;
 
     readonly Dictionary<int, Dictionary<long, string>> tables = new();         // while they are read
-    readonly Dictionary<int, PackedTexts<uint>> packed = new();                // the read ones
+    readonly Dictionary<int, PackedTexts> packed = new();                // the read ones
 
     /// <summary>
     /// One string file (LoadNames, FUN_141814310 @0x141814310): every available key's name by id that has text (an empty row is not

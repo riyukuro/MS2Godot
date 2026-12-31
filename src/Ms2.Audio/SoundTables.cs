@@ -644,7 +644,7 @@ public sealed class TriggerVoiceTable
 
     readonly Dictionary<string, int> voices = new();
     // the rows by their place: a cinematic names a few of the two thousand, so a row is taken apart for the one who asks
-    PackedTexts<int> lines = new([]);
+    PackedTexts lines = new([], []);
 
     public int Count => voices.Count;
     public IEnumerable<string> Keys => voices.Keys;
@@ -670,14 +670,16 @@ public sealed class TriggerVoiceTable
         var t = new TriggerVoiceTable();
         var root = XDocument.Parse(xml.TrimStart('﻿')).Root;
         if (root == null || root.Name.LocalName != "ms2") return t;
-        var rows = new Dictionary<int, string>();
+        var rows = new List<string>();
         foreach (var e in root.Elements("voice"))
         {
             string key = (string)e.Attribute("key") ?? "";
-            if (!t.voices.TryGetValue(key, out int row)) t.voices[key] = row = t.voices.Count;
-            rows[row] = Line(e);      // CAtlMap::SetAt: a later row of the same key wins
+            if (t.voices.TryAdd(key, rows.Count)) rows.Add(Line(e));
+            else rows[t.voices[key]] = Line(e);      // CAtlMap::SetAt: a later row of the same key wins
         }
-        t.lines = new(rows);
+        var places = new long[rows.Count];
+        for (int i = 0; i < places.Length; i++) places[i] = i;
+        t.lines = new(places, rows.ToArray());
         return t;
     }
 }

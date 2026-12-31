@@ -55,15 +55,15 @@ public class FieldMissionsReadTests
         var shared = FieldMissions.Load(p, langs, "en", features, quests.Words);
 
         var tables = typeof(ReservedWords).GetField("packed", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var a = (Dictionary<int, PackedTexts<uint>>)tables.GetValue(own.Words)!;
-        var b = (Dictionary<int, PackedTexts<uint>>)tables.GetValue(shared.Words)!;
+        var a = (Dictionary<int, PackedTexts>)tables.GetValue(own.Words)!;
+        var b = (Dictionary<int, PackedTexts>)tables.GetValue(shared.Words)!;
         Assert.That(a.Values.Sum(t => t.Count), Is.GreaterThan(1000));
         Assert.That(b.Keys, Is.EquivalentTo(a.Keys));
         foreach (var (t, d) in a)
         {
             Assert.That(b[t].Count, Is.EqualTo(d.Count), $"table {t}");
-            foreach (uint id in d.Ids)
-                if (b[t].Get(id) != d.Get(id)) Assert.Fail($"table {t} id {id}: \"{d.Get(id)}\" vs \"{b[t].Get(id)}\"");
+            for (int row = 0; row < d.Count; row++)
+                if (d.Id(row) is var id && b[t].Get(id) != d.Get(id)) Assert.Fail($"table {t} id {id}: \"{d.Get(id)}\" vs \"{b[t].Get(id)}\"");
         }
         Assert.That(shared.CountFormat, Is.EqualTo(own.CountFormat));
         Assert.That(own.CountFormat, Is.Not.Null.And.Not.Empty);
