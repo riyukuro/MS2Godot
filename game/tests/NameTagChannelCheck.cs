@@ -12,16 +12,17 @@ namespace Ms2Godot.Tests;
 /// - a channel told later puts it on, a changed one replaces it, 0 takes it off, and the title prefix stays in front;
 /// - the own player's tag and an object id with no tag are never changed;
 /// - a tag made again for the same object id (a replaced player) reads the channel from the book again.
-/// Quits with 0 when all hold, else 1.
+/// With MS2_SHOT_DIR set and a window, saves tag_channel.png. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class NameTagChannelCheck : Node3D
 {
-    public override void _Ready()
+    public override async void _Ready()
     {
         var packs = PackSet.Shared(Settings.DataDir);
         var known = new System.Collections.Generic.Dictionary<int, int> { [2] = 7, [3] = 12 };
         var tags = new LiveNameTags(packs) { ChannelOf = id => known.TryGetValue(id, out var c) ? c : 0 };
         AddChild(tags);
+        AddChild(new Camera3D { Position = new Vector3(0, 1.5f, 6), Current = true });
         var fails = new System.Collections.Generic.List<string>();
         void Check(bool ok, string what) { if (!ok) fails.Add(what); }
         string word = UiAssets.Shared(packs).Str("$s_ms2godot_name_channel");
@@ -31,6 +32,7 @@ public partial class NameTagChannelCheck : Node3D
         {
             var root = new Node3D { Name = name }; var model = new Node3D { Name = "Model" };
             AddChild(root); root.AddChild(model);
+            root.Position = new Vector3(1.6f * objectId - 4, 0, 0);
             tags.AddPc(root, model, "Model", new FieldAddUser
             {
                 ObjectId = objectId,
@@ -59,6 +61,16 @@ public partial class NameTagChannelCheck : Node3D
         Check(tags.ShownName(a2) == $"A ({word} 2)", $"a player added again shows '{tags.ShownName(a2)}'");
         var me2 = Add("Me2", 4, true);
         Check(tags.ShownName(me2) == "Me2", $"the own tag made with a channel known shows '{tags.ShownName(me2)}'");
+
+        if (System.Environment.GetEnvironmentVariable("MS2_SHOT_DIR") is { Length: > 0 } dir && DisplayServer.GetName() != "headless")
+        {
+            tags.SetGuild(b, "Guild");
+            tags.SetChannel(3, 99);
+            for (int i = 0; i < 30; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            using var img = GetViewport().GetTexture().GetImage();
+            Check(img.SavePng(System.IO.Path.Combine(dir, "tag_channel.png")) == Error.Ok, "no picture saved");
+        }
 
         GD.Print($"name tag channel: {(fails.Count == 0 ? "ok" : "FAIL\n  " + string.Join("\n  ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
