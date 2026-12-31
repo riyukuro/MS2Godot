@@ -251,6 +251,15 @@ public sealed partial class MeratMarketView : WindowView
 
     /// <summary>The offer can go into the basket: the basket is on the page's own version, and the offer is not over.</summary>
     public bool HasBasket(MarketRow r) => TabOf(Basket) != null && !r.Gone;
+    /// <summary>What an offer's button plays on top of its click, when it goes down. Null for the click alone.</summary>
+    public static string SoundOf(MeratSpot part) => part switch
+    {
+        MeratSpot.ToBasket => "PremiumShop_Cart",
+        MeratSpot.Recipe or MeratSpot.Inside => "PremiumShop_Recipe",
+        MeratSpot.Save => "PremiumShop_Favorite",
+        MeratSpot.Report => ReportDialogController.SirenSound,
+        _ => null,
+    };
     public void PickToBasket(MarketRow r) { if (r != null) Tell("onClickBasket", Offer(r)); }
     public void PickRecipe(MarketRow r) { if (r is { HasRecipe: true }) Tell("onClickRecipe", r.Oid, r.ItemId); }
     public void PickInside(MarketRow r) { if (r is { HasInside: true }) Tell("onClickPreview", r.Oid, r.ItemId, 0, 0); }

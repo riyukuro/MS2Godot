@@ -111,11 +111,12 @@ public class DialogEscapeTests
         public void Write(string file, string text) => Calls.Add("write " + file);
     }
 
-    /// <summary>The guide's ctor clears m_80 (uilearningquestdialog.cpp:114): UIDialog's vfunc_5 and vfunc_4 return at once
-    /// (uidialog.cpp:281, :263), so its load and its close neither read nor write a settings file; the quest log beside it does.</summary>
+    /// <summary>The original's guide forgets where it was put: its ctor clears m_80 (uilearningquestdialog.cpp:114), so UIDialog's
+    /// vfunc_5 and vfunc_4 return at once (uidialog.cpp:281, :263). Ours keeps its place on purpose, as every other window that can
+    /// be moved: one read on load and one write on close, like the quest log beside it.</summary>
     [Test]
     [GameData]
-    public void TheGuideKeepsNoSettingsFile()
+    public void TheGuideKeepsItsPlaceLikeTheQuestLog()
     {
         var m = Model();
         var guide = new LearningQuestController();
@@ -128,7 +129,8 @@ public class DialogEscapeTests
         guide.Close();
         Settle(guide);
         Assert.That(guide.IsClosed, Is.True);
-        Assert.That(folder.Calls, Is.Empty, "no settings file read on load or written on close");
+        Assert.That(folder.Calls, Is.EqualTo(new[] { "read LearningQuestDialog.xml", "write LearningQuestDialog.xml" }),
+            "its place is read on load and written on close");
 
         var log = new QuestDialogController();
         var logFolder = new RecordingFolder();

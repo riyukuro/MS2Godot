@@ -604,6 +604,7 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
 
     void SetHover(BagHit to)
     {
+        to = Lights.Of(to, pressed, BagHit.None);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -633,6 +634,8 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
         (pressed, strayed) = (to, false);
     }
 
+    public LitParts Lights { get; set; }
+
     public void MouseMove(double x, double y)
     {
         mouseX = x; mouseY = y;
@@ -647,6 +650,7 @@ public sealed partial class BagWindow : IBagWindow, IDrawnWindow
         {
             double free = CandidateDownY - ArrowHeight - CandidateThumbHeight;
             if (free > 0) SetFirstCandidate((int)Math.Round((y - thumbGrab - CandidateY - ArrowHeight) / free * LastCandidate));
+            SetHover(HitTest(x, y));
             return;
         }
         if (pressed.Part == BagPart.Slot && Math.Max(Math.Abs(x - pressX), Math.Abs(y - pressY)) >= DragDistance)

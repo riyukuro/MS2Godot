@@ -245,6 +245,8 @@ public abstract partial class MovablePartsTests
         if (c is CommunityQueryController query) query.OnQuery(0, 1, "x");
         // a controller without its game stops somewhere in what it fills in: its window stands by then
         try { s.H.Load(); } catch (Exception) { }
+        // it takes no mouse before the server has answered that it opened
+        if (c is ItemRemakeOptionDialogController { InputLocked: true } remake) remake.OnPacket(new Ms2.Net.Packets.ChangeAttributesPacket(6) { Result = 0 }, null);
         if (s.H.Entity == null) return null;
         s.H.SetVisible(s.H.Entity, true);   // some wait for an answer of the server
         s.Wait(30);

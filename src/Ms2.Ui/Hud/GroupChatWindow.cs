@@ -341,6 +341,7 @@ public sealed class GroupChatWindow : IGroupChatView, IDrawnWindow
 
     void SetHover(GroupHit h)
     {
+        h = Lights.Of(h, Pressed, default);
         HoverLinkOf(h);
         if (h == Hover) return;
         var old = Hover;
@@ -356,17 +357,19 @@ public sealed class GroupChatWindow : IGroupChatView, IDrawnWindow
         Pressed = h;
     }
 
-    /// <summary>A button's look: 0 up, 1 over, 2 down.</summary>
+    /// <summary>A button's look: 0 up, 1 over, 2 down. What is pulled along stays down wherever the mouse goes.</summary>
     public int StateOf(GroupPart part, int index = 0) =>
-        Hover != new GroupHit(part, index) ? 0 : Pressed == Hover ? 2 : 1;
+        Pressed == new GroupHit(part, index) && (Hover == Pressed || part is GroupPart.ScrollThumb or GroupPart.MemberThumb or GroupPart.Resize) ? 2 : Hover == new GroupHit(part, index) ? 1 : 0;
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
-        if (resizing) { Resize(grabH + y - pressY); return; }
-        if (Field?.Dragging == true) { Field.Drag(x - FieldRect.X - 2); return; }
-        if (Log.Scroll.Dragging) { Log.Scroll.Drag(y); return; }
-        if (MemberScroll.Dragging) { MemberScroll.Drag(y); return; }
+        if (resizing) Resize(grabH + y - pressY);       // the rest lights up under it all the same
+        if (Field?.Dragging == true) Field.Drag(x - FieldRect.X - 2);
+        if (Log.Scroll.Dragging) Log.Scroll.Drag(y);
+        if (MemberScroll.Dragging) MemberScroll.Drag(y);
         SetHover(HitTest(x, y));
     }
 

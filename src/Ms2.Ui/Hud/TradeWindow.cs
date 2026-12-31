@@ -520,6 +520,7 @@ public sealed partial class TradeWindow : TradeState, IDrawnWindow
 
     void SetHover(TradeHit to)
     {
+        to = Lights.Of(to, pressed, default);
         if (to == hover) return;
         var from = hover;
         strayed |= from == pressed;
@@ -556,6 +557,8 @@ public sealed partial class TradeWindow : TradeState, IDrawnWindow
         var h = new TradeHit(part);
         return !Enabled(h) ? "disabled" : hover != h ? "up" : pressed == h && !strayed ? "down" : "over";
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

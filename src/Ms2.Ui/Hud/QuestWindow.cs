@@ -424,6 +424,7 @@ public sealed partial class QuestWindow : QuestWindowState, IDrawnWindow
 
     void SetHover(QuestHit to)
     {
+        to = Lights.Of(to, pressed, QuestHit.None);
         HoverLinkOf(to);
         if (to == hover) return;
         var from = hover;
@@ -443,6 +444,8 @@ public sealed partial class QuestWindow : QuestWindowState, IDrawnWindow
         pressed = to;
         (strayed, changed) = (false, QuestHit.None);
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

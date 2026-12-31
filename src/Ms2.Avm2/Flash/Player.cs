@@ -100,6 +100,8 @@ namespace Ms2.Avm2.Flash
         /// <see cref="ModifierKeys"/> where a key went elsewhere.
         /// </summary>
         public bool ShiftKeyDown, CtrlKeyDown, AltKeyDown;
+        /// <summary>The mouse of this movie is a finger now; the host sets it before each mouse event.</summary>
+        public bool ByFinger;
         public object Focus;
         /// <summary>
         /// The clipboard every movie's text fields share (the one TextClipboard state the client's loader installs,

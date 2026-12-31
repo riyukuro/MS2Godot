@@ -90,6 +90,8 @@ public interface IRemakeWindow
     void Reset();
     /// <summary>A slot's item is filled again.</summary>
     void SlotChanged(string binding);
+    /// <summary>The window waits for the server's answer, or has it (<see cref="ItemRemakeOptionDialogController.InputLocked"/>).</summary>
+    void Wake();
     /// <summary>The key that closes windows: true when the window has taken it.</summary>
     bool StepBack() => false;
 }

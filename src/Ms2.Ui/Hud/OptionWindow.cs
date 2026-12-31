@@ -478,6 +478,7 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
 
     void SetHover(OptionHit to)
     {
+        to = Lights.Of(to, pressed, OptionHit.None);
         if (to == hover) return;
         var from = hover;
         strayed |= from == pressed;
@@ -509,6 +510,8 @@ public sealed partial class OptionWindow : IOptionWindow, IDrawnWindow
         if (hover == h && !(switched == h && !down)) return s + (down && (!strayed || selected && h.Part is OptionSpot.Group or OptionSpot.Sheet) ? "down" : "over");
         return s + (selected && (h == litGroup || h == litSheet) ? "over" : "up");
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

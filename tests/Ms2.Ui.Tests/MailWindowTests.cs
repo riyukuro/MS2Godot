@@ -452,6 +452,20 @@ public partial class MailWindowTests
         Assert.That(p.Sent, Has.Count.EqualTo(3), "no answer in that time");
     }
 
+    /// <summary>Fifteen lines of a letter show, the last one whole, and the letters have the original's dark edge.</summary>
+    [Test, GameData]
+    public void TheLetterShowsAsManyLinesAsTheOriginal()
+    {
+        if (phone) return;
+        var p = new Page(false);
+        // the game's font has lines of 15 units with 9 between them; without it they are higher here
+        double line = MailFields.TextSize + MailFields.Leading, drawn = p.W.Field(MailField.Content).Box.H - 4;
+        Assert.That((int)(drawn / line), Is.EqualTo(15), "whole lines in the letter's field");
+        Assert.That(MailSendWindow.TextRim + 2 + 15 * line - MailFields.Leading, Is.LessThan(MailSendWindow.ContentHeight), "the last line's letters stay in the box");
+        foreach (var field in new[] { MailField.Receiver, MailField.Title, MailField.Content })
+            Assert.That((string)p.W.Field(field).PlaceFilters?[0]?["type"], Is.EqualTo("dropShadow"), field.ToString());
+    }
+
     [Test, GameData]
     public void TheKeysGoThroughTheTextsAndEnterSendsNothing()
     {

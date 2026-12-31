@@ -86,10 +86,13 @@ public sealed partial class CommunityQueryWindow : IDrawnWindow
 
     void Look(CommunityQueryPart hover, CommunityQueryPart pressed)
     {
+        hover = Lights.Of(hover, pressed, default);
         if (hover == Hover && pressed == Pressed) return;
         (Hover, Pressed) = (hover, pressed);
         MarkAll();
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

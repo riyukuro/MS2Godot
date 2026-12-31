@@ -61,6 +61,8 @@ all, and how long it took. A walk's new difference is shortened to the fewest st
 only wanted differences are left; those stand in `wanted.tsv`, each with its reason. For a call the third column can also be the whole call with its values
 (`Send.TradeRequest .Mode=10,.*`), so that one packet is meant and no other. A call or sound that both make, but one more often,
 has the counts behind it: `button_click .* times, the native window [1-9].*` excuses the second click, but not a click that is lost.
+`body<=60` in the third column excuses a picture of the body as long as the report's number (`60 of 255`) is no greater: a row for a
+large part or for every step names the greatest one that was seen, with a little room, so that it hides no later fault.
 `bag@KR` in its first column is the bag with
 the data of that locale only, `bag@text150` the bag with the text at 150 percent, `bag@1280x720` the bag at that `--size`. A script that cannot be played (a part that is not there) is reported as NOT PLAYED and fails the
 check; the others still run.
@@ -71,6 +73,9 @@ check; the others still run.
 `pull P by dx,dy` (in the window's units), `wheel P n` (n below 0 is up), `type text`, `key Escape`, `server what`, `reopen`.
 P is a part and its number from 0: `tab 3`, `slot 12`, `search`. With the button held the mouse slides to the next place, a few
 pixels a frame; else it jumps there.
+
+The windows whose names begin with `held_` (`HeldBehaviour.cs`) hold a list's thumb or a text field while the mouse goes over the other parts.
+Their parts are found by asking the native window what lies at each point; of the times and of the tooltips on the way nothing is compared.
 
 ## A new window
 

@@ -94,8 +94,8 @@ public sealed partial class SkillWindow : ISkillWindow, IDrawnWindow
     /// <summary>The part that looks pressed: until the held mouse has left it once; back on it, it looks as any part under the mouse.</summary>
     public SkillWindowHit Down => strayed ? default : Pressed;
 
-    // the movie's window with its emblem and shadow, which stand out past the panel
-    public (double Width, double Height) CentredSize => Whole ?? (972, 951);
+    // the panel: the emblem and the shadow, which the movie counts too, would put it off the middle
+    public (double Width, double Height) CentredSize => Whole ?? (Width, Height);
     /// <summary>The size of a screen that another layout fills with what this window knows; null for the window itself.</summary>
     public (double Width, double Height)? Whole { get; init; }
     public bool CoversStage => Whole != null;
@@ -364,6 +364,7 @@ public sealed partial class SkillWindow : ISkillWindow, IDrawnWindow
 
     void SetHover(SkillWindowHit to)
     {
+        to = Lights.Of(to, Pressed, default);
         uint skill = SkillOf(to);
         if (to == Hover && skill == hoverSkill) return;
         var from = Hover;
@@ -389,6 +390,8 @@ public sealed partial class SkillWindow : ISkillWindow, IDrawnWindow
         MarkHit(from);
         MarkHit(to);
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

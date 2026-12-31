@@ -17,7 +17,7 @@ namespace Ms2Godot.Tests;
 /// by value as in Flash: a filter or the read list changed after the set builds nothing until it is set again; a changed
 /// filter set again, a filter added and set back and filters taken off build the text again, and a placement list
 /// replaced by another does too. A script filter's alpha is kept: a changed alpha set again builds the text again, and an
-/// unblurred shadow is drawn with it. Quits with 0 when all hold, else 1.
+/// unblurred shadow is drawn with it. A field made in code draws its window's shadow too. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class FieldTextFiltersCheck : Node
 {
@@ -227,6 +227,24 @@ public partial class FieldTextFiltersCheck : Node
         Is(!nullRescaled, "null LabelSettings node unexpectedly succeeded ramp-crossing Rescale");
         Is(nullLsNode.RasterScale == nr0 && nullLsNode.ScreenScale == ns0,
             $"rejected Rescale (null LabelSettings) mutated scale state: RasterScale={nullLsNode.RasterScale:F4} (want {nr0:F4}), ScreenScale={nullLsNode.ScreenScale:F4} (want {ns0:F4})");
+
+        // a field made in code (no symbol of a movie) draws the shadow its window gave it, and none without one
+        FieldNode Typed(JsonArray filters)
+        {
+            var tf = (AsTextField)rt.GetClass("flash.text.TextField").Construct();
+            (tf.width, tf.height, tf.text, tf.PlaceFilters) = (200, 24, "Typed", filters);
+            var node = new FieldNode(tf, assets);
+            AddChild(node);
+            return node;
+        }
+        FieldNode shaded = Typed(drop), plain = Typed(null);
+        for (int i = 0; i < 3; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        Is(shaded.ShadeGlyphs == 5, $"a field made in code drew {shaded.ShadeGlyphs} shadow glyphs under 5 letters");
+        Is(plain.ShadeGlyphs == 0 && plain.DrawnWidth > 0, $"a field without a shadow drew {plain.ShadeGlyphs} shadow glyphs, its line {plain.DrawnWidth} wide");
+        shaded.Field.PlaceFilters = null;
+        shaded.QueueRedraw();
+        for (int i = 0; i < 3; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        Is(shaded.ShadeGlyphs == 0, "a field whose shadow was taken off still drew it");
 
         GD.Print($"field text filters: {(fails.Count == 0 ? "ok" : "FAIL " + string.Join("; ", fails))}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);

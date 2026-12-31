@@ -77,6 +77,7 @@ public partial class ItemScrollWindowTests
             return Put(Scroll, Item.Create(d, 1));
         }
 
+        internal ICharacterFolder Folder;
         void Open(BoardLook look, ItemScrollController.Held held)
         {
             C = Make(held);
@@ -87,7 +88,7 @@ public partial class ItemScrollWindowTests
             var p = Hand?.Player ?? src.Open(C.Movie, r => r.Budget = 20_000_000, C.Libraries).Player;
             (p.StageW, p.StageH) = (1280, 720);
             p.Translate = k => k.TrimStart('$');
-            var host = new UiHost(p, C, Model);
+            var host = new UiHost(p, C, Model) { Folder = Folder, ClientStageW = 1280, ClientStageH = 720 };
             Assert.That(host.Load(), Is.True);
             for (int i = 0; i < 5; i++) p.Tick();
             unload = () => { host.Unload(); hand?.Release(); };
@@ -500,6 +501,99 @@ public partial class ItemScrollWindowTests
         Assert.That(y, Is.LessThan(pc.Player.StageH), "the button is on the stage");
         pc.Player.Click(x, y);
         Assert.That(r.Sent, Is.EqualTo(Once(r)));
+    }
+
+    /// <summary>A window in the middle of the stage grows up and down and stays in the middle. One the player
+    /// has moved keeps its top.</summary>
+    [GameData]
+    [Test]
+    public void AWindowGrowsFromTheMiddle([Values] bool moved)
+    {
+        var r = New(ScrollKind.Repack).Start(BoardLook.Desktop);
+        r.Pick(1);
+        var pc = r.Hand.Pc;
+        void Wait() { for (int i = 0; i < 60; i++) pc.Advance(1 / 60.0); }
+        double Top() => pc.Entity.LocalToGlobal(0, 0).Y;
+        double Middle() => pc.Entity.LocalToGlobal(0, (pc.Window.Plan.Height + pc.Window.Taller) / 2).Y;
+        Wait();
+        if (moved)
+        {
+            var (x, y) = pc.Entity.LocalToGlobal(60, 12);
+            pc.Player.MouseMove(x, y); pc.Player.MouseButton(true);
+            pc.Player.MouseMove(x + 40, y - 50); pc.Player.MouseButton(false);
+            Wait();
+        }
+        else Assert.That(Middle(), Is.EqualTo(pc.Player.StageH / 2).Within(1.5), "it opens in the middle");
+        double top = Top();
+        pc.Window.GrowBy(30);
+        Wait();
+        Assert.That(pc.Window.Taller, Is.EqualTo(30).Within(1e-6));
+        if (moved) Assert.That(Top(), Is.EqualTo(top).Within(0.01), "the top stays where the player put it");
+        else Assert.That(Middle(), Is.EqualTo(pc.Player.StageH / 2).Within(1.5), "it is higher and in the middle");
+    }
+
+    sealed class MemoryFolder : ICharacterFolder
+    {
+        public readonly Dictionary<string, string> Files = new();
+        public string Read(string file) => Files.GetValueOrDefault(file);
+        public void Write(string file, string text) => Files[file] = text;
+    }
+
+    /// <summary>A window that was made higher stores the place it has with its own height, and so opens there again. Where the player has
+    /// put it, it stores that place.</summary>
+    [GameData]
+    [Test]
+    public void AWindowThatGrewOpensWhereItOpenedBefore([Values] bool moved)
+    {
+        var folder = new MemoryFolder();
+        var r = New(ScrollKind.Repack);
+        r.Folder = folder;
+        r.Start(BoardLook.Desktop);
+        ScrollWindowHost Pc() => r.Hand.Pc;
+        void Wait() { for (int i = 0; i < 60; i++) Pc().Advance(1 / 60.0); }
+        double Top() => Pc().Entity.LocalToGlobal(0, 0).Y;
+        Wait();
+        double top = Top();
+        Pc().Window.GrowBy(30);
+        Wait();
+        Assert.That(Top(), Is.EqualTo(top - 15).Within(1));
+        if (moved)
+        {
+            var (x, y) = Pc().Entity.LocalToGlobal(60, 12);
+            Pc().Player.MouseMove(x, y); Pc().Player.MouseButton(true);
+            Pc().Player.MouseMove(x + 40, y + 6); Pc().Player.MouseButton(false);
+            Wait();
+            top = Top();
+        }
+        for (int i = 0; i < 2; i++)
+        {
+            r.Switch(BoardLook.Desktop);
+            Wait();
+            Assert.That(folder.Files, Has.Count.EqualTo(1));
+            Assert.That(Pc().Window.Taller, Is.Zero);
+            Assert.That(Top(), Is.EqualTo(top).Within(1), "opened again");
+            Pc().Window.GrowBy(moved ? 0 : 30);
+            Wait();
+        }
+    }
+
+    /// <summary>One that has the height of the whole stage for a while comes back to the middle.</summary>
+    [GameData]
+    [Test]
+    public void AWindowAsHighAsTheStageComesBackToTheMiddle()
+    {
+        var pc = New(ScrollKind.Repack).Start(BoardLook.Desktop).Hand.Pc;
+        void Wait() { for (int i = 0; i < 60; i++) pc.Advance(1 / 60.0); }
+        double Top() => pc.Entity.LocalToGlobal(0, 0).Y;
+        Wait();
+        double top = Top();
+        pc.Window.StageHigh = null;
+        pc.Window.GrowBy(pc.Player.StageH);
+        Wait();
+        Assert.That(Top(), Is.Zero.Within(0.01), "its title bar stays on the stage");
+        pc.Window.GrowBy(0);
+        Wait();
+        Assert.That(Top(), Is.EqualTo(top).Within(1));
     }
 
     /// <summary>The list of the types a scroll takes makes the window higher. The window stays so with an item in, when the list is not out.</summary>

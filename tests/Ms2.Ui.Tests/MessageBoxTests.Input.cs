@@ -106,6 +106,51 @@ public partial class MessageBoxTests
         Assert.That(ours, Is.EqualTo(theirs));
     }
 
+    /// <summary>The button lights up under the mouse while the text's thumb or a line of text entry is held, as in the movie's box.</summary>
+    [Test]
+    [GameData]
+    public void AButtonLightsUpWhileAnotherPartIsHeld([Values] bool field)
+    {
+        var s = Drawn();
+        s.Boxes.InputGraceMs = 0;
+        void Open(bool drawn)
+        {
+            MessageBoxQueue.Clear(1);
+            s.Boxes.Native = drawn ? s.Window : null;
+            if (field) Ask(5, "Sure?", b => { b.SetInput(0, "abc", 20, 0, 0); b.SetButtonPreset(1); });
+            else Ask(0x13, string.Join("\n", Enumerable.Range(1, 60).Select(i => "Line " + i)));
+            s.Run(0.8);
+        }
+        Open(true);
+        var bar = s.Window.Laid.Scroll;
+        var button = s.Window.Laid.Find(BoxItem.Button);
+        var line = s.Window.Laid.Find(BoxItem.Input);
+        (double X, double Y) hold = field ? (line.X + line.Width / 2, line.Y + line.Height / 2) : (bar.X + bar.Width / 2, s.Window.Scroll.ThumbY + 6);
+        (double X, double Y) over = (button.X + button.Width / 2, button.Y + button.Height / 2);
+        var (x, y) = s.At(hold.X, hold.Y);
+        s.Down(x, y);
+        s.Run(0.05);
+        Assert.That(field ? s.Window.Fields[0].Dragging : s.Window.Scroll.Dragging, Is.True, "held");
+        (x, y) = s.At(over.X, over.Y);
+        s.Shell.Player.MouseMove(x, y);
+        Assert.That(s.Window.Hover, Is.EqualTo(new BoxHit(BoxSpot.Button)), "ours");
+        s.Up(x, y);
+
+        Open(false);
+        var box = (AsDisplayObject)Box(s.Movie);
+        var player = s.Movie.Player;
+        string Look() => PartLooks.OfMovie(s.Movie, (box.x + button.X, box.y + button.Y, button.Width, button.Height), on: box);
+        player.MouseMove(1, 1); s.Run(0.3);
+        string rest = Look();
+        player.MouseMove(box.x + hold.X, box.y + hold.Y); s.Run(0.05);
+        player.MouseButton(true); s.Run(0.05);
+        player.MouseMove(box.x + over.X, box.y + over.Y); s.Run(0.3);
+        string held = Look();
+        player.MouseButton(false);
+        TestContext.WriteLine($"the movie's button: {rest}, then {held}");
+        Assert.That(held, Is.Not.EqualTo(rest), "the movie's");
+    }
+
     [Test]
     [GameData]
     public void EveryCloseOfADrawnNameBoxTakesItsFieldsFocus([Values("escape", "enter", "ok", "cancel", "clear", "replaced", "lost")] string how)
