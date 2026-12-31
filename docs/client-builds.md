@@ -171,9 +171,12 @@ not in a release: CI (`tools/hooks/scan-assembly.py`) and `sign-update.sh` both 
 To sign a release, on the PC that keeps the key, after the release is out:
 
 ```
-DRY_RUN=1 MS2_UPDATE_KEY=<private key file> tools/release/sign-update.sh client-<short commit>    # shows the text, uploads nothing
-MS2_UPDATE_KEY=<private key file> tools/release/sign-update.sh client-<short commit>
+DRY_RUN=1 MS2_UPDATE_KEY=<private key file> tools/release/sign-update.sh client-<short commit> <full commit>    # shows the text, uploads nothing
+MS2_UPDATE_KEY=<private key file> tools/release/sign-update.sh client-<short commit> <full commit>
 ```
+
+The full commit is the one that was pushed, from the checkout the push came from (`git rev-parse HEAD`). A release of any other commit is then refused, also one that
+somebody else put on `main`. It can be left out; then any commit on `main` is signed.
 
 It needs `gh`, `openssl`, Python 3 and a checkout whose `origin` is the repository on GitHub. It downloads the release and signs only when the tag's commit is on
 `main`, `SHA256SUMS.txt` and the files agree, the packages name the same tag, repository and time, they pass

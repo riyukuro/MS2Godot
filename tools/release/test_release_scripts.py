@@ -413,11 +413,11 @@ sys.exit(open(sys.argv[-1], 'rb').read().endswith(b'BAD'))
         names = sorted(os.listdir(self.path("release"))) + (["MS2Godot-update.txt"] if signed else [])
         write(self.path("about"), ("true" if draft else "false") + "\n" + "".join(f"{state} {n}\n" for n in names))
 
-    def sign(self, key="right", tag=None, script="repo/tools/release/sign-update.sh", trace=(), **env):
+    def sign(self, key="right", tag=None, commit=None, script="repo/tools/release/sign-update.sh", trace=(), **env):
         for name in ("calls", "uploaded", "seen"):
             if os.path.exists(self.path(name)):
                 os.remove(self.path(name))
-        r = self.run_script(*trace, self.path(script), tag or self.tag, PATH=self.path("bin") + ":" + os.environ["PATH"], LISTS=self.tmp,
+        r = self.run_script(*trace, self.path(script), tag or self.tag, *([] if commit is None else [commit]), PATH=self.path("bin") + ":" + os.environ["PATH"], LISTS=self.tmp,
                             REAL_OPENSSL=shutil.which("openssl"), MS2_UPDATE_KEY=self.key(key), **env)
         self.assertEqual([], [n for n in os.listdir(self.tmp) if n.startswith("sign-update.")])    # nothing stays behind
         return r
@@ -497,6 +497,18 @@ sys.exit(open(sys.argv[-1], 'rb').read().endswith(b'BAD'))
         self.refused("is on another commit")
         self.refused("cannot be fetched", tag="client-" + "1" * 9)
         self.refused("usage", rc=2, tag="engine-4.8")
+
+    def test_a_named_commit_must_be_the_releases(self):
+        r = self.sign(commit=self.sha)
+        self.assertEqual(0, r.returncode, r.stderr)
+        first = self.sha
+        self.git("commit", "-q", "--allow-empty", "-m", "somebody else's")
+        self.git("push", "-q", "origin", "main")
+        self.release()
+        self.refused("not on the commit that was named", commit=first)
+        self.refused("not on the commit that was named", commit=self.sha[:9] + "0" * 31)
+        for form in ("", self.sha[:9], "A" * 40, self.sha + "\n", "HEAD"):
+            self.refused("usage", rc=2, commit=form)
 
     def test_files_and_sums_must_agree(self):
         linux = update_text.archives(self.tag)["linux"]

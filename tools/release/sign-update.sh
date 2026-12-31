@@ -1,7 +1,10 @@
 #!/bin/bash
 # Signs a client release, so that the Update button of the clients that are out appears for it (docs/client-builds.md, "The signature"):
 #
-#   MS2_UPDATE_KEY=<private key file> tools/release/sign-update.sh client-<short sha>
+#   MS2_UPDATE_KEY=<private key file> tools/release/sign-update.sh client-<short sha> [<full commit>]
+#
+# With <full commit>, the 40 digits of the commit that was pushed, a release of any other commit is refused. Take it from the checkout
+# the push came from, not from GitHub.
 #
 # Runs on the machine that keeps the key, after GitHub made the release, in a checkout whose "origin" is the repository on GitHub. It
 # downloads the release and signs only when all of this is so: the release is out and has no signature, the tag's commit is on
@@ -20,8 +23,9 @@ key=${MS2_UPDATE_KEY:-} public=${MS2_UPDATE_PUBLIC:-} dry=${DRY_RUN:-}
 unset MS2_UPDATE_KEY MS2_UPDATE_PUBLIC
 [[ "$dry" =~ ^[01]?$ ]] || { echo "sign-update.sh: DRY_RUN is 1 or nothing" >&2; exit 2; }
 stop() { echo "sign-update.sh: $*" >&2; exit 1; }
-tag=${1:-}
-[[ $# = 1 && "$tag" =~ ^client-[0-9a-f]{7,40}$ ]] || { echo "usage: MS2_UPDATE_KEY=<file> tools/release/sign-update.sh client-<short sha>" >&2; exit 2; }
+tag=${1:-} pushed=${2:-}
+# a second word that is empty is a mistake of the caller, not a call without one
+[[ $# = [12] && "$tag" =~ ^client-[0-9a-f]{7,40}$ && ( $# = 1 || "$pushed" =~ ^[0-9a-f]{40}$ ) ]] || { echo "usage: MS2_UPDATE_KEY=<file> tools/release/sign-update.sh client-<short sha> [<full commit, 40 digits>]" >&2; exit 2; }
 [ -n "$key" ] && [ -f "$key" ] && [ -r "$key" ] || { echo "sign-update.sh: MS2_UPDATE_KEY names no file that can be read" >&2; exit 2; }
 [ -z "$public" ] || [ "$dry" = 1 ] || { echo "sign-update.sh: MS2_UPDATE_PUBLIC is for DRY_RUN=1 only" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
@@ -45,6 +49,7 @@ if tail -n +2 "$tmp/about" | grep -qv '^uploaded '; then stop "a file of $tag is
 git -C "$root" fetch -q --no-tags origin '+refs/heads/main:refs/remotes/origin/main' || stop "main cannot be fetched"
 git -C "$root" fetch -q --no-tags origin "refs/tags/$tag" || stop "the tag $tag cannot be fetched"
 commit=$(git -C "$root" rev-parse --verify 'FETCH_HEAD^{commit}')
+[ -z "$pushed" ] || [ "$commit" = "$pushed" ] || stop "the tag $tag is on $commit, not on the commit that was named"
 [[ "$commit" = "${tag#client-}"* ]] || stop "the tag $tag is on another commit, $commit"
 git -C "$root" merge-base --is-ancestor "$commit" refs/remotes/origin/main || stop "$commit is not on main"
 time=$(git -C "$root" show -s --format=%ct "$commit")
