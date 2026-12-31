@@ -154,6 +154,19 @@ public class RowTableTests
     }
 
     [Test]
+    public void Changes_keep_one_copy_of_what_they_repeat()
+    {
+        var c = Changes(Enumerable.Range(0, 2).SelectMany(i => new[] {
+            Row($"`set`:`item[@id='{i}'][@locale='NA']`,`to`:{{`name`:`{i}`}}"), Row($"`add`:`<item id='{i}' locale='NA'/>`,`key`:[`id`],`in`:`list[@locale='NA']`") }).ToArray());
+        Assert.That(c.Select(x => x.Text), Is.EqualTo(new[] { "item[@id='0'][@locale='NA']", "<item id='0' locale='NA'/>", "item[@id='1'][@locale='NA']", "<item id='1' locale='NA'/>" }));
+        void Same(Func<RowChange, object> of, params int[] at) { foreach (int i in at) Assert.That(of(c[i]), Is.Not.Null.And.SameAs(of(c[at[0]]))); }
+        Same(x => x.File, 0, 1, 2, 3);
+        Same(x => x.To[0].Name, 0, 2);
+        Same(x => (x.Path ?? x.In).Steps[0].Conditions[^1].Value, 0, 1, 2, 3);
+        Same(x => x.Same.Conditions[^1].Name, 1, 3);
+    }
+
+    [Test]
     public void Many_changes_to_a_large_table_cost_their_sum()
     {
         const int Rows = 60_000;
