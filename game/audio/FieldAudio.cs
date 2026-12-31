@@ -950,7 +950,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
 
     /// <summary>table/triggervoice.xml, parsed once per pack set (SoundPropertyMgr::LoadTriggerVoice, soundproperty.cpp:501, from the
     /// same startup Load). Null when the table cannot be read (warned once): no trigger voice plays.</summary>
-    static TriggerVoiceTable TriggerVoices(PackSet packs)
+    internal static TriggerVoiceTable TriggerVoices(PackSet packs)
     {
         if (triggerVoiceTables.TryGetValue(packs, out var t)) return t;
         try { t = TriggerVoiceTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/triggervoice.xml"))); }
@@ -1925,6 +1925,8 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     readonly Vector3[] followOffset3d = new Vector3[EffectVoiceSlots.ClientChannels];
     readonly int[] fadeOutMs3d = new int[EffectVoiceSlots.ClientChannels];             // the playing event's own fade-out (FMOD_EVENTPROPERTY_FADEOUT), ms
     int following3d;
+    /// <summary>The voices that follow a node, for the checks.</summary>
+    internal int Following3d => following3d;
     /// <summary>Event sounds that failed for their event's max playbacks or for no channel (<see cref="EffectVoiceSlots.Start"/>).</summary>
     public int EventSoundsFailed;
 
