@@ -74,7 +74,33 @@ sealed class SmallPack : IDisposable
         return (Encoding.ASCII.GetBytes(Convert.ToBase64String(block, 0, n)), (int)z.Length);
     }
 
+    /// <summary>A text that deflates to exactly <paramref name="packed"/> bytes.</summary>
+    public static string TextOfPacked(int packed)
+    {
+        var random = new Random(packed);
+        var letters = new char[packed * 2];
+        for (int i = 0; i < letters.Length; i++) letters[i] = "0123456789abcdef"[random.Next(16)];
+        for (int length = packed * 17 / 10, tries = 0; tries < 400; tries++)
+        {
+            string text = new(letters, 0, length);
+            int size = Code(Encoding.ASCII.GetBytes(text)).Packed;
+            if (size == packed) return text;
+            int step = (packed - size) * 7 / 4;
+            length += step != 0 ? step : Math.Sign(packed - size);
+            if (tries % 20 == 19) letters[random.Next(length)] = 'x';      // no length of this text gives the size
+        }
+        throw new InvalidOperationException($"no text deflates to {packed} bytes");
+    }
+
     public PackSet Open(ServerPack pack = null) => new(dir, pack);
+
+    /// <summary>The archive file ends <paramref name="bytes"/> bytes after its start.</summary>
+    public SmallPack Cut(int bytes)
+    {
+        using var file = Changing(Body);
+        file.SetLength(bytes);
+        return this;
+    }
 
     /// <summary>Changes the entry's coded bytes in the archive file.</summary>
     public SmallPack Damage(string entry, Action<Memory<byte>> change) => Change(Body, places[entry].At, places[entry].Length, change);
@@ -86,9 +112,13 @@ sealed class SmallPack : IDisposable
     {
         var all = File.ReadAllBytes(file);
         change(all.AsMemory(at, length));
-        File.WriteAllBytes(file, all);
+        using var to = Changing(file);
+        to.Write(all);
         return this;
     }
+
+    // also while a reader has the file open
+    static FileStream Changing(string file) => new(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
 
     public void Dispose() => Directory.Delete(dir, true);
 }

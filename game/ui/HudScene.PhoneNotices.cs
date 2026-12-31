@@ -111,7 +111,7 @@ public partial class HudScene
         }
         if (part.Rows.Count == 0 || m.Host?.Entity is not AsDisplayObject at) return;
         var place = WhisperPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, Settings.TextSize / 100.0, TickerBeside(TouchHudPart.ChatLine),
-            CommunityPopup is { IsOpen: true, Native: not null } ? tickerBox : default, EntranceBeside(TickerBeside), TickerBeside(TouchHudPart.Buttons),
+            TickerBoxNow.Union(serverNoticeBox), EntranceBeside(TickerBeside), TickerBeside(TouchHudPart.Buttons),
             TickerBeside(TouchHudPart.KillCount), TickerBeside(TouchHudPart.Stick), TickerBeside(TouchHudPart.ChatText));
         var newest = part.Rows[^1];
         if (notesPlaced.Place != place || notesPlaced.Newest != newest || notesPlaced.Version != newest.Version)

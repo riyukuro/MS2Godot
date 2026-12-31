@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Buffers.Text;
 using System.IO.Compression;
 using System.Numerics;
@@ -10,6 +11,7 @@ using Maple2.File.IO.Crypto;
 using Maple2.File.IO.Crypto.Common;
 using Maple2.File.IO.Crypto.Keys;
 using Maple2.File.IO.Crypto.Stream;
+using LoadTrace = Ms2.Formats.Cache.LoadTrace;
 
 namespace Ms2.Formats.Pack;
 
@@ -274,7 +276,11 @@ public sealed class PackSet : IDisposable
             if (SplitIndex(archive) == null) continue;
             var a = Get(archive);
             var ends = new ulong[a.Parts.Length];
-            foreach (var h in a.Names.Heads) ends[h.Part] = Math.Max(ends[h.Part], h.Offset > long.MaxValue ? ulong.MaxValue : h.Offset + h.EncodedFileSize);
+            for (int row = 0; row < a.Names.Count; row++)
+            {
+                var h = a.Names[row];
+                ends[h.Part] = Math.Max(ends[h.Part], h.Offset > long.MaxValue ? ulong.MaxValue : h.Offset + h.EncodedFileSize);
+            }
             for (int i = 0; i < ends.Length; i++)
                 if (PackIndex.PartPath(a.Index, a.Parts[i]) is not { } file || SizeOf(file) is not { } size || (ulong)size < ends[i])
                     return Path.GetRelativePath(DataDir, MissingPath(a, a.Parts[i])).Replace('\\', '/');
@@ -304,6 +310,8 @@ public sealed class PackSet : IDisposable
 
     public IEnumerable<string> List(string archive) => Get(archive).Names.Names();
 
+    /// <summary>The name at a place of <see cref="List"/>, made for the caller.</summary>
+    internal string NameAt(string archive, int place) => Get(archive).Names.Name(place);
     /// <summary>The tables of the archive that the data pack changes by rows, with the changes laid over each (the author's tool).</summary>
     internal List<(string Entry, List<RowChange> Changes)> ChangedTables(string archive)
     {
@@ -329,7 +337,8 @@ public sealed class PackSet : IDisposable
     {
         var a = Get(archive);
         var name = entry.Replace('\\', '/');
-        lock (gate) { ref var h = ref a.Names[a.Names.Find(name)]; h = h with { BufferFlag = flag }; }
+        int row = a.Names.Find(name);
+        lock (gate) a.Names[row] = a.Names[row] with { BufferFlag = flag };
     }
 
     public bool Exists(string archive, string entry) => Get(archive).Names.Find(entry.Replace('\\', '/')) >= 0;
@@ -363,6 +372,59 @@ public sealed class PackSet : IDisposable
         return e;
     }
 
+    /// <summary>
+    /// What says that an entry still holds the bytes it held, without reading them: its file and name (hashed, with how it is
+    /// packed), its place and sizes from the archive's index, the length and the write time of the file it lies in, and its last
+    /// stored bytes. Those end in the checksum (Adler-32) of the entry's own bytes, which every deflated entry closes with.
+    /// </summary>
+    public readonly record struct EntryStamp(ulong Name, long Offset, uint Encoded, uint Packed, uint Size, long FileLength, long FileTime, UInt128 End);
+
+    /// <summary>The entry's stamp (two questions about the open archive file and one read of 16 bytes); null for one that is not
+    /// deflated, whose end says nothing of the rest, or that is not there or does not fit its archive: its read says so.</summary>
+    public EntryStamp? StampOf(string archive, string entry)
+    {
+        const int End = 16;
+        try
+        {
+            var a = Get(archive);
+            var name = entry.Replace('\\', '/');
+            if (a.Names.Find(name) is not (>= 0 and var row)) return null;
+            if (a.Over?.Of(row) != null) return null;       // a data pack has a say in it: the archive's bytes are not what is read
+            var e = a.Names[row];
+            if (((uint)e.BufferFlag & ZlibFlag) != ZlibFlag || e.EncodedFileSize < End || e.Offset > long.MaxValue) return null;
+            var file = HandleOf(a, e);
+            long length = RandomAccess.GetLength(file);
+            Span<byte> end = stackalloc byte[End];
+            if (RandomAccess.Read(file, end, (long)e.Offset + e.EncodedFileSize - End) != End) return null;
+            ulong hash = Fnv(Fnv(14695981039346656037, a.Index ?? a.Path), a.Parts == null ? "" : a.Parts[e.Part]);
+            hash = Fnv(hash, name);
+            hash = (hash ^ (uint)e.Version) * FnvPrime;
+            hash = (hash ^ (uint)e.BufferFlag) * FnvPrime;
+            return new EntryStamp(hash, (long)e.Offset, e.EncodedFileSize, (uint)e.CompressedFileSize, (uint)e.FileSize,
+                length, File.GetLastWriteTimeUtc(file).Ticks, BinaryPrimitives.ReadUInt128LittleEndian(end));
+        }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException or InvalidDataException) { return null; }
+    }
+
+    /// <summary>The last four bytes of an entry as it is packed, decrypted (tests: what <see cref="StampOf"/> rests on).</summary>
+    internal uint PackedEnd(string archive, string entry)
+    {
+        var e = Find(archive, entry, out var a, out _);
+        var packed = Decrypted(a, e, out int length, out bool pooled);
+        uint end = BinaryPrimitives.ReadUInt32BigEndian(packed.AsSpan(length - 4, 4));
+        if (pooled) Buffers.Return(packed);
+        return end;
+    }
+
+    const ulong FnvPrime = 1099511628211;
+
+    /// <summary>FNV-1a over the text's characters and one more for its end, so that two texts in a row have one reading.</summary>
+    static ulong Fnv(ulong hash, string text)
+    {
+        foreach (char c in text) hash = (hash ^ c) * FnvPrime;
+        return (hash ^ 0xffff) * FnvPrime;
+    }
+
     /// <summary>Told of every entry read, on the reading thread: the checks count what the main thread reads. Null in the game.</summary>
     public interface IReadWatch { void Begin(string archive, string entry); void End(); }
 
@@ -375,6 +437,10 @@ public sealed class PackSet : IDisposable
         public void Dispose() => watch?.End();
     }
 
+    /// <summary>The trace's row of a whole entry.</summary>
+    static LoadTrace.Span Entry(string archive, string entry, in PackIndex.Head e) =>
+        LoadTrace.On ? LoadTrace.In("entry", archive + "|" + entry, e.EncodedFileSize) with { Out = (long)e.FileSize } : default;
+
     /// <summary>More than a deflated byte can inflate to (a match of 258 bytes takes two bits or more: under 1032).</summary>
     internal const ulong MaxInflate = 1032;
 
@@ -382,6 +448,7 @@ public sealed class PackSet : IDisposable
     {
         using var watched = new Watched(archive, entry);
         var e = Find(archive, entry, out var a, out var laid);
+        using var whole = Entry(archive, entry, e);
         return laid == null ? ReadOwn(a, e) : ReadLaid(archive, entry, a, laid, e);
     }
 
@@ -395,6 +462,7 @@ public sealed class PackSet : IDisposable
     {
         using var watched = new Watched(archive, entry);
         var e = Find(archive, entry, out var a, out var laid);
+        using var whole = Entry(archive, entry, e);
         rented = false;
         if (laid == null && ((uint)e.BufferFlag & XorFlag) != XorFlag && e.FileSize > 0 && e.FileSize <= MaxRented && RentPlain(a, e) is { } got)
         {
@@ -414,12 +482,30 @@ public sealed class PackSet : IDisposable
         return laid == null ? (long)e.FileSize : SizeOfLaid(archive, entry, a, laid, e);
     }
 
+    /// <summary>Reads the entry as it lies in the archive through <paramref name="buffer"/> and keeps nothing: the file's pages are then in
+    /// the system's cache. Nothing is decrypted or inflated, and <see cref="Watch"/> is not told. The bytes read.</summary>
+    public long ReadThrough(string archive, string entry, byte[] buffer)
+    {
+        var e = Find(archive, entry, out var a, out var laid);
+        if (laid != null) return 0;      // a data pack's file: small and read once, nothing to warm
+        var h = HandleOf(a, e);
+        long done = 0;
+        while (done < e.EncodedFileSize)
+        {
+            int n = RandomAccess.Read(h, buffer.AsSpan(0, (int)Math.Min(buffer.Length, e.EncodedFileSize - done)), (long)e.Offset + done);
+            if (n == 0) break;
+            done += n;
+        }
+        return done;
+    }
+
     /// <summary>The entry's bytes as <see cref="Read(string, string)"/> gives them, in the caller's own array: the first bytes of
     /// <paramref name="buffer"/>, which is made larger (another array) when they do not fit. Their count.</summary>
     public int Read(string archive, string entry, ref byte[] buffer)
     {
         using var watched = new Watched(archive, entry);
         var e = Find(archive, entry, out var a, out var laid);
+        using var whole = Entry(archive, entry, e);
         if (laid == null && ((uint)e.BufferFlag & XorFlag) != XorFlag && ((uint)e.BufferFlag & ZlibFlag) == ZlibFlag && e.FileSize is > 0 and <= int.MaxValue)
         {
             int size = (int)e.FileSize;
@@ -430,6 +516,7 @@ public sealed class PackSet : IDisposable
                 plain = Decrypted(a, e, out int length, out pooled);
                 if (plain != null)
                 {
+                    using var step = LoadTrace.In("inflate", null, length) with { Out = size };
                     if (buffer == null || buffer.Length < size) buffer = GC.AllocateUninitializedArray<byte>(size);
                     using var z = new ZLibStream(new MemoryStream(plain, 0, length, false), CompressionMode.Decompress);
                     z.ReadExactly(buffer.AsSpan(0, size));
@@ -473,6 +560,7 @@ public sealed class PackSet : IDisposable
                 var r = plain; plain = null;
                 return r;
             }
+            using var step = LoadTrace.In("inflate", null, length) with { Out = size };
             output = Buffers.Rent(size);
             using (var z = new ZLibStream(new MemoryStream(plain, 0, length, false), CompressionMode.Decompress))
             {
@@ -494,14 +582,19 @@ public sealed class PackSet : IDisposable
     /// <summary>The entry's bytes as <see cref="Read"/> gives them, as a stream that inflates them as it is read (no array of
     /// the whole entry). A stream whose inflated length is not the entry's size throws <see cref="InvalidDataException"/>
     /// at its end, where <see cref="Read"/> would fall back to the package's reader. An entry that is only XORed (every movie)
-    /// is read from its archive as the stream is read, and the stream can seek; it ends with the set.</summary>
+    /// is read from its archive as the stream is read, and the stream can seek; it ends with the set. So does the stream of a deflated
+    /// entry of more than <see cref="PackedPart"/> packed bytes: they are read and decrypted a part at a time as they are inflated, so
+    /// a reader that stops early pays for what it took only.</summary>
     public Stream OpenRead(string archive, string entry)
     {
         using var watched = new Watched(archive, entry);
         var e = Find(archive, entry, out var a, out var laid);
+        using var whole = Entry(archive, entry, e);
         if (laid != null) return new MemoryStream(ReadLaid(archive, entry, a, laid, e), false);
         if (((uint)e.BufferFlag & XorFlag) == XorFlag && ((uint)e.BufferFlag & ZlibFlag) != ZlibFlag)
             return new XorStream(HandleOf(a, e), e.Version, (long)e.Offset, (long)e.EncodedFileSize);
+        if (AesStream.Open(this, a, e) is { } packed)
+            return new InflateStream(packed, (long)e.FileSize);
         if (((uint)e.BufferFlag & XorFlag) != XorFlag && ((uint)e.BufferFlag & ZlibFlag) == ZlibFlag && Decrypted(a, e, out int length, out bool pooled) is { } plain)
             return new InflateStream(plain, length, (long)e.FileSize, pooled);
         return new MemoryStream(Read(archive, entry), false);
@@ -543,6 +636,98 @@ public sealed class PackSet : IDisposable
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
+    /// <summary>The base64 text <see cref="AesStream"/> reads at a time: whole groups of four, and whole cipher blocks once decoded.</summary>
+    internal const int PackedPart = 64 << 10;
+
+    /// <summary>
+    /// An AES entry's packed bytes (base64 over the cipher, <see cref="FastAes"/>) decrypted in parts as they are read. The part is
+    /// small enough that its buffer stays in the pool (<see cref="Buffers"/> keeps larger ones weakly: after a full collection the first
+    /// row of a table read in play made a new array of the file's whole packed size, 2 MB for the largest npc file).
+    /// </summary>
+    sealed class AesStream : Stream
+    {
+        readonly SafeFileHandle handle;
+        readonly string file;
+        readonly Aes aes;
+        readonly byte[] iv;
+        readonly long offset, size;
+        long taken;
+        byte[] part;
+        int at, have;
+
+        AesStream(SafeFileHandle handle, string file, byte[] key, byte[] iv, long offset, long size)
+        {
+            (this.handle, this.file, this.iv, this.offset, this.size) = (handle, file, iv, offset, size);
+            aes = Aes.Create();
+            aes.Key = key;
+            part = Buffers.Rent(PackedPart);
+        }
+
+        /// <summary>Null for an entry of one part, one that is not deflated under AES, and one whose key only the package knows how to use.</summary>
+        public static AesStream Open(PackSet packs, Archive a, in PackIndex.Head e)
+        {
+            uint flag = (uint)e.BufferFlag;
+            if ((flag & XorFlag) == XorFlag || (flag & ZlibFlag) != ZlibFlag || (flag & AesFlag) != AesFlag) return null;
+            if (e.EncodedFileSize <= PackedPart || e.FileSize == 0 || e.FileSize > int.MaxValue) return null;
+            CipherKeys.GetKeyAndIV(e.Version, (uint)e.CompressedFileSize, out var key, out var iv);
+            if (!Usable(key, iv)) return null;
+            Interlocked.Increment(ref EncodedReads);
+            return new AesStream(packs.HandleOf(a, e), a.Parts == null ? a.Path : PackIndex.PartName(a.Index, a.Parts[e.Part]), key, iv, (long)e.Offset, (long)e.EncodedFileSize);
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+        public override int Read(Span<byte> buffer)
+        {
+            if (buffer.Length == 0 || (at == have && !Next())) return 0;
+            int n = Math.Min(buffer.Length, have - at);
+            part.AsSpan(at, n).CopyTo(buffer);
+            at += n;
+            return n;
+        }
+
+        bool Next()
+        {
+            ObjectDisposedException.ThrowIf(part == null, this);
+            int text = (int)Math.Min(PackedPart, size - taken);
+            if (text == 0) return false;
+            for (int got = 0; got < text;)
+            {
+                int n = RandomAccess.Read(handle, part.AsSpan(got, text - got), offset + taken + got);
+                if (n == 0) throw new EndOfStreamException("the archive ends inside the entry");
+                got += n;
+            }
+            taken += text;
+            at = have = 0;
+            // anything but the last part gives all its bytes, or the next one would not start at a cipher block
+            if (Base64.DecodeFromUtf8InPlace(part.AsSpan(0, text), out int bytes) != System.Buffers.OperationStatus.Done || (taken < size && bytes != PackedPart / 4 * 3))
+                throw new InvalidDataException(Unread(file));
+            Decipher(aes, iv, part.AsSpan(0, bytes));
+            have = bytes;
+            return bytes > 0;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && part != null)
+            {
+                aes.Dispose();
+                Buffers.Return(part);
+                part = null;
+                at = have = 0;
+            }
+            base.Dispose(disposing);
+        }
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     /// <summary>An entry's inflate, checked against its size: more bytes, or fewer at the end, throw.</summary>
     internal sealed class InflateStream : Stream
     {
@@ -559,10 +744,17 @@ public sealed class PackSet : IDisposable
             this.size = size;
             if (pooled) rented = deflated;
         }
+        /// <summary>The inflate of <paramref name="deflated"/>, which is disposed with this stream.</summary>
+        public InflateStream(Stream deflated, long size)
+        {
+            z = new ZLibStream(deflated, CompressionMode.Decompress);
+            this.size = size;
+        }
         public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
         public override int Read(Span<byte> buffer)
         {
-            int n = z.Read(buffer);
+            int n;
+            using (LoadTrace.In("inflate stream")) n = z.Read(buffer);
             read += n;
             if (read > size || (n == 0 && buffer.Length > 0 && read != size)) throw new InvalidDataException($"inflated {read} bytes of an entry of {size}");
             return n;
@@ -597,19 +789,24 @@ public sealed class PackSet : IDisposable
     // The package's AES entries are base64 text of a CTR-style stream: keystream block i is AES-ECB(key) of the 128-bit
     // big-endian counter iv + i (CipherKeys.GetKeyAndIV gives key and iv), xored over the decoded bytes. The package makes one
     // transform call and one 16-byte array per block and runs over the base64 length (a third more blocks than bytes). Here
-    // the same standard AES (System.Security.Cryptography.Aes, AES-NI) makes exactly the needed blocks, a chunk at a time into
-    // one stack buffer, and the xor is vectorized. The base64 is decoded in place, so the entry's encoded bytes are the only
+    // the same standard AES (System.Security.Cryptography.Aes, AES-NI) makes exactly the needed blocks, a piece at a time into
+    // one buffer (KeystreamPiece), and the xor is vectorized. The base64 is decoded in place, so the entry's encoded bytes are the only
     // array. Returns the decrypted length at the start of src, or -1 for anything else (not an AES entry, any exception);
     // decoded says whether the in-place decode ran, after which src may be overwritten and the package's decrypt runs on a
     // fresh read (a miss before it leaves src as read).
     // FastAesMisses counts every entry the platform-AES route did not decrypt (a -1 return for any reason); Fallbacks every
     // read that ended in the package's GetBytes. Zero of both over a test run means every entry took the fast path.
-    // EncodedReads counts the reads of an entry's encoded bytes from its archive file.
-    internal static long FastAesHits, FastAesMisses, Fallbacks, EncodedReads;
+    // EncodedReads counts the reads of an entry's encoded bytes from its archive file, AesCalls the calls of the platform's AES.
+    internal static long FastAesHits, FastAesMisses, Fallbacks, EncodedReads, AesCalls;
 
     static int Miss() { Interlocked.Increment(ref FastAesMisses); return -1; }
 
-    const int KeystreamChunk = 4096;
+    const int StackPiece = 4096;
+
+    /// <summary>The keystream bytes made by one call of the platform's AES. On Android each call crosses into Java, which costs
+    /// more than the cipher's own work on 4 KB (a map's load made 19,000 of them), so a piece is large there, in a rented array;
+    /// elsewhere it is one that fits the stack and the processor's nearest cache. A multiple of 16; the tests set it.</summary>
+    internal static int KeystreamPiece = OperatingSystem.IsAndroid() ? 256 << 10 : StackPiece;
 
     /// <summary>The pool of the encoded bytes a read decrypts in. Not ArrayPool.Shared: that one keeps an array per thread
     /// and per core for each size, freed only by gen2 collections a minute after its last use, so a burst of reads on all
@@ -626,35 +823,65 @@ public sealed class PackSet : IDisposable
         decoded = false;
         try
         {
-            if (((uint)flag & 0xee000000) != 0xee000000) return Miss();
+            if (((uint)flag & AesFlag) != AesFlag) return Miss();
             CipherKeys.GetKeyAndIV(version, (uint)packed, out var key, out var iv);
-            if (key == null || iv == null || iv.Length != 16 || (key.Length != 16 && key.Length != 24 && key.Length != 32)) return Miss();
+            if (!Usable(key, iv)) return Miss();
             decoded = true;
-            if (Base64.DecodeFromUtf8InPlace(src, out int written) != System.Buffers.OperationStatus.Done) return Miss();
+            int written;
+            using (LoadTrace.In("base64", null, src.Length))
+                if (Base64.DecodeFromUtf8InPlace(src, out written) != System.Buffers.OperationStatus.Done) return Miss();
+            using var step = LoadTrace.In("aes", null, written);
             using var aes = Aes.Create();
             aes.Key = key;
-            Span<byte> chunk = stackalloc byte[KeystreamChunk];
+            Decipher(aes, iv, src[..written]);
+            Interlocked.Increment(ref FastAesHits);
+            return written;
+        }
+        catch (Exception) { return Miss(); }
+    }
+
+    /// <summary>Fills whole 16-byte blocks with the counter, big-endian, and leaves it at the block after them.</summary>
+    internal static void Counters(Span<byte> blocks, ref ulong hi, ref ulong lo)
+    {
+        for (; blocks.Length >= 16; blocks = blocks[16..])
+        {
+            BinaryPrimitives.WriteUInt64BigEndian(blocks, hi);
+            BinaryPrimitives.WriteUInt64BigEndian(blocks[8..], lo);
+            if (++lo == 0) hi++;
+        }
+    }
+
+    static bool Usable(byte[] key, byte[] iv) => iv is { Length: 16 } && key is { Length: 16 or 24 or 32 };
+
+    /// <summary>The cipher's stream over <paramref name="data"/>, which starts at a block of it, a <see cref="KeystreamPiece"/> at a
+    /// time; <paramref name="iv"/> is left at the block after.</summary>
+    static void Decipher(Aes aes, byte[] iv, Span<byte> data)
+    {
+        if (data.Length == 0) return;
+        int piece = Math.Min(KeystreamPiece, (data.Length + 15) / 16 * 16);
+        byte[] rented = null;
+        try
+        {
+            Span<byte> chunk = piece <= StackPiece ? stackalloc byte[StackPiece] : (rented = Buffers.Rent(piece));
+            ulong hi = BinaryPrimitives.ReadUInt64BigEndian(iv), lo = BinaryPrimitives.ReadUInt64BigEndian(iv.AsSpan(8));
             int vs = Vector<byte>.Count;
-            for (int at = 0; at < written; at += KeystreamChunk)
+            Interlocked.Add(ref AesCalls, (data.Length + piece - 1) / piece);
+            for (int at = 0; at < data.Length; at += piece)
             {
-                int n = Math.Min(KeystreamChunk, written - at);
+                int n = Math.Min(piece, data.Length - at);
                 var ks = chunk[..((n + 15) / 16 * 16)];
-                for (int b = 0; b < ks.Length; b += 16)
-                {
-                    iv.CopyTo(ks.Slice(b, 16));
-                    for (int k = 15; k >= 0 && ++iv[k] == 0; k--) { }
-                }
+                Counters(ks, ref hi, ref lo);
                 aes.EncryptEcb(ks, ks, PaddingMode.None);
-                var d = src.Slice(at, n);
+                var d = data.Slice(at, n);
                 int i = 0;
                 for (; i + vs <= n; i += vs)
                     (new Vector<byte>(d[i..]) ^ new Vector<byte>(ks[i..])).CopyTo(d[i..]);
                 for (; i < n; i++) d[i] ^= ks[i];
             }
-            Interlocked.Increment(ref FastAesHits);
-            return written;
+            BinaryPrimitives.WriteUInt64BigEndian(iv, hi);
+            BinaryPrimitives.WriteUInt64BigEndian(iv.AsSpan(8), lo);
         }
-        catch (Exception) { return Miss(); }
+        finally { if (rented != null) Buffers.Return(rented); }
     }
 
     byte[] ReadPlain(Archive a, PackIndex.Head e)
@@ -669,6 +896,7 @@ public sealed class PackSet : IDisposable
                 {
                     if (((uint)h.BufferFlag & ZlibFlag) != ZlibFlag)
                         return length != (int)h.FileSize ? Fallback(a, e) : !pooled && length == plain.Length ? plain : plain.AsSpan(0, length).ToArray();
+                    using var step = LoadTrace.In("inflate", null, length) with { Out = (long)h.FileSize };
                     var output = new byte[(int)h.FileSize];
                     using var z = new ZLibStream(new MemoryStream(plain, 0, length, false), CompressionMode.Decompress);
                     z.ReadExactly(output);
@@ -735,6 +963,7 @@ public sealed class PackSet : IDisposable
     bool ReadEncoded(Archive a, in PackIndex.Head h, Span<byte> buf)
     {
         Interlocked.Increment(ref EncodedReads);
+        using var step = LoadTrace.In("read", LoadTrace.On ? $"{a.Path}@{h.Offset}" : null, buf.Length);
         return RandomAccess.Read(HandleOf(a, h), buf, (long)h.Offset) == buf.Length;
     }
 
@@ -768,6 +997,8 @@ public sealed class PackSet : IDisposable
         }
     }
 
+    static string Unread(string file) => $"{file}: an entry does not read (a damaged file, or one of another version)";
+
     /// <summary>The package's read of an entry of a split archive: its reader opens no part file, so it is handed the entry's encoded
     /// bytes alone, as a map that starts with them.</summary>
     byte[] PartFallback(Archive a, PackIndex.Head e)
@@ -780,14 +1011,14 @@ public sealed class PackSet : IDisposable
         // the part does not belong to this index (another version's, or two swapped) or is damaged: whatever the package makes of its bytes
         catch (Exception why) when (why is not OutOfMemoryException)
         {
-            throw new InvalidDataException($"{PackIndex.PartName(a.Index, a.Parts[e.Part])}: an entry does not read (a damaged file, or one of another version)", why);
+            throw new InvalidDataException(Unread(PackIndex.PartName(a.Index, a.Parts[e.Part])), why);
         }
     }
 
     // Encryption.Xor (0xff000000) contains the Aes bits (0xee000000), so the reader's decrypt takes such entries for
     // AES and returns garbage (the movie archive, Resource/Movie, stores its .usm files this way). They are read here
     // with the package's XOR (CryptoManager.EncryptXor, which it does not expose), done in place by Xor below.
-    const uint XorFlag = 0xff000000, ZlibFlag = 9;
+    const uint XorFlag = 0xff000000, AesFlag = 0xee000000, ZlibFlag = 9;
 
     static byte[] ReadXor(Archive a, PackIndex.Head e)
     {

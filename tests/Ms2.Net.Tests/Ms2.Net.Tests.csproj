@@ -19,6 +19,8 @@
     <ProjectReference Include="../../src/Ms2.Formats/Ms2.Formats.csproj" />
     <ProjectReference Include="../../src/Ms2.Ui/Ms2.Ui.csproj" />
     <ProjectReference Include="../../src/Ms2.Audio/Ms2.Audio.csproj" />
+    <!-- the perf gate's tool: its tests start it as the scripts do -->
+    <ProjectReference Include="../../tools/PerfGate/PerfGate.csproj" ReferenceOutputAssembly="false" OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/Alloc.cs" Link="Alloc.cs" />

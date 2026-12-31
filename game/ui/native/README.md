@@ -239,7 +239,8 @@ numbers. The rule classes are the same for both ways; only what draws is swapped
   the old way and raises it in the new one. `HeadSignArt` holds the pictures, read once on a worker for all layers of the kind.
   A first sign that comes in play never waits for them: `GaugeSigns.Start` begins to read the atlases and gives the controller its signs
   before one of the next frames (`Unread` till then; a controller that would drop what it is told meanwhile holds an `UnreadSign`). `StartNow`,
-  which waits, is for what a field is built with. NativeArtSiteTests lists who may wait.
+  which waits, is for what a field is built with. NativeArtSiteTests lists who may wait. The health bar over a monster's head must show in
+  the frame it is told, so its layer reads the pictures when it comes into the tree, behind the loading picture (`HpBarSigns.Hold`).
 - **One layer for all**: a sign is a `DrawLayer` (a canvas item, no node) below the layer's one host node. At rest nothing is issued; moving
   a sign is one transform. `LayerTree` and `LayerTrack` play the parts of a clip (`NativePictures.Tracks`): the pictures are issued once, a
   frame changes places and colours.
@@ -301,6 +302,7 @@ The windows of the player's progress have no film and no frames to count: a list
 | Fishing book | `FishingBookView` | the fish of a habitat, unknown ones as a shadow |
 | Wanted board | `WantedBoardView` | only on an extended server and with its data (`game/ui/Extended`); the board and its posters are plain shapes, a notice is asked for once per press |
 | Damage count | `DamageCountView` | ours, without a movie: only on an extended server that counts the fights (`game/ui/Extended`), opened from its two damage meters; a member's breakdown, and the meters' columns and colour |
+| Server window | `ServerWindowView` | ours, without a movie: what a server describes (`docs/server-windows.md`, `game/ui/ServerWindows`); only the rows on screen get places, a press is sent once, and the server's own windows are announced by a line (`NativeServerNotice`) first |
 | Emotes | `EmoteView` | groups, favourites and cooldowns; an emote can be dragged to a quick slot |
 | Emoticons | `EmoticonView` | animated ones run only while they are on the screen; a press writes into the chat |
 | Couple emotes | `EmoteView` | who is asked, and what is locked |

@@ -50,6 +50,16 @@ public sealed class SoundClip
     }
     /// <summary>The clip's payload has been read (or it was given its mp3).</summary>
     internal bool PayloadRead => mp3 != null;
+    /// <summary>Any thread: brings the payload into the system's file cache through <paramref name="buffer"/>
+    /// (<see cref="Fsb5.ReadThrough"/>) without keeping it, so the first <see cref="Mp3"/> does not wait for the disk. The bytes read;
+    /// 0 when the clip has its payload already.</summary>
+    public long ReadThrough(byte[] buffer)
+    {
+        Fsb5 bank;
+        FsbSample sample;
+        lock (payloadLock) { bank = payloadBank; sample = payloadSample; }
+        return mp3 != null || bank == null || sample == null ? 0 : bank.ReadThrough(sample, buffer);
+    }
     public int Frequency;
     public int Channels;
     public double Seconds;
@@ -665,7 +675,7 @@ public sealed class SoundLibrary
     /// <summary><see cref="FromWave"/>'s bank and sample for <paramref name="w"/>; a null Sample when it has none.</summary>
     (Fsb5 Bank, FsbSample Sample) WaveSample(DefEntry w)
     {
-        string stem = w.WaveStem;
+        string stem = Fev.WaveStem(w);
         string prefix = FevProject.VoiceSamplePrefix(VoiceLanguage);
         if (w.Bank >= 0 && w.Bank < Fev.Banks.Count)
         {

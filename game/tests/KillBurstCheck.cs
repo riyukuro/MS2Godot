@@ -17,11 +17,16 @@ namespace Ms2Godot.Tests;
 /// What the frames cost in which many monsters die at once, drop, and the drops are picked up (res://tests/kill_burst.tscn; headless
 /// it measures the main thread alone). Opens --scene (default the field with its HUD, which takes the same --field), and once the
 /// field stands gives a remote layer and a drop layer, as a live session's, what a server sends: for every number of --mobs
-/// (default 10,30,60) and every one of --rounds (default 4): the monsters (--npc) come round the player (--at x,y,z: the place, else where the field put it); an area skill hits all of
-/// them; in the same frame all are dead, and each drops mesos and an item; the drops are picked up, --pick of them a frame; the
-/// bodies go as the server removes them. Not played: what the live session's windows do with a kill (experience, quests, chat).
+/// (default 10,30,60) and every one of --rounds (default 4): the monsters (--npc) come round the player (--at x,y,z: the place, else
+/// where the field put it); an area skill (--skill, default a greatsword's) hits all of them; in the same frame all are dead, and
+/// each drops mesos and an item; the drops are picked up, --pick of them a frame; the bodies go as the server removes them. The
+/// skill's effects are read ahead as a session does for the player's own skills, and the rounds wait for that.
+/// Not played: what the live session's windows do with a kill (experience, quests, chat).
 /// Prints for each part the frames' length and the main and the render thread's time on a core (ms: average, median, mean of the
 /// worst 1 %, worst), the bytes the main thread allocated, and the longest frame's place in its part. --out FILE keeps a line a frame (from: the frame's start on the machine's steady clock).
+/// --blocks 1 also counts, every sixth frame, the instances of the tree that hold a block of the renderer's table (InstanceUniformCensus) and
+/// prints the most of each part in the first and the last round: what an effect took must be given back. The count is long, so
+/// the times of such a run say nothing.
 /// Not a check of a limit: quits with 0 once everything was measured, 2 when it could not be.
 /// </summary>
 public partial class KillBurstCheck : Node
@@ -42,11 +47,13 @@ public partial class KillBurstCheck : Node
 
     readonly List<Row> rows = new(1 << 17);
     string scene = "res://ui/hud.tscn", outFile;
-    int npc = 21000001, rounds = 4, pickAFrame = 2, hits = 1;
+    int npc = 21000001, rounds = 4, pickAFrame = 2, hits = 1, skill = 10200001;
     int[] mobs = { 10, 30, 60 };
     float[] place;
     double wait = 15;
-    bool items = true, mesos = true;
+    int unread;   // frames waited for the effects' reading ahead
+    bool items = true, mesos = true, count;
+    readonly Dictionary<(int Round, int Size, Part Part), int> blocks = new();
     Field field;
     Net.RemoteLayer layer;
     Net.DropLayer drops;
@@ -77,8 +84,10 @@ public partial class KillBurstCheck : Node
                 case "--rounds": rounds = Int(); break;
                 case "--pick": pickAFrame = Int(); break;
                 case "--hits": hits = Int(); break;
+                case "--skill": skill = Int(); break;
                 case "--items": items = v == "1"; break;
                 case "--mesos": mesos = v == "1"; break;
+                case "--blocks": count = v == "1"; break;
                 case "--at": place = v.Split(',').Select(static n => float.Parse(n, CultureInfo.InvariantCulture)).ToArray(); break;
                 case "--wait": wait = double.Parse(v, CultureInfo.InvariantCulture); break;
                 case "--mobs": mobs = v.Split(',').Select(static n => int.Parse(n, CultureInfo.InvariantCulture)).ToArray(); break;
@@ -111,7 +120,14 @@ public partial class KillBurstCheck : Node
         int wasCollections = collections;
         cpu = OnCore(sched); render = OnCore(renderSched);
         bytes = GC.GetAllocatedBytesForCurrentThread(); collections = GC.CollectionCount(0);
-        if (wait > 0) { wait -= Stopwatch.GetElapsedTime(frameAt, now).TotalSeconds; frameAt = now; if (wait <= 0) { partFrom = now; round = 0; size = -1; } return; }
+        if (wait > 0)
+        {
+            if (Net.EffectPreload.Queued == 0) wait -= Stopwatch.GetElapsedTime(frameAt, now).TotalSeconds;   // read ahead first
+            else if (++unread > 60 * 600) { GD.Print($"kill burst: FAIL {Net.EffectPreload.Queued} effects are still not read ahead"); GetTree().Quit(2); return; }
+            frameAt = now;
+            if (wait <= 0) { partFrom = now; round = 0; size = -1; }
+            return;
+        }
         if (size >= 0) rows.Add(new Row(round, mobs[size], part, at, Stopwatch.GetElapsedTime(frameAt, now).TotalMilliseconds, (cpu - wasCpu) / 1e6, (render - wasRender) / 1e6, bytes - wasBytes, collections - wasCollections, frameAt));
         frameAt = now; at++;
         if (size < 0 || Stopwatch.GetElapsedTime(partFrom, now).TotalSeconds >= Lasts[(int)part])
@@ -128,6 +144,11 @@ public partial class KillBurstCheck : Node
             Enter();
         }
         if (part == Part.Pick) PickSome();
+        if (count && at % 6 == 3)
+        {
+            var key = (round, size, part);
+            blocks[key] = Math.Max(blocks.GetValueOrDefault(key), InstanceUniformCensus.Count(GetTree().Root).Blocks);
+        }
     }
 
     void Begin(Field f)
@@ -165,6 +186,8 @@ public partial class KillBurstCheck : Node
             Reached = (_, _, _) => carried++,
         };
         drops.ReadyEffects();
+        if (Ms2.Formats.World.SkillTable.For(packs).MotionCount(skill, 1) == 0) { GD.Print($"kill burst: SKIP skill {skill} is not in this data"); GetTree().Quit(0); return; }
+        f.EffectPreloader?.AddSkill(skill, 1, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
         frameAt = Stopwatch.GetTimestamp();
         GD.Print($"kill burst: the field stands after {frames} frames, effects {(effects != null ? "yes" : "no")}, {icons.Length} icons");
     }
@@ -189,7 +212,7 @@ public partial class KillBurstCheck : Node
             case Part.Kill:
                 if (hits > 0)
                 {
-                    var d = new SkillDamage { Mode = 1, OwnerId = Self, SkillId = 10000001, Level = 1 };
+                    var d = new SkillDamage { Mode = 1, OwnerId = Self, SkillId = skill, Level = 1 };
                     foreach (int id in alive) d.Targets.Add(new HitTarget(id, Enumerable.Range(0, hits).Select(static _ => new Hit(0, Health)).ToArray(), default, default));
                     events.Enqueue(new SkillDamageEvent(0, d));
                 }
@@ -255,11 +278,15 @@ public partial class KillBurstCheck : Node
                 GD.Print($"kill burst: {(first ? "first" : "later")} {g.Key.Mobs,3} {g.Key.Part,-5} {g.Count(),6} frames | wall {Of(g.Select(static r => r.Wall))} | main {Of(g.Select(static r => r.Main))} | render {Of(g.Select(static r => r.Render))}"
                     + $" | {g.Sum(static r => r.Bytes) / 1024.0 / g.Select(static r => r.Round).Distinct().Count(),8:0} KB a round, {g.Sum(static r => r.Collections)} gcs | worst main in frame {worst.Frame}, {worst.Bytes / 1024} KB");
             }
+        foreach (var g in blocks.Where(b => b.Key.Round == 0 || b.Key.Round == rounds - 1).GroupBy(static b => (b.Key.Round, b.Key.Size)))
+            GD.Print($"kill burst: blocks in round {g.Key.Round + 1} of {mobs[g.Key.Size],3}: {string.Join(", ", g.Select(static b => $"{b.Key.Part} {b.Value}"))}");
         GD.Print($"kill burst: {picked} drops picked up, {carried} reached the player, {drops.Count} lie, {drops.Skipped} skipped, {drops.NoModel} without a model");
         if (outFile != null)
             File.WriteAllLines(outFile, rows.Select(static r => string.Create(CultureInfo.InvariantCulture, $"{r.Round}\t{r.Mobs}\t{r.Part}\t{r.Frame}\t{r.Wall:0.000}\t{r.Main:0.000}\t{r.Render:0.000}\t{r.Bytes}\t{r.Collections}\t{r.From}"))
                 .Prepend("round\tmobs\tpart\tframe\twall\tmain\trender\tbytes\tgcs\tfrom"));
-        GetTree().Quit(0);
+        bool none = picked == 0 && pickAFrame > 0 && (mesos || items);
+        if (none) GD.Print("kill burst: FAIL no monster dropped anything: the field or the monsters are not there");
+        GetTree().Quit(none ? 2 : 0);
     }
 
     static T Under<T>(Node n) where T : Node

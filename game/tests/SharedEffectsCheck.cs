@@ -38,6 +38,7 @@ public partial class SharedEffectsCheck : Node3D
 
     public override void _Ready()
     {
+        if (DisplayServer.GetName() == "headless") { GD.Print("shared effects: FAIL needs a renderer"); SetProcess(false); GetTree().Quit(2); return; }
         GlowPass.Wanted = true;
         packs = PackSet.Shared(Settings.DataDir);
         var table = new Ms2.Formats.World.ItemDropTable(packs);

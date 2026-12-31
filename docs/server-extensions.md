@@ -62,6 +62,7 @@ The fork has a switch (SERVER_EXTENSIONS=false) that leaves the hello at 19 byte
 | 10 | Design Lab scripts: the server sends the owner a project's stored script | Fork sends it; client shows it in the script editor | The editor says it does not show the stored script and asks before a save replaces it |
 | 11 | Making an account by a request (see below) | Fork (login server, World, web server); client | A first login with a new id makes the account, where the server lets it |
 | 12 | Server data packs (see [server-data.md](server-data.md), "The offer") | Server names its pack; client fetches it and lays it over the game's files | The player's own game files |
+| 13 | Windows a server describes ([server-windows.md](server-windows.md)) | Fork sends what the window holds and decides every press; client draws it | No such window, no menu entry |
 
 Extension commands (the byte after opcode 0x7E00) are given out the same way, one owner each:
 
@@ -78,6 +79,10 @@ Extension commands (the byte after opcode 0x7E00) are given out the same way, on
 | 9 | Smaller packets (bit 6) |
 | 10 | Making an account (bit 11) |
 | 11 | Server data packs (bit 12) |
+| 12 | Windows a server describes (bit 13) |
+
+Bits 56 to 63 and commands 240 to 255 are for tries at home; no released client or server uses them. Another server's own feature gets its bit
+and command in these tables too, by pull request, so that no two servers use one number for different things.
 
 ## Login by HTTPS ticket (bit 8)
 

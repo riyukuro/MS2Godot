@@ -26,6 +26,8 @@ public enum ExtensionCommand : byte {
     Register = 10,
     /// <summary>Extension bit ServerData: the server's data pack, and the one the client runs with (<see cref="ServerDataOffer"/>).</summary>
     ServerData = 11,
+    /// <summary>Extension bit ServerWindows: windows the server describes, and the player's presses in them (<see cref="ServerWindowMessage"/>).</summary>
+    ServerWindows = 12,
 }
 
 /// <summary>

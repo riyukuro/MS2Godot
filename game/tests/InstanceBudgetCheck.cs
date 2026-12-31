@@ -40,8 +40,10 @@ namespace Ms2Godot.Tests;
 /// field fails). Not counted, so the rest of the buffer is theirs: the players (a pc holds none until it is faded once, by an
 /// invincibility blink or an alpha buff through NodeFade, and then its body, equips and face hold about 21 blocks until it
 /// leaves: Tria's capacity of 200 is about 4200, 100 players on 82000000 about 2100, which with its 7379 at shadow level 4 is
-/// 58% of 16384), their pets and mounts, the skill and hit effects of a fight, and the UI's 3D views (a portrait copy of a
-/// pc, about 21 more). Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when every field is within the share,
+/// 58% of 16384), their pets and mounts, the played effects, and the UI's 3D views (a portrait copy of a pc, about 21 more).
+/// What a played effect holds is printed for the data set's effect files, not judged: half of them hold 4 or less, 95 of 100 at
+/// most 21, the largest 159. 60 copies of a large one with 40 are 2400, 15% of 16384; copies that wait in EffectPool (96 at the
+/// most) keep theirs. Needs MS2_DATA and MS2_NIFXML (or local.cfg). Quits with 0 when every field is within the share,
 /// else 1.
 /// </summary>
 public partial class InstanceBudgetCheck : Node3D
@@ -77,6 +79,7 @@ public partial class InstanceBudgetCheck : Node3D
         var env = System.Environment.GetEnvironmentVariable("MS2_IUBUDGET_FIELDS");
         fields = (string.IsNullOrEmpty(env) ? DefaultFields : env.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).ToList();
         if (double.TryParse(System.Environment.GetEnvironmentVariable("MS2_IUBUDGET_SHARE"), NumberStyles.Float, CultureInfo.InvariantCulture, out double s)) share = s;
+        Effects();
         GD.Print($"instance budget: buffer blocks {InstanceUniformCensus.BufferBlocks}, share {share:0.##}, npc animation {(NativePoses.On ? "engine" : "skeleton")}, shadow level {GameOptions.Current.GraphicOption.ShadowLevel}");
     }
 
@@ -98,6 +101,24 @@ public partial class InstanceBudgetCheck : Node3D
         catch (Exception e) { fails.Add($"{name}: {e.InnerException ?? e}"); }
         Unload();
         index++;
+    }
+
+    /// <summary>The blocks one play of each effect file holds, an ordinary mesh's and its glow mask's (EffectInstance.DrawsSame).</summary>
+    void Effects()
+    {
+        const string archive = "Resource/Model/Effect";
+        var spec = ModelBuilder.SharedSpec(Settings.NifXml);
+        var list = packs.List(archive).Where(n => n.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)).ToList();
+        var blocks = new System.Collections.Concurrent.ConcurrentBag<(int Blocks, string Name)>();
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(EffectInstance).TypeHandle);   // it asks the engine: here, not on a worker
+        System.Threading.Tasks.Parallel.For(0, list.Count, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 6 }, k =>
+        {
+            try { blocks.Add((Ms2.Formats.Model.EffectScene.Load(Ms2.Formats.Nif.NifFile.Load(spec, packs.Read(archive, list[k]))).Meshes.Where(EffectInstance.DrawsSame).Sum(static m => m.GlowMask ? 2 : 1), list[k])); }
+            catch (Exception) { }
+        });
+        var by = blocks.OrderBy(static b => b.Blocks).ThenBy(static b => b.Name, StringComparer.Ordinal).ToArray();
+        foreach (double q in new[] { 0.5, 0.9, 0.95, 0.99, 0.999, 1 }) { var b = by[(int)((by.Length - 1) * q)]; GD.Print($"instance budget effects: {q:0.###}: {b.Blocks} blocks, {b.Name}"); }
+        GD.Print($"instance budget effects: {by.Length} files, mean {by.Average(static b => b.Blocks):0.0}");
     }
 
     void Build(string name)

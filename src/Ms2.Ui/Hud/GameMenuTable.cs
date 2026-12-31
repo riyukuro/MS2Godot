@@ -91,6 +91,8 @@ public static class GameMenuActions
     public const string SelectCharacter = "FUN_14193d3d0";
     /// <summary>The end entry's handler: the game exit box 0x288 (@0x14193d400, uigamemenudialog.cpp:2164).</summary>
     public const string GameEnd = "FUN_14193d400";
+    /// <summary>Ours: an entry of the connected server, which answers with a window it describes.</summary>
+    public const string AskServerWindow = "AskServerWindow";
 }
 
 /// <summary>One CGameMenuItem: a table/gamemenu.xml menu or child, with its filter.</summary>
@@ -385,6 +387,41 @@ public sealed class GameMenuTable
         foreach (var i in sets[set]) if (i.IsAffectedBy(eventId, eventName)) return true;
         return false;
     }
+
+    /// <summary>The id of the first entry of <see cref="SetServerEntries"/>; the others follow it.</summary>
+    public const int ServerEntryId = 950;
+    const string ContentsGroup = "ContentsGroup", PadContentsGroup = "GamePad_ContentsGroup";
+    int serverEntries;
+
+    /// <summary>Ours: the entries the connected server brings, by their captions, at the start of the contents group of the field's menu and
+    /// of the pad's, in the place of those of before: the last child is the row next to the button and what a press on the button itself
+    /// runs, so that one stays the game's. False when there were none and there are none.</summary>
+    public bool SetServerEntries(IReadOnlyList<string> captions)
+    {
+        if (serverEntries == 0 && captions.Count == 0) return false;
+        for (int i = 0; i < serverEntries; i++) defs.Remove(ServerEntryId + i);
+        order.RemoveAll(static d => d.Action == GameMenuActions.AskServerWindow);
+        serverEntries = captions.Count;
+        for (int i = 0; i < captions.Count; i++)
+        {
+            // the caption is a text, no key: one that looks like a key is not looked up
+            var def = new GameMenuDef(ServerEntryId + i, "serverwindow" + i, captions[i].StartsWith('$') ? " " + captions[i] : captions[i], "", "", 0, 0, 0,
+                Action: GameMenuActions.AskServerWindow);
+            defs[def.Id] = def;
+            order.Add(def);
+        }
+        foreach (int set in (ReadOnlySpan<int>)[SetGame, 1])
+        {
+            foreach (var top in sets[set]) top.Children.RemoveAll(static c => c.Id >= ServerEntryId && c.Id < ServerEntryId + ServerEntriesMost);
+            int group = IdOf(set == SetGame ? ContentsGroup : PadContentsGroup);
+            var into = FindTopItem(group, set) ?? sets[set].FindLast(static t => t.Children.Count > 0);
+            for (int i = 0; into != null && i < captions.Count; i++) into.Children.Insert(i, new GameMenuItem { Id = ServerEntryId + i });
+        }
+        return true;
+    }
+
+    /// <summary>The ids kept free for the entries of a server.</summary>
+    const int ServerEntriesMost = 50;
 
     /// <summary>Find @0x140cf7690.</summary>
     public GameMenuDef Find(int id) => defs.TryGetValue(id, out var d) ? d : null;

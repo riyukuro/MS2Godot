@@ -83,6 +83,7 @@ public sealed partial class EffectInstance : Node3D
         // a clone of an animated master mesh (EachOwn): its values are its instance's (Put), its material the one of its
         // flipbook frame (UseFrame); the renderer's instances of its node and of its glow twin's (Twin)
         public CloneShare Each; public Rid At3D, TwinAt3D;
+        public SameDraw Same;                                     // an ordinary mesh whose material every copy of the effect draws through (EffectInstance.Same.cs)
         public Vector4 LastTint = Vector4.One; public Vector3 LastAmb, LastDif = Vector3.One, LastSpec; public float LastAlpha = 1f;   // the shader's defaults until set (Start)
         public double[] Spec;                                     // a lit surface's specular colour (Specular), or null for none
         // base r0 r1, glow r0 r1, detail r0 r1, normal r0 r1, dark r0 r1, decal r0 r1, gloss r0 r1 (the shader defaults); LastRows is
@@ -215,6 +216,7 @@ public sealed partial class EffectInstance : Node3D
         for (int i = 0; i < meshes.Count; i++)
         {
             var ms = meshes[i];
+            if (ms.Same != null) { Reshare(ms); continue; }
             ms.Mat?.SetShaderParameter(FxParam.OpacityGroup, v);
             ms.Glow?.SetShaderParameter(FxParam.OpacityGroup, v);
         }
@@ -271,6 +273,7 @@ public sealed partial class EffectInstance : Node3D
     }
     Vector3 worldX = new(1, 0, 0), worldZ = new(0, 0, 1);
     Basis lastAxesBasis; bool haveAxes;
+    bool glows;                          // a mesh of it was given a glow twin (GlowTwin)
     bool inTree, shown = true;           // shown: z's Visible as last set (a new node is visible)
     readonly Random rng;
     float emitUntil, life;
@@ -1422,7 +1425,8 @@ LAMPSCHAR
     internal static IEnumerable<Shader> MirroredMeshShaders()
     {
         foreach (bool zWrite in new[] { false, true })
-            foreach (var (_, add, one) in Blends) yield return MeshShader(RenderState(CullMode(FaceCull.Front), zWrite, true), add, one, 0, SurfaceForm.None, false);
+            foreach (var (_, add, one) in Blends)
+                foreach (bool each in new[] { false, true }) yield return MeshShader(RenderState(CullMode(FaceCull.Front), zWrite, true), add, one, 0, SurfaceForm.None, each);
         string side = CullMode(FaceCull.Front), blended = RenderState(side, false, true), written = RenderState(side, true, true);
         yield return MaskShader(blended, true, 0, false);
         yield return MaskShader(written, true, 0, false);
@@ -1430,8 +1434,9 @@ LAMPSCHAR
         yield return MaskShader(blended, true, 0, true);
         yield return ShimmerShader(side, 0, SurfaceForm.None, false);
         yield return ShimmerShader(side, 0, SurfaceForm.Vertex, false);
-        yield return MeshShader(blended, false, false, 0, SurfaceForm.None, true);
-        yield return MeshShader(blended, true, false, 0, SurfaceForm.None, true);
+        yield return MaskShader(written, true, 0, true);
+        yield return MaskShader(written, false, 0, true);
+        yield return ShimmerShader(side, 0, SurfaceForm.None, true);
         yield return MeshShader(blended, false, false, 0, SurfaceForm.None, false, true);
         yield return MeshShader(blended, true, false, 0, SurfaceForm.None, false, true);
         yield return MaskShader(blended, true, 0, false, true);
@@ -1449,7 +1454,7 @@ LAMPSCHAR
         {
             if (em.Mesh == null || em.Mesh.Cull == FaceCull.None) continue;
             int morphs = MorphTargetsOf(em);
-            bool each = EachOwn(em);
+            bool each = EachOwn(em) || DrawsSame(em);
             string kind = (em.Ho != null ? "technique" : em.Mesh.Shimmer ? "shimmer" + SurfaceName(SurfaceFormOf(em)) : SurfaceFormOf(em) != SurfaceForm.None ? SurfaceName(SurfaceFormOf(em)).Trim() : morphs > 0 ? "morph" : "plain") + (each ? EachName : FlipForm(em) ? FlipName : "");
             string modes = $" [{RenderModes(em.Mesh, true)}] {(Unweighted(em.Mesh.AlphaFlags) ? "one" : Adds(em.Mesh) ? "add" : "mix")}";
             if (!ShaderStore.IsReady(ShaderOf(em, Adds(em.Mesh), true, morphs, each))) yield return kind + modes;
@@ -1468,11 +1473,11 @@ LAMPSCHAR
     static string WithEach(string code, bool each) => each ? EachValues.Replace(code, "instance uniform ") : code;
 
     /// <summary>Whether the clones of a master mesh share their materials with their moving values on their instances
-    /// (<see cref="CloneShare"/>): an animated one, but for a morph or a lit surface, whose values are more than an instance
-    /// has places for. A particle's values go by its own age, so with a material each a system of a hundred particles wrote a
-    /// hundred materials a frame, and bound their textures anew at each flipbook frame. The compatibility renderer's table of
-    /// such values is small and fixed (<see cref="InstanceUniformCensus"/>): there each clone keeps its own material.</summary>
-    static bool EachOwn(EffectMesh em) => em.Master && em.Morph == null && !em.Surface && MeshAnimated(em) && !SmallTable && !OwnMaterials;
+    /// (<see cref="CloneShare"/>): an animated one whose values have places there (<see cref="OnInstance"/>). A particle's values go
+    /// by its own age, so with a material each a system of a hundred particles wrote a hundred materials a frame, and bound their
+    /// textures anew at each flipbook frame. The compatibility renderer's table of such values is small and fixed
+    /// (<see cref="InstanceUniformCensus"/>): there each clone keeps its own material.</summary>
+    static bool EachOwn(EffectMesh em) => em.Master && MeshAnimated(em) && OnInstance(em);
     static readonly bool SmallTable = RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";
 #if MS2_TESTHOOKS
     /// <summary>The checks: every clone of an animated master draws through its own material, as before.</summary>
@@ -1576,14 +1581,15 @@ LAMPSCHAR
 
     // a mesh that blends over ONE, and the offset targets its morph moves in the vertex shader (0: none, or more than it can take)
     static bool Adds(ModelMesh m) => BlendOn(m.AlphaFlags) && DestOne(m.AlphaFlags);
-    static int MorphTargetsOf(EffectMesh em) => em.Morph is { } mo && mo.Anim.Deltas.Length <= ModelBuilder.EffectMorphTargets ? mo.Anim.Deltas.Length : 0;
+    static int MorphTargetsOf(EffectMesh em) => em.Morph is { } mo && mo.Anim.Count <= ModelBuilder.EffectMorphTargets ? mo.Anim.Count : 0;
 
     /// <summary>On the worker that read <paramref name="scene"/>: the shaders an instance of it draws with
     /// (<see cref="ShaderOf"/>, <see cref="MaskShader"/>, <see cref="PartShader"/>), translated
     /// (<see cref="ShaderStore.Ready"/>), so that the main thread's materials take them at no cost, and their pipelines compiled.</summary>
     /// <param name="straight">the forms of an upright placement</param>
     /// <param name="turned">those of a mirrored one, for an effect that is turned along a hit's direction (<see cref="EffectPreload.Turned"/>)</param>
-    internal static void ReadyShaders(EffectScene scene, bool casts = false, bool straight = true, bool turned = false)
+    /// <param name="leads">one that can play as a leader for its copies too (EffectInstance.Shared.cs), in materials of its own</param>
+    internal static void ReadyShaders(EffectScene scene, bool casts = false, bool straight = true, bool turned = false, bool leads = false)
     {
         if (scene == null || !EngineCalls.Enter()) return;
         var draws = new List<(Shader, ulong)>();
@@ -1594,8 +1600,8 @@ LAMPSCHAR
                 ShaderStore.Ready(s);
                 if (!draws.Contains((s, format))) draws.Add((s, format));
             }
-            if (straight) FormsOf(scene, false, SoftParticles, casts, Take);
-            if (turned) FormsOf(scene, true, SoftParticles, casts, Take);
+            if (straight) FormsOf(scene, false, SoftParticles, casts, Take, true, leads);
+            if (turned) FormsOf(scene, true, SoftParticles, casts, Take, true, leads);
         }
         finally { EngineCalls.Leave(); }
         ModelBuilder.ReadyDraws(draws);
@@ -1607,16 +1613,24 @@ LAMPSCHAR
     /// <param name="mirrored">under a mirrored world, whose culled side is the other one</param>
     /// <param name="soft">with the option <see cref="SoftParticles"/> follows</param>
     /// <param name="casts">with the shadow twins of <see cref="CastShadows"/></param>
-    internal static void FormsOf(EffectScene scene, bool mirrored, bool soft, bool casts, Action<Shader, ulong> take)
+    /// <param name="played">of an effect that is played, whose copies draw an ordinary mesh through one material
+    /// (<see cref="DrawsSame"/>); without, one placed in the field</param>
+    /// <param name="leads">with <paramref name="played"/>: a leader's as well, which has materials of its own</param>
+    internal static void FormsOf(EffectScene scene, bool mirrored, bool soft, bool casts, Action<Shader, ulong> take, bool played = false, bool leads = false)
     {
         void Mesh(EffectMesh em)
         {
             if (em?.Mesh == null) return;
             int morphs = MorphTargetsOf(em);
             ulong format = ModelBuilder.FormOf(em.Mesh, uv2: true, vertexColor: em.Ho?.VertexColor ?? em.VertexColors.Any, effectMorphs: morphs);
-            bool each = EachOwn(em);
-            take(ShaderOf(em, Adds(em.Mesh), mirrored, morphs, each), format);
-            if (GlowPass.InFields && em.GlowMask) take(MaskShader(em.Mesh, mirrored, morphs, each, FlipForm(em)), format);
+            bool same = played && DrawsSame(em);
+            if (same) Draws(true);
+            if (!same || leads) Draws(EachOwn(em));
+            void Draws(bool each)
+            {
+                take(ShaderOf(em, Adds(em.Mesh), mirrored, morphs, each), format);
+                if (GlowPass.InFields && em.GlowMask) take(MaskShader(em.Mesh, mirrored, morphs, each, FlipForm(em)), format);
+            }
             if (casts && Casts(em)) take(CasterShader(CullMode(em.Mesh.Cull.UnderWorld(mirrored)), AlphaTest(em.Mesh.AlphaFlags) >= 0 && em.Mesh.Textures.ContainsKey("base"), morphs), format);
         }
         foreach (var em in scene.Meshes) Mesh(em);
@@ -1844,6 +1858,8 @@ void fragment() {
         if (ms.Node.Skin != null) { twin.Skin = ms.Node.Skin; twin.Skeleton = TwinBones; }   // drawn on the same bones (FollowBones)
         ms.Node.AddChild(twin);
         ms.Twin = twin;
+        glows = true;
+        GlowPass.Stir();
         if (ms.Each != null) ms.TwinAt3D = twin.GetInstance();
         Draw(ms);
         return gm;
@@ -1937,7 +1953,8 @@ void fragment() {
             // a master particle's meshes are drawn only as the particles' clones (EffectMesh.Master, DrawClones)
             if (em.Master) continue;
             bool follow = FollowsBones(em, Dyn, out bool moving);
-            var ms = BuildMeshState(em, null, follow);
+            bool same = !leads && !cycleLit && DrawsSame(em);
+            var ms = same ? BuildSame(em, follow) : BuildMeshState(em, null, follow);
             KeyOf(ms, false);
             ms.Static = !Dyn(em.Node) && !moving;
             ms.Node.Visible = false;              // shown by the first Place
@@ -1949,7 +1966,8 @@ void fragment() {
                 z.AddChild(ms.Skel);
             }
             else z.AddChild(ms.Node);
-            GlowTwin(ms);
+            if (same) StartSame(ms);
+            else GlowTwin(ms);
             meshes.Add(ms);
         }
         // a line list mesh (EffectScene.Lines: a portal's proxy outline) draws as the field draws one
@@ -2150,8 +2168,8 @@ void fragment() {
     }
 
     /// <summary>One of the values the controllers move, on the mesh's material, with <paramref name="twin"/> also on its glow
-    /// twin's and with <paramref name="caster"/> on its shadow twin's; on the instances of a clone that shares its material
-    /// (<see cref="CloneShare"/>; it casts none), and nowhere before it has one (<see cref="PutAll"/> writes them all then).</summary>
+    /// twin's and with <paramref name="caster"/> on its shadow twin's; on the instances of a mesh that shares its material
+    /// (<see cref="CloneShare"/>, <see cref="SameDraw"/>; a shadow twin has its own), and nowhere before it has one (<see cref="PutAll"/> writes them all then).</summary>
     static void Put(MeshState ms, StringName name, in Variant v, bool twin = false, bool caster = false)
     {
         if (ms.Each != null)
@@ -2159,6 +2177,7 @@ void fragment() {
             if (ms.Node == null) return;
             RenderingServer.InstanceGeometrySetShaderParameter(ms.At3D, name, v);
             if (twin && ms.Twin != null) RenderingServer.InstanceGeometrySetShaderParameter(ms.TwinAt3D, name, v);
+            if (caster) ms.Caster?.SetShaderParameter(name, v);
             return;
         }
         ms.Mat.SetShaderParameter(name, v);
@@ -2166,8 +2185,8 @@ void fragment() {
         if (caster) ms.Caster?.SetShaderParameter(name, v);
     }
 
-    /// <summary>The values of a new clone's instances (Put), as its state has them; a map's rows only where they are not the
-    /// shader's defaults.</summary>
+    /// <summary>The values of a new mesh's instances (Put), as its state has them, where they are not the shader's defaults
+    /// (an instance draws with those until the first set).</summary>
     static void PutAll(MeshState ms)
     {
         if (ms.Ho != null)
@@ -2177,8 +2196,10 @@ void fragment() {
         }
         else
         {
-            Put(ms, FxParam.Alpha, ms.LastAlpha, true);
-            Put(ms, FxParam.Tint, ms.LastTint); Put(ms, FxParam.MatDiffuse, ms.LastDif); Put(ms, FxParam.Ambient, ms.LastAmb);
+            if (ms.LastAlpha != 1f) Put(ms, FxParam.Alpha, ms.LastAlpha, true);
+            if (ms.LastTint != Vector4.One) Put(ms, FxParam.Tint, ms.LastTint);
+            if (ms.LastDif != Vector3.One) Put(ms, FxParam.MatDiffuse, ms.LastDif);
+            if (ms.LastAmb != Vector3.Zero) Put(ms, FxParam.Ambient, ms.LastAmb);
         }
         for (int k = 0; k < 12; k++)
             if (ms.LastRows[k] != (k % 2 == 0 ? Vector3.Right : Vector3.Up)) Put(ms, RowParam(k), ms.LastRows[k], true);
@@ -2746,6 +2767,7 @@ void fragment() {
     {
         inTree = true;
         groundHost = GetParent() as Node3D;
+        if (glows) GlowPass.Stir();   // placed, or played again from the pool
         GlowEnter();   // a glowing effect's light under the path tracer (EffectInstance.Glow)
         // the mesh and particle shaders' culled side for the world the effect is placed in (RenderModes): checked on entering the tree,
         // as the placement is set after construction. Only here: every caller sets Transform and FileSpace before AddChild,
@@ -2757,8 +2779,12 @@ void fragment() {
         foreach (var ms in meshes)
             if (ms.Def.Mesh.Cull != FaceCull.None)
             {
-                ms.Mat.Shader = ShaderOf(ms.Def, ms.Add, mirrored, ms.MorphTargets);
-                if (ms.Glow != null) ms.Glow.Shader = MaskShader(ms.Def.Mesh, mirrored, ms.MorphTargets, false, ms.Flip);
+                if (ms.Same != null) Reshare(ms);
+                else
+                {
+                    ms.Mat.Shader = ShaderOf(ms.Def, ms.Add, mirrored, ms.MorphTargets, ms.Each != null);
+                    if (ms.Glow != null) ms.Glow.Shader = MaskShader(ms.Def.Mesh, mirrored, ms.MorphTargets, ms.Each != null, ms.Flip);
+                }
                 if (ms.Shadow != null) SetCaster(ms);
             }
         // and the clones made so far (a later one takes mirrored as it is made, BuildMeshState); a shared material is set
@@ -2975,6 +3001,7 @@ void fragment() {
     {
         foreach (var o in owned) o.Dispose();
         owned.Clear();
+        foreach (var ms in meshes) { ms.Same?.Leave(); ms.Same = null; }
         foreach (var ps in systems)
             if (ps.Clones != null)
                 foreach (var cl in ps.Clones) if (cl != null) FreeClone(cl);
@@ -3612,6 +3639,7 @@ void fragment() {
             var ms = meshes[i];
             if (!string.Equals(ms.Def.Mesh.Name, meshName, StringComparison.Ordinal)) continue;
             if (ms.BaseMap == null || ms.BaseKey != "base" || ms.Mat == null) return false;
+            LeaveSame(ms);   // this one's picture is its own
             ms.Base = texture;
             if (ms.Ho == null) ms.Mat.SetShaderParameter(FxParam.HasTex, true);
             SetTexture(ms.Mat, FxParam.Tex, texture);

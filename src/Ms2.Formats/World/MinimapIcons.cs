@@ -175,9 +175,10 @@ public sealed class MinimapIcons
         return null;
     }
 
-    /// <summary>The npc's row when it stands in the field itself (IsNpcInField) and has minimap info, else null.</summary>
+    /// <summary>The npc's row when it stands in the field itself (IsNpcInField) and has minimap info, else null. The function name, which
+    /// few npcs have, is asked first: the rows of the others are not read for the marks of a field's portals.</summary>
     public NpcRow MinimapNpcOf(int npc, int field) =>
-        fieldNpcs.TryGetValue(field, out var own) && own.Contains(npc) && Here(npc, field) && npcs.Find(npc) is { } r && HasNpcMinimapInfo(r) ? r : null;
+        fieldNpcs.TryGetValue(field, out var own) && own.Contains(npc) && Here(npc, field) && !string.IsNullOrEmpty(Lookup(functionNames, npc)) && npcs.Find(npc) is { } r && HasNpcMinimapInfo(r) ? r : null;
 
     /// <summary>The npc table's row, null without one.</summary>
     public NpcRow NpcRowOf(int npc) => npcs.Find(npc);

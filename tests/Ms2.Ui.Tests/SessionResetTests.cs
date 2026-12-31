@@ -215,6 +215,12 @@ public class SessionResetTests
     }
 
     [Test]
+    public void AnUndoOnItsWayDoesNotOutliveTheSession()
+    {
+        GameSessionContext.Run(typeof(SessionResetProbe), nameof(SessionResetProbe.BuildStepsGoWithTheSession));
+    }
+
+    [Test]
     public void EverySessionFieldLosesWhatTheLastSessionPutIn()
     {
         GameSessionContext.Run(typeof(SessionResetProbe), nameof(SessionResetProbe.EveryFieldIsCleared));

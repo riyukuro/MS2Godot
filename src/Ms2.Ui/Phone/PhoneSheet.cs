@@ -55,13 +55,13 @@ public abstract partial class PhoneWindow
 {
     protected const uint Filled = 0xc98a1b;
     /// <summary>A line that is full as far as the player is, with a text over it.</summary>
-    protected void Gauge(List<PhonePart> into, string name, PhoneRect bar, double part, string text)
+    protected void Gauge(List<PhonePart> into, string name, PhoneRect bar, double part, string text, int size = 0)
     {
         var gauge = new PhonePart { Name = "gauge " + name, Kind = PhoneKind.Picture, Look = PhoneLook.Field, Box = bar };
         var inside = bar.Less(M.S(6));
         if ((int)Math.Round(part * inside.W) is > 0 and var full) gauge.Icons.Add(new PhoneIcon(PhoneIcon.Fill, inside with { W = full }, Filled));
         into.Add(gauge);
-        if (text.Length > 0) into.Add(Kit.Text("far " + name, text, M.S(34), PhoneKit.White, bar.X + bar.W / 2, bar.Y + bar.H / 2, PhoneAlign.Middle, inside.W));
+        if (text.Length > 0) into.Add(Kit.Text("far " + name, text, size > 0 ? size : M.S(34), PhoneKit.White, bar.X + bar.W / 2, bar.Y + bar.H / 2, PhoneAlign.Middle, inside.W));
     }
 
     /// <summary>Lays a sheet out in an area with a list: the head, the tabs, the lines that swipe, the two rows of buttons.</summary>

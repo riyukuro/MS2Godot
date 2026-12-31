@@ -14,6 +14,8 @@ namespace Ms2Godot.Tests;
 /// device without BC formats. Each large enough one must come back as ETC2 of the same size and mip count, its bytes no more
 /// than BC's, and again, from the store, with the same bytes; a DXT1 texture is always RGB (a flipbook's frames share one format). The
 /// decoded picture is compared with the BC one's (PSNR over the colour, and over the alpha of the DXT3 and DXT5 ones).
+/// Then the way of a model's texture (ModelBuilder's decode, full and reduced): the first visit reads and converts, the next one
+/// reads no archive entry and has the same bytes, also with a table read anew from the disk.
 /// MS2_DEVTEX_OUT = a folder for the worst pictures, side by side. Quits with 0 when it holds, else 1.
 /// </summary>
 public partial class DeviceTexturesCheck : Node
@@ -44,6 +46,7 @@ public partial class DeviceTexturesCheck : Node
         var psnr = new List<(double Db, string Name, Image A, Image B)>();
         var alpha = new List<double>();
         var made = new List<(string Name, byte[] File, byte[] Bytes)>();
+        var entries = new List<(string Archive, string Name)>();
         for (int i = 0; i < all.Count; i += step)
         {
             var (archive, name) = all[i];
@@ -72,6 +75,7 @@ public partial class DeviceTexturesCheck : Node
             bc += plain.GetDataSize();
             etc += bytes.Length;
             made.Add((at, file, bytes));
+            entries.Add((archive, name));
             Image a = (Image)plain.Duplicate(), b = (Image)img.Duplicate();
             a.Decompress(); b.Decompress();
             a.ClearMipmaps(); b.ClearMipmaps();
@@ -97,6 +101,7 @@ public partial class DeviceTexturesCheck : Node
         }
         int kept = DeviceTextures.FromStore - kept0;
         if (kept != made.Count) bad.Add($"{kept} of {made.Count} came from the store the second time");
+        Visits(packs, entries, bad);
         if (large < 100) bad.Add($"only {large} textures converted");
         double Ms(long ticks) => ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         long disk = new DirectoryInfo(ProjectSettings.GlobalizePath("user://textures")).EnumerateFiles("*.tex", SearchOption.AllDirectories).Sum(f => f.Length);
@@ -121,6 +126,59 @@ public partial class DeviceTexturesCheck : Node
         foreach (var s in bad.Take(40)) GD.Print("device textures: FAIL " + s);
         if (bad.Count == 0) GD.Print("device textures: ok");
         return bad.Count == 0;
+    }
+
+    sealed class Reads : PackSet.IReadWatch
+    {
+        public int Count;
+        public void Begin(string archive, string entry) => System.Threading.Interlocked.Increment(ref Count);
+        public void End() { }
+    }
+
+    static void Settle()
+    {
+        var wait = System.Diagnostics.Stopwatch.StartNew();
+        while (DeviceTextures.Pending > 0 && wait.ElapsedMilliseconds < 20000) System.Threading.Thread.Sleep(10);
+    }
+
+    /// <summary>Every texture four times through the store's way of an archive entry, full and reduced: read (its picture is known by
+    /// its bytes, or converted), then found by its entry, from the table in memory and from the one on the disk.</summary>
+    static void Visits(PackSet packs, List<(string Archive, string Name)> entries, List<string> bad)
+    {
+        var reads = new Reads();
+        var was = PackSet.Watch;
+        PackSet.Watch = reads;
+        try
+        {
+            foreach (bool half in new[] { false, true })
+            {
+                var first = new Dictionary<(string, string), byte[]>();
+                for (int round = 0; round < 3; round++)
+                {
+                    if (round == 2) DeviceTextures.ReadLinksAnew();
+                    int before = reads.Count, linked = DeviceTextures.Linked, halved = TextureDetail.Halved, found = 0;
+                    long saved = TextureDetail.SavedBytes;
+                    foreach (var at in entries)
+                    {
+                        using var img = ModelBuilder.DecodeEntry(packs, at.Archive, at.Name, half);
+                        if (img == null) { bad.Add($"{at}: no picture, half {half}, visit {round}"); continue; }
+                        // a picture whose half is a small one is not kept: it stays the engine's
+                        bool etc = img.GetFormat() is Image.Format.Etc2Rgb8 or Image.Format.Etc2Rgba8;
+                        if (etc) found++;
+                        var bytes = img.GetData();
+                        if (round == 0) first[at] = bytes;
+                        else if (!first.TryGetValue(at, out var old) || !old.AsSpan().SequenceEqual(bytes)) bad.Add($"{at}: another picture, half {half}, visit {round}");
+                    }
+                    Settle();
+                    int read = reads.Count - before, hits = DeviceTextures.Linked - linked;
+                    GD.Print($"device textures: visit {round}, half {half}: {entries.Count} textures, {read} archive reads, {hits} found by their entry, {TextureDetail.Halved - halved} halved, {TextureDetail.SavedBytes - saved} bytes less");
+                    if (round == 0 && (hits != 0 || read != entries.Count)) bad.Add($"visit 0, half {half}: {read} reads and {hits} found for {entries.Count}");
+                    if (round > 0 && (hits != found || read != entries.Count - found)) bad.Add($"visit {round}, half {half}: {read} reads and {hits} found, {found} of {entries.Count} are kept ones");
+                    if (half && (TextureDetail.Halved == halved || TextureDetail.SavedBytes == saved)) bad.Add($"visit {round}: the reduced pictures are not counted");
+                }
+            }
+        }
+        finally { PackSet.Watch = was; }
     }
 
     /// <summary>The PSNR of two RGBA pictures' colours, where either shows (alpha above 0) when <paramref name="hasAlpha"/>, and of their alphas.</summary>

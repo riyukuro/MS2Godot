@@ -48,10 +48,10 @@ public sealed class QuestData
     /// m_require.m_followingQuests (FUN_1407503f0): the quests that require this one, then those that may select it, each
     /// added once per list in quest id order.
     /// </summary>
-    public readonly List<uint> Following = new();
+    public FixedRows<uint> Following { get; internal set; }
     /// <summary>m_require.m_requiredBy (FUN_1407503f0, questdata.cpp:2585-2587): the quests that require this one, each added
     /// once, in quest id order.</summary>
-    public readonly List<uint> RequiredBy = new();
+    public FixedRows<uint> RequiredBy { get; internal set; }
     /// <summary>&lt;summonPortal&gt; fieldID / portalID (m_318.m_0 / m_4): a progress talk on such a quest sends Quest mode 0x12.</summary>
     public int SummonPortalField, SummonPortalId;
     /// <summary>basic alliance (m_4c, Parse_14021a330): 0 none, 1 darkwind .. 5 greenhood, 6 .. 8 the expedition ones, 9 georg.</summary>
@@ -61,11 +61,11 @@ public sealed class QuestData
     /// <summary>The &lt;completeReward&gt; block (m_complete).</summary>
     public readonly CompleteReward Complete = new();
     /// <summary>m_rewards: the &lt;acceptReward&gt; &lt;v&gt; rows that load (questdata.cpp:1432-1440), in order.</summary>
-    public readonly List<QuestRewardItem> AcceptRewards = new();
+    public FixedRows<QuestRewardItem> AcceptRewards;
     /// <summary>The rows of <see cref="AcceptRewards"/> before the global data's job rows; null for the Korean list, which has no job test here.</summary>
     public int? AcceptForEveryone;
     /// <summary>m_conditions: the &lt;condition&gt; rows that load (CConditionCommonData::Load), in order.</summary>
-    public readonly List<QuestCondition> Conditions = new();
+    public FixedRows<QuestCondition> Conditions;
     /// <summary>basic autoStart (m_2d).</summary>
     public bool AutoStart;
     /// <summary>basic eventTag (m_schedule): the term tag the quest runs in, empty for none.</summary>
@@ -100,8 +100,8 @@ public sealed class QuestData
     public string MentoringIcon = "";
     /// <summary>eventMission event (m_350, Parse_140217bd0): 1 levelup_package, 2 stamp, 3 timerun, 4 gallery.</summary>
     public int EventMission;
-    /// <summary>The &lt;require&gt; block (m_require).</summary>
-    public readonly QuestRequire Require = new();
+    /// <summary>The &lt;require&gt; block (m_require), one object for all quests of the table that ask the same.</summary>
+    public QuestRequire Require = QuestRequire.None;
     /// <summary>basic disableGiveup (m_2e, questdata.cpp:1285): no "giveup" button.</summary>
     public bool DisableGiveup;
     /// <summary>basic useReEntryHiddenMap (m_34, questdata.cpp:1298): the "gotoReEntry" button is possible.</summary>
@@ -145,7 +145,8 @@ public sealed class QuestData
     /// m_navigation (questdata.cpp:1385-1400): condition index -> its &lt;navi&gt; rows, for the conditions that have any
     /// (GetNavigationData).
     /// </summary>
-    public readonly Dictionary<int, List<QuestNaviTarget>> Navigation = new();
+    public IReadOnlyDictionary<int, QuestNaviTarget[]> Navigation = NoNavigation;
+    static readonly Dictionary<int, QuestNaviTarget[]> NoNavigation = new();
 
     /// <summary>HasProperty (questdata.cpp).</summary>
     public bool HasProperty(int bit) => (Properties & (1 << bit)) != 0;
@@ -170,8 +171,11 @@ public sealed class QuestData
 public sealed record QuestNaviTarget(int Kind, uint[] Ids, uint[] Maps);
 
 /// <summary>CQuestData::Require (questdata.h; ctor 0x140747910): the &lt;require&gt; attributes.</summary>
-public sealed class QuestRequire
+public sealed record QuestRequire
 {
+    /// <summary>That of a quest without the block.</summary>
+    public static readonly QuestRequire None = new();
+
     public int Level, MaxLevel, AchievementGrade, UnreqAchievementGrade, GroupId, FameGrade, MasteryType, MasteryGrade, Mentor, Mentee, Vip;
     public uint Achievement, GearScore, Dungeon, UnrequireDungeon, EnterDungeon;
     public int UnreqAchievement;
@@ -206,7 +210,7 @@ public sealed class CompleteReward
     /// <summary>relativeMeso (m_44): the reward contents id (Parse_140217cd0), 0 when absent.</summary>
     public int RelativeMeso;
     /// <summary>m_choiceRewards: the &lt;v&gt; rows that load (QuestRewardItem::LoadXml, questdata.cpp:895).</summary>
-    public readonly List<QuestRewardItem> ChoiceRewards = new();
+    public FixedRows<QuestRewardItem> ChoiceRewards;
     /// <summary>
     /// The global data has two lists (essentialItem, then essentialJobItem): this many first rows are everybody's and only the rows after
     /// them ask for the player's job (GMS2 0x1408fc490, 0x140e1d720, 0x140be1670). null: the one Korean list, every row of which asks.
@@ -227,7 +231,7 @@ public sealed class CompleteReward
 /// CQuestData::QuestRewardItem (questdata.cpp:895): code, rank and count of a &lt;v&gt; row whose feature (if any) is
 /// enabled (IsElementFeatureEnabled, commonutil.cpp:1034; no locale test).
 /// </summary>
-public sealed record QuestRewardItem(int ItemId, int Rank, int Count);
+public readonly record struct QuestRewardItem(int ItemId, int Rank, int Count);
 
 /// <summary>
 /// QuestDataTable's quest and chapter indexes (LoadQuestData over questdata/QuestData.xml, BuildIndexes, FUN_1407503f0, BuildChapterFieldCodes) and
@@ -238,9 +242,8 @@ public sealed partial class QuestTable
     /// <summary>A chapter's text (CChapterUIData): its name and the isTutorial flag.</summary>
     public sealed record Chapter(int Id, string Name, bool Tutorial);
 
-    readonly SortedDictionary<uint, QuestData> quests = new();          // m_quests, a std::map: quest id order
-    // the same quests for a lookup by id: SortedDictionary.TryGetValue allocates 24 B per call on .NET 8 (QuestItemState and
-    // QuestUserFindAction look quests up per bag slot and per poll)
+    readonly List<QuestData> quests = new();                            // m_quests, a std::map: quest id order
+    // the same quests for a lookup by id (QuestItemState and QuestUserFindAction look quests up per bag slot and per poll)
     readonly Dictionary<uint, QuestData> questById = new();
     readonly Dictionary<int, List<uint>> chapterQuests = new();         // m_chapter
     readonly Dictionary<int, List<uint>> groupQuests = new();           // m_390: group id -> its quests in id order
@@ -304,8 +307,9 @@ public sealed partial class QuestTable
             return;
         }
         fileRewards ??= new();
-        foreach (var (id, d) in quests)
+        foreach (var d in quests)
         {
+            uint id = (uint)d.Id;
             var r = d.Complete;
             if (!fileRewards.TryGetValue(id, out var file)) fileRewards[id] = file = (r.Exp, r.Money);
             var (exp, meso) = rates(d.Type, d.Level);
@@ -442,9 +446,20 @@ public sealed partial class QuestTable
         }
     }
 
+    readonly HashSet<QuestRequire> requires = new() { QuestRequire.None };       // the different <require> blocks: most quests ask one of a few
+
     void Add(QuestData d)
     {
-        if (quests.TryAdd((uint)d.Id, d)) questById.Add((uint)d.Id, d);
+        if (!questById.TryAdd((uint)d.Id, d)) return;
+        int lo = 0, hi = quests.Count;                                  // the files come nearly in id order
+        if (hi > 0 && (uint)quests[hi - 1].Id < (uint)d.Id) lo = hi;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) >> 1;
+            if ((uint)quests[mid].Id < (uint)d.Id) lo = mid + 1; else hi = mid;
+        }
+        quests.Insert(lo, d);
+        if (requires.TryGetValue(d.Require, out var same)) d.Require = same; else requires.Add(d.Require);
     }
 
     /// <summary>
@@ -543,11 +558,12 @@ public sealed partial class QuestTable
             QueryInt(summonPortal, "fieldID", ref d.SummonPortalField);
             QueryInt(summonPortal, "portalID", ref d.SummonPortalId);
         }
+        List<QuestCondition> conditions = null;
+        Dictionary<int, QuestNaviTarget[]> navigation = null;
         foreach (var c in q.Elements("condition"))
         {
             if (QuestCondition.Load(c) is not { } cond) continue;
-            int index = d.Conditions.Count;
-            d.Conditions.Add(cond);
+            (conditions ??= new()).Add(cond);
             List<QuestNaviTarget> navi = null;
             foreach (var n in c.Elements("navi"))
             {
@@ -555,8 +571,10 @@ public sealed partial class QuestTable
                 navi.Add(new QuestNaviTarget(NaviKind(n["type"]), Split(n["code"]),
                     Split(n["map"])));
             }
-            if (navi != null) d.Navigation[index] = navi;
+            if (navi != null) (navigation ??= new(1))[conditions.Count - 1] = navi.ToArray();
         }
+        d.Conditions = conditions.Fixed();
+        if (navigation != null) d.Navigation = navigation;
         if (basic["alliance"] is { } alliance) d.Alliance = QuestRewards.ParseAlliance(alliance);
         if (basic["rank"] is { } rank) d.Rank = QuestRewards.ParseRank(rank);
         var reward = q.Element("completeReward");
@@ -578,24 +596,51 @@ public sealed partial class QuestTable
             QueryInt(reward, "karma", ref c.Karma);
             QueryInt(reward, "lu", ref c.Lu);
             // the <v> rows QuestRewardItem::LoadXml (:895) takes: one whose feature is on, code, rank and count
+            var rows = new RewardRows();
             foreach (var v in reward.Elements("v"))
             {
                 if (v["feature"] is { Length: > 0 } f && !featureOn(f)) continue;
-                c.ChoiceRewards.Add(RewardItem(v));
+                rows.Add(RewardItem(v));
             }
-            c.ForEveryone = Gms2Rewards(reward, featureOn("GlobalQuestRewardItem"), c.ChoiceRewards);
+            c.ForEveryone = Gms2Rewards(reward, featureOn("GlobalQuestRewardItem"), rows);
+            c.ChoiceRewards = rows.ToFixed();
         }
         // <acceptReward>'s <v> rows into m_rewards (questdata.cpp:1432), loaded as the complete reward's are
         if (q.Element("acceptReward") is { Exists: true } accept)
         {
+            var rows = new RewardRows();
             foreach (var v in accept.Elements("v"))
             {
                 if (v["feature"] is { Length: > 0 } f && !featureOn(f)) continue;
-                d.AcceptRewards.Add(RewardItem(v));
+                rows.Add(RewardItem(v));
             }
-            d.AcceptForEveryone = Gms2Rewards(accept, global: false, d.AcceptRewards);
+            d.AcceptForEveryone = Gms2Rewards(accept, global: false, rows);
+            d.AcceptRewards = rows.ToFixed();
         }
         return d;
+    }
+
+    /// <summary>The reward rows a reader collects. A List of them is one more list the running game would have to compile.</summary>
+    sealed class RewardRows
+    {
+        QuestRewardItem[] rows = new QuestRewardItem[4];
+        public int Count { get; private set; }
+        public QuestRewardItem this[int i] => rows[i];
+
+        public void Add(QuestRewardItem row)
+        {
+            if (Count == rows.Length) rows = Copy(2 * Count);
+            rows[Count++] = row;
+        }
+
+        public FixedRows<QuestRewardItem> ToFixed() => Count == 0 ? default : new(Copy(Count));
+
+        QuestRewardItem[] Copy(int size)
+        {
+            var to = new QuestRewardItem[size];
+            Array.Copy(rows, to, Count);
+            return to;
+        }
     }
 
     static QuestRewardItem RewardItem(TableXml.Node v)
@@ -616,18 +661,26 @@ public sealed partial class QuestTable
     /// data set and its reward page is never told of one; it is not read. Adds the rows to <paramref name="to"/> and gives the number
     /// of those for everybody, null for a reward without such rows.
     /// </summary>
-    static int? Gms2Rewards(TableXml.Node reward, bool global, List<QuestRewardItem> to)
+    static int? Gms2Rewards(TableXml.Node reward, bool global, RewardRows to)
     {
-        static List<QuestRewardItem> Rows(TableXml.Node e, string name) => e.Elements(name).ToList().Select(Gms2RewardItem).ToList();
         bool any = false;
         void Add(string plain, string own)
         {
-            var g = global ? Rows(reward, own) : [];
-            var plainRows = Rows(reward, plain);
-            any |= g.Count + plainRows.Count > 0;
-            if (g.Count == 0) g = plainRows;
-            else if (g.Contains(new QuestRewardItem(0, 0, 0))) return;
-            to.AddRange(g.Where(r => r.ItemId != 0));
+            var rows = new RewardRows();
+            if (global) foreach (var v in reward.Elements(own)) rows.Add(Gms2RewardItem(v));
+            bool ofOwn = rows.Count > 0;
+            foreach (var v in reward.Elements(plain))
+            {
+                any = true;
+                if (ofOwn) break;
+                rows.Add(Gms2RewardItem(v));
+            }
+            any |= ofOwn;
+            if (ofOwn)
+                for (int i = 0; i < rows.Count; i++)
+                    if (rows[i] == default) return;
+            for (int i = 0; i < rows.Count; i++)
+                if (rows[i].ItemId != 0) to.Add(rows[i]);
         }
         Add("essentialItem", "globalEssentialItem");
         int everybody = to.Count;
@@ -658,7 +711,7 @@ public sealed partial class QuestTable
     /// <summary>The &lt;require&gt; attributes (CQuestData::Load); groupID is kept only for a quest that is not locked.</summary>
     static void LoadRequire(TableXml.Node e, QuestData d)
     {
-        var r = d.Require;
+        var r = d.Require = new QuestRequire();
         QueryUShort(e, "level", ref r.Level);
         QueryUShort(e, "maxLevel", ref r.MaxLevel);
         QueryUInt(e, "achievement", ref r.Achievement);
@@ -770,7 +823,7 @@ public sealed partial class QuestTable
     /// <summary>CollectType3QuestsByGuideType (questdata.cpp:1899): the type 3 quests in quest id order, with the guide
     /// type when it is not 0.</summary>
     public List<QuestData> CollectType3QuestsByGuideType(int guideType) =>
-        quests.Values.Where(q => q.Type == 3 && (guideType == 0 || q.GuideType == guideType)).ToList();
+        quests.Where(q => q.Type == 3 && (guideType == 0 || q.GuideType == guideType)).ToList();
 
     /// <summary>m_390: the quests of a group in quest id order, null when none.</summary>
     public IReadOnlyList<uint> GroupQuests(int groupId) => groupQuests.TryGetValue(groupId, out var l) ? l : null;
@@ -809,15 +862,15 @@ public sealed partial class QuestTable
     {
         lockedDependents.Clear();
         var stack = new Stack<uint>();
-        foreach (var (id, d) in quests)
-            if (d.Locking) CollectDependents(id, stack);
-        foreach (var (id, d) in quests)
+        foreach (var d in quests)
+            if (d.Locking) CollectDependents((uint)d.Id, stack);
+        foreach (var d in quests)
         {
             if (d.SelectableQuest.Length == 0) continue;
             bool all = true;
             foreach (uint s in d.SelectableQuest)
                 if (!lockedDependents.Contains(s)) all = false;
-            if (all) CollectDependents(id, stack);
+            if (all) CollectDependents((uint)d.Id, stack);
         }
     }
 
@@ -827,7 +880,7 @@ public sealed partial class QuestTable
         while (stack.Count > 0)
         {
             uint id = stack.Pop();
-            if (!quests.TryGetValue(id, out var d) || !lockedDependents.Add(id)) continue;
+            if (!questById.TryGetValue(id, out var d) || !lockedDependents.Add(id)) continue;
             for (int i = d.RequiredBy.Count - 1; i >= 0; i--) stack.Push(d.RequiredBy[i]);
         }
     }
@@ -842,18 +895,18 @@ public sealed partial class QuestTable
     {
         chapterQuests.Clear();
         var insertOrder = new List<int>();
-        foreach (var (id, d) in quests)
+        foreach (var d in quests)
         {
             if (!chapterQuests.TryGetValue(d.Chapter, out var l)) { chapterQuests[d.Chapter] = l = new List<uint>(); insertOrder.Add(d.Chapter); }
-            l.Add(id);
+            l.Add((uint)d.Id);
         }
         chapterOrder = FieldMeta.AtlMapOrder(insertOrder);
         groupQuests.Clear();
-        foreach (var (id, d) in quests)
+        foreach (var d in quests)
             if (d.Require.GroupId != 0)
             {
                 if (!groupQuests.TryGetValue(d.Require.GroupId, out var g)) groupQuests[d.Require.GroupId] = g = new List<uint>();
-                g.Add(id);
+                g.Add((uint)d.Id);
             }
         // FUN_14074f160 (questdata.cpp:2416, :2453-2458): m_128 takes each non field mission (type 4) auto start quest
         // that is not locked (m_30); m_1f8 takes each field mission with a field under its first field
@@ -864,8 +917,9 @@ public sealed partial class QuestTable
         postboxQuests.Clear();
         allianceQuests.Clear();
         remoteAcceptQuests.Clear();
-        foreach (var (id, d) in quests)
+        foreach (var d in quests)
         {
+            uint id = (uint)d.Id;
             if (d.UsePostbox) postboxQuests.Add(id);
             if (d.RemoteAccept == 1) remoteAcceptQuests.Add(id);         // :2470-2471 m_1d8, every quest of m_320.m_0 == 1
             if (d.Type != 4 && d.AutoStart && !d.Locking) autoStartQuests.Add(id);
@@ -886,7 +940,7 @@ public sealed partial class QuestTable
             }
         }
         foreach (var keys in itemKeyQuests) keys.Clear();
-        foreach (var (id, d) in quests)
+        foreach (var d in quests)
             foreach (var c in d.Conditions)
             {
                 if (c.Type != 3 && c.Type != 0xad) continue;
@@ -894,24 +948,36 @@ public sealed partial class QuestTable
                 foreach (uint key in Split(c.Code.Text))
                 {
                     if (!keys.TryGetValue(key, out var l)) keys[key] = l = new List<uint>();
-                    l.Add(id);
+                    l.Add((uint)d.Id);
                 }
             }
 
         // once per list: this quest is the only one adding its own id in this pass, so only a quest named twice in its own
         // require (or selectable) list could add it twice; the first time it is named adds it. A second BuildIndexes (after
         // more AddQuests) builds the lists again from the start, in id order.
-        foreach (var d in quests.Values) { d.Following.Clear(); d.RequiredBy.Clear(); }
-        foreach (var (id, d) in quests)
+        var following = new Dictionary<QuestData, List<uint>>();
+        var requiredBy = new Dictionary<QuestData, List<uint>>();
+        static void Put(Dictionary<QuestData, List<uint>> to, QuestData of, uint id)
         {
+            if (!to.TryGetValue(of, out var l)) to[of] = l = new List<uint>();
+            l.Add(id);
+        }
+        foreach (var d in quests)
+        {
+            uint id = (uint)d.Id;
             for (int i = 0; i < d.RequireQuest.Length; i++)
-                if (Array.IndexOf(d.RequireQuest, d.RequireQuest[i]) == i && quests.TryGetValue(d.RequireQuest[i], out var other))
+                if (Array.IndexOf(d.RequireQuest, d.RequireQuest[i]) == i && questById.TryGetValue(d.RequireQuest[i], out var other))
                 {
-                    other.RequiredBy.Add(id);
-                    other.Following.Add(id);
+                    Put(requiredBy, other, id);
+                    Put(following, other, id);
                 }
             for (int i = 0; i < d.SelectableQuest.Length; i++)
-                if (Array.IndexOf(d.SelectableQuest, d.SelectableQuest[i]) == i && quests.TryGetValue(d.SelectableQuest[i], out var other)) other.Following.Add(id);
+                if (Array.IndexOf(d.SelectableQuest, d.SelectableQuest[i]) == i && questById.TryGetValue(d.SelectableQuest[i], out var other)) Put(following, other, id);
+        }
+        foreach (var d in quests)
+        {
+            d.Following = following.GetValueOrDefault(d).Fixed();
+            d.RequiredBy = requiredBy.GetValueOrDefault(d).Fixed();
         }
 
         BuildLockedDependents();
@@ -924,14 +990,14 @@ public sealed partial class QuestTable
             bool invalid = false;
             foreach (uint id in ids)
             {
-                if (!quests.TryGetValue(id, out var q)) continue;
+                if (!questById.TryGetValue(id, out var q)) continue;
                 if (q.Repeat != 0 || q.Type == 2 || q.Type == 3) { invalid = true; break; }
                 var prev = q.RequireQuest.Concat(q.SelectableQuest).ToArray();
                 if (prev.Length == 0) { head = q; break; }
                 // the first previous quest that exists decides: one of this chapter means q is not the head
                 foreach (uint p in prev)
                 {
-                    if (!quests.TryGetValue(p, out var pq)) continue;
+                    if (!questById.TryGetValue(p, out var pq)) continue;
                     if (pq.Chapter == chain) break;
                     head = q;
                     break;
@@ -967,7 +1033,7 @@ public sealed partial class QuestTable
         {
             uint qid = ids[i];
             if (!isQuestActive(qid)) continue;
-            if (quests.TryGetValue(qid, out var data)) return data.Alliance;
+            if (questById.TryGetValue(qid, out var data)) return data.Alliance;
         }
         return 0;
     }
@@ -1054,7 +1120,7 @@ public sealed partial class QuestTable
     public QuestData Quest(int id) => Quest((uint)id);
 
     /// <summary>Every quest of the table, in quest id order.</summary>
-    public IEnumerable<QuestData> Quests => quests.Values;
+    public IEnumerable<QuestData> Quests => quests;
 
     /// <summary>GetChapterIds: the chapter ids in m_chapter's order.</summary>
     public IReadOnlyList<int> ChapterIds => chapterOrder;

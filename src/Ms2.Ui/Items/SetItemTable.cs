@@ -30,28 +30,71 @@ public sealed class SetItemTable
     /// <summary>SetItemOptionPart: the bonus at a piece count.</summary>
     public sealed class Part
     {
-        public int Count;
+        public int Count { get; init; }
         /// <summary>additionalEffectID with additionalEffectLevel.</summary>
-        public readonly List<(int Id, ushort Level)> Effects = new();
+        public (int Id, ushort Level)[] Effects { get; init; } = Array.Empty<(int, ushort)>();
         /// <summary>m_stats / m_specials (std::map, so walked in key order): the non-zero values.</summary>
-        public readonly SortedDictionary<int, int> Stats = new(), Specials = new();
+        public Options Stats { get; init; }
+        public Options Specials { get; init; }
         /// <summary>animationPrefix, setEffect and groundAttribute (setitemoptionpart.cpp:47-49; GetAnimationPrefix
         /// @0x1407bce70, GetSetEffect @0x1407bce90): "" without the attribute.</summary>
-        public string AnimationPrefix = "", SetEffect = "", GroundAttribute = "";
+        public string AnimationPrefix { get; init; } = "";
+        public string SetEffect { get; init; } = "";
+        public string GroundAttribute { get; init; } = "";
+    }
+
+    /// <summary>The option values of a part by option key, ascending: one array, a part has only a few.</summary>
+    public readonly struct Options : IEnumerable<KeyValuePair<int, int>>
+    {
+        readonly KeyValuePair<int, int>[] rows;
+        internal Options(SortedDictionary<int, int> values) => rows = values.Count == 0 ? null : values.ToArray();
+        KeyValuePair<int, int>[] Rows => rows ?? Array.Empty<KeyValuePair<int, int>>();
+        public int Count => Rows.Length;
+        public int this[int key] => TryGetValue(key, out int value) ? value : throw new KeyNotFoundException();
+        public bool ContainsKey(int key) => TryGetValue(key, out _);
+        public bool TryGetValue(int key, out int value)
+        {
+            foreach (var (k, v) in Rows)
+                if (k == key) { value = v; return true; }
+            value = 0;
+            return false;
+        }
+        public Enumerator GetEnumerator() => new(Rows);
+        IEnumerator<KeyValuePair<int, int>> IEnumerable<KeyValuePair<int, int>>.GetEnumerator() => ((IEnumerable<KeyValuePair<int, int>>)Rows).GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => Rows.GetEnumerator();
+
+        public struct Enumerator
+        {
+            readonly KeyValuePair<int, int>[] rows;
+            int at;
+            internal Enumerator(KeyValuePair<int, int>[] rows) { this.rows = rows; at = -1; }
+            public bool MoveNext() => ++at < rows.Length;
+            public readonly KeyValuePair<int, int> Current => rows[at];
+        }
     }
 
     /// <summary>SetItemInfo.</summary>
     public sealed class Set
     {
-        public int Id;
-        public bool ShowEffect, DisableTooltip;
-        public readonly List<int> ItemIds = new();
-        /// <summary>m_parts by count (GetOptionPart).</summary>
-        public readonly Dictionary<int, Part> Parts = new();
+        public int Id { get; init; }
+        public bool ShowEffect { get; init; }
+        public bool DisableTooltip { get; init; }
+        public int[] ItemIds { get; init; } = Array.Empty<int>();
+        /// <summary>m_parts, in file order.</summary>
+        public Part[] Parts { get; init; } = Array.Empty<Part>();
+
+        /// <summary>GetOptionPart: the part of a piece count, null when none; a set has one to a few.</summary>
+        public Part PartOf(int count)
+        {
+            foreach (var p in Parts)
+                if (p.Count == count) return p;
+            return null;
+        }
     }
 
     readonly Dictionary<int, Set> sets = new();
-    readonly Dictionary<int, List<Set>> byItem = new();
+    // the items of a set that are in no other set have the same array of that one set
+    readonly Dictionary<int, Set[]> byItem = new();
 
     /// <param name="collect">FUN_14028faa0: the available child rows of a name, one per key value.</param>
     /// <param name="available">IsElementAvailable, for the parts.</param>
@@ -79,11 +122,18 @@ public sealed class SetItemTable
                     if (specialName(k) is { Length: > 0 } sp) gms2Specials.TryAdd(sp, k);
             }
         }
+        var texts = new Dictionary<string, string>(StringComparer.Ordinal);
+        string Text(XElement e, string name)
+        {
+            var t = S(e, name);
+            if (texts.TryGetValue(t, out var same)) return same;
+            return texts[t] = t;
+        }
+        var parts = new List<Part>();
         foreach (var e in collect(root, "set", "id"))
         {
-            var s = new Set { Id = I(e, "id"), ShowEffect = Flag(e, "showEffectIfItsSetItemMotion"), DisableTooltip = Flag(e, "isDisableTooltip") };
-            s.ItemIds.AddRange(Tokens(e, "itemIDs"));
-            if (options.Count > 0) s.ItemIds.Sort((a, b) => ((uint)a).CompareTo((uint)b));   // SetItemTable::LoadSets @0x140452610 keeps them in a std::set
+            var itemIds = Tokens(e, "itemIDs");
+            if (options.Count > 0) itemIds.Sort((a, b) => ((uint)a).CompareTo((uint)b));   // SetItemTable::LoadSets @0x140452610 keeps them in a std::set
             var partRows = e.Elements("part").ToList();
             bool fromOption = false;
             if (partRows.Count == 0 && options.TryGetValue(I(e, "optionID"), out var option))
@@ -91,34 +141,38 @@ public sealed class SetItemTable
                 fromOption = true;
                 partRows = option.Elements("part").Select(KmsPart).ToList();
             }
+            parts.Clear();
             foreach (var pe in partRows)
             {
                 if (!available(pe)) continue;
-                var p = new Part { Count = I(pe, "count"), AnimationPrefix = S(pe, "animationPrefix"), SetEffect = S(pe, "setEffect"),
-                    GroundAttribute = S(pe, "groundAttribute") };
-                if (p.Count == 0) return;
+                int count = I(pe, "count");
+                if (count == 0) return;
                 var ids = Tokens(pe, "additionalEffectID");
                 var levels = Tokens(pe, "additionalEffectLevel");
                 if (ids.Count != levels.Count) return;
-                for (int i = 0; i < ids.Count; i++) p.Effects.Add((ids[i], (ushort)levels[i]));
+                var effects = ids.Count == 0 ? Array.Empty<(int, ushort)>() : new (int, ushort)[ids.Count];
+                for (int i = 0; i < ids.Count; i++) effects[i] = (ids[i], (ushort)levels[i]);
+                SortedDictionary<int, int> stats = new(), specials = new();
                 if (fromOption)
-                    ReadGms2PartStatsAndSpecials(pe, p, gms2Stats, gms2Specials);
+                    ReadGms2PartStatsAndSpecials(pe, stats, specials, gms2Stats, gms2Specials);
                 else
                 {
                     foreach (int k in StatKeys)
-                        if (I(pe, statName(k)) is var v && v != 0) p.Stats[k] = v;
+                        if (I(pe, statName(k)) is var v && v != 0) stats[k] = v;
                     foreach (int k in SpecialKeys)
-                        if (I(pe, specialName(k)) is var v && v != 0) p.Specials[k] = v;
+                        if (I(pe, specialName(k)) is var v && v != 0) specials[k] = v;
                 }
-                if (p.Count < 1 || s.Parts.ContainsKey(p.Count)) return;    // AddOptionPart
-                s.Parts[p.Count] = p;
+                if (count < 1 || parts.Exists(p => p.Count == count)) return;    // AddOptionPart
+                parts.Add(new Part { Count = count, Effects = effects, Stats = new(stats), Specials = new(specials),
+                    AnimationPrefix = Text(pe, "animationPrefix"), SetEffect = Text(pe, "setEffect"), GroundAttribute = Text(pe, "groundAttribute") });
             }
-            if (s.Id == 0 || sets.ContainsKey(s.Id)) return;
+            int setId = I(e, "id");
+            if (setId == 0 || sets.ContainsKey(setId)) return;
+            var s = new Set { Id = setId, ShowEffect = Flag(e, "showEffectIfItsSetItemMotion"), DisableTooltip = Flag(e, "isDisableTooltip"),
+                ItemIds = itemIds.ToArray(), Parts = parts.ToArray() };
+            var alone = new[] { s };
             foreach (int id in s.ItemIds)
-            {
-                if (!byItem.TryGetValue(id, out var list)) byItem[id] = list = new();
-                list.Add(s);
-            }
+                byItem[id] = byItem.TryGetValue(id, out var list) ? [.. list, s] : alone;
             sets[s.Id] = s;
         }
     }
@@ -127,7 +181,7 @@ public sealed class SetItemTable
     public bool HasSetItem(int itemId) => byItem.ContainsKey(itemId);
 
     /// <summary>GetSetItemInfos: the sets that list the item, in file order.</summary>
-    public IReadOnlyList<Set> SetsOf(int itemId) => byItem.TryGetValue(itemId, out var l) ? l : Array.Empty<Set>();
+    public Set[] SetsOf(int itemId) => byItem.TryGetValue(itemId, out var l) ? l : Array.Empty<Set>();
 
     /// <summary>Every set, in no order.</summary>
     public IReadOnlyCollection<Set> All => sets.Values;
@@ -139,17 +193,18 @@ public sealed class SetItemTable
 
     /// <summary>GMS2 CSetItemTable::LoadSetItemOption (@0x140453020..0x140453277): reads all 35 stats and special abilities
     /// case-insensitively, remapping sgi/sgi_boss by sgi_target/sgi_boss_target via jump table @0x4535e4 (@0x14045313b..0x140453175).</summary>
-    static void ReadGms2PartStatsAndSpecials(XElement pe, Part p, Dictionary<string, int> stats, Dictionary<string, int> specials)
+    static void ReadGms2PartStatsAndSpecials(XElement pe, SortedDictionary<int, int> ofStats, SortedDictionary<int, int> ofSpecials,
+        Dictionary<string, int> stats, Dictionary<string, int> specials)
     {
         foreach (var a in pe.Attributes())
         {
             string n = a.Name.LocalName;
             if (!int.TryParse(a.Value, out int v) || v == 0) continue;
-            if (stats.TryGetValue(n, out int sk)) { p.Stats[sk] = v; continue; }
+            if (stats.TryGetValue(n, out int sk)) { ofStats[sk] = v; continue; }
             if (!specials.TryGetValue(n, out int spk)) continue;
             if (spk == 9) spk = Gms2SgiTargetKey(spk, I(pe, "sgi_target"));
             else if (spk == 12) spk = Gms2SgiTargetKey(spk, I(pe, "sgi_boss_target"));
-            p.Specials[spk] = v;
+            ofSpecials[spk] = v;
         }
     }
 

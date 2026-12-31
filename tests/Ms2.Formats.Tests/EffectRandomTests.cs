@@ -279,6 +279,7 @@ public class EffectRandomTests
     [TestCase("net/ReplayField.cs", "void OnSkillUse(SkillUse u)", "EffectRandom.Tick = unchecked((uint)u.Serial)")]
     // FUN_141bd1200 (worldservice_1.cpp:6153-6160) finds MyPC, PC, CNpc and CPet: an npc's or field pet's cast sets the tick too
     [TestCase("net/RemoteLayer.Casts.cs", "void OnSkillUse(SkillUse u)", "npcs.Has(u.ActorId)) Ms2.Formats.World.EffectRandom.Tick")]
+    [TestCase("ui/HudScene.PerfGate.cs", "static void GateFrameClock()", "EffectRandom.Tick = 1;")]   // a gate run's picks are the same each session
     public void EveryEffectPlayPicksOneChildPerRandomPart(string file, string signature, string call)
     {
         var text = File.ReadAllText(Path.Combine(GameDir(), file)).Replace("\r\n", "\n");

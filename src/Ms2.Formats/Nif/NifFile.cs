@@ -57,6 +57,7 @@ public sealed class NifFile
 
     static NifFile Read(NifSpec spec, byte[] b, NifGraph graph)
     {
+        using var step = Cache.LoadTrace.In("nif parse", null, b.Length);
         var n = new NifFile { Raw = b };
         int nl = Array.IndexOf(b, (byte)'\n');
         if (nl < 0) throw new InvalidDataException("no model file");

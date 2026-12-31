@@ -77,6 +77,19 @@ public class ServerPackStoreTests
         Assert.That(store.Missing(store.ListOnly(hash)), Has.Count.EqualTo(1));
     }
 
+    /// <summary>What is kept by an entry's stamp (converted textures) was made from the game's own bytes.</summary>
+    [Test]
+    public void An_entry_the_pack_changes_has_no_stamp()
+    {
+        using var game = new SmallPack(("table/a.xml", "<ms2><item id=\"1\" name=\"Cap\"/></ms2>"), ("table/b.xml", "<ms2><item id=\"2\" name=\"Cup\"/></ms2>"));
+        using var folder = new PackFolder().Rows("{`file`:`table/a.xml`,`set`:`item[@id='1']`,`to`:{`name`:`Hat`}}");
+        using var plain = game.Open();
+        using var set = game.Open(folder.Open());
+        Assert.That(plain.StampOf("Xml", "table/a.xml"), Is.Not.Null);
+        Assert.That(set.StampOf("Xml", "table/a.xml"), Is.Null);
+        Assert.That(set.StampOf("Xml", "table/b.xml"), Is.EqualTo(plain.StampOf("Xml", "table/b.xml")));
+    }
+
     [Test]
     public void A_damaged_list_is_no_list()
     {

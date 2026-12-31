@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using Ms2.Net.Packets;
@@ -110,12 +111,13 @@ public sealed partial class RemoteLayer
             all.Add(ask.Skills[best]);
             ask.Skills.RemoveAt(best);
         }
+        // the rows of all of them together: one pass over a file, not one for every cast
+        EffectPreload.ReadChain(packs, skillMotions, all.Where(c => !castLists.ContainsKey(c)).Select(static c => (c.Id, Math.Max(1, c.Level))));
         foreach (var cast in all)
         {
             if (castLists.ContainsKey(cast)) continue;
             int level = Math.Max(1, cast.Level);
             var list = new CastList(CastPrefetch.Sequences(skillMotions, new[] { cast }), new(EffectPreload.SkillFiles(skillMotions, cast.Id, level)));
-            EffectPreload.ReadChain(packs, skillMotions, cast.Id, level);
             castLists.TryAdd(cast, list);
         }
         ask.Casts = all;

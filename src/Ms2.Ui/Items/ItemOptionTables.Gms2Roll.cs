@@ -25,7 +25,7 @@ public sealed partial class ItemOptionTables
     (float Min, float Max) Gms2RollRange(ItemData d, int rank, int stat, int special, out bool rate)
     {
         rate = false;
-        if (!TryGetRandom(d, rank, out var r) || r.Grades == null || !r.Grades.TryGetValue(rank, out var grade)) return (0, 0);
+        if (!TryGetRandom(d, rank, out var r) || !r.TryGrade(rank, out var grade)) return (0, 0);
         if (d.RandomMakeType == 1)
         {
             if (Gms2Row(d, stat, special, out rate) is not { } row) return (0, 0);
@@ -52,7 +52,7 @@ public sealed partial class ItemOptionTables
     public bool Gms2HighRoll(ItemData d, int rank, int stat, int special, float amount)
     {
         if (d == null || (ushort)d.LevelLimit < 50) return false;
-        if (!TryGetRandom(d, rank, out var r) || r.Grades == null || !r.Grades.TryGetValue(rank, out var grade)) return false;
+        if (!TryGetRandom(d, rank, out var r) || !r.TryGrade(rank, out var grade)) return false;
         if (d.RandomMakeType == 1)
         {
             if (Gms2Row(d, stat, special, out bool rate) is not { } row) return false;

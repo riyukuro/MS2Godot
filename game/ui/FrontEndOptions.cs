@@ -145,7 +145,7 @@ public sealed partial class FrontEndOptions : Node
     void HandleKey(InputEventKey k)
     {
         var vp = GetViewport();
-        if (dialog.IsEditingKey && HudScene.IdOfKey(k) is var id and not 0 && dialog.OnKeyId(id))
+        if (dialog.IsEditingKey && HudScene.EditIdOfKey(dialog, k) is var id and not 0 && dialog.OnKeyId(id))
         {
             if (IsInstanceValid(vp)) vp.SetInputAsHandled();
             return;

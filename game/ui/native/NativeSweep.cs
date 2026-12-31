@@ -139,7 +139,7 @@ public sealed class NativeSweep
                 continue;
             }
             var corners = new[] { to * q.Dst.Position, to * new Vector2(q.Dst.End.X, q.Dst.Position.Y), to * q.Dst.End, to * new Vector2(q.Dst.Position.X, q.Dst.End.Y) };
-            foreach (var shape in part.Mask) foreach (var piece in Geometry2D.IntersectPolygons(corners, shape))
+            foreach (var shape in part.Mask) foreach (var piece in Polygons.Common(corners, shape))
             {
                 if (piece.Length < 3 || NativePictures.Area(piece, 0) < NoArea) continue;     // the renderer has no triangles for a mere edge
                 var back = to.AffineInverse();
@@ -173,7 +173,7 @@ public sealed class NativeSweep
     {
         layer.Pages.Add(picture);
         var corners = new[] { box.Position, new Vector2(box.End.X, box.Position.Y), box.End, new Vector2(box.Position.X, box.End.Y) };
-        foreach (var shape in mask) foreach (var piece in Geometry2D.IntersectPolygons(corners, shape))
+        foreach (var shape in mask) foreach (var piece in Polygons.Common(corners, shape))
             if (piece.Length >= 3)
                 RenderingServer.CanvasItemAddPolygon(layer.Id, piece, new[] { Colors.White }, Array.ConvertAll(piece, p => (p - box.Position) / box.Size), picture.GetRid());
     }
@@ -258,7 +258,7 @@ public sealed partial class NativePictures
     static float Shared(Vector2[] a, Vector2[] b)
     {
         float sum = 0;
-        foreach (var p in Geometry2D.IntersectPolygons(a, b)) sum += Area(p, 0);
+        foreach (var p in Polygons.Common(a, b)) sum += Area(p, 0);
         return sum;
     }
 
@@ -668,7 +668,7 @@ public sealed partial class NativePictures
         var sides = new List<Vector2[]>();
         foreach (var side in new[] { new Rect2(-Far, -Far, h.Position.X + Far, 2 * Far), new Rect2(h.End.X, -Far, Far, 2 * Far),
             new Rect2(h.Position.X, -Far, h.Size.X, h.Position.Y + Far), new Rect2(h.Position.X, h.End.Y, h.Size.X, Far) })
-            sides.AddRange(Geometry2D.IntersectPolygons(hull, new[] { side.Position, new(side.End.X, side.Position.Y), side.End, new(side.Position.X, side.End.Y) }));
+            sides.AddRange(Polygons.Common(hull, new[] { side.Position, new(side.End.X, side.Position.Y), side.End, new(side.Position.X, side.End.Y) }));
         return sides.ToArray();
     }
 
