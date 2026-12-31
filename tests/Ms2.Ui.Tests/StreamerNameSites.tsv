@@ -682,3 +682,4 @@ src/Ms2.Ui/Hud/BeautyWindow.cs	name	1	not drawn: a field's own name
 src/Ms2.Ui/Shop/PhoneServiceBillWindow.cs	name	-	game data
 src/Ms2.Ui/Extended/PhoneDamageCountWindow.cs	View.Members[i].Name	1	the controller made it with ShownName
 src/Ms2.Ui/Extended/PhoneDamageCountWindow.cs	line.Name	-	game data
+src/Ms2.Ui/Shop/MeratMarketView.cs	name	-	game data

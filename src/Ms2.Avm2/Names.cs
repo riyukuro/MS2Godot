@@ -169,6 +169,18 @@ public sealed class TraitTable
     /// <summary>Drops the kept answers: the next lookups run <see cref="Search"/> again (the tests' comparison without them).</summary>
     internal void Forget() { answers = null; asked = 0; }
 
+    /// <summary>Whether a definition in the namespace <paramref name="own"/> answers a name asked in <paramref name="set"/>, as
+    /// <see cref="Search"/> matches a table's one binding of that local name.</summary>
+    internal static bool Answers(Ns own, Ns[] set)
+    {
+        foreach (var ns in set)
+            if (ReferenceEquals(own, ns) || (own.Kind == NsKind.Public && own.IsPublicLike
+                && ((ns.Kind == NsKind.Public && ns.IsPublicLike) || IsInterface(ns)))) return true;
+        return false;
+    }
+
+    static bool IsInterface(Ns ns) => ns.Kind == NsKind.Public && ns.Uri.IndexOf(':') > 0 && !ns.Uri.Contains("://");
+
     /// <summary>The lookup itself; <see cref="Find"/> gives the same answer.</summary>
     internal Binding Search(in Name n)
     {
@@ -178,7 +190,7 @@ public sealed class TraitTable
                 if (ReferenceEquals(b.Ns, ns) || (b.Ns.Kind == NsKind.Public && ns.Kind == NsKind.Public && b.Ns.IsPublicLike && ns.IsPublicLike)) return b;
         // a call through an interface type names the interface's namespace ("pkg:IName"); the implementing class's public member answers it
         foreach (var ns in n.Set)
-            if (ns.Kind == NsKind.Public && ns.Uri.IndexOf(':') > 0 && !ns.Uri.Contains("://"))
+            if (IsInterface(ns))
                 foreach (var b in arr) if (b.Ns.IsPublicLike || ReferenceEquals(b.Ns, ns)) return b;
         return null;
     }

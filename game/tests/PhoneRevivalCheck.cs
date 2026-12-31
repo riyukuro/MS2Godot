@@ -34,6 +34,7 @@ public partial class PhoneRevivalDriver : RevivalDriver
             await Seconds(0.6);
             Check(Win != null, "the phone's card opens");
             if (Win == null) return;
+            HeldAhead(Movie);
             foreach (var missing in Canvas.Set.Art.Missing) Check(false, "no picture for " + missing);
             await Look(name, Win, Canvas.Set);
             var (box, m) = (Win.Card.Box, Win.M);
@@ -79,6 +80,7 @@ public partial class PhoneRevivalDriver : RevivalDriver
     {
         await Seconds(5);       // the name of the map stands over every window for a while
         Quiet();
+        foreach (var _ in ScriptsAhead.Steps(true)) { }
         await Pictures();
         await Follows();
         await Cost(() => Open(Meso), () => Dialog.Close());

@@ -20,7 +20,7 @@ public partial class LiveSession
     void OnBuddyBadge(Ms2.Net.Packets.BuddyBadgeMessage m)
     {
         LastBuddyBadgeIn = m.ToString();
-        if (LogPackets || LiveCheck) GD.Print($"live: BuddyBadge received, {m}");
+        if (LogPackets || LiveCheck) GD.Print($"live: BuddyBadge received, {m with { Name = null }}");   // the partner's name stays out of the log
         BuddyBadgeReceived?.Invoke(m);
     }
 

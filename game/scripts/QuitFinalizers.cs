@@ -14,7 +14,8 @@ namespace Ms2Godot;
 /// The tree's children leave it last-first, each before its own _exit_tree (node.cpp:421-427), so the first autoload's
 /// <see cref="_ExitTree"/> runs after every other node's, still before Main::cleanup frees anything.
 /// It also writes the worker threads' log lines on the main thread (<see cref="EngineCalls"/>) and closes their queue there,
-/// and frees the shared gamma conversion's render device ids (<see cref="Ms2Bloom.ReleaseGammaOut"/>). Its exit is the clean
+/// frees the shared gamma conversion's render device ids (<see cref="Ms2Bloom.ReleaseGammaOut"/>) and lets the kept tombs' models go
+/// (<see cref="Movement.TombModels.End"/>). Its exit is the clean
 /// quit's mark for the crash report (<see cref="CrashReport.CleanExit"/>); on Android the app's pause and resume take the mark
 /// away and back (<see cref="CrashReport.Pause"/>), since the system ends a paused app without a quit.
 /// </summary>
@@ -58,6 +59,7 @@ public partial class QuitFinalizers : Node
         DiscordPresence.Shutdown();
         EngineCalls.Close();
         Ui.Native.ClipShapes.End();
+        Movement.TombModels.End();
         // the UI views' shared gamma conversion (Ms2Bloom.GammaOut) frees its device ids on the render thread; wait for it
         // here, while the C# side the queued call runs in is still up
         Ms2Bloom.ReleaseGammaOut();
