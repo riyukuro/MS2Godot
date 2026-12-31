@@ -104,16 +104,26 @@ public class RowFilesTests
     [Test, NonParallelizable]
     public void ARowOfACollectedFileMakesOnlyItself()
     {
-        var text = new System.Text.StringBuilder("<ms2>");
         var random = new Random(5);
-        for (int i = 1; i <= 400; i++) text.Append($"<npc id=\"{i}\"><b v=\"{Convert.ToHexString(Bytes(random, 2000))}\"/></npc>");
-        using var small = new SmallPack(("npcdata/110.xml", text.Append("</ms2>").ToString()));
-        var rows = Found(small);
-        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-        rows.First(399, n => n.Name);                    // the pooled arrays
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Assert.That(rows.First(400, n => n.Name), Is.EqualTo("npc"));
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(64 << 10));
+        string File(int first)
+        {
+            var text = new System.Text.StringBuilder("<ms2>");
+            for (int i = first; i < first + 400; i++) text.Append($"<npc id=\"{i}\"><b v=\"{Convert.ToHexString(Bytes(random, 2000))}\"/></npc>");
+            return text.Append("</ms2>").ToString();
+        }
+        using var small = new SmallPack(("npcdata/110.xml", File(1)), ("npcdata/111.xml", File(401)));
+        var rows = new RowFiles(small.Open(), new[] { "npcdata/110.xml", "npcdata/111.xml" }, "npc");
+        long read = Alloc.Least(() =>
+        {
+            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();      // each window reads with the file's bytes gone
+            Assert.That(rows.First(800, n => n.Name), Is.EqualTo("npc"));      // the pooled arrays, which a collection may drop: by the other file
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            string name = rows.First(400, n => n.Name);
+            long made = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.That(name, Is.EqualTo("npc"));
+            return made;
+        });
+        Assert.That(read, Is.LessThan(64 << 10));
 
         uint[] asked = { 300, 7, 300, 12, 9999, 1 };
         var alone = asked.Select(id => rows.Element(id)).ToArray();
