@@ -58,7 +58,7 @@ public sealed class PhoneMailWindow : PhoneWindow
     /// <summary>A pixel of the screen on the dialog's stage, for the menu that opens there.</summary>
     public Func<double, double, (double X, double Y)> OnStage = static (x, y) => (x, y);
 
-    readonly int pitch;
+    readonly int pitch, write;
     int listTab = -1, listPage;
 
     public PhoneMailWindow(PhoneKit kit) : base(kit)
@@ -66,9 +66,10 @@ public sealed class PhoneMailWindow : PhoneWindow
         int left = M.S(LetterWidth), g = M.Gap;
         letter = AddArea("letter", Inside.X, left, true);
         list = AddArea("list", Inside.X + left + g, Inside.W - left - g, true);
-        // over the tab of the players' letters
-        int write = Kit.TabLeft(ContentOf(list), MailWindowState.Tabs, MailWindowState.PlayerTab);
-        OwnEdges = new PhoneRect(write, 0, M.SafeRight - M.Button - g - write, M.Button);
+        // over the tabs: what takes from all letters over the game's, the pen over the players'
+        write = Kit.TabLeft(ContentOf(list), MailWindowState.Tabs, MailWindowState.PlayerTab);
+        int all = ContentOf(list).X;
+        OwnEdges = new PhoneRect(all, 0, M.SafeRight - M.Button - g - all, M.Button);
         Mail = new Box(this);
         pitch = M.Foot + g;
     }
@@ -81,11 +82,16 @@ public sealed class PhoneMailWindow : PhoneWindow
     /// <summary>The window is gone from its stage.</summary>
     public void Closed() => Rest();
 
-    protected override void BuildOwn(PhoneRect box) =>
-        Bar.Parts.Add(Kit.Button("write", box, T("$s_mail_new"), Mail.PickWrite, PhoneLook.Yellow, size: M.Big, icon: WritePicture, iconHeight: M.S(56), row: "title bar"));
+    protected override void BuildOwn(PhoneRect box)
+    {
+        Bar.Parts.Add(Kit.Button("take all", new PhoneRect(box.X, box.Y, write - M.Gap - box.X, box.H), T(MailWindowState.TakeAllLabel), Mail.PickTakeAll,
+            why: Mail.Waiting ? Own("wait") : Mail.AnyToTake ? null : Own("nothing_inside"), size: M.Big, row: "title bar"));
+        Bar.Parts.Add(Kit.Button("write", new PhoneRect(write, box.Y, box.Right - write, box.H), T("$s_mail_new"), Mail.PickWrite, PhoneLook.Yellow, size: M.Big, icon: WritePicture, iconHeight: M.S(56), row: "title bar"));
+    }
 
     void Changes(MailDirty what)
     {
+        if ((what & MailDirty.Buttons) != 0) Mark(Bar);
         if ((what & (MailDirty.List | MailDirty.Tabs | MailDirty.Page | MailDirty.Buttons)) != 0) Mark(list);
         if ((what & (MailDirty.Letter | MailDirty.LetterPlace | MailDirty.Actions | MailDirty.List)) != 0) Mark(letter);
     }

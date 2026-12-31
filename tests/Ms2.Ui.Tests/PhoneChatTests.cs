@@ -57,6 +57,74 @@ public class PhoneChatTests
     void OpenGroupMenu() { OpenGroup(); Tap(chat.TabRect(GroupTab)); }
     void Expect(params string[] names) => Assert.That(sent, Is.EqualTo(names));
 
+    /// <summary>What a tapped link has to say stands at the end of the log away from the finger, and the next press takes it away
+    /// without pressing what it covers.</summary>
+    [TestCase(0.1, true)]
+    [TestCase(0.9, false)]
+    public void ANoteStandsAwayFromTheFingerAndGoesWithTheNextPress(double at, bool under)
+    {
+        OpenGroup();
+        group.AddLine(new GroupChatLine("other", "hi", "", "Ann", true));     // its name is a link
+        double x = chat.LogRect.X + 5, y = chat.LogRect.Y + at * chat.LogRect.H;
+        Tap(x, y);
+        chat.ShowNote("the original");
+        Assert.That(chat.Note.Text, Is.EqualTo("the original"));
+        Assert.That(chat.NoteRect.Has(x, y), Is.False);
+        Assert.That(chat.NoteRect.Y > y, Is.EqualTo(under));
+        Assert.That(chat.TakeDirty() & PhoneChatDirty.Note, Is.EqualTo(PhoneChatDirty.Note));
+        sent.Clear();
+        Tap(chat.NoteRect);
+        Assert.That(chat.Note, Is.Null);
+        Assert.That(sent, Is.Empty);
+        Assert.That(chat.IsOpen, Is.True);
+        Assert.That(chat.TakeDirty() & PhoneChatDirty.Note, Is.EqualTo(PhoneChatDirty.Note), "it is wiped");
+    }
+
+    [Test]
+    public void ANoteGoesByItselfAndWithItsPageAndTheWindow()
+    {
+        chat.ShowNote("closed");
+        Assert.That(chat.Note, Is.Null, "the closed line has no room for one");
+        chat.Open();
+        chat.ShowNote("one");
+        Assert.That(chat.Counting, Is.True);
+        chat.Advance(PhoneChatSizes.NoteLife);
+        Assert.That(chat.Note, Is.Not.Null, "a text has some time for its letters too");
+        chat.Advance(1);
+        Assert.That((chat.Note, chat.Counting), Is.EqualTo(((ILaidText)null, false)));
+        chat.ShowNote("two");
+        chat.SelectTab(GroupTab);
+        Assert.That(chat.Note, Is.Null, "another page");
+        chat.ShowNote("three");
+        chat.Close();
+        Assert.That(chat.Note, Is.Null, "closed");
+    }
+
+    /// <summary>A long text covers the tabs too and stays in the window; a keyboard that comes up moves it along.</summary>
+    [Test]
+    public void ANoteStaysInTheWindow()
+    {
+        chat.Lay = html => new TallNote();
+        chat.Open();
+        chat.ShowNote("long");
+        Assert.That((chat.NoteRect.Y, chat.NoteRect.Bottom), Is.EqualTo((chat.WindowRect.Y, chat.PanelRect.Bottom)));
+        chat.Place(Right with { KeyboardTop = 780 });
+        Assert.That((chat.NoteRect.Y, chat.NoteRect.Bottom), Is.EqualTo((chat.WindowRect.Y, chat.PanelRect.Bottom)));
+    }
+
+    sealed class TallNote : ILaidText
+    {
+        public int LineCount => 1;
+        public float Advance => 5000;
+        public float TopOf(int line) => 0;
+        public float HeightOf(int line) => 5000;
+        public string Text => "long";
+        public int FirstChar(int line) => 0;
+        public int LineAt(float y) => 0;
+        public string LinkAt(float x, float y) => null;
+        public LinkSpan LinkSpanAt(float x, float y) => default;
+    }
+
     /// <summary>Four rows need more height than the window has under its tabs while a keyboard is up: the menu goes up over the tabs.</summary>
     [TestCase(0, 1394)]
     [TestCase(780, 772)]

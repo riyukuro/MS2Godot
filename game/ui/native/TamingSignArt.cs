@@ -18,7 +18,7 @@ public sealed class TamingSignArt : HeadSignArt
     Transform2D at;
     float high;
 
-    TamingSignArt(UiAssets assets) : base(assets, Movie, "taming gauges", Ask, NativeWindowArt.StartPart(assets, Movie, TamingSignArt.Ask)) { }
+    TamingSignArt(UiAssets assets) : base(assets, Movie, "taming gauges", Ask, NativeWindowArt.StartPart(assets, Movie, TamingSignArt.Ask)) { LayOutAhead(); }
 
     /// <summary>The art of these UI packs, begun on a worker with the first call.</summary>
     public static TamingSignArt Of(UiAssets assets) => all.GetValue(assets, static a => new TamingSignArt(a));

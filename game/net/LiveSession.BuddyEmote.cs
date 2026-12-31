@@ -19,7 +19,7 @@ public partial class LiveSession
 
     void OnBuddyEmote(Ms2.Net.Packets.BuddyEmoteMessage m)
     {
-        if (LogPackets || LiveCheck) GD.Print($"live: BuddyEmote received, {m}");
+        if (LogPackets || LiveCheck) GD.Print($"live: BuddyEmote received, {(m is Ms2.Net.Packets.BuddyEmoteMessage.Invite i ? i with { Name = null } : m)}");   // the asker's name stays out of the log
         if (m != null) BuddyEmoteReceived?.Invoke(m);
     }
 

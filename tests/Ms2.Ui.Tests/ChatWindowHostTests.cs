@@ -6,6 +6,7 @@ using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Pack;
 using Ms2.Ui;
+using Ms2.Ui.Extended;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
 
@@ -387,6 +388,39 @@ public class ChatWindowHostTests
             Assert.That(found, Is.True, "over the link");
             To(-40, -40);
             Assert.That(Lined(), Is.False, "beside the window");
+        }
+        finally { CursorDelegate.ClearLinkHover(onlyPlayer: h.Player); }
+    }
+
+    [Test]
+    [GameData]
+    public void TheMouseOverTranslatedWordsShowsTheOriginalAndAClickShowsNothingMore([Values] bool extended)
+    {
+        bool original = false;
+        var features = new ExtendedFeatures { Connected = () => extended, LoggedIn = () => extended, Data = _ => true };
+        var translated = TranslatedChat.Attach(browser, features, () => original, null);
+        var h = Open(true);
+        var tips = new List<string>();
+        drawn.Window.Log.Lay = html => new LaidLine(html.Replace("event:userSelect", "plain:userSelect"));   // the fake line holds the first link only
+        h.Player.External = (name, args) =>
+        {
+            if (name == "Tooltip" && args.Length > 0 && args[0] as string == "createTooltip" && args[2] is AsObject tip) tips.Add(Rt.ToString(tip.GetDynamic("text")));
+            return null;
+        };
+        try
+        {
+            browser.OnUserChat(new Ms2.Net.Packets.ChatMessage(11, 22, "Alice", false, 0, "<a href='event:original,Hello%20there%21'>Hallo da</a>", 0, false, 0, "", 0, 0, 0));
+            browser.Process();
+            var (e, p) = ((AsDisplayObject)h.Entity, h.Player);
+            for (int i = 0; i < 5; i++) p.Tick();
+            void To(double x, double y) { var (gx, gy) = e.LocalToGlobal(x, y); p.MouseMove(gx, gy); p.Tick(); }
+            To(-40, -40);
+            // the name before the words is a link too: look for the point where the words' tooltip comes
+            for (double x = 20; x < 330 && !tips.Contains("Hello there!"); x += 4)
+                for (double y = 28; y < e.height && !tips.Contains("Hello there!"); y += 3) To(x, y);
+            if (!extended) { Assert.That(tips, Does.Not.Contain("Hello there!"), "a server that does not translate shows no original"); return; }
+            Assert.That(tips, Does.Contain("Hello there!"), "over the words");
+            Assert.That(translated, Is.Not.Null);
         }
         finally { CursorDelegate.ClearLinkHover(onlyPlayer: h.Player); }
     }

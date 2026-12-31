@@ -18,15 +18,23 @@ public static class ScriptsAhead
     internal static IReadOnlyList<Resource> Kept => kept;
 
     /// <summary>The engine classes of the field and its objects with a file of their own: every one, so a new effect class is
-    /// in it too. A window's class loads with its window.</summary>
-    internal static IEnumerable<string> Paths()
+    /// in it too. A window's class loads with its window, but for the ones a death opens (<see cref="AtDeath"/>).</summary>
+    internal static IEnumerable<string> Paths(bool phone)
     {
         foreach (var t in typeof(ScriptsAhead).Assembly.GetTypes())
-        {
-            if (!typeof(GodotObject).IsAssignableFrom(t) || t.Namespace is not ("Ms2Godot.Net" or "Ms2Godot.World")) continue;
-            foreach (var at in t.GetCustomAttributes<ScriptPathAttribute>(false)) { yield return at.Path; break; }
-        }
+            if (typeof(GodotObject).IsAssignableFrom(t) && t.Namespace is ("Ms2Godot.Net" or "Ms2Godot.World") && PathOf(t) is { } path) yield return path;
+        foreach (var t in AtDeath(phone)) yield return PathOf(t);
     }
+
+    static string PathOf(Type t)
+    {
+        foreach (var at in t.GetCustomAttributes<ScriptPathAttribute>(false)) return at.Path;
+        return null;
+    }
+
+    /// <summary>The windows that open in the frame of the own death, with the tomb, the camera and the sounds.</summary>
+    static Type[] AtDeath(bool phone) =>
+        [phone ? typeof(Ui.Native.PhoneRevivalCanvas) : typeof(Ui.Native.RevivalCanvas), typeof(Ui.Native.AutoReviveCanvas)];
 
     /// <summary>The ones that share a file with another class: the engine knows those by their objects only.</summary>
     static readonly Func<Node>[] Others =
@@ -35,7 +43,8 @@ public static class ScriptsAhead
     };
 
     /// <summary>Loads and keeps them, one a step; nothing after the first time.</summary>
-    public static IEnumerable<bool> Steps()
+    /// <param name="phone">The windows take their phone layout (<see cref="Ui.PhoneUi.Chosen"/>).</param>
+    public static IEnumerable<bool> Steps(bool phone)
     {
         if (done) yield break;
         done = true;
@@ -46,7 +55,7 @@ public static class ScriptsAhead
             node.Free();
             yield return true;
         }
-        foreach (string path in Paths())
+        foreach (string path in Paths(phone))
         {
             if (ResourceLoader.Load(path) is { } script) kept.Add(script);
             yield return true;

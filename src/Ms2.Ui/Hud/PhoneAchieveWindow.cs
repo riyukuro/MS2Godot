@@ -186,17 +186,19 @@ public sealed class PhoneAchieveWindow : PhoneProgressWindow
     void BuildList()
     {
         var content = ContentOf(list);
-        int g = M.Gap, kinds = M.S(520);
+        int g = M.Gap, kinds = M.S(520), many = View.ManyShown ? M.S(330) + g : 0;
         var top = new PhoneRect(content.X, content.Y, content.W, M.Foot);
         if (View.HasFilter)
         {
             var tabs = new PhoneKit.Cell[AchieveView.Filters];
             for (int i = 0; i < tabs.Length; i++) { int f = i; tabs[i] = new("filter " + Id(i), T(AchieveView.FilterLabel(i)), () => View.PickFilter(f)); }
-            Kit.TabRow(list.Parts, "filters", top with { W = top.W - kinds - g }, tabs, View.Filter, M.S(42));
+            Kit.TabRow(list.Parts, "filters", top with { W = top.W - kinds - many - g }, tabs, View.Filter, M.S(42));
         }
         else if (View.Tab < View.Nodes.Count)
-            list.Parts.Add(Kit.Text("heading", View.Nodes[View.Tab].Label, M.Big, PhoneKit.Gold, top.X + g, top.Y + top.H / 2, width: top.W - kinds - 3 * g));
+            list.Parts.Add(Kit.Text("heading", View.Nodes[View.Tab].Label, M.Big, PhoneKit.Gold, top.X + g, top.Y + top.H / 2, width: top.W - kinds - many - 3 * g));
         list.Parts.Add(Kit.Button("kinds", new PhoneRect(top.Right - kinds, top.Y, kinds, top.H), T("$s_achieve_reward_filter_button"), View.OpenKinds, size: M.S(42)));
+        if (View.ManyShown)
+            list.Parts.Add(Kit.Button("many", new PhoneRect(top.Right - kinds - many, top.Y, many - g, top.H), T(View.ManyText), View.PickMany, PhoneLook.Yellow, View.CanMany ? null : T(NoReward), M.S(42)));
         var l = list.List;
         l.Clear();
         int y = top.Bottom + g + M.Rim;

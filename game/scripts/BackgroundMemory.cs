@@ -60,6 +60,7 @@ public static class BackgroundMemory
     {
         Ms2.Formats.Text.TableXml.LetGoSpares();
         NifCache.LetGoUnused();
+        Movement.TombModels.LetGoOthers();
         if (World.FieldContents.UiOrNull is { } ui) ui.LetGoRecent();
     }
 

@@ -351,6 +351,7 @@ public sealed partial class BeautyShopDialogController : UiController, IItemDrag
         if (Closing) return;
         Closing = true;
         Customize?.StopDrag();
+        native?.EndFight();
         ApplyCapPreview?.Invoke(true);   // vfunc_67 -> FUN_1418cae60 (uibeautyshopdialog.cpp:533): restore cap slot 6
         PreviewWithCap = false;
         Loaded = false; PageBuilt = false; Waiting = false; InputOff = false; StyleSelectOpen = false;

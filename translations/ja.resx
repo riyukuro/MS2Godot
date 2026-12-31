@@ -572,6 +572,9 @@
   <data name="$s_ms2godot_mail_tick_first" xml:space="preserve">
     <value>先に手紙をチェックしてください。</value>
   </data>
+  <data name="$s_ms2godot_mail_take_all" xml:space="preserve">
+    <value>すべて受け取る</value>
+  </data>
   <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
     <value>ここにはチェックできる手紙がありません。</value>
   </data>
@@ -970,6 +973,21 @@
   </data>
   <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
     <value>受け取れる報酬はまだありません。</value>
+  </data>
+  <data name="$s_ms2godot_achieve_claim_all" xml:space="preserve">
+    <value>すべて受け取る</value>
+  </data>
+  <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
+    <value>最終ログイン</value>
+  </data>
+  <data name="$s_ms2godot_name_channel" xml:space="preserve">
+    <value>チャンネル</value>
+  </data>
+  <data name="$s_ms2godot_beauty_find" xml:space="preserve">
+    <value>スタイルを検索</value>
+  </data>
+  <data name="$s_ms2godot_beauty_fight" xml:space="preserve">
+    <value>戦闘中の表情</value>
   </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>少々お待ちください。</value>
@@ -2421,6 +2439,12 @@
   </data>
   <data name="$s_ms2godot_opt_web_addresses_in_chat_can_be_clicked" xml:space="preserve">
     <value>チャットのURLをクリックできます。ブラウザを開く前に、アドレスを表示して確認します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_receive_translations" xml:space="preserve">
+    <value>翻訳を受け取る</value>
+  </data>
+  <data name="$s_ms2godot_opt_lines_of_other_players_come_translated" xml:space="preserve">
+    <value>他のプレイヤーの発言はサーバーが翻訳して届きます。行にカーソルを重ねるかタップすると原文が見えます。オフにすると原文がそのまま表示されます。入力した内容はこの設定にかかわらずサーバーが翻訳します。翻訳を行うサーバーでのみ表示されます。</value>
   </data>
   <data name="$s_ms2godot_opt_default_on" xml:space="preserve">
     <value>初期値：オン。</value>

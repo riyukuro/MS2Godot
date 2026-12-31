@@ -3712,6 +3712,7 @@ public class GameOptionDialogTests
             ["chat_copy"] = OwnOptionTab.Chat,
             ["chat_log_file"] = OwnOptionTab.Chat,
             ["chat_web_links"] = OwnOptionTab.Chat,
+            ["receive_translations"] = OwnOptionTab.Chat,
             ["chat_name_mark"] = OwnOptionTab.Chat,
             // Game > Notifications
             ["alert_flash"] = OwnOptionTab.Notifications,

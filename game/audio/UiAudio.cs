@@ -82,6 +82,8 @@ public partial class UiAudio : Node
     readonly PredecodeBatches batches = new();
     /// <summary>The UI streams <see cref="PredecodeHud"/> decoded ahead, for the checks.</summary>
     internal int StreamsPredecoded;
+    /// <summary>The events <see cref="Predecode"/> had to read from the bank itself, on the main thread, for the checks.</summary>
+    internal int EventsReadInFrame;
 
     /// <summary>The largest PCM a kept UI stream may hold. The clicks and the dialog sounds are 9 to 22 KB; the table also
     /// has jingles and event voice lines of 1 to 33 s (up to 5.5 MB of PCM each, about 136 of the 164 MB that one
@@ -218,7 +220,28 @@ public partial class UiAudio : Node
         if (table != null) systemSounds = table;
         if (cool != null) cooltimes = cool;
         Ms2.Ui.UiSound.Requested = Ms2Godot.Net.LiveSession.LiveCheck ? LogRequest : null;
-        PredecodeHud(ahead ?? Ms2.Ui.UiSound.HudKeys);
+        ReadThenPredecode(ahead ?? Ms2.Ui.UiSound.HudKeys);
+    }
+
+    /// <summary><see cref="PredecodeHud"/> once a pool thread has read the events of <paramref name="keys"/> the bank does not know yet
+    /// (the first one of a bank file opens it). A play that comes first reads its own.</summary>
+    void ReadThenPredecode(IReadOnlyList<string> keys)
+    {
+        if (library is not { } bank || systemSounds == null) return;
+        var (gender, job, off) = CurrentOwner();
+        List<string> unread = null;
+        foreach (var key in keys)
+            if (systemSounds.Resolve(key, gender, job, off) is { } path && !bank.EventRead(path)) (unread ??= new()).Add(path);
+        if (unread == null) { PredecodeHud(keys); return; }
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            try
+            {
+                foreach (var path in unread) bank.FindEvent(path);
+                predecoded.Enqueue(() => { if (library == bank) PredecodeHud(keys); });
+            }
+            catch (Exception e) { EngineCalls.Warn("audio: the UI's sounds read ahead: " + e.Message); }
+        });
     }
 
     /// <summary>
@@ -249,7 +272,11 @@ public partial class UiAudio : Node
         {
             var path = systemSounds.Resolve(name, gender, job, off);
             if (path == null) continue;
-            if (!clips.TryGetValue(path, out var found)) clips[path] = found = library.ResolveEventClips(path);
+            if (!clips.TryGetValue(path, out var found))
+            {
+                if (!library.EventRead(path)) EventsReadInFrame++;
+                clips[path] = found = library.ResolveEventClips(path);
+            }
             if (found == null) continue;
             foreach (var clip in found)
             {

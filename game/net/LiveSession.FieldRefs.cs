@@ -46,7 +46,7 @@ public partial class LiveSession
         listedAttacks.AddRange(casts);
         CastPrefetch.AddFollowUps(packs, casts);
         foreach (var (id, level) in casts) field.EffectPreloader?.AddSkill(id, level, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
-        ListSwimRings(field);
+        ListOwnGems(field);
         if (SkillBook != null)
         {
             foreach (var s in SkillBook.Skills)
@@ -74,6 +74,13 @@ public partial class LiveSession
     {
         if (triggerFieldOf(this) is not { Packs: { } packs } field || listedAttacks.Count == 0) return;   // the field's own listing is still to come
         if (!CastPrefetch.Casts(packs, Me.Equips, null).SequenceEqual(listedAttacks)) PrefetchOwnCasts(field);
+    }
+
+    /// <summary>What the own PC's gems show: the swim gem in the water, the tomb gem at a death.</summary>
+    void ListOwnGems(Field field)
+    {
+        ListSwimRings(field);
+        field?.OwnTombChanged(OwnTombGemWorn(), fieldBuilder);
     }
 
     /// <summary>The ring of the own water idle, swim and swim dash (the worn swim gem's, else the one everybody has) and the gem's own

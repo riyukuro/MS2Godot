@@ -15,6 +15,17 @@ public sealed class MasteryWindowHost : PlacedWindowHost
         controller.Native = window.View;
     }
 
+    /// <summary>What a guide's arrow finds in the movie's window: the two tab buttons it names (the movie counts its tabs gathering,
+    /// manufacturing, leisure, magic scroll), the bar of the sub tabs and the list's scroll bar (which the movie keeps at the foot of the level path on every tab), over the middle of each.</summary>
+    public override (double X, double Y, double Width)? GuidePlace(string name) => name switch
+    {
+        "m_manufacturing" when Window.View.HasTab(1) => (MasteryWindow.TabX + MasteryWindow.TabWidth, MasteryWindow.TabY, MasteryWindow.TabWidth),
+        "m_leisure" when Window.View.HasTab(2) => (MasteryWindow.TabX + 2 * MasteryWindow.TabWidth, MasteryWindow.TabY, MasteryWindow.TabWidth),
+        "m_subTab" => (MasteryWindow.SubX, MasteryWindow.SubY, MasteryWindow.SubWidth),
+        "m_scrollBar" => (MasteryWindow.BarX, MasteryWindow.PathListY, MasteryWindow.BarWide),
+        _ => null,
+    };
+
     protected override void ShowTooltip(in Place at)
     {
         var view = Window.View;

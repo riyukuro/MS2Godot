@@ -1,6 +1,7 @@
 using System.Reflection;
 using Godot;
 using Ms2.Ui;
+using Ms2.Ui.Extended;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Touch;
 using Ms2.Formats.Options;
@@ -376,6 +377,37 @@ public partial class PhoneChatDriver : Node
         Settings.TouchWindows = windows;
     }
 
+    /// <summary>A tap on a translated line brings its original up in the size of the chat's lines, beside the words; the next tap takes it away.</summary>
+    async Task Translated()
+    {
+        var log = Talks[0].Side.Browser;
+        var hook = log.SecondText;
+        TranslatedChat.Attach(log, new ExtendedFeatures { Connected = () => true, Data = _ => true }, () => false, GD.Print);
+        log.OnUserChat(new Ms2.Net.Packets.ChatMessage(0, 0, "Mina", false, 0,
+            "<a href='event:original,Bonjour%20%C3%A0%20tous%2C%20on%20part%20quand%20%3F'>Hello everyone, when do we leave?</a>", 0, false, 0, "", 0, 11000001, 0));
+        await Frames(4);
+        await Settled();
+        var lines = Chat.LogRect;
+        ChatRect words = default;
+        for (double y = lines.Bottom - 2; y > lines.Y && words.W == 0; y -= 2)
+            for (double x = lines.X + 2; x < lines.Right && words.W == 0; x += 4)
+                if (Chat.LinkAt(x, y)?.StartsWith(TranslatedChat.Kind + ",", StringComparison.Ordinal) == true) words = new(x + 4, y - 4, 8, 4);
+        Check(words.W > 0, "the translated line has no link to tap");
+        if (words.W > 0)
+        {
+            await Tap(words);
+            await Seconds(0.3);
+            using var shot = await Shot("original");
+            Check(Chat.Note?.Text.Contains("Bonjour à tous", StringComparison.Ordinal) == true, $"a tap on a translated line shows no original ({Chat.Note?.Text})");
+            Check(!Chat.NoteRect.Has(words.X, words.Y), $"the original {Chat.NoteRect} lies over the tapped words {words}");
+            Check(OnScreen(Chat.WindowRect).Grow(1).Encloses(OnScreen(Chat.NoteRect)), $"the original {Chat.NoteRect} leaves the window {Chat.WindowRect}");
+            Check(Chat.IsOpen, "the tap on a translated line closed the chat");
+            await Tap(new ChatRect(Chat.NoteRect.X + 20, Chat.NoteRect.Y + 10, 4, 4));
+            Check(Chat.Note == null && Chat.IsOpen, "a tap on the original does not take it away");
+        }
+        log.SecondText = hook;
+    }
+
     /// <summary>A tab that is not looked at gets a new line: over a white floor and over a black one its corner shows the badge, at
     /// least as different from the tab without it as text is from its ground.</summary>
     async Task Marked()
@@ -484,6 +516,7 @@ public partial class PhoneChatDriver : Node
         var screen = new Rect2(Vector2.Zero, GetWindow().Size);
         Check(screen.Encloses(window), $"the window {window} leaves the screen {screen.Size}");
         await Marked();
+        await Translated();
         await Talked();
         await Announced();
         await Pictured();

@@ -20,7 +20,7 @@ public sealed class TombSignArt : HeadSignArt
     Rect2[] holes;
     PictureText seconds;
 
-    TombSignArt(UiAssets assets) : base(assets, Movie, "gauges over tombs", Ask, NativeWindowArt.StartPart(assets, Movie, TombSignArt.Ask)) { }
+    TombSignArt(UiAssets assets) : base(assets, Movie, "gauges over tombs", Ask, NativeWindowArt.StartPart(assets, Movie, TombSignArt.Ask)) { LayOutAhead(); }
 
     /// <summary>The art of these UI packs, begun on a worker with the first call.</summary>
     public static TombSignArt Of(UiAssets assets) => all.GetValue(assets, static a => new TombSignArt(a));

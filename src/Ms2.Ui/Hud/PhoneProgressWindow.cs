@@ -40,6 +40,9 @@ public abstract class PhoneProgressWindow : PhoneWindow
 
     /// <summary>The words that wait for the translator.</summary>
     public abstract void Start();
+
+    /// <summary>The name of the page's part that stands for a control of the movie a guide's arrow points at, null for none.</summary>
+    public virtual string GuidePart(string name) => null;
     /// <summary>The window is gone from its stage.</summary>
     public void Closed() { Gone = true; Rest(); }
     protected bool Gone { get; private set; }
