@@ -912,7 +912,7 @@ void main() {
         {
             var color = buffers.GetColorLayer(view, false);
             var glowPass = Glow;   // read once: the main thread owns the field
-            var glowTex = glowPass != null && IsInstanceValid(glowPass) ? glowPass.Texture() : default;
+            var glowTex = glowPass != null && IsInstanceValid(glowPass) && glowPass.Drawn ? glowPass.Texture() : default;   // not drawn: nothing glows
             Run(On(display, 0), q, Vector2.Zero, Image(0, color), Image(1, bright), Sampled(2, glowTex.IsValid ? glowTex : black));
             Run(1, q, new Vector2(texel, 0), Sampled(0, bright, true), Image(1, blurH));
             Run(1, q, new Vector2(0, texel), Sampled(0, blurH, true), Image(1, blurV));

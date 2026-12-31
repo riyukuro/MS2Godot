@@ -271,6 +271,7 @@ public sealed partial class EffectInstance : Node3D
     }
     Vector3 worldX = new(1, 0, 0), worldZ = new(0, 0, 1);
     Basis lastAxesBasis; bool haveAxes;
+    bool glows;                          // a mesh of it was given a glow twin (GlowTwin)
     bool inTree, shown = true;           // shown: z's Visible as last set (a new node is visible)
     readonly Random rng;
     float emitUntil, life;
@@ -1844,6 +1845,8 @@ void fragment() {
         if (ms.Node.Skin != null) { twin.Skin = ms.Node.Skin; twin.Skeleton = TwinBones; }   // drawn on the same bones (FollowBones)
         ms.Node.AddChild(twin);
         ms.Twin = twin;
+        glows = true;
+        GlowPass.Stir();
         if (ms.Each != null) ms.TwinAt3D = twin.GetInstance();
         Draw(ms);
         return gm;
@@ -2746,6 +2749,7 @@ void fragment() {
     {
         inTree = true;
         groundHost = GetParent() as Node3D;
+        if (glows) GlowPass.Stir();   // placed, or played again from the pool
         GlowEnter();   // a glowing effect's light under the path tracer (EffectInstance.Glow)
         // the mesh and particle shaders' culled side for the world the effect is placed in (RenderModes): checked on entering the tree,
         // as the placement is set after construction. Only here: every caller sets Transform and FileSpace before AddChild,
