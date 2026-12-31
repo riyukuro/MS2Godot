@@ -332,6 +332,30 @@ public class BuildHistoryTests
         Assert.That(w.History.UndoCount, Is.EqualTo(2));
     }
 
+    /// <summary>An undo that was not meant comes back with one redo, whatever the change was: the same piece at the same place with the
+    /// same turn, nothing taken from the storage or paid, and the list as long as before.</summary>
+    [Test]
+    public void AnUndoThatWasNotMeantComesBackWithOneRedo([Values("placed", "removed", "replaced", "turned", "moved")] string last)
+    {
+        var w = Stored(tables: 1);
+        w.Place(Key(0), 90);
+        w.Place(Key(1), 180);
+        w.Place(Key(2), 270);
+        switch (last)
+        {
+            case "removed": w.Remove(Key(1)); break;
+            case "replaced": w.HoldByHand(Table, 1001); w.Place(Key(1), 0, CubePlaceRequest.ReplaceMode); break;
+            case "turned": w.Turn(Key(1)); break;
+            case "moved": w.Remove(Key(1)); w.Place(Key(9), 90); break;
+        }
+        var built = (w.Cells(), w.Storage(), w.Mesos, w.History.UndoCount);
+        w.Undo();
+        Assert.That(w.Cells(), Is.Not.EqualTo(built.Item1));
+        w.Redo();
+        Assert.That((w.Cells(), w.Storage(), w.Mesos, w.History.UndoCount), Is.EqualTo(built));
+        Assert.That((w.History.CanRedo, w.Notes.Count), Is.EqualTo((false, 0)));
+    }
+
     [Test]
     public void AMoveIsItsRemovalAndItsPlace()
     {

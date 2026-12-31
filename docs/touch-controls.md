@@ -360,6 +360,10 @@ Tablets, computers and "Original windows" keep the original's.
   and for a planned house, is decided there. There is no second set of rules.
 - As in the original a piece is bought by placing it: with the same question, once, however often the place button is tapped.
 - Pieces are at least 9 mm wide. Only the rows in sight are laid out, and only their pictures are made.
+- Undo and redo stand in the strip, between the piece in the hand and the pieces placed last: at least 7 mm wide, and at least 5 mm from
+  place, remove, cancel, the stick and the list's cross. They are grey while there is nothing to take back or to do again. Two taps at the
+  same place within 0.35 s are one step, and for 0.8 s after the list has closed they take no tap, as its "use" was at their place. A
+  wrong undo comes back with one redo. Where the strip has no room for both, both are left out.
 - The back key leaves the search, then a menu, then the list, and only then the building. The menu, the large map, the chat and the
   house's page each take the list's place.
 - Another text size or screen makes the list anew with what was chosen in it.

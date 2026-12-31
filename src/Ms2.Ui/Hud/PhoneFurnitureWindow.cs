@@ -109,6 +109,13 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
         Categories.Hidden = !Open || controller.SubCategories.Count == 0;
     }
 
+    /// <summary>So long after the list has closed undo and redo take no tap: they then stand where its button "use" was, and a finger that
+    /// taps that once more means the piece.</summary>
+    const double StepsRest = 0.8;
+    double closedAt = double.NegativeInfinity;
+
+    void OwnTap(Action step) { if (Clock() - closedAt >= StepsRest) step(); }
+
     public void OpenList(bool open)
     {
         if (Open == open) return;
@@ -118,6 +125,7 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
         Open = open;
         Reveal();
         if (open) { Edges(); toChosen = true; moneyWait = 0; }
+        else closedAt = Clock();
         MarkAll();
         TouchedChanged?.Invoke();
         OpenChanged();
@@ -364,7 +372,7 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
         {
             bool can = redo ? controller.CanRedoStep() : controller.CanUndoStep();
             string why = can ? null : PhoneMarkup.Text(OwnWords.Of(redo ? "There is no undone building step to do again." : "There is no building step to undo."));
-            var key = Kit.Button(redo ? "redo" : "undo", Take(StepWidth), null, redo ? controller.RedoStep : controller.UndoStep, PhoneLook.Cell, why,
+            var key = Kit.Button(redo ? "redo" : "undo", Take(StepWidth), null, () => OwnTap(redo ? controller.RedoStep : controller.UndoStep), PhoneLook.Cell, why,
                 icon: redo ? RedoPicture : UndoPicture, iconHeight: StepWidth * 45 / 100, row: "strip");
             key.Hold = () => Say(PhoneMarkup.Text(controller.StepTip(redo, key: false)));
             Strip.Parts.Add(key);

@@ -60,7 +60,7 @@ public partial class UgcCubePaletteDialogTests
 
         public PhonePart Find(PhoneArea a, string name) { W.Settle(); return a.Find(name); }
 
-        public void Tap(PhoneArea area, string name)
+        public void Tap(PhoneArea area, string name, double pause = 1)
         {
             var p = Find(area, name);
             Assert.That(p, Is.Not.Null, $"{name} of {area.Name}: {string.Join(", ", area.Parts.Concat(area.List?.Parts ?? new()).Select(q => q.Name).Take(40))}");
@@ -68,14 +68,16 @@ public partial class UgcCubePaletteDialogTests
             if (!still) { area.List.Show(p); W.Mark(area); p = Find(area, name); }
             var b = still ? p.Box : p.Box.Moved(area.List.View.X, area.List.View.Y - area.List.Scroll.Offset);
             W.MouseDown(b.X + b.W / 2.0, b.Y + b.H / 2.0);
-            Lift((b.X + b.W / 2.0, b.Y + b.H / 2.0));
+            Lift((b.X + b.W / 2.0, b.Y + b.H / 2.0), pause);
         }
 
+        public void Pass(double seconds) => clock += seconds;
+
         /// <summary>The finger up, and a while without one.</summary>
-        public void Lift((double X, double Y) at)
+        public void Lift((double X, double Y) at, double pause = 1)
         {
             W.MouseUp(at.X, at.Y, false);
-            clock++;
+            clock += pause;
             W.Settle();
         }
     }
@@ -643,7 +645,7 @@ public partial class UgcCubePaletteDialogTests
 
         double mm = 25.4 / s.Dpi;
         foreach (var p in new[] { Undo(), Redo() })
-            Assert.That(Math.Min(p.Box.W, p.Box.H) * mm, Is.GreaterThanOrEqualTo(6.9), p.Name);
+            Assert.That((Math.Min(p.Box.W, p.Box.H) * mm >= 6.9, p.Box.W >= r.W.M.Button, p.Box.H >= r.W.M.Button), Is.EqualTo((true, true, true)), p.Name);
         // the one that places and removes is on the list's side: the list, or a piece, is between
         foreach (bool mirrored in new[] { false, true })
         {
@@ -652,6 +654,35 @@ public partial class UgcCubePaletteDialogTests
             Assert.That(undo.X, Is.LessThan(redo.X));
             Assert.That(mirrored ? list.X < undo.X : list.X > redo.X, Is.True, $"mirrored {mirrored}");
         }
+    }
+
+    /// <summary>A tap that bounces takes back one step, not two.</summary>
+    [Test, GameData]
+    public void OnAPhoneADoubleTapIsNoSecondUndo([Values("undo", "redo")] string name)
+    {
+        var steps = new FakeSteps { Undo = true, Redo = true };
+        var r = new PhoneRig(before: steps.Wire);
+        r.Tap(r.W.Strip, name, 0.2);
+        r.Tap(r.W.Strip, name);
+        Assert.That(steps.Presses, Is.EqualTo(new[] { name }), "a bounce");
+        r.Tap(r.W.Strip, name);
+        Assert.That(steps.Presses, Is.EqualTo(new[] { name, name }), "a new tap");
+    }
+
+    /// <summary>Where the list's button "use" was stand undo and redo a moment later: one more tap there is none of them.</summary>
+    [Test, GameData]
+    public void OnAPhoneTheTapThatClosesTheListIsNoUndo([Values("undo", "redo")] string name, [Values(0.4, 0.75)] double after)
+    {
+        var steps = new FakeSteps { Undo = true, Redo = true };
+        var r = new PhoneRig(before: steps.Wire);
+        r.W.OpenList(true);
+        r.Frame();
+        r.W.OpenList(false);
+        r.Pass(after);
+        r.Tap(r.W.Strip, name);
+        Assert.That(steps.Presses, Is.Empty);
+        r.Tap(r.W.Strip, name);
+        Assert.That(steps.Presses, Is.EqualTo(new[] { name }));
     }
 
     /// <summary>Where the strip has no room for undo and redo it still has the piece in the hand and the list.</summary>
