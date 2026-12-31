@@ -28,7 +28,7 @@ public sealed partial class RemoteLayer
     {
         public byte Gender;
         public int Job, Face;
-        public bool JobSoundOff, Handed;
+        public bool JobSoundOff, Handed, Own;
         public ActionAnims Anims;
         public FieldAudio Audio;
         public Task Work;
@@ -39,11 +39,12 @@ public sealed partial class RemoteLayer
     }
 
     readonly Queue<EmotionAsk> emotionAsks = new();
-    /// <summary>Gender (4 bits), job code (12) and face item (32) of the players asked for already.</summary>
+    /// <summary>Gender (3 bits), own player (1), job code (12) and face item (32) of the players asked for already.</summary>
     readonly HashSet<long> emotionsAsked = new();
     // the worker's own, one ask at a time: what is listed for each body, what it holds, and the voices read
-    readonly HashSet<string>[] emotionSeqs = { new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase) };
-    readonly long[] emotionHeld = new long[2];
+    // (the third is the own player's body, which holds none)
+    readonly HashSet<string>[] emotionSeqs = { new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase) };
+    readonly long[] emotionHeld = { 0, 0, EmotionHoldBytes };
     readonly HashSet<string> emotionVoices = new(StringComparer.OrdinalIgnoreCase);
     readonly byte[] emotionBuffer = GC.AllocateUninitializedArray<byte>(64 << 10);
     List<uint> emotionIds;
@@ -71,12 +72,15 @@ public sealed partial class RemoteLayer
     /// rules of the files read ahead at a load (<see cref="FileCacheStart"/>: the free memory, a slow drive, turned off), and stops between two
     /// files for a load or a new player's casts. An emotion that comes before its data plays as it does without this.
     /// </summary>
-    void PrefetchEmotions(byte gender, int job, int face, ActionAnims anims)
+    void PrefetchEmotions(byte gender, int job, int face, ActionAnims anims, bool own = false)
     {
         if (anims == null || packs == null) return;
-        if (!emotionsAsked.Add(((long)(gender & 0xF) << 60) | ((long)(job & 0xFFF) << 48) | (uint)face)) return;
-        emotionAsks.Enqueue(new EmotionAsk { Gender = gender, Job = job, Face = face, Anims = anims });
+        if (!emotionsAsked.Add(((long)(gender & 7) << 60) | (own ? 1L << 63 : 0) | ((long)(job & 0xFFF) << 48) | (uint)face)) return;
+        emotionAsks.Enqueue(new EmotionAsk { Gender = gender, Job = job, Face = face, Anims = anims, Own = own });
     }
+
+    /// <summary>The own player's emotions, once the field has its body: its sequences and voices are read through, none is held ready.</summary>
+    public void PrefetchOwnEmotions(byte gender, int job, int face, ActionAnims anims) => PrefetchEmotions(gender, job, face, anims, own: true);
 
     /// <summary>The step of the player who came first (main thread, once a frame): it only starts workers and hands their list on.</summary>
     void HandEmotions()
@@ -134,7 +138,7 @@ public sealed partial class RemoteLayer
             ids.Sort();
             emotionIds = ids;
         }
-        int body = ask.Gender == 0 ? 0 : 1;
+        int body = ask.Own ? 2 : ask.Gender == 0 ? 0 : 1;
         string dir = BodyDir(ask.Gender);
         var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (uint id in emotionIds)

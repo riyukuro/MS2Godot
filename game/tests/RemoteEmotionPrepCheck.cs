@@ -24,6 +24,7 @@ namespace Ms2Godot.Tests;
 /// - a second player of the same gender, job and face asks for nothing; one of another job reads its voices, no sequence again;
 /// - a read that runs when a field loads or casts are waiting stops, and goes on after it;
 /// - MS2_FILE_CACHE=0 reads no voices, and the first sequences are held ready all the same;
+/// - the own player's are read through, none held ready, and another player of its gender still gets the first ones held ready;
 /// - when the field leaves, what is waiting is dropped.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
@@ -188,9 +189,25 @@ public partial class RemoteEmotionPrepCheck : Node3D
 
         await Off(gender, 40);
 
+        // the own player: a gender nobody in view has, then the other players' of that gender still get theirs held ready
+        const int ownGender = 0;
+        long held1 = ActionAnims.PrefetchHeldBytes, voice1 = layer.EmotionVoiceBytes;
+        var session = BindOwn(ownGender, job);
+        Check(layer.EmotionsWaiting == 1, "binding the own player did not ask for its emotions");
+        typeof(LiveSession).GetMethod("PrefetchOwnEmotions", Any)!.Invoke(session, null);
+        Check(layer.EmotionsWaiting == 1, "the own player's emotions were asked for twice");
+        Check(await Until(() => layer.EmotionsWaiting == 0, 60000), "the own player's emotions were not read within a minute");
+        GD.Print($"remote emotion prep: own player {layer.EmotionSeqsRead - read} sequences read through, {(layer.EmotionVoiceBytes - voice1) / 1024} KB of voices");
+        Check(layer.EmotionSeqsRead - read > ready && layer.EmotionVoiceBytes > voice1, "the own player's sequences and voices were not read");
+        Check(layer.EmotionSeqsReady == ready && ActionAnims.PrefetchHeldBytes == held1, "the own player's sequences are held in memory");
+        await Enter(13, ownGender, job);
+        Check(await Until(() => layer.EmotionsWaiting == 0, 60000), "the other gender's emotions were not read within a minute");
+        Check(layer.EmotionSeqsReady > ready, "after the own player's, another player's sequences are not held ready");
+
         Loaded(false);
-        await Enter(13, 0, job);
-        Check(layer.EmotionsWaiting == 1, "a player of the other gender asked for nothing");
+        await Enter(15, 0, 20);
+        Check(layer.EmotionsWaiting == 1, "a player of another job asked for nothing");
+        GetNode("Player").Free();   // the own body leaves before the layer, as with a field
         layer.GetParent().RemoveChild(layer);
         Check(layer.EmotionsWaiting == 0, "the field left with players' emotions waiting");
         layer.QueueFree();
@@ -221,6 +238,28 @@ public partial class RemoteEmotionPrepCheck : Node3D
             layer.QueueFree();
         }
         finally { System.Environment.SetEnvironmentVariable("MS2_FILE_CACHE", null); layer = first; }
+    }
+
+    /// <summary>A session whose field layer is this check's, with an own player bound to it as TryBindPlayer binds it.</summary>
+    LiveSession BindOwn(byte gender, int job)
+    {
+        var session = new LiveSession { Name = "LiveSession", ProcessMode = ProcessModeEnum.Disabled };
+        AddChild(session);
+        typeof(LiveSession).GetProperty(nameof(LiveSession.Instance))!.SetValue(null, session);
+        typeof(LiveSession).GetField("remote", Any)!.SetValue(session, layer);
+        session.Me.Apply(new FieldAddUser { ObjectId = Self, User = new UserBlock { Name = "own", CharacterId = 1, Gender = gender, Job = job, JobCode = job, Level = 10 } });
+        var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs);
+        var (visual, anim, md, bodyDir) = Look.PlayerLook.Build(builder, packs,
+            other: new CharacterLook(1, "own", gender, job, Array.Empty<EquipItem>(), default));
+        var body = Player.Create(visual, anim, null);
+        body.Name = "Player";
+        body.Gender = gender;
+        body.Anims = ActionAnims.Load(packs, builder, md, anim, bodyDir);
+        AddChild(body);
+        body.SetProcess(false);
+        body.SetPhysicsProcess(false);
+        typeof(LiveSession).GetMethod("BindPlayer", Any)!.Invoke(session, [body]);
+        return session;
     }
 
     void Done()
