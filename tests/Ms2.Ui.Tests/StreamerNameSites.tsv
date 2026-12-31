@@ -679,3 +679,4 @@ src/Ms2.Ui/Hud/PhoneColorField.cs	"number " + name	1	not drawn: a part's own nam
 src/Ms2.Ui/Hud/PhoneCustomRows.cs	"label " + name	1	not drawn: a part's own name
 src/Ms2.Ui/Hud/BeautyWindow.cs	name	1	not drawn: a field's own name
 src/Ms2.Ui/Shop/PhoneServiceBillWindow.cs	name	-	game data
+src/Ms2.Ui/Shop/MeratMarketView.cs	name	-	game data
