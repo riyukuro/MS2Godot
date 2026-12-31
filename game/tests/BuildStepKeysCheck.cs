@@ -125,6 +125,26 @@ public partial class BuildStepKeysDriver : Node
         Send(Key.Y, false, true);
         Send(Key.Ctrl, false, false);
 
+        // a German keyboard: Z is printed where the US one has Y, and the other way round
+        int Step(Key letter, Key place)
+        {
+            using var k = new InputEventKey { Keycode = letter, PhysicalKeycode = place, Pressed = true, CtrlPressed = true };
+            return stepOf(k);
+        }
+        Check(Step(Key.Z, Key.Y) == 1 && Step(Key.Y, Key.Z) == -1, "undo and redo do not follow the letters of a German keyboard");
+        Check(Step(Key.Z, Key.W) == 1, "undo does not follow the letter of a French keyboard");
+        Check(Step((Key)0x44f, Key.Z) == 1, "undo is not where Z is on a keyboard without Latin letters");
+        Check(keys.GetActionKeyName(KeyTable.BuildUndoAction, 0) == "Ctrl+Z" && keys.GetActionKeyName(KeyTable.BuildRedoAction, 0) == "Ctrl+Y",
+            $"undo is called {keys.GetActionKeyName(KeyTable.BuildUndoAction, 0)}, redo {keys.GetActionKeyName(KeyTable.BuildRedoAction, 0)}");
+        // the key that was pressed is used up, not the one the letter stands for
+        Bind(Y, KeyTable.JumpAction);
+        Mode(1);
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.Z, PhysicalKeycode = Key.Y, Pressed = true, CtrlPressed = true });
+        Input.FlushBufferedEvents();
+        Check(!MoveInput.ActionDown(KeyTable.JumpAction), "Ctrl+Z of a German keyboard: the jump bound to that key is down");
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.Z, PhysicalKeycode = Key.Y, Pressed = false });
+        Input.FlushBufferedEvents();
+
         Bind(Z, Pickup);
         WithCtrl(Key.Z, when => Check(!session.PickupKeyHeld, $"Ctrl+Z while building, {when}: the pick up bound to Z is down"));
         Send(Key.Z, true, false);

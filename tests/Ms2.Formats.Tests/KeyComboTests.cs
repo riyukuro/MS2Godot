@@ -36,4 +36,15 @@ public sealed class KeyComboTests
     [TestCase(false, true, true, "Shift+Alt+Z")]
     public void TheNameSaysTheModifiersFirst(bool ctrl, bool shift, bool alt, string name) =>
         Assert.That(KeyCombo.Name(KeyCombo.Of(ctrl, shift, alt, 0x2c), "Z"), Is.EqualTo(name));
+
+    /// <summary>The German key names call the place of Z "Y"; Ctrl+Z is still the key that keyboard prints Z on.</summary>
+    [TestCase(0x2c, "Y", "Ctrl+Z")]
+    [TestCase(0x15, "Z", "Ctrl+Y")]
+    [TestCase(0x10, "A", "Ctrl+Q")]
+    [TestCase(0x26, "l", "Ctrl+L")]
+    [TestCase(0x32, ",", "Ctrl+M")]
+    [TestCase(0x1a, "Ü", "Ctrl+Ü")]        // no letter by its place: the key's own name
+    [TestCase(0x3b, "F1", "Ctrl+F1")]
+    public void ALetterIsNamedAsItIsPressedWhateverTheKeyIsCalled(int key, string keyName, string name) =>
+        Assert.That(KeyCombo.Name(KeyCombo.Of(true, false, false, key), keyName), Is.EqualTo(name));
 }

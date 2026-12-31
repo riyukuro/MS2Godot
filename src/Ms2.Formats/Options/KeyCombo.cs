@@ -28,7 +28,18 @@ public static class KeyCombo
     /// <summary>The client id of the key that is pressed with the modifiers.</summary>
     public static int KeyOf(int id) => id & KeyMask;
 
-    /// <summary>"Ctrl+Shift+Z": the modifiers in the order the wheel keys name them, then the key's own name.</summary>
+    /// <summary>"Ctrl+Shift+Z": the modifiers in the order the wheel keys name them, then the letter the combination goes by, or the
+    /// key's own name for any other key. The key names of some languages are those of their keyboard (the German ones call the key of
+    /// Z "Y"), but a combination is where the player's keyboard has the letter, on every keyboard.</summary>
     public static string Name(int id, string keyName) =>
-        ((id & CtrlBit) != 0 ? "Ctrl+" : "") + ((id & ShiftBit) != 0 ? "Shift+" : "") + ((id & AltBit) != 0 ? "Alt+" : "") + keyName;
+        ((id & CtrlBit) != 0 ? "Ctrl+" : "") + ((id & ShiftBit) != 0 ? "Shift+" : "") + ((id & AltBit) != 0 ? "Alt+" : "") + (LetterOf(KeyOf(id)) ?? keyName);
+
+    /// <summary>The letter a client key id (its place on the keyboard) stands for, null for a key that is no letter.</summary>
+    static string LetterOf(int key) => key switch
+    {
+        >= 0x10 and <= 0x19 => "QWERTYUIOP".Substring(key - 0x10, 1),
+        >= 0x1e and <= 0x26 => "ASDFGHJKL".Substring(key - 0x1e, 1),
+        >= 0x2c and <= 0x32 => "ZXCVBNM".Substring(key - 0x2c, 1),
+        _ => null,
+    };
 }
