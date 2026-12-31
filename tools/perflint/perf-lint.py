@@ -238,8 +238,10 @@ def lint(f, ns, lines):
             seen_render.add(h)
             pm = re.search(r"RenderData\s+(\w+)", params or "")
             rd = pm.group(1) if pm else "renderData"
-            if not re.search(r"\busing\s+var\s+\w+\s*=\s*%s\b|\b%s\s*\??\.Dispose\(\)|\busing\s*\(\s*(?:var\s+)?\w*\s*=?\s*%s\b" % (rd, rd, rd), b):
-                hit(f, h + 1, "_RenderCallback does not dispose its RenderData (one wrapper per frame)", f"`using var owned = {rd};` as the first line")
+            if re.search(r"\busing\s+var\s+\w+\s*=\s*%s\s*;|\b%s\s*\??\.Dispose\(\)|\busing\s*\(\s*(?:var\s+\w+\s*=\s*)?%s\s*\)" % (rd, rd, rd), b):
+                hit(f, h + 1, "_RenderCallback disposes its RenderData (the engine keeps one object: disposed, C# makes a wrapper per frame)", "leave it alone")
+        if re.search(r"\busing\b[^;]*\.GetRenderSceneData\s*\(\s*\)\s*[;)]", s):
+            hit(f, n, "GetRenderSceneData() result disposed (the engine keeps one object: disposed, C# makes a wrapper per frame)", "a plain `var`")
         if SHAPE.search(s) and (in_loop(lines, n - 1) or re.search(r"\b(foreach|for|while)\s*\(.*\)", s)):
             ctx = "\n".join(lines[max(0, n - 5):n])
             if "TryGetValue" not in ctx and "??=" not in ctx:

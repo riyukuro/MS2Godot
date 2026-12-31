@@ -839,8 +839,8 @@ void main() {
     {
         if (rd == null || effectCallbackType != (int)EffectCallbackTypeEnum.PostTransparent) return;
         // disposed here, on the render thread: a wrapper left to the GC finalizer can hold the last reference to a freed
-        // viewport's buffers (the character list's capture), and their textures then fail to free off the render thread
-        using var data = renderData;   // the callback's wrapper is new each frame; left alone it stays tracked until a GC
+        // viewport's buffers (the character list's capture), and their textures then fail to free off the render thread.
+        // The render data and its scene data are not: the engine has one of each for all frames, and so C# one wrapper
         using var sceneBuffers = renderData.GetRenderSceneBuffers();
         if (sceneBuffers is not RenderSceneBuffersRD buffers) return;
         var size = buffers.GetInternalSize();
@@ -920,7 +920,7 @@ void main() {
     /// <summary>The camera's z planes and orthogonal flag of the frame, for the depth conversions (modes 10 and 18).</summary>
     bool Planes(RenderData renderData)
     {
-        using var scene = renderData.GetRenderSceneData();
+        var scene = renderData.GetRenderSceneData();
         if (scene == null) return false;
         var proj = scene.GetCamProjection();
         bool orthogonal = proj.IsOrthogonal();
