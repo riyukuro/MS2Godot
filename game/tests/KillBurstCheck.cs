@@ -24,6 +24,9 @@ namespace Ms2Godot.Tests;
 /// Not played: what the live session's windows do with a kill (experience, quests, chat).
 /// Prints for each part the frames' length and the main and the render thread's time on a core (ms: average, median, mean of the
 /// worst 1 %, worst), the bytes the main thread allocated, and the longest frame's place in its part. --out FILE keeps a line a frame (from: the frame's start on the machine's steady clock).
+/// --blocks 1 also counts, every sixth frame, the instances of the tree that hold a block of the renderer's table (InstanceUniformCensus) and
+/// prints the most of each part in the first and the last round: what an effect took must be given back. The count is long, so
+/// the times of such a run say nothing.
 /// Not a check of a limit: quits with 0 once everything was measured, 2 when it could not be.
 /// </summary>
 public partial class KillBurstCheck : Node
@@ -49,7 +52,8 @@ public partial class KillBurstCheck : Node
     float[] place;
     double wait = 15;
     int unread;   // frames waited for the effects' reading ahead
-    bool items = true, mesos = true;
+    bool items = true, mesos = true, count;
+    readonly Dictionary<(int Round, int Size, Part Part), int> blocks = new();
     Field field;
     Net.RemoteLayer layer;
     Net.DropLayer drops;
@@ -83,6 +87,7 @@ public partial class KillBurstCheck : Node
                 case "--skill": skill = Int(); break;
                 case "--items": items = v == "1"; break;
                 case "--mesos": mesos = v == "1"; break;
+                case "--blocks": count = v == "1"; break;
                 case "--at": place = v.Split(',').Select(static n => float.Parse(n, CultureInfo.InvariantCulture)).ToArray(); break;
                 case "--wait": wait = double.Parse(v, CultureInfo.InvariantCulture); break;
                 case "--mobs": mobs = v.Split(',').Select(static n => int.Parse(n, CultureInfo.InvariantCulture)).ToArray(); break;
@@ -139,6 +144,11 @@ public partial class KillBurstCheck : Node
             Enter();
         }
         if (part == Part.Pick) PickSome();
+        if (count && at % 6 == 3)
+        {
+            var key = (round, size, part);
+            blocks[key] = Math.Max(blocks.GetValueOrDefault(key), InstanceUniformCensus.Count(GetTree().Root).Blocks);
+        }
     }
 
     void Begin(Field f)
@@ -268,6 +278,8 @@ public partial class KillBurstCheck : Node
                 GD.Print($"kill burst: {(first ? "first" : "later")} {g.Key.Mobs,3} {g.Key.Part,-5} {g.Count(),6} frames | wall {Of(g.Select(static r => r.Wall))} | main {Of(g.Select(static r => r.Main))} | render {Of(g.Select(static r => r.Render))}"
                     + $" | {g.Sum(static r => r.Bytes) / 1024.0 / g.Select(static r => r.Round).Distinct().Count(),8:0} KB a round, {g.Sum(static r => r.Collections)} gcs | worst main in frame {worst.Frame}, {worst.Bytes / 1024} KB");
             }
+        foreach (var g in blocks.Where(b => b.Key.Round == 0 || b.Key.Round == rounds - 1).GroupBy(static b => (b.Key.Round, b.Key.Size)))
+            GD.Print($"kill burst: blocks in round {g.Key.Round + 1} of {mobs[g.Key.Size],3}: {string.Join(", ", g.Select(static b => $"{b.Key.Part} {b.Value}"))}");
         GD.Print($"kill burst: {picked} drops picked up, {carried} reached the player, {drops.Count} lie, {drops.Skipped} skipped, {drops.NoModel} without a model");
         if (outFile != null)
             File.WriteAllLines(outFile, rows.Select(static r => string.Create(CultureInfo.InvariantCulture, $"{r.Round}\t{r.Mobs}\t{r.Part}\t{r.Frame}\t{r.Wall:0.000}\t{r.Main:0.000}\t{r.Render:0.000}\t{r.Bytes}\t{r.Collections}\t{r.From}"))
