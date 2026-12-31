@@ -49,6 +49,8 @@ public sealed record ServerWindowSizes
     public double Gap { get; init; } = 10;
     public double RowGap { get; init; } = 4;
     public double Space { get; init; } = 8;
+    /// <summary>Between a column of a table that ends right and the next, which begins left: nothing else parts their texts.</summary>
+    public double Apart { get; init; } = 24;
     /// <summary>From the edge of a row's ground to what stands on it.</summary>
     public double Pad { get; init; } = 7;
     public double Line { get; init; } = 3;
@@ -352,15 +354,17 @@ public sealed class ServerWindowLayout(ServerWindowSizes sizes, IServerWindowInk
         }
         else
         {
-            double small = HeightOf("0", ServerInk.Small, width), all = t.Columns.Sum(c => c.Wide), across = width - 2 * pad - (t.Columns.Count - 1) * sizes.Space;
+            double small = HeightOf("0", ServerInk.Small, width), all = t.Columns.Sum(c => c.Wide), across = width - 2 * pad - Enumerable.Range(1, t.Columns.Count - 1).Sum(After);
+            double After(int i) => t.Columns[i - 1].Right && !t.Columns[i].Right ? sizes.Apart : sizes.Space;
             void Cells(Func<int, string> of, ServerInk how, double top, double h)
             {
                 double x = pad;
                 for (int i = 0; i < t.Columns.Count; i++)
                 {
+                    if (i > 0) x += After(i);
                     double w = across * t.Columns[i].Wide / all;
                     if (of(i) is { Length: > 0 } s) pieces.Add(new(ServerPieceKind.Text, x, top, w, h) { Text = s, Ink = how, Cut = true, Side = t.Columns[i].Right ? ServerSide.Right : ServerSide.Left });
-                    x += w + sizes.Space;
+                    x += w;
                 }
             }
             Cells(i => t.Columns[i].Title.Line(names, WindowLimits.ShortText), ServerInk.Small, 0, small);

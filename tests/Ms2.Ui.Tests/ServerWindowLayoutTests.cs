@@ -100,6 +100,23 @@ public class ServerWindowLayoutTests
         Assert.That(narrow.Blocks[0].Height, Is.GreaterThan(wide.Blocks[0].Height));
     }
 
+    /// <summary>A header that ends right and one that begins left behind it do not read as one ("Rank Name").</summary>
+    [Test]
+    public void AColumnThatEndsRightStandsApartFromTheNext([Values] bool phone)
+    {
+        var rig = new Rig("""
+            {"part":"table","id":"t","columns":[{"title":"Rank","side":"right"},{"title":"Name","wide":3},{"title":"Points","side":"right"}],
+             "rows":[{"id":"1","cells":["1000","Ann","60"]}]}
+            """, 400, phone ? new() { Columns = 3 } : null);
+        rig.Fits();
+        foreach (var b in rig.Blocks)
+        {
+            double Between(int i) => b.Pieces[i].X - b.Pieces[i - 1].X - b.Pieces[i - 1].W;
+            Assert.That((Between(1), Between(2)), Is.EqualTo((rig.Column.Sizes.Space * 3, rig.Column.Sizes.Space)).Within(.01));
+            Assert.That(b.Pieces[^1].X + b.Pieces[^1].W, Is.EqualTo(400 - rig.Column.Sizes.Pad).Within(.01), "the last column still ends at the edge");
+        }
+    }
+
     [Test]
     public void ATableOfManyColumnsIsCardsOnAPhone()
     {

@@ -71,7 +71,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
 
     static ServerWindowSizes SizesOf(PhoneMetrics m) => new()
     {
-        Gap = m.S(24), RowGap = m.S(12), Space = m.S(16), Pad = m.S(16), Line = m.S(6), Picture = m.S(110), BigPicture = m.S(200), Slot = Math.Max(m.S(110), m.Tap),
+        Gap = m.S(24), RowGap = m.S(12), Space = m.S(16), Apart = m.S(56), Pad = m.S(16), Line = m.S(6), Picture = m.S(110), BigPicture = m.S(200), Slot = Math.Max(m.S(110), m.Tap),
         Bar = m.S(40), Button = m.Tap, ButtonLeast = m.S(220), ButtonMost = m.S(520), ButtonPad = m.S(36), ButtonStep = 1, Entry = m.Tap, Arrow = m.Tap, Value = m.S(200), Track = m.Tap, TableRow = m.Tap, Columns = 3,
     };
 
