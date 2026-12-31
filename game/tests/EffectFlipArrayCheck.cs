@@ -17,7 +17,8 @@ namespace Ms2Godot.Tests;
 /// the standard technique whose frames have one size and format may be given another texture. On a renderer the first effects
 /// (MS2_FLIP_SHOTS, default 40) also play beside a copy that is given each frame's own texture, and the pictures are compared; the
 /// copy with a wrong frame must show a difference, or the comparison sees nothing. Before that: an array something draws stays
-/// in the cache past its lifetime and over field loads, and goes when nothing draws it. Quits with 0.
+/// in the cache past its lifetime and over field loads, and goes when nothing draws it; a base map set from outside shows until the
+/// flipbook's next frame. Quits with 0.
 /// </summary>
 public partial class EffectFlipArrayCheck : Node3D
 {
@@ -66,8 +67,8 @@ public partial class EffectFlipArrayCheck : Node3D
             int Env(string n, int d) => int.TryParse(System.Environment.GetEnvironmentVariable(n), out int e) ? e : d;
             int every = Env("MS2_FLIP_EVERY", 4), want = DisplayServer.GetName() == "headless" ? 0 : Env("MS2_FLIP_SHOTS", 40);
             var list = packs.List(Archive).Where(n => n.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).ToList();
-            bool stays = false;
-            for (int k = 0; k < list.Count && !stays; k++)
+            bool stays = false; int outside = 0;
+            for (int k = 0; k < list.Count && !(stays && outside == 3); k++)
             {
                 EffectScene sc;
                 try { sc = EffectScene.Load(NifFile.Load(spec, packs.Read(Archive, list[k]))); }
@@ -75,10 +76,10 @@ public partial class EffectFlipArrayCheck : Node3D
                 if (sc.Meshes.Find(static m => EffectInstance.FlipForm(m)) is not { } em) continue;
                 var sources = em.Flips.Find(f => EffectInstance.ArrayFlip(em, f)).Sources;
                 if (new ModelBuilder(spec, packs).EffectFlips(sources) == null) continue;
-                stays = true;
-                Stays(new ModelBuilder(spec, packs), sources);
+                if (!stays) { stays = true; Stays(new ModelBuilder(spec, packs), sources); }
+                if (outside != 3) outside |= Outside(sc, builder);
             }
-            if (!stays) fails.Add("no flipbook with an array to look at");
+            if (!stays || outside != 3) fails.Add($"no flipbook to look at: array kept {stays}, base map from outside {outside}");
             NifCache.Clear();
             for (int k = 0; k < list.Count; k += every)
             {
@@ -166,6 +167,45 @@ public partial class EffectFlipArrayCheck : Node3D
             if (NifCache.Count.Models != 0) fails.Add("an array nothing draws stays in the cache");
         }
         finally { NifCache.Clear(); NifCache.Clock = clock; }
+    }
+
+    /// <summary>A base map set from outside, before the first step and in the middle of a frame: which of the two (1, 2)
+    /// the effect has a mesh for, whose frame changes later.</summary>
+    int Outside(EffectScene sc, ModelBuilder mb)
+    {
+        int seen = 0;
+        using var mine = ImageTexture.CreateFromImage(Image.CreateEmpty(4, 4, false, Image.Format.Rgba8));
+        foreach (int first in new[] { 0, 3 })
+        {
+            var fx = new EffectInstance(sc, mb, 6, 1);
+            AddChild(fx);
+            fx.SetProcess(false);
+            for (int s = 0; s < first && !fx.Finished; s++) fx.StepBy(1f / 60);
+            foreach (var ms in Meshes(fx))
+            {
+                if (fx.Finished) break;
+                var em = (EffectMesh)def.GetValue(ms);
+                var f = FlipsOf(ms).FirstOrDefault(f => layers.GetValue(f) is int[] && (StringName)param.GetValue(f) == "tex");
+                if (f == null || Meshes(fx).First(o => ((EffectMesh)def.GetValue(o)).Mesh.Name == em.Mesh.Name) != ms || !fx.SetMeshBaseTexture(em.Mesh.Name, mine)) continue;
+                var m = (ShaderMaterial)mat.GetValue(ms);
+                float At() { using var v = m.GetShaderParameter("tex_at"); return v.VariantType == Variant.Type.Nil ? -1 : v.AsSingle(); }
+                // the frame of the file's own base map is the one drawn before the first step
+                var book = (FlipAnim)flipDef.GetValue(f);
+                string own = em.Mesh.Textures.GetValueOrDefault("base");
+                if (first == 0 && (own == null || !own.Equals(book.Sources[0], StringComparison.OrdinalIgnoreCase) || book.Frame(0, false) != 0)) break;
+                fx.StepBy(1e-4f);
+                if (fx.Finished) break;
+                bool held = At() < 0;
+                int n = 0;
+                while (At() < 0 && n++ < 240 && !fx.Finished) fx.StepBy(1f / 60);
+                if (At() < 0) break;
+                seen |= first == 0 ? 1 : 2;
+                if (!held) fails.Add($"{em.Mesh.Name} after {first} steps: the base map set from outside is gone before the flipbook's next frame");
+                break;
+            }
+            RemoveChild(fx); fx.QueueFree();
+        }
+        return seen;
     }
 
     /// <summary>The effect at three times beside its copy with the frames' own textures: the largest difference of a pixel's
