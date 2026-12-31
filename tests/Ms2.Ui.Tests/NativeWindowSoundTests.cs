@@ -112,6 +112,11 @@ public class NativeWindowSoundTests
         [nameof(MailNoteWindow)] = new[] { "None", "Body", "Bar", "Ground", "Item" },
         [nameof(WorldMapWindow)] = new[] { "None", "Body", "Panel", "DragBar", "Map", "ListTrack", "Search", "Tickets", "Locate", "Attack", "MissionPanel", "RewardSlot" },
         [nameof(PetSystemWindow)] = new[] { "None", "Body", "Bar", "Track", "Pet", "TalentIcon", "Slot", "Cell", "Card", "Food", "Put", "Target", "Result" },
+        [nameof(ItemTreasureMapWindow)] = new[] { "None", "Body", "Bar", "Track", "Shown", "Item" },
+        [nameof(GambleWindow)] = new[] { "None", "Body", "Bar", "Item" },
+        [nameof(ChangeJobWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(CartoonWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(JobChangeWindow)] = new[] { "None", "Body", "Bar", "Skill" },
         [nameof(ItemLockWindow)] = new[] { "None", "Body", "Bar", "Slot" },
         [nameof(SystemShopWindow)] = new[] { "None", "Body", "Bar", "Icon", "Bait" },
         [nameof(ArenaWindow)] = new[] { "None", "Body", "Bar", "Reward" },
@@ -328,8 +333,8 @@ public class NativeWindowSoundRowTests
         var packs = TestData.Packs(d);
         var bank = new SoundLibrary(soundDir, DataSets.VoiceLanguage(soundDir));
         var table = SystemSoundTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/systemsound.xml")));
-        var names = NativeWindowSoundTests.Windows().Select(NativeWindowSoundTests.SoundsOf)
-            .Where(s => s != null).SelectMany(s => s.Names).Distinct().ToList();
+        var names = new[] { Ms2.Ui.Hud.GambleFilm.Sound }.Concat(NativeWindowSoundTests.Windows().Select(NativeWindowSoundTests.SoundsOf)
+            .Where(s => s != null).SelectMany(s => s.Names)).Distinct().ToList();
         Assert.That(names, Does.Contain(UiSound.ButtonClick));
         var missing = from n in names from gender in new[] { 0, 1 }
                       let path = table.Resolve(n, gender, 1)

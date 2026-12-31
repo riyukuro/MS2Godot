@@ -105,6 +105,57 @@ public sealed class FameBannerBehaviour : FieldShowBehaviour
     public override string Wander(Random r) => Pick(r, "over banner", "click banner", "server done", "server many", "server leaves", "server enters");
 }
 
+/// <summary>The effect of a new job rank.</summary>
+public sealed class JobEffectBehaviour : FieldShowBehaviour
+{
+    static readonly MethodInfo show = typeof(HudScene).GetMethod("ShowChangeJobEffect", Private);
+
+    protected override string MovieField => "changeJobEffectMovie";
+    protected override UiController Shows => Field<ChangeJobEffectController>("changeJobEffect");
+    public override IEnumerable<object> Askers => Shows is { } shows ? [shows] : [];
+    /// <summary>It is only there while it plays: after it, what the next one would be.</summary>
+    public override bool Drawn => Shows is { } shows ? shows.PartHost != null : !Settings.OriginalInventory;
+    public override ICollection<string> Ignored => new[] { "SubJob", "TickMs" };
+
+    /// <summary>Each one has a controller of its own, which begins by the PC's clock.</summary>
+    void Rank(int job)
+    {
+        show.Invoke(Hud, new object[] { job });
+        FrameClock.Give(Shows);
+        (Shows as ChangeJobEffectController)?.Native?.Step(seen: false);
+    }
+    public override async Task Prepare()
+    {
+        await base.Prepare();
+        Rank(101);
+    }
+
+    public override void Open() => Rank(101);
+    public override void CloseAtOnce() => Call("DropChangeJobEffect");
+
+    public override void Server(string what)
+    {
+        if (what.StartsWith("rank ")) Rank(int.Parse(what[5..]));
+        else base.Server(what);
+    }
+
+    public override Rect2 Area => new(-420, -200, 840, 420);
+    /// <summary>It moves from its first frame to its last, so a picture taken here says nothing. notice_look compares every frame.</summary>
+    public override IEnumerable<WindowPart> Parts => [new("banner", -1, Area, Runs: true)];
+    public override IEnumerable<(string, string)> State()
+    {
+        yield return ("shown", (Dialog != null).ToString());
+    }
+
+    public override string[] Script => new[]
+    {
+        "over banner; click banner; out; server rank 301",
+        "server rank 501; server rank 1101; reopen",
+    };
+
+    public override string Wander(Random r) => Pick(r, "over banner", "click banner", "server rank 101", "server rank 301", "server rank 901");
+}
+
 /// <summary>What introduces a round and shows its result.</summary>
 public sealed class IntroduceBehaviour : FieldShowBehaviour
 {

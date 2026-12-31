@@ -107,6 +107,11 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, FishingBookCanvas.Movie, FishingBookCanvas.Ask, typeof(FishingBookCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, PetSystemCanvas.Movie, PetSystemCanvas.Ask, typeof(PetSystemCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, ItemLockCanvas.Movie, ItemLockCanvas.Ask, typeof(ItemLockCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, ItemTreasureMapCanvas.Movie, ItemTreasureMapCanvas.Ask, typeof(ItemTreasureMapCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, JobChangeCanvas.Movie, JobChangeCanvas.Ask, typeof(JobChangeCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, GambleArt.Movie, GambleCanvas.Ask, typeof(GambleArt), typeof(GambleCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, ChangeJobCanvas.Movie, static p => { ChangeJobCanvas.Ask(p); ChangeJobCanvas.EveryJob(p); }, typeof(ChangeJobCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, CartoonCanvas.Movie, CartoonCanvas.Ask, typeof(CartoonCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, PlayInstrumentCanvas.Movie, PlayInstrumentCanvas.Ask, typeof(PlayInstrumentCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, SystemShopCanvas.Movie, SystemShopCanvas.Ask, typeof(SystemShopCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, FloatGameCanvas.Movie, FloatGameCanvas.Ask, typeof(FloatGameCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
@@ -198,6 +203,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, GlobalPortalCanvas.Movie, GlobalPortalCanvas.Ask, typeof(GlobalPortalCanvas));
         Walk(set, assets, GamePadMenuCanvas.Movie, GamePadMenuCanvas.Ask, typeof(GamePadMenuCanvas));
         Walk(set, assets, FameNotifyCanvas.Movie, FameNotifyCanvas.Ask, typeof(FameNotifyCanvas));
+        Walk(set, assets, ChangeJobEffectCanvas.Movie, ChangeJobEffectCanvas.Ask, typeof(ChangeJobEffectCanvas));
         Walk(set, assets, EventIntroduceCanvas.Movie, EventIntroduceCanvas.Ask, typeof(EventIntroduceCanvas), typeof(CountDigit));
         Walk(set, assets, MassiveEventCanvas.Movie, MassiveEventCanvas.Ask, typeof(MassiveEventCanvas), typeof(CountDigit), typeof(RoundRow));
         Walk(set, assets, MinimapCanvas.Movie, MinimapCanvas.Ask, typeof(MinimapCanvas));

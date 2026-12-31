@@ -172,7 +172,7 @@ public partial class NoticeLookDriver : Node
     /// <summary>The cases whose cost is taken: one of every kind of notice, and one line of each of the busy ways.</summary>
     /// <summary>What moves as long as it stands there, in the movie as well: the light and the bubble of an offer, the search for a dungeon.</summary>
     static readonly string[] Endless = ["offers", "top-all"];
-    static readonly string[] Timed = ["warning", "news", "interact", "letter", "warnings", "announcement", "ticker", "caption", "offers", "note-whisper", "toast-item", "toast-fish", "tab-open", "top-still", "top-all", "portal", "pad-menu", "fame-taken", "intro-round", "mass-win", "mass-steps", "mass-notice"];
+    static readonly string[] Timed = ["warning", "news", "interact", "letter", "warnings", "announcement", "ticker", "caption", "offers", "note-whisper", "toast-item", "toast-fish", "tab-open", "top-still", "top-all", "portal", "pad-menu", "fame-taken", "rank-301", "intro-round", "mass-win", "mass-steps", "mass-notice"];
 
     /// <summary>What a notice costs the main thread from its first frame on, and what the part costs when nothing shows any more. Every
     /// round is the same frames again and a frame counts with its fastest round, so other programs on the machine do not count.</summary>
@@ -748,6 +748,7 @@ public partial class NoticeLookDriver : Node
         await Entrance(how, all);
         await PadMenu(how, all);
         await Fame(how, all);
+        await JobRank(how, all);
         await Introduced(how, all);
         await MassEvent(how, all);
         await ChapterPage(how, all);

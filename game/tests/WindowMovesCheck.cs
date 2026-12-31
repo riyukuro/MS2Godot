@@ -183,7 +183,12 @@ public partial class WindowMovesDriver : Node
                          && !x.Name.EndsWith("Shot", StringComparison.Ordinal) && !DialogCloseAllDriver.NotWindows.Contains(x.Name))
                      .OrderBy(x => x.Name, StringComparer.Ordinal))
             yield return (x.Name, () => x.Invoke(hud, null));
+        // what an item or the server opens
+        var tables = (UiModel)typeof(HudScene).GetField("hudModel", Any)!.GetValue(hud);
+        if (tables.Tables.StoryBooks.Ids.Order().FirstOrDefault() is var book and not 0) yield return ("StoryBook", () => Call("StoryBookPacket", book));
+        yield return ("ChangeJob", () => Call("ShowChangeJob", Call("NewChangeJob")));
         yield return ("OpenGameOption", () => typeof(HudScene).GetMethod("OpenGameOption", Any)!.Invoke(hud, new object[] { 0 }));
+        object Call(string method, params object[] args) => typeof(HudScene).GetMethod(method, Any)!.Invoke(hud, args);
     }
 
     async Task Run()

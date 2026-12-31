@@ -82,6 +82,10 @@ public partial class WindowBehaviourDriver : Node
         ["pets"] = () => new PetBehaviour(),
         ["other_pet"] = () => new OtherPetBehaviour(),
         ["item_lock"] = () => new LockBehaviour(),
+        ["treasure"] = () => new TreasureBehaviour(),
+        ["job_change"] = () => new JobChangeBehaviour(),
+        ["gamble"] = () => new GambleBehaviour(),
+        ["change_job"] = () => new ChangeJobBehaviour(), ["cartoon"] = () => new CartoonBehaviour(),
         ["instrument"] = () => new InstrumentBehaviour(),
         ["play_helper"] = () => new PlayHelpBehaviour(),
         ["arena"] = () => new ArenaBehaviour(),
@@ -95,6 +99,7 @@ public partial class WindowBehaviourDriver : Node
         ["entrance"] = () => new EntranceBehaviour(),
         ["pad_menu"] = () => new PadMenuBehaviour(),
         ["fame_banner"] = () => new FameBannerBehaviour(),
+        ["job_effect"] = () => new JobEffectBehaviour(),
         ["introduce"] = () => new IntroduceBehaviour(),
         ["mass_event"] = () => new MassEventBehaviour(),
         ["premium_club"] = () => new VipBehaviour(),
@@ -255,7 +260,7 @@ public partial class WindowBehaviourDriver : Node
         for (int i = 0; i < walks; i++)
         {
             var random = new Random(seed + i);
-            await Compare(Enumerable.Range(0, length).Select(_ => window.Wander(random)).ToList(), $"walk {seed + i}", true);
+            await Compare(Enumerable.Range(0, length).SelectMany(_ => Steps(window.Wander(random))).Take(length).ToList(), $"walk {seed + i}", true);
         }
         foreach (var (reason, n) in wantedSeen) Say($"wanted, {n} times: {reason}");
         Say($"{found.Count} different kinds of difference");
@@ -836,6 +841,7 @@ public partial class WindowBehaviourDriver : Node
                 foreach (char ch in rest) { var key = (Key)char.ToUpperInvariant(ch); await Press(key, true, ch); await Press(key, false); }
                 break;
             case "key": var k = Enum.Parse<Key>(rest); await Press(k, true); await Press(k, false); break;
+            case "wait": await Frames((int)(60 * double.Parse(rest, System.Globalization.CultureInfo.InvariantCulture))); break;
             case "server": window.Server(rest); await Frames(1); break;
             default: throw new ArgumentException("no step " + step);
         }

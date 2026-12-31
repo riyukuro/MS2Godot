@@ -73,6 +73,7 @@ public partial class HudScene
         PrepareSidePopupArt();
         GlobalPortalArt.Prepare(assets);
         FameNotifyArt.Prepare(assets);
+        ChangeJobEffectArt.Prepare(assets);
         EventIntroduceArt.Prepare(assets);
         MassiveEventArt.Prepare(assets);
         PrepareChapterBookArt();

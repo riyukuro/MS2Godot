@@ -73,7 +73,7 @@ public class NativeArtSiteTests
         "OpenBoxArt.Ask", "PetCards.Ask", "PetCards.AskCards",
         "AchieveCanvas.Ask", "DailyMissionCanvas.Ask", "AdventureLevelCanvas.Ask", "CharacterAbilityCanvas.Ask", "MasteryCanvas.Ask",
         "LevelUpGuideCanvas.Ask", "LearningQuestCanvas.Ask", "LevelUpPackageCanvas.Ask", "GameDictionaryCanvas.Ask", "FishingBookCanvas.Ask",
-        "PetSystemCanvas.Ask", "ItemLockCanvas.Ask", "PlayInstrumentCanvas.Ask", "SystemShopCanvas.Ask",
+        "PetSystemCanvas.Ask", "ItemLockCanvas.Ask", "ItemTreasureMapCanvas.Ask", "JobChangeCanvas.Ask", "GambleCanvas.Ask", "GambleArt.Ask", "ChangeJobCanvas.Ask", "CartoonCanvas.Ask", "PlayInstrumentCanvas.Ask", "SystemShopCanvas.Ask",
         "ArenaCanvas.Ask", "RankDuelCanvas.Ask", "DuelResultCanvas.Ask", "WatchCanvas.Ask", "SurvivalLobbyCanvas.Ask", "SurvivalResultCanvas.Ask",
         "AttendGiftCanvas.Ask", "ClubCanvas.Ask", "AllianceQuestCanvas.Ask", "MenuIcon.Ask", "CountDigit.Ask", "Rounds.Ask",
         "HomeInfoCanvas.Ask", "HomeMenuCanvas.Ask", "HousingPointCanvas.Ask", "ConstructHelpCanvas.Ask", "CubePaletteCanvas.Ask", "CubeBillCanvas.Ask",

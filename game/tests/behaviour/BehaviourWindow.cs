@@ -82,7 +82,7 @@ public abstract class BehaviourWindow
 
     /// <summary>The steps that are always played, one list for each open.</summary>
     public abstract string[] Script { get; }
-    /// <summary>A step of a random walk.</summary>
+    /// <summary>The next step of a random walk, or a few that belong together, "a; b".</summary>
     public abstract string Wander(Random random);
 
     protected static string Pick(Random r, params string[] of) => of[r.Next(of.Length)];

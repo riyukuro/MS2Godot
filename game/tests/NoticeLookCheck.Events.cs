@@ -127,6 +127,38 @@ public partial class NoticeLookDriver
         Ms2.Ui.GameTables hudModelTables() => ((Ms2.Ui.UiModel)Get(hud, "hudModel")).Tables;
     }
 
+    /// <summary>The effect of a new job rank: every job's symbol, and one of them all the way.</summary>
+    async Task JobRank(string how, bool all)
+    {
+        var show = hud.GetType().GetMethod("ShowChangeJobEffect", Private);
+        var drop = hud.GetType().GetMethod("DropChangeJobEffect", Private);
+        ChangeJobEffectController C() => (ChangeJobEffectController)Get(hud, "changeJobEffect");
+        var part = new Part("job rank effect", "changeJobEffectMovie", "ShowChangeJobEffectForm", () => C()?.PartHost != null, () => C()?.Native?.Step(), () => drop.Invoke(hud, null), Late: true);
+        Action<int> Rank(int job) => Once(() =>
+        {
+            show.Invoke(hud, [job]);
+            C().TickMs = () => (uint)tick;
+            C().Native?.Step(false);      // it began by the other clock
+            Own(part);
+        });
+        hud.SetProcess(false);
+        await Case(part, "rank-301" + how, Rank(301), all ? [2, 6, 10, 14, 17, 18, 19, 20, 21, 22, 26, 30, 36, 42, 50, 60, 80, 100, 140, 170, 200, 220, 240, 260, 280, 290, 294, 296, 299] : [60, 200]);
+        if (all) foreach (int job in new[] { 101, 201, 401, 501, 601, 701, 801, 901, 1001 }) await Case(part, $"rank-{job}", Rank(job), 36, 200);
+        if (all && Asked("rank-1101"))
+        {
+            // the movie does not find the last job's sign and shows the first job's
+            Fresh(part, false);
+            await Frames(1);
+            Rank(1101)(0);
+            Step(part, 36);
+            (await Drawn(part)).Dispose();
+            var canvas = DialogOf(part).FindChildren("*", "Node2D", true, false).OfType<Ms2Godot.Ui.Native.ChangeJobEffectCanvas>().FirstOrDefault();
+            if (canvas == null) Fail("rank-1101: the effect is not drawn by the new window");
+            else if (canvas.WithoutSign is { } clips) Fail($"rank-1101: the job's own sign is not shown by {clips}");
+        }
+        hud.SetProcess(true);
+    }
+
     /// <summary>What introduces a round and shows its result.</summary>
     async Task Introduced(string how, bool all)
     {

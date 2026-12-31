@@ -97,6 +97,7 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
         (player.StageW, player.StageH) = opensOn;
         player.Translate = k => Words.GetValueOrDefault(k.TrimStart('$'), k.TrimStart('$'));
         host = new UiHost(player, controller, model);
+        if (Folder != null) (host.Folder, host.ClientStageW, host.ClientStageH) = (Folder, opensOn.Item1, opensOn.Item2);
         Assert.That(host.Load(), Is.True, "it opens");
         for (int i = 0; i < 5; i++) player.Tick();
         var (h, p) = (PcHost, pageHost);
@@ -107,6 +108,8 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
     /// <summary>The words of the texts that are not shown by their name.</summary>
     public readonly Dictionary<string, string> Words = new();
     (double, double) opensOn = (1920, 1080);
+    /// <summary>Where the windows of the next openings keep their places; null for none.</summary>
+    public ICharacterFolder Folder;
 
     /// <summary>The open window in its other form, as the hud replaces it.</summary>
     public void Switch(bool phone, Action before = null)
@@ -146,7 +149,7 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
     }
 
     /// <summary>A stage of another size, as the player resizes the client or picks another interface size.</summary>
-    void Stage(double w, double h)
+    public void Stage(double w, double h)
     {
         var (ow, oh) = (player.StageW, player.StageH);
         (player.StageW, player.StageH) = (w, h);
@@ -317,6 +320,7 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
                         foreach (var p in a.Parts) if (p.Tap != null && p.Box.W > 0) Assert.That(Overlap(p.Box, over.Box), Is.False, $"{when}: {over.Name} lies over {p.Name} in {a.Name}");
             if (a.List is not { Parts.Count: > 0 } list) continue;
             NoneHides(list.Parts, "the list of " + a.Name, when);
+            Assert.That(list.Parts.GroupBy(p => (p.Name, p.Box)).Where(same => same.Count() > 1).Select(same => same.Key.Name), Is.Empty, $"{when}: twice in the list of {a.Name}");
             foreach (var p in list.Parts) Assert.That(p.Box.X >= 0 && p.Box.Right <= list.View.W, Is.True, $"{when}: {p.Name} in the list of {a.Name}");
             foreach (var p in a.Parts) if (p.Tap != null && p.Box.W > 0) Assert.That(Overlap(p.Box, list.View), Is.False, $"{when}: {p.Name} over the list of {a.Name}");
         }

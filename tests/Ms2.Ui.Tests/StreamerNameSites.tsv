@@ -177,6 +177,7 @@ src/Ms2.Ui/Hud/FishingBookController.cs	d.Name	-	game data
 src/Ms2.Ui/Hud/FittingDollDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/FittingDollDialogController.cs	owner ? 1 : 0	1	not drawn: the owner mark
 src/Ms2.Ui/Hud/GambleDialogController.cs	name	-	game data
+src/Ms2.Ui/Hud/GambleDialogController.cs	results[i].Name	-	game data
 src/Ms2.Ui/Hud/GameDictionaryController.cs	e.Name	-	game data
 src/Ms2.Ui/Hud/GameMenuController.cs	name	-	game data
 src/Ms2.Ui/Hud/GameMenuController.cs	node.Target	-	game data
@@ -410,6 +411,12 @@ src/Ms2.Ui/Hud/PhoneHouseWindow.cs	"count " + name	-	game data
 src/Ms2.Ui/Hud/PhoneHouseWindow.cs	"helper " + name	1	masked before: the controller gives the window the shown name and finds the real one for the request
 src/Ms2.Ui/Hud/PhoneHouseWindow.cs	"name " + name	-	game data
 src/Ms2.Ui/Hud/PhoneHouseWindow.cs	name	4	masked before: a helper's name is the shown one, the controller finds the real one for the request; the other places are names of drawn parts and of a blueprint
+src/Ms2.Ui/Hud/PhoneCartoonWindow.cs	name + " " + Id(n)	1	not a name: what a line of the text is called
+src/Ms2.Ui/Hud/PhoneChangeJobWindow.cs	s.Name	-	game data
+src/Ms2.Ui/Hud/PhoneChangeJobWindow.cs	View.Name	-	game data
+src/Ms2.Ui/Hud/PhoneChangeJobWindow.cs	name + " " + Id(n++)	1	not a name: what a line of the text is called
+src/Ms2.Ui/Hud/PhoneJobChangeWindow.cs	name	2	not a name: the height of the name's text
+src/Ms2.Ui/Hud/PhoneJobChangeWindow.cs	s.Name	-	game data
 src/Ms2.Ui/Hud/PhoneLearningQuestWindow.cs	"title " + name	-	game data
 src/Ms2.Ui/Hud/PhoneLevelUpGuideWindow.cs	name	-	game data
 src/Ms2.Ui/Hud/PhoneMailSendWindow.cs	name + " label"	1	not a name: the label of a field
@@ -454,6 +461,7 @@ src/Ms2.Ui/Hud/PhoneSurvivalLobbyWindow.cs	(string)name	-	game data
 src/Ms2.Ui/Hud/PhoneSurvivalResultWindow.cs	name	1	not a name of a player: the name of a drawn part
 src/Ms2.Ui/Hud/PhoneSurvivalResultWindow.cs	name + " head"	1	not a name of a player: the name of a drawn part
 src/Ms2.Ui/Hud/PhoneSystemMenuWindow.cs	name	-	game data
+src/Ms2.Ui/Hud/PhoneTreasureMapWindow.cs	name	3	not a name: the height of the name's text
 src/Ms2.Ui/Hud/PhoneUpgradeWindow.cs	p.Name	-	game data
 src/Ms2.Ui/Hud/PhoneScrollWindow.cs	change.Name	-	game data
 src/Ms2.Ui/Hud/PhoneScrollWindow.cs	Head(made.Name, made.Binding)	-	game data

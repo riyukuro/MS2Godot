@@ -602,7 +602,7 @@ public abstract class UiController
     public virtual bool CoversStage => false;
 
     /// <summary>ASDisplayObject::SetPositionFloat (asdisplayobject.cpp:195) of m_30.</summary>
-    void SetPosition(float x, float y) { if (CoversStage) (x, y) = (0, 0); Host.Set(Host.Entity, "x", (double)x); Host.Set(Host.Entity, "y", (double)y); }
+    protected void SetPosition(float x, float y) { if (CoversStage) (x, y) = (0, 0); Host.Set(Host.Entity, "x", (double)x); Host.Set(Host.Entity, "y", (double)y); }
 
     /// <summary>The opening motion runs: the movie keeps its tween in a private slot, a window drawn natively in a public one.</summary>
     bool Opening => closeState == 0 && (!Rt.IsNullish(GetTweenSlot(Host.Entity, ref mainSlotCache, "m_openTween"))
@@ -748,6 +748,10 @@ public abstract class UiController
     /// an edge they stand at stays theirs, and a part that was never moved stands where it stands by itself, whatever stage its file
     /// is from.</summary>
     protected virtual bool KeepsGivenPlace => false;
+
+    /// <summary>Ours, for a window whose movie does not stand in the middle by itself: every close writes the place (vfunc_4), also of a window
+    /// nobody has dragged, and the one drawn natively would open where the movie rested. Only a place the player gave it counts.</summary>
+    protected virtual bool KeepsMovedPlace => false;
 
     /// <summary>Earlier versions let the player move the part and wrote its place without the mark that says so. Without this a file that
     /// has no mark is one of a part that could not be moved.</summary>
@@ -993,6 +997,12 @@ public abstract class UiController
         if (HasDragBar && Host.Entity != null)
         {
             s.Get("transform", "editAlign", ref EditAlign);
+            if (EditAlign == 0 && KeepsMovedPlace)
+            {
+                placedFromFile = false;
+                LoadSettings(s);
+                return;
+            }
             FitTo(Host.ClientStageW, Host.ClientStageH);
             var (x, y, rateOver1) = DialogTransform.Read(s, Host.ClientStageW, Host.ClientStageH);
             if (rateOver1) realign = true;

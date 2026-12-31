@@ -110,6 +110,8 @@ public abstract class ProgressCase
     public virtual bool AsksWhenMade(object sent) => false;
     /// <summary>The window opens as its last walk left it, so the compared walks need others before them.</summary>
     public virtual bool Remembers => true;
+    /// <summary>How long the movie takes, taking the window over, until it shows what stood there.</summary>
+    public virtual double Settles => 1.2;
     /// <summary>How far the original's own place takes the window's frame past the right edge of the screen.</summary>
     public virtual float PastRight => 0;
     /// <summary>Where the mouse rests beside the window, as parts of the screen, when the lower right corner shows a tooltip over it.</summary>
@@ -120,6 +122,9 @@ public abstract class ProgressCase
     public virtual bool EscapeCloses => true;
     /// <summary>Where the window's left upper corner lies in the movie, if that is as large as the whole stage.</summary>
     public virtual Vector2 MovieCorner => Vector2.Zero;
+    /// <summary>On this screen the movie runs over the edge where the own window is made smaller, so the two are not the same picture.</summary>
+    public virtual bool MovieRunsOut => false;
+
     /// <summary>It opens in the middle by what it shows. The movie counts parts it hides, and opens beside it.</summary>
     public virtual bool OwnMiddle => false;
     /// <summary>The window's box reaches over the edge of the screen, as the original's does: what it shows is inside.</summary>
@@ -156,6 +161,10 @@ public partial class ProgressDriver : Node
         "pets" => new PetCase(),
         "otherpet" => new OtherPetCase(),
         "lock" => new LockCase(),
+        "treasure" => new TreasureCase(),
+        "jobchange" => new JobChangeCase(),
+        "gamble" => new GambleCase(),
+        "changejob" => new ChangeJobCase(), "cartoon" => new CartoonCase(),
         "instrument" => new InstrumentCase(),
         "playhelp" => new PlayHelpCase(),
         "watch" => new WatchCase(),
@@ -221,7 +230,7 @@ public partial class ProgressDriver : Node
     public Node Canvas => Movie?.View?.Native as Node;
     public PlacedWindow Window => (Movie?.View?.Native as PlacedCanvas)?.Drawn;
     public PhoneWindow Page => (Movie?.View?.Native as PhonePageCanvas)?.Page;
-    bool Original => Movie?.View != null && Movie.View.Native == null;
+    public bool Original => Movie?.View != null && Movie.View.Native == null;
 
     // ---- the mouse, the finger and the keys
 
@@ -922,10 +931,11 @@ public partial class ProgressDriver : Node
         }
     }
 
-    (double X, double Y)? movieStood;
+    readonly Dictionary<int, (double X, double Y)> movieStood = new();
     /// <summary>A window that opens in the middle where its movie does not (<see cref="ProgressCase.OwnMiddle"/>) is put where the movie stood, to be compared with it,
     /// after a look whether it really is in the middle. Every other window has to open where its movie does.</summary>
-    void StandAsTheMovie(bool original)
+    /// <param name="kind">Which of several shapes the window has, each with a place of its own.</param>
+    public void StandAsTheMovie(bool original, int kind = 0)
     {
         if (!it.OwnMiddle || ProgressWindowCheck.Phone || Controller?.Host?.Entity is not AsDisplayObject e) return;
         if (!original && Window != null)
@@ -933,8 +943,8 @@ public partial class ProgressDriver : Node
             Vector2 middle = (At(0, 0) + At(Covered.X, Covered.Y)) / 2, screen = GetViewport().GetVisibleRect().Size / 2;
             Check((middle - screen).Abs() is { X: <= 2, Y: <= 2 }, $"the window's middle is at {middle}, the screen's at {screen}");
         }
-        if (original) movieStood = (e.x, e.y);
-        else if (movieStood is var (x, y)) { Controller.Host.Set(e, "x", x); Controller.Host.Set(e, "y", y); }
+        if (original) movieStood[kind] = (e.x + it.MovieCorner.X * e.scaleX, e.y + it.MovieCorner.Y * e.scaleY);
+        else if (movieStood.TryGetValue(kind, out var at)) { Controller.Host.Set(e, "x", at.X); Controller.Host.Set(e, "y", at.Y); }
     }
 
     /// <summary>Some more pictures of the same state.</summary>
@@ -958,7 +968,7 @@ public partial class ProgressDriver : Node
         {
             Settings.OriginalInventory = original;
             Call("ShowNativeParts");
-            await Seconds(1.2);
+            await Seconds(it.Settles);
             await Made();
             Check(IsOpen && Original == original, "the option changes the open window at once");
             Sent.RemoveAll(it.AsksWhenMade);
@@ -980,7 +990,7 @@ public partial class ProgressDriver : Node
             }
         }
         double Size(Ms2.Avm2.AsObject e, string side) => Math.Round(Ms2.Avm2.Rt.ToNumber(Controller.Host.Get(e, side)), 2);
-        if (Window != null && !ProgressWindowCheck.Phone)
+        if (Window != null && !ProgressWindowCheck.Phone && !it.MovieRunsOut)
         {
             var later = await Later(8);
             Alike(movie, last, [], later, "the open window", it.EarlyBreaks, it.OwnParts);

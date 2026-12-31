@@ -160,6 +160,8 @@ public partial class PhoneWindows
     {
         if (talkBehind == null || Gone(talkBehind) || front == null || Gone(front) || front == talkBehind || !MessageBoxQueue.IsIdle) return false;
         var c = front.Host.Controller;
+        // the talk waits for what the box says: it cannot go without the talk
+        if (c is GambleDialogController) return c.EscapeKey();
         if (!c.EscapeKey()) c.Close();
         return true;
     }

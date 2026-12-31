@@ -220,7 +220,7 @@ public sealed class PhoneMeasure
         Areas(areas.Where(a => a != window.Bar && !a.Popup && a != window.Note).ToList());
         TitleBar(areas);
         if (!under) Frames();
-        if (Texts == 0 || Buttons == 0 && !under) Faults.Add("window: nothing to measure");
+        if ((Texts == 0 || Buttons == 0 && !under) && window is not Ms2.Ui.Hud.PhoneGambleWindow { Popup.Hidden: true }) Faults.Add("window: nothing to measure");
     }
 
     /// <summary>The room of one text or picture of a part: it ends where the next one above or below begins, of the part or of the
@@ -320,6 +320,8 @@ public sealed class PhoneMeasure
             if (i.Name == PhoneIcon.Fill && i.Box.H < m.Gap / 2 && p.Texts.Any(t => Math.Abs(t.Y - i.Box.Y - i.Box.H / 2.0) <= i.Box.H)) continue;
             // the pictures of a keyboard touch and cover each other: where one of them ends cannot be seen
             if (window is Ms2.Ui.Hud.PhoneInstrumentWindow && p.Kind == PhoneKind.Picture && a.Parts.Any(q => q != p && q.Kind == PhoneKind.Picture && q.Icons.Any(o => !Common(o.Box, i.Box.Less(-m.Gap)).Empty))) continue;
+            // what a job is good at lies half clear on the diagram's own lines: they show through where it ends
+            if (window is Ms2.Ui.Hud.PhoneJobChangeWindow && p.Name == "shape") continue;
             Pictures++;
             // what a fill stands in - a slot's frame, a chosen card's ring - may be a few pixels away
             // a card's own line is not of the mark in its corner
@@ -349,6 +351,16 @@ public sealed class PhoneMeasure
             }
             else if (Expected(Far) is not { } e)
                 Fault(a, NameOf(p), $"nothing is seen of its picture {i.Name} on this ground");
+            // the shape on a job's diagram reaches over the ends of its lines: they are whole, and nothing goes past the shape's own box
+            else if (window is Ms2.Ui.Hud.PhoneJobChangeWindow && p.Name == "axes")
+            {
+                var most = at;
+                foreach (var q in a.Parts)
+                    if (q.Name == "shape") most = new PhoneRect(Math.Min(most.X, q.Box.X), Math.Min(most.Y, q.Box.Y), Math.Max(most.Right, q.Box.Right) - Math.Min(most.X, q.Box.X), Math.Max(most.Bottom, q.Box.Bottom) - Math.Min(most.Y, q.Box.Y));
+                if (d.X > at.X + e.Position.X + Off || d.Y > at.Y + e.Position.Y + Off || d.Right < at.X + e.End.X - Off || d.Bottom < at.Y + e.End.Y - Off
+                    || d.X < most.X - Off || d.Y < most.Y - Off || d.Right > most.Right + Off || d.Bottom > most.Bottom + Off)
+                    Fault(a, NameOf(p), $"its lines are drawn at {d}, not at ({at.X + e.Position.X}, {at.Y + e.Position.Y}, {at.X + e.End.X}, {at.Y + e.End.Y})");
+            }
             else if (Beside(d, e) && !(p.Look == PhoneLook.Slot && Fills(d, at)) && !(Drawn(at.X, at.Y, at.Right, at.Bottom, clear, null, faint: true, from: from) is { } fd
                 && Expected(Far / 2) is { } fe && !Beside(fd, fe)))
                 Fault(a, NameOf(p), $"its picture {i.Name} is drawn at {d}, not at ({at.X + e.Position.X}, {at.Y + e.Position.Y}, {at.X + e.End.X}, {at.Y + e.End.Y})");

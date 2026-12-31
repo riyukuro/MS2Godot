@@ -4,6 +4,10 @@
 # Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
+[2027-01-06]
+en: The windows for changing the job, the story book, the gamble box and the treasure map are drawn anew: they stay whole on small screens and have phone pages.
+ko: \uC804\uC9C1 \uCC3D, \uC774\uC57C\uAE30\uCC45, \uBF51\uAE30 \uC0C1\uC790, \uBCF4\uBB3C \uC9C0\uB3C4\uB97C \uC0C8\uB85C \uADF8\uB838\uC2B5\uB2C8\uB2E4. \uC791\uC740 \uD654\uBA74\uC5D0\uC11C\uB3C4 \uC798\uB9AC\uC9C0 \uC54A\uC73C\uBA70, \uD734\uB300\uD3F0\uC6A9 \uD654\uBA74\uC774 \uC788\uC2B5\uB2C8\uB2E4.
+
 [2027-01-05]
 en: Windows: the Update button works from this version on. This one still has to be downloaded by hand.
 ko: Windows: \uC5C5\uB370\uC774\uD2B8 \uBC84\uD2BC\uC740 \uC774 \uBC84\uC804\uBD80\uD130 \uC791\uB3D9\uD569\uB2C8\uB2E4. \uC774\uBC88 \uBC84\uC804\uC740 \uC9C1\uC811 \uB0B4\uB824\uBC1B\uC544\uC57C \uD569\uB2C8\uB2E4.

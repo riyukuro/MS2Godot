@@ -59,16 +59,19 @@ public partial class HudScene
     void OpenCartoon()
     {
         if (GuideRefusesOpen("CartoonDialog")) return;
-        if (cartoonMovie != null) { cartoonMovie.Host.Unload(); cartoonMovie.QueueFree(); cartoonMovie = null; }
+        CloseCartoonMovie();
         var c = cartoon = new CartoonDialogController(CartoonBookState);
-        var m = cartoonMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        c.Unloaded += () =>
-        {
-            m.Host.Unload();
-            m.QueueFree();
-            if (cartoonMovie == m) cartoonMovie = null;
-        };
-        CartoonHost.AddChild(m);
+        c.Unloaded += () => { if (cartoon == c) CloseCartoonMovie(); };
+        CartoonHost.AddChild(cartoonMovie = NewCartoonView());
+    }
+
+    void CloseCartoonMovie()
+    {
+        if (cartoonMovie == null) return;
+        var m = cartoonMovie;
+        cartoonMovie = null;
+        m.Host.Unload();
+        m.QueueFree();
     }
 
     /// <summary>
@@ -86,4 +89,11 @@ public partial class HudScene
         if (!ViewShown(cartoonMovie)) return false;
         return key != CartoonBook.EscKey && cartoon.KeyDown(key);
     }
+
+    /// <summary>For a live check: the open viewer's book and the pages drawn so far, null when closed.</summary>
+    public (int Book, int Page)? StoryBookScripted() => CartoonOpen && cartoon.Host != null ? (CartoonBookState.BookId, CartoonBookState.Page) : null;
+
+    public void StoryBookTurnScripted() { if (CartoonOpen) cartoon.OnCallback(CartoonView.Next, Array.Empty<object>()); }
+
+    public void StoryBookCloseScripted() { if (CartoonOpen) cartoon.Close(); }
 }

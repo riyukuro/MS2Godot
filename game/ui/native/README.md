@@ -217,6 +217,7 @@ character to turn. A window says where its parts are and what a click does. `Rew
 | entrance of a mass event | `NativeGlobalPortal` | `GlobalPortalCanvas` |
 | the pad's menu bar | `NativeGamePadMenu` | `GamePadMenuCanvas` |
 | an alliance's banner | `NativeFameNotify` | `FameNotifyCanvas` |
+| the effect of a new job rank | `NativeChangeJobEffect` | `ChangeJobEffectCanvas` |
 | what introduces a round, and its result | `NativeEventIntroduce` | `EventIntroduceCanvas` |
 | a mass event's banner, count and row of rounds | `NativeMassiveEvent` | `MassiveEventCanvas` |
 
@@ -314,6 +315,11 @@ The windows of the player's progress have no film and no frames to count: a list
 | Emote preview | `SkillPreviewView` | the right button turns the figure, the wheel brings it nearer |
 | Pets | `PetSystemView` | own pets: training, fusion, evolution, talents, album; another player's pet is the first page alone and draws with the same pictures; what uses a pet up asks first |
 | Item lock | `ItemLockView` | locks or unlocks what is put in from the bag, up to the slots of the window |
+| Treasure map | `ItemTreasureMapView` | beside the appraiser's talk: a map is picked, the server names its price, and one press is one appraise until its answer comes |
+| Job preview | `JobChangeView` | beside the talk with a job's instructor: its texts, a running film and its skills to look at |
+| Gamble box | `GambleView` | over the talk's lower part: its film opens on the server's answer, and the talk goes on when what came out is there |
+| Job advancement | `ChangeJobView` | a band over the darkened screen that comes in once with the job's pictures: a running film, skills to look at, and the button that shuts it and begins the quest's talk |
+| Story book | `CartoonView` | the paper of the book's kind with one page or two: a turn is a press, Page Up or Page Down; it stands in the middle by what is drawn |
 | Attendance | `AttendGiftView` | the days of up to three events; early participation asks first, and one press is one request; a new day shows while it is open |
 | Clubs | `ClubView` | the clubs and the members of the chosen one; what a leader has beyond "leave" is off for a member (not there on phones); each deed asks first and is sent once; what others do shows at once |
 | Alliance quests | `AllianceQuestView` | the officer with a line, the fame and the quests by rank; each quest is asked for once until the server answers, tickets and "all" ask first; what is taken, done or rewarded shows at once (the movie shows it at the next opening) |

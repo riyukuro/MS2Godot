@@ -7552,7 +7552,7 @@ public partial class LiveSession
                 }
                 continue;
             }
-            if (step.StartsWith("bag"))      // the bag steps: baggive:N (MS2_LIVE_BAG_ITEM), bagkeep (MS2_LIVE_BAG_KEEP, one item), bagopen, bagclose, bagsort[:id], bagui, bagdrop:N, bagdestroy, bagexpand[:id], baguse:id[:box|yes|notice], bagselect:id[:row|open], bagtip[:shot], bagyes, bagmove:id, bagmerge:id:N, baggemon:id, baggemoff:id[:drag], bagnamecheck:id:name[:used|rename], baggacha:id[:multi], baglullu:id[:multi], bagtreasure:id[:free]
+            if (step.StartsWith("bag"))      // the bag steps: baggive:N (MS2_LIVE_BAG_ITEM), bagkeep (MS2_LIVE_BAG_KEEP, one item), bagopen, bagclose, bagsort[:id], bagui, bagdrop:N, bagdestroy, bagexpand[:id], baguse:id[:box|yes|notice], bagselect:id[:row|open], bagtip[:shot], bagyes, bagmove:id, bagmerge:id:N, baggemon:id, baggemoff:id[:drag], bagnamecheck:id:name[:used|rename], baggacha:id[:multi], baglullu:id[:multi], bagtreasure:id[:free], bagstory:id
             {
                 string arg = step.Contains(':') ? step[(step.IndexOf(':') + 1)..] : "";
                 string name = step.Contains(':') ? step[..step.IndexOf(':')] : step;
@@ -8002,6 +8002,25 @@ public partial class LiveSession
                         hud.TreasureMapCloseScripted();
                         await frames(60);
                         Check($"item {id}: the treasure map dialog closed", hud.TreasureMapScripted() == null);
+                        break;
+                    }
+                    case "bagstory":    // bagstory:<story book item id>: the book given when missing, its slot double clicked, the server's StoryBook answer opens it, a page turned, closed
+                    {
+                        int id = int.Parse(arg);
+                        if (Count(id) == 0) { hud.SubmitChatLine($"/item {id}"); await until(() => Count(id) > 0, 60 * 5); await frames(30); }
+                        long n0 = Count(id);
+                        string slot = hud.BagSlotScripted(id, live.Items.TabOf(id));
+                        GD.Print($"live: combat story book {id} ({slot}, {n0} held): {(hud.BagUseScripted(slot) ? "double clicked" : "no slot")}");
+                        await until(() => hud.StoryBookScripted() != null, 60 * 10); await frames(90);
+                        var first = hud.StoryBookScripted();
+                        Shot($"story_{id}.png");
+                        Check($"story book {id}: the server's answer opens it ({first}), the item kept ({n0} -> {Count(id)})", first is { Book: > 0 } && Count(id) == n0);
+                        hud.StoryBookTurnScripted(); await frames(60);
+                        var second = hud.StoryBookScripted();
+                        Shot($"story_{id}_next.png");
+                        Check($"story book {id}: the next page ({second})", second?.Page > first?.Page);
+                        hud.StoryBookCloseScripted(); await until(() => hud.StoryBookScripted() == null, 60 * 5);
+                        Check($"story book {id}: closed", hud.StoryBookScripted() == null);
                         break;
                     }
                     case "bagnamecheck": // bagnamecheck:<item id>:<name>[:used|rename]: the name change item used, the name sent, the answer's box checked and closed; rename: the confirm's yes, the item used by the server; the name "back" is the login name

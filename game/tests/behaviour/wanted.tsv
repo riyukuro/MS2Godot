@@ -400,3 +400,12 @@ held_limit_break	motion	body	.*	A faint light that beats in both windows, at the
 held_transfer	motion	body	.*	A faint light that beats in both windows, at the limit of what the comparison sees.
 held_system_menu	state	place	.*	The movie counts entries it hides as its height, so it opens above the middle. The native window opens in the middle.
 held_black_market	change	field 1	release|out	The text cursor blinks in the field that has the keys.
+job_change	picture	the rest<=180	.*	The native window shows the sign of the job it is about, does not break the words of the diagram, and sets the stars behind the difficulty's word. The movie shows the beginner's sign for every job.
+job_change	picture	skill \d+<=125	.*	The movie cuts the words under a skill off at the right, and breaks a long name into two lines that lie over them. The native window writes both whole, a long name smaller.
+job_change	change	skill \d+	server job \d+|over .*|out|click .*	When another job comes, the skill under the resting mouse goes dark in the movie until the mouse moves. In the native window it stays lit until the mouse leaves it.
+change_job	state	place	.*	The movie covers the whole stage and moves nothing. The native window is as large as the band that is drawn.
+cartoon	state	place	.*	The movie counts parts it hides as its size and stands to the right, on a small screen with its buttons outside. The native window stands in the middle by what is seen.
+treasure	tooltip	movie|native	server gives	The answer draws the list anew, and the movie explains the map under the resting mouse once more. The native window explains it with the next move.
+treasure	state	tooltip	server gives	The answer draws the list anew, and the movie explains the map under the resting mouse once more. The native window explains it with the next move.
+treasure	picture	shown 0<=100	server gives	The light of the stamp, taken at another moment: the movie's step lasts longer by the tooltip that comes again.
+treasure	state	cursor	press item \d+	The movie's hand closes over an item as if it could be dragged out. Nothing can be dragged out of this window, and its pointer stays the hand.
