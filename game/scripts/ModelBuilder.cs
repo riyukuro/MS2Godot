@@ -642,10 +642,7 @@ public sealed partial class ModelBuilder
         for (int mesh = 0; mesh < md.Meshes.Count; mesh++)
         {
             var m = md.Meshes[mesh];
-            var mi = new MeshInstance3D { Name = MeshNodeName(m), Mesh = SharedMesh(m) };
-            mi.SetMeta(MeshIndexMeta, mesh);
-            // a "NoShadow"-tagged subtree never gets the caster mark (ModelMesh.NoShadow)
-            if (m.NoShadow) mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            var mi = MeshNode(m, mesh);
             SpawnCost.Enter(SpawnCost.Part.Skin);
             var skin = m.Skinned ? SkinOf(md, m) : null;
             SpawnCost.Leave();
@@ -667,20 +664,7 @@ public sealed partial class ModelBuilder
                 mi.Transform = ToGodot(m.Local);
                 skel.AddChild(mi);
             }
-            if (m.Shimmer)
-            {
-                // a shimmer mesh is never drawn as colour (ms2renderlistprocessor.cpp:198, :693): its field_lit SHIMMER
-                // form (ShimmerMesh) draws only on the shimmer layer, where ShimmerPass bends the scene behind it, as for
-                // field entities and effects; its glow map still joins the glow pass (HasGlowTwin)
-                mi.Layers = Field.ShimmerLayer;
-                mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-                ShimmerPass.Watch(mi, mi.GetAabb());
-                AddGlowTwin(mi, m, skin);
-                continue;
-            }
-            // the traced sun leaves out a character's own light (its camera-locked key, in character_lit's traced emission)
-            if (PathTracer.Active && LightForm(m) == 0) mi.Layers |= Field.KeyLitLayer;
-            Attached(mi, m, skel, b => b, this, AddGlowTwin(mi, m, skin));
+            Dress(mi, m, skel, skin);
         }
 
         // the end of a clip that does not loop (a bore, an attack) keeps the track caches: by default the engine throws them away
@@ -692,6 +676,82 @@ public sealed partial class ModelBuilder
         player.RootNode = "..";
         player.AddAnimationLibrary("", new AnimationLibrary());
         return root;
+    }
+
+    /// <summary>A model mesh's node, not yet placed.</summary>
+    MeshInstance3D MeshNode(ModelMesh m, int index)
+    {
+        var mi = new MeshInstance3D { Name = MeshNodeName(m), Mesh = SharedMesh(m) };
+        mi.SetMeta(MeshIndexMeta, index);
+        // a "NoShadow"-tagged subtree never gets the caster mark (ModelMesh.NoShadow)
+        if (m.NoShadow) mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        return mi;
+    }
+
+    /// <summary>A placed mesh's layers, its glow pass twin and what <see cref="Attached"/> gives it.</summary>
+    void Dress(MeshInstance3D mi, ModelMesh m, Skeleton3D skel, Skin skin)
+    {
+        if (m.Shimmer)
+        {
+            // a shimmer mesh is never drawn as colour (ms2renderlistprocessor.cpp:198, :693): its field_lit SHIMMER
+            // form (ShimmerMesh) draws only on the shimmer layer, where ShimmerPass bends the scene behind it, as for
+            // field entities and effects; its glow map still joins the glow pass (HasGlowTwin)
+            mi.Layers = Field.ShimmerLayer;
+            mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            ShimmerPass.Watch(mi, mi.GetAabb());
+            AddGlowTwin(mi, m, skin);
+            return;
+        }
+        // the traced sun leaves out a character's own light (its camera-locked key, in character_lit's traced emission)
+        if (PathTracer.Active && LightForm(m) == 0) mi.Layers |= Field.KeyLitLayer;
+        Attached(mi, m, skel, b => b, this, AddGlowTwin(mi, m, skin));
+    }
+
+    // where each mesh of a model at rest is under the model's root; null for a model with a skinned mesh
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModelData, Transform3D[]> restPlaces = new();
+
+    static Transform3D[] RestPlaces(ModelData md)
+    {
+        if (restPlaces.TryGetValue(md, out var kept)) return kept;
+        Transform3D[] places = null;
+        if (md.Meshes.TrueForAll(static m => !m.Skinned))
+        {
+            var top = new Transform3D(new Basis(Vector3.Right, -Mathf.Pi / 2), Vector3.Zero) * ToGodot(md.RootLocal);
+            Transform3D Bone(int i) => i < 0 ? top : Bone(md.Bones[i].Parent) * ToGodot(md.Bones[i].Rest);
+            places = new Transform3D[md.Meshes.Count];
+            for (int i = 0; i < places.Length; i++) places[i] = Bone(md.Meshes[i].ParentBone) * ToGodot(md.Meshes[i].Local);
+        }
+        restPlaces.Add(md, places);
+        return places;
+    }
+
+    /// <summary>
+    /// A model that never moves by itself (a dropped item: IsStatic, dropitem.cpp:301-327), with the mesh and glow material tables
+    /// of <see cref="Build(ModelData, string, Dictionary{ModelMesh, ArrayMesh}, Dictionary{ModelMesh, Material})"/>: the root with its
+    /// meshes at the places the bones' rests give them, each as Build makes it. No skeleton, no bone attachments and no animation
+    /// player, which nothing would drive. A model with a skinned mesh, whose vertices a skeleton places, is built whole.
+    /// </summary>
+    public Node3D BuildStill(ModelData md, string name, Dictionary<ModelMesh, ArrayMesh> meshes, Dictionary<ModelMesh, Material> glowMats = null)
+    {
+        if (RestPlaces(md) is not { } places) return Build(md, name, meshes, glowMats);
+        var was = buildMeshes;
+        var wasGlow = buildGlowMats;
+        buildMeshes = meshes;
+        buildGlowMats = glowMats;
+        try
+        {
+            var root = new Node3D { Name = name };
+            for (int mesh = 0; mesh < places.Length; mesh++)
+            {
+                var m = md.Meshes[mesh];
+                var mi = MeshNode(m, mesh);
+                mi.Transform = places[mesh];
+                root.AddChild(mi);
+                Dress(mi, m, null, null);
+            }
+            return root;
+        }
+        finally { buildMeshes = was; buildGlowMats = wasGlow; }
     }
 
     /// <param name="skin">false: drop bone data (static placement of a skinned prop, drawn in its bind pose)</param>
