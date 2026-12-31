@@ -52,19 +52,21 @@ public sealed class EmotionTextureAnimation
 
     /// <summary>FUN_141847e30 (@0x141847e30, :218-236): the target and the &lt;texture file control delay loop&gt;
     /// frames; null without a frame (the emotion keeps no texture animation).</summary>
-    public static EmotionTextureAnimation Read(XElement e)
+    public static EmotionTextureAnimation Read(XElement e) => Read(e, new());
+
+    internal static EmotionTextureAnimation Read(XElement e, EmotionParts parts)
     {
-        var target = (string)e.Attribute("target") ?? "";
+        var target = parts.Text((string)e.Attribute("target"));
         var frames = new List<EmotionTextureFrame>();
         int loop = -1;
         foreach (var t in e.Elements("texture"))
         {
-            frames.Add(new EmotionTextureFrame((string)t.Attribute("file") ?? "", (string)t.Attribute("control") ?? "",
+            frames.Add(new EmotionTextureFrame(parts.Text((string)t.Attribute("file")), parts.Text((string)t.Attribute("control")),
                 EmotionTable.Int(t, "delay")));
             if (EmotionTable.Flag(t, "loop")) loop = frames.Count - 1;
         }
         if (frames.Count == 0) return null;
-        return new EmotionTextureAnimation { Target = target.Length != 0 ? target : "FA", LoopFrame = loop, Frames = frames };
+        return parts.Animation(new EmotionTextureAnimation { Target = target.Length != 0 ? target : "FA", LoopFrame = loop, Frames = frames.ToArray() });
     }
 
     /// <summary>
@@ -98,6 +100,32 @@ public sealed class EmotionTextureAnimation
     }
 }
 
+/// <summary>What the emotions of one read have in common, held once: the models show the same few faces, so most names, files
+/// and whole texture animations come again under every emotion that uses them. None of it changes after the read.</summary>
+sealed class EmotionParts
+{
+    readonly Dictionary<string, string> texts = new(StringComparer.Ordinal);
+    readonly Dictionary<(string Target, int Loop, int Count, EmotionTextureFrame First), List<EmotionTextureAnimation>> animations = new();
+
+    /// <summary>The text, "" for none.</summary>
+    public string Text(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        if (texts.TryGetValue(s, out var same)) return same;
+        return texts[s] = s;
+    }
+
+    public EmotionTextureAnimation Animation(EmotionTextureAnimation a)
+    {
+        var key = (a.Target, a.LoopFrame, a.Frames.Count, a.Frames[0]);
+        if (!animations.TryGetValue(key, out var like)) animations[key] = like = new(1);
+        foreach (var b in like)
+            if (b.Frames.SequenceEqual(a.Frames)) return b;
+        like.Add(a);
+        return a;
+    }
+}
+
 /// <summary>
 /// CEmotionData (emotiondata.h, Load @0x1411bccd0, emotiondata.cpp:82-121): one &lt;emotion&gt;: its name, face name,
 /// equiphide and isTool flags, the animations (&lt;anim&gt;, &lt;idleAnim&gt; and up to three &lt;boreAnim&gt; names
@@ -109,35 +137,40 @@ public sealed class EmotionData
     public string FaceName { get; private init; } = "";
     public bool EquipHide { get; private init; }
     public bool IsTool { get; private init; }
-    string[] anims = { "", "", "", "", "" };
+    string[] anims = Array.Empty<string>();
     public EmotionTextureAnimation Texture { get; private init; }
     public IReadOnlyList<string> Effects { get; private init; } = Array.Empty<string>();
 
     /// <summary>GetAnimation (@0x1411bd0c0): 0 anim, 1 idleAnim, 2-4 the bore animations; "" outside 0..4.</summary>
-    public string Animation(int index) => index is >= 0 and < 5 ? anims[index] : "";
+    public string Animation(int index) => (uint)index < (uint)anims.Length ? anims[index] : "";
 
     /// <summary>Load: null when the name is empty or the element is not available (IsElementAvailable).</summary>
-    public static EmotionData Read(PackSet packs, XElement e)
+    public static EmotionData Read(PackSet packs, XElement e) => Read(packs, e, new());
+
+    internal static EmotionData Read(PackSet packs, XElement e, EmotionParts parts)
     {
-        var name = (string)e.Attribute("name") ?? "";
+        var name = parts.Text((string)e.Attribute("name"));
         if (name.Length == 0 || !FeatureElements.IsAvailable(packs, e)) return null;
         var anims = new[] { ChildName(e, "anim"), ChildName(e, "idleAnim"), "", "", "" };
         var bore = ChildName(e, "boreAnim");
         if (bore.Length != 0)
         {
-            var parts = bore.Split(',');
-            for (int i = 0; i < parts.Length && i < 3; i++) anims[2 + i] = parts[i];
+            var names = bore.Split(',');
+            for (int i = 0; i < names.Length && i < 3; i++) anims[2 + i] = names[i];
         }
-        var effects = new List<string>();
-        foreach (var f in e.Elements("effect")) effects.Add((string)f.Attribute("file") ?? "");
+        int used = 5;
+        while (used > 0 && anims[used - 1].Length == 0) used--;   // Animation gives "" for the rest
+        anims = used == 0 ? Array.Empty<string>() : anims[..used];
+        for (int i = 0; i < used; i++) anims[i] = parts.Text(anims[i]);
+        var effects = e.Elements("effect").Select(f => parts.Text((string)f.Attribute("file"))).ToArray();
         return new EmotionData
         {
             Name = name,
-            FaceName = (string)e.Attribute("faceName") ?? "",
+            FaceName = parts.Text((string)e.Attribute("faceName")),
             EquipHide = EmotionTable.Bool(e, "equiphide"),
             IsTool = EmotionTable.Bool(e, "isTool"),
             anims = anims,
-            Texture = e.Element("textureani") is { } t ? EmotionTextureAnimation.Read(t) : null,
+            Texture = e.Element("textureani") is { } t ? EmotionTextureAnimation.Read(t, parts) : null,
             Effects = effects,
         };
     }
@@ -167,11 +200,11 @@ public sealed class EmotionGroup
     /// <summary>Load (@0x1411bd5c0, :167-176): the available &lt;emotion&gt; elements one per name
     /// (<see cref="FeatureElements.Collect(PackSet, XElement, string, string)"/>, FUN_14028faa0), each that loads set
     /// under its name (CAtlMap::SetAt: a later one of the same name in another case wins).</summary>
-    internal static EmotionGroup Read(PackSet packs, XElement root)
+    internal static EmotionGroup Read(PackSet packs, XElement root, EmotionParts parts)
     {
         var map = new Dictionary<string, EmotionData>(StringComparer.OrdinalIgnoreCase);
         foreach (var e in FeatureElements.Collect(packs, root, "emotion", "name"))
-            if (EmotionData.Read(packs, e) is { } d) map[d.Name] = d;
+            if (EmotionData.Read(packs, e, parts) is { } d) map[d.Name] = d;
         return new EmotionGroup(map, "");
     }
 
@@ -200,7 +233,8 @@ public sealed class EmotionTable
     readonly string type;
     // a read of one group keeps no other thread from a group already read
     readonly System.Collections.Concurrent.ConcurrentDictionary<uint, Lazy<EmotionGroup>> groups = new();
-    readonly Lazy<Dictionary<string, EmotionGroup>> common;
+    // the common groups are the same files for both libraries: read once per pack set, by the first that needs one
+    static readonly PackCache<Lazy<Dictionary<string, EmotionGroup>>> commons = new();
 
     /// <summary>The CEmotionManager libraries (@0x1411bf010): "Item" and "Npc".</summary>
     public const string Item = "Item", Npc = "Npc";
@@ -209,7 +243,6 @@ public sealed class EmotionTable
     {
         this.packs = packs;
         this.type = type;
-        common = new(LoadCommon);
     }
 
     /// <summary>The library's file of an id (ReadEmotionGroup: "%s/%08u.xml" under Emotion).</summary>
@@ -236,21 +269,22 @@ public sealed class EmotionTable
             var name = (string)import.Attribute("name") ?? "";
             return CommonGroup(name) is { } c ? EmotionGroup.Import(c, (string)import.Attribute("itemCode") ?? "") : null;
         }
-        return EmotionGroup.Read(packs, root);
+        return EmotionGroup.Read(packs, root, new());
     }
 
     /// <summary>GetCommonGroup (@0x1411beb50): a common group by file name (any case), null when none.</summary>
     public EmotionGroup CommonGroup(string name)
     {
-        return common.Value.TryGetValue(name ?? "", out var g) ? g : null;
+        if (packs == null) return null;
+        return commons.GetValue(packs, static p => new(() => LoadCommon(p))).Value.TryGetValue(name ?? "", out var g) ? g : null;
     }
 
     /// <summary>LoadCommon (@0x1411bdf80, :288-313): every emotion/common/*.xml under its file name; the load stops at
     /// a file that fails to read or has no &lt;ms2&gt; root, keeping those read before it.</summary>
-    Dictionary<string, EmotionGroup> LoadCommon()
+    static Dictionary<string, EmotionGroup> LoadCommon(PackSet packs)
     {
         var map = new Dictionary<string, EmotionGroup>(StringComparer.OrdinalIgnoreCase);
-        if (packs == null) return map;
+        var parts = new EmotionParts();
         foreach (var entry in packs.List("Xml").Where(e => e.StartsWith("emotion/common/", StringComparison.OrdinalIgnoreCase)
                      && e.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) && e.IndexOf('/', 15) < 0).OrderBy(e => e, StringComparer.OrdinalIgnoreCase))
         {
@@ -258,7 +292,7 @@ public sealed class EmotionTable
             try { root = PackXml.Parse(packs.Read("Xml", entry)).Root; }
             catch (System.Xml.XmlException) { break; }
             if (root == null || root.Name != "ms2") break;
-            map[entry.Substring(15, entry.Length - 19)] = EmotionGroup.Read(packs, root);
+            map[entry.Substring(15, entry.Length - 19)] = EmotionGroup.Read(packs, root, parts);
         }
         return map;
     }
