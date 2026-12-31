@@ -103,7 +103,7 @@ public partial class HudScene
             }
             if (mode != 2 || !hudModel.IsFeatureEnabled(0xca)) return;
             int sub = LocalJobs().SubJob;
-            if (ChangeJobs().IsChangeTarget(sub)) ShowChangeJobEffect(sub);
+            if (ChangeJobs().IsChangeTarget(sub)) AskChangeJobEffect(sub);
         };
         Action onSkillPoints = () => gameMenu?.UpdateSkillUpgradeNotify();
         Action onStatPoints = () => gameMenu?.UpdateStatPointNotify();
@@ -119,6 +119,8 @@ public partial class HudScene
             live.SkillPointsChanged -= onSkillPoints;
             live.Me.StatPoints.Changed -= onStatPoints;
             live.Items.Changed -= onBagNew;
+            if (changeJobEffectAsked.Job != 0) ChangeJobEffectArt.EndReads();
+            changeJobEffectAsked = default;
         };
     }
 
@@ -126,6 +128,27 @@ public partial class HudScene
     ChangeJobEffectController changeJobEffect;
     MailPictures changeJobEffectArt;
     MailPictures ChangeJobEffectArt => changeJobEffectArt ??= new(Native.ChangeJobEffectCanvas.Movie, Native.ChangeJobEffectCanvas.Ask);
+
+    /// <summary>The effect that waits for its pictures: its job, 0 for none, and since when.</summary>
+    (int Job, ulong Since) changeJobEffectAsked;
+    /// <summary>The longest it waits, in ms; it shows then and its first frames wait instead.</summary>
+    const ulong ChangeJobEffectWait = 500;
+
+    /// <summary>The player's rank went up. The pages of the effect are large and go with each one that ends, so they are read again
+    /// first, beside the game; the frame that first draws it would stand still for them.</summary>
+    void AskChangeJobEffect(int subJob)
+    {
+        changeJobEffectAsked = (subJob, Time.GetTicksMsec());
+        ShowAskedChangeJobEffect();
+    }
+
+    void ShowAskedChangeJobEffect()
+    {
+        var (job, since) = changeJobEffectAsked;
+        if (job == 0 || !ChangeJobEffectArt.Read(assets) && Time.GetTicksMsec() - since < ChangeJobEffectWait) return;
+        changeJobEffectAsked = default;
+        ShowChangeJobEffect(job);
+    }
 
     /// <summary>UIChangeJobEffect::vfunc_2: the movie loads (again) and plays; its onHide at the last frame hides it.</summary>
     void ShowChangeJobEffect(int subJob)
@@ -181,6 +204,7 @@ public partial class HudScene
     /// <summary>The effect's motion, and its size on a phone, where its line would be too small to read.</summary>
     void TickChangeJobEffect()
     {
+        ShowAskedChangeJobEffect();
         if (changeJobEffect?.Native is not { } part || changeJobEffectMovie is not { Released: false } m) { changeJobEffectFit = default; return; }
         part.Step(ViewShown(m));
         if (part.Frame < 0) return;             // that was its last frame

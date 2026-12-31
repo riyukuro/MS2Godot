@@ -25,6 +25,18 @@ public partial class HudScene
         /// <summary>Drawn by the engine, as far as is known before its pictures are there.</summary>
         public bool Chosen => !Settings.OriginalInventory && !broken;
 
+        /// <summary>Has the pictures read, also those that went with the last window; whether a window that opens now would wait for
+        /// none. For one that comes by itself and can come a few frames later.</summary>
+        public bool Read(UiAssets assets)
+        {
+            if (!Chosen) return true;
+            Prepare(assets);
+            return art?.PagesRead() ?? (started == null || Native.NativeWindowArt.AtlasesRead(started, assets));
+        }
+
+        /// <summary>No window comes that <see cref="Read"/> was for.</summary>
+        public void EndReads() => art?.EndReads();
+
         /// <summary>Null when the movie's window is to open.</summary>
         public Native.NativeWindowArt Finish(UiAssets assets)
         {

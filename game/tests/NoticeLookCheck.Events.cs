@@ -151,12 +151,39 @@ public partial class NoticeLookDriver
             await Frames(1);
             Rank(1101)(0);
             Step(part, 36);
-            (await Drawn(part)).Dispose();
+            using (var seen = await Drawn(part))
+                if (Arg("--out") is { } dir) seen.SavePng($"{dir}/rank-1101.png");
             var canvas = DialogOf(part).FindChildren("*", "Node2D", true, false).OfType<Ms2Godot.Ui.Native.ChangeJobEffectCanvas>().FirstOrDefault();
             if (canvas == null) Fail("rank-1101: the effect is not drawn by the new window");
             else if (canvas.WithoutSign is { } clips) Fail($"rank-1101: the job's own sign is not shown by {clips}");
         }
         hud.SetProcess(true);
+        if (all && Asked("rank-pages")) await RankPages(part, C);
+    }
+
+    /// <summary>The effect's pages are large and go with each one that ends: the next one lets them be read beside the game first, and
+    /// no frame reads one or waits for one.</summary>
+    async Task RankPages(Part part, Func<ChangeJobEffectController> shown)
+    {
+        var ask = hud.GetType().GetMethod("AskChangeJobEffect", Private);
+        for (int turn = 0; turn < 4; turn++)       // the first one follows another job's, whose symbol stands on another page: not counted
+        {
+            Fresh(part, false);
+            await Frames(4);
+            GC.Collect();           // the last one's pages are gone
+            GC.WaitForPendingFinalizers();
+            await Frames(4);
+            var (read, waited) = (UiAssets.AtlasMainReads, UiAssets.AtlasWaits);
+            ask.Invoke(hud, [101]);
+            int frames = 0;
+            for (; shown() == null && frames < 600; frames++) await Frames(1);
+            await Frames(3);        // drawn
+            if (shown()?.Native is not { Frame: >= 0 }) Fail($"rank-pages: no effect after {frames} frames");
+            (read, waited) = (UiAssets.AtlasMainReads - read, UiAssets.AtlasWaits - waited);
+            GD.Print($"rank-pages {turn}: shown after {frames} frames; frames that read a page: {read}, that waited for one: {waited}");
+            if (turn > 0 && read + waited > 0) Fail($"rank-pages {turn}: {read} pages read by a frame, {waited} waited for");
+        }
+        Fresh(part, false);
     }
 
     /// <summary>What introduces a round and shows its result.</summary>
