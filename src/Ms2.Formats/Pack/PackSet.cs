@@ -294,6 +294,58 @@ public sealed class PackSet : IDisposable
         return e;
     }
 
+    /// <summary>
+    /// What says that an entry still holds the bytes it held, without reading them: its file and name (hashed, with how it is
+    /// packed), its place and sizes from the archive's index, the length and the write time of the file it lies in, and its last
+    /// stored bytes. Those end in the checksum (Adler-32) of the entry's own bytes, which every deflated entry closes with.
+    /// </summary>
+    public readonly record struct EntryStamp(ulong Name, long Offset, uint Encoded, uint Packed, uint Size, long FileLength, long FileTime, UInt128 End);
+
+    /// <summary>The entry's stamp (two questions about the open archive file and one read of 16 bytes); null for one that is not
+    /// deflated, whose end says nothing of the rest, or that is not there or does not fit its archive: its read says so.</summary>
+    public EntryStamp? StampOf(string archive, string entry)
+    {
+        const int End = 16;
+        try
+        {
+            var a = Get(archive);
+            var name = entry.Replace('\\', '/');
+            if (a.Names.Find(name) is not (>= 0 and var row)) return null;
+            var e = a.Names[row];
+            if (((uint)e.BufferFlag & ZlibFlag) != ZlibFlag || e.EncodedFileSize < End || e.Offset > long.MaxValue) return null;
+            var file = HandleOf(a, e);
+            long length = RandomAccess.GetLength(file);
+            Span<byte> end = stackalloc byte[End];
+            if (RandomAccess.Read(file, end, (long)e.Offset + e.EncodedFileSize - End) != End) return null;
+            ulong hash = Fnv(Fnv(14695981039346656037, a.Index ?? a.Path), a.Parts == null ? "" : a.Parts[e.Part]);
+            hash = Fnv(hash, name);
+            hash = (hash ^ (uint)e.Version) * FnvPrime;
+            hash = (hash ^ (uint)e.BufferFlag) * FnvPrime;
+            return new EntryStamp(hash, (long)e.Offset, e.EncodedFileSize, (uint)e.CompressedFileSize, (uint)e.FileSize,
+                length, File.GetLastWriteTimeUtc(file).Ticks, BinaryPrimitives.ReadUInt128LittleEndian(end));
+        }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException or InvalidDataException) { return null; }
+    }
+
+    /// <summary>The last four bytes of an entry as it is packed, decrypted (tests: what <see cref="StampOf"/> rests on).</summary>
+    internal uint PackedEnd(string archive, string entry)
+    {
+        var e = Find(archive, entry, out var a);
+        var packed = Decrypted(a, e, out int length, out bool pooled);
+        uint end = BinaryPrimitives.ReadUInt32BigEndian(packed.AsSpan(length - 4, 4));
+        if (pooled) Buffers.Return(packed);
+        return end;
+    }
+
+    const ulong FnvPrime = 1099511628211;
+
+    /// <summary>FNV-1a over the text's characters and one more for its end, so that two texts in a row have one reading.</summary>
+    static ulong Fnv(ulong hash, string text)
+    {
+        foreach (char c in text) hash = (hash ^ c) * FnvPrime;
+        return (hash ^ 0xffff) * FnvPrime;
+    }
+
     /// <summary>Told of every entry read, on the reading thread: the checks count what the main thread reads. Null in the game.</summary>
     public interface IReadWatch { void Begin(string archive, string entry); void End(); }
 

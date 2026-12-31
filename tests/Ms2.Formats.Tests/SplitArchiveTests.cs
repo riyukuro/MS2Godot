@@ -210,6 +210,147 @@ public class SplitArchiveTests
         }
     }
 
+    /// <summary>The stamp of an entry (<see cref="PackSet.StampOf"/>) is the same at every start and another one after any change of
+    /// the entry: other bytes of the same length in an archive of the same time, a touched, a renamed or another data folder's archive.</summary>
+    [Test]
+    public void AnEntrysStampChangesWithTheEntry()
+    {
+        var part = Path.Combine(root, Map + "_0b9.m2d");
+        var time = new DateTime(2026, 5, 4, 3, 2, 1, DateTimeKind.Utc);
+        PackSet.EntryStamp? Stamp(string entry = "map/a.nif", string archive = Map)
+        {
+            using var packs = new PackSet(root);
+            return packs.StampOf(archive, entry);
+        }
+        // one deflated length for both: a stored block, so only the bytes and the checksum behind them differ
+        var noise = new byte[3000];
+        new Random(1).NextBytes(noise);
+        var one = Files[0] with { Bytes = noise };
+        noise = (byte[])noise.Clone();
+        noise[7] ^= 1;
+        var other = one with { Bytes = noise };
+
+        WriteArchive(Map, PackVersion.OS2F, new[] { one, Files[2] });
+        File.SetLastWriteTimeUtc(part, time);
+        var first = Stamp();
+        Assert.That(first, Is.Not.Null);
+        Assert.That(Stamp("MAP\\A.nif".ToLowerInvariant()), Is.EqualTo(first), "either slash");
+        Assert.That(Stamp("map/c.nif"), Is.Not.EqualTo(first));
+
+        long length = new FileInfo(part).Length;
+        WriteArchive(Map, PackVersion.OS2F, new[] { other, Files[2] });
+        File.SetLastWriteTimeUtc(part, time);
+        Assert.That(new FileInfo(part).Length, Is.EqualTo(length), "the case is one of the same length");
+        var swapped = Stamp();
+        Assert.That(swapped, Is.Not.EqualTo(first), "other bytes, same length and time");
+        Assert.That(swapped.Value with { End = first.Value.End }, Is.EqualTo(first), "only the stored end tells them apart");
+
+        File.SetLastWriteTimeUtc(part, time.AddSeconds(1));
+        Assert.That(Stamp(), Is.Not.EqualTo(swapped), "a touched archive");
+        File.SetLastWriteTimeUtc(part, time);
+        Assert.That(Stamp(), Is.EqualTo(swapped));
+
+        // the entry moved within its archive
+        WriteArchive(Map, PackVersion.OS2F, new[] { Files[1], other, Files[2] });
+        File.SetLastWriteTimeUtc(part, time);
+        Assert.That(Stamp(), Is.Not.EqualTo(swapped), "another place");
+
+        // the same entry of the same archive name in another folder, and in another archive of this one
+        const string Other = "Resource/Model/Item";
+        WriteArchive(Other, PackVersion.OS2F, new[] { Files[1], other, Files[2] });
+        File.SetLastWriteTimeUtc(Path.Combine(root, Other + "_0b9.m2d"), time);
+        var here = Stamp();
+        var there = Stamp(archive: Other);
+        Assert.That(there, Is.Not.EqualTo(here));
+        Assert.That(there.Value with { Name = here.Value.Name }, Is.EqualTo(here), "only the name tells them apart");
+        var old = root;
+        var moved = Path.Combine(old, "second");
+        Directory.CreateDirectory(Path.Combine(moved, "Resource", "Model"));
+        foreach (var f in Directory.GetFiles(Path.Combine(old, "Resource", "Model"), "Map*"))
+            File.Copy(f, Path.Combine(moved, "Resource", "Model", Path.GetFileName(f)));
+        try
+        {
+            root = moved;
+            Assert.That(Stamp(), Is.Not.EqualTo(here), "another data folder");
+        }
+        finally { root = old; }
+    }
+
+    /// <summary>The way of a kept texture over an archive that changes under it: the entry's stamp, its link and the store, asked as the
+    /// game asks them. An archive of the same name, sizes and time with other bytes in one texture gives the new picture, and its
+    /// untouched neighbour is still found without a read.</summary>
+    [Test]
+    public void AChangedArchiveNeverGivesTheOldKeptTexture()
+    {
+        var part = Path.Combine(root, Map + "_0b9.m2d");
+        var kept = Path.Combine(root, "kept");
+        var time = new DateTime(2026, 5, 4, 3, 2, 1, DateTimeKind.Utc);
+        var old = new byte[3000];
+        new Random(1).NextBytes(old);
+        var same = new byte[2000];
+        new Random(2).NextBytes(same);
+        File_ A(byte[] b) => new("a.dds", "0b9", AesZlib, b);
+        var neighbour = new File_("b.dds", "0b9", AesZlib, same);
+        static byte[] Picture(byte[] file) => SHA256.HashData(file);   // 32 bytes: 8x8 of ETC2, another one for any other file
+
+        int reads = 0;
+        byte[] Visit(string entry)
+        {
+            using var packs = new PackSet(root);
+            var links = new TextureLinks(kept);
+            var store = new TextureStore(kept, 1 << 20);
+            var stamp = packs.StampOf(Map, entry);
+            Assert.That(stamp, Is.Not.Null);
+            if (links.Find(stamp.Value, false) is { } link && store.Read(link.Key) is { } found) return found.Bytes;
+            reads++;
+            var file = packs.Read(Map, entry);
+            var key = TextureStore.KeyOf(file);
+            if (store.Read(key) is not { } picture)
+                store.Write(key, picture = new TextureStore.Texture(8, 8, false, TextureStore.Layout.Etc2Rgb8, Picture(file)));
+            if (links.Add(stamp.Value, false, TextureLinks.Link.Of(key, 0))) links.Write();
+            return picture.Bytes;
+        }
+        void Put(byte[] a)
+        {
+            WriteArchive(Map, PackVersion.OS2F, new[] { A(a), neighbour });
+            File.SetLastWriteTimeUtc(part, time);
+        }
+
+        Put(old);
+        long length = new FileInfo(part).Length;
+        var index = File.ReadAllBytes(Path.Combine(root, Map + ".m2h"));
+        Assert.That(Visit("a.dds"), Is.EqualTo(Picture(old)));
+        Assert.That(Visit("b.dds"), Is.EqualTo(Picture(same)));
+        Assert.That(reads, Is.EqualTo(2));
+        Assert.That(Visit("a.dds"), Is.EqualTo(Picture(old)));
+        Assert.That(reads, Is.EqualTo(2), "the second visit reads nothing");
+
+        // one bit at the front, in the middle, at the end; two bytes exchanged; all of it another
+        var changes = new List<byte[]>();
+        foreach (int at in new[] { 0, 1500, 2999 }) { var b = (byte[])old.Clone(); b[at] ^= 1; changes.Add(b); }
+        var turned = (byte[])old.Clone();
+        (turned[100], turned[101]) = (turned[101], turned[100]);
+        Assert.That(turned[100], Is.Not.EqualTo(turned[101]));
+        changes.Add(turned);
+        var all = new byte[3000];
+        new Random(77).NextBytes(all);
+        changes.Add(all);
+        foreach (var now in changes)
+        {
+            Put(now);
+            Assert.That(new FileInfo(part).Length, Is.EqualTo(length), "the case is one of the same sizes");
+            Assert.That(File.ReadAllBytes(Path.Combine(root, Map + ".m2h")), Is.EqualTo(index), "the case is one of the same index");
+            int before = reads;
+            Assert.That(Visit("a.dds"), Is.EqualTo(Picture(now)));
+            Assert.That(reads, Is.EqualTo(before + 1));
+            Assert.That(Visit("b.dds"), Is.EqualTo(Picture(same)));
+            Assert.That(Visit("a.dds"), Is.EqualTo(Picture(now)));
+            Assert.That(reads, Is.EqualTo(before + 1), "the neighbour and the later visit read nothing");
+        }
+        Put(old);
+        Assert.That(Visit("a.dds"), Is.EqualTo(Picture(old)), "the old archive put back");
+    }
+
     /// <summary>A damaged or cut entry ends as it does with the 4 KB piece whatever the piece is, in its first piece as in a later
     /// one: refused with the same words, and the reads after it are right.</summary>
     [TestCase(256 << 10)]
@@ -289,6 +430,24 @@ public class SplitArchiveTests
             }
         }
         finally { PackSet.KeystreamPiece = was; }
+    }
+
+    /// <summary>Only a deflated entry ends in a checksum of its bytes: no other has a stamp, nor has one that is not there or cut off.</summary>
+    [Test]
+    public void AnEntryWithoutAChecksumHasNoStamp()
+    {
+        WriteArchive(Map, PackVersion.OS2F, Files);
+        using (var packs = new PackSet(root))
+            foreach (var f in Files)
+                Assert.That(packs.StampOf(Map, f.Name).HasValue, Is.EqualTo((f.Flag & Zlib) == Zlib), f.Name);
+        using (var packs = new PackSet(root))
+        {
+            Assert.That(packs.StampOf(Map, "map/none.nif"), Is.Null);
+            Assert.That(packs.StampOf("Resource/Model/None", "map/a.nif"), Is.Null);
+        }
+        var part = Path.Combine(root, Map + "_0b9.m2d");
+        using (var s = File.OpenWrite(part)) s.SetLength(20);
+        using (var packs = new PackSet(root)) Assert.That(packs.StampOf(Map, "map/a.nif"), Is.Null);
     }
 
     [Test]

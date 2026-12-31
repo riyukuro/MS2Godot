@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Godot;
 using Ms2.Formats.Cache;
+using Ms2.Formats.Pack;
 using Ms2.Formats.Pixels;
 
 namespace Ms2Godot;
@@ -26,19 +27,32 @@ public static class DeviceTextures
     /// <summary>The most bytes that wait to be written; past it a texture is not kept, and its next load converts it again.</summary>
     const long MaxPending = 64L << 20;
 
-    static readonly Lazy<bool> convert = new(Needed);
+    static readonly Lazy<bool> convert = new(() =>
+    {
+        bool needed = Needed();
+        if (needed) folder = ProjectSettings.GlobalizePath(Root);   // asked with it: the store is opened on any thread
+        return needed;
+    });
+    static string folder;
     static readonly Lazy<TextureStore> store = new(Open);
+    static Lazy<TextureLinks> links = new(() => new TextureLinks(folder));
     static long pending;
 
     /// <summary>What the conversion did in this run, for the load's log line and the tests.</summary>
     public static int Converted, FromStore;
+    /// <summary>Those of <see cref="FromStore"/> found by their archive entry, the original not read (<see cref="Find"/>).</summary>
+    public static int Linked;
     /// <summary>The time of the conversions and of the reads, in Stopwatch ticks.</summary>
     public static long ConvertTicks, ReadTicks;
 
-    static (int Converted, int FromStore, long ConvertTicks, long ReadTicks) loadFrom;
+    static (int Converted, int FromStore, int Linked, long ConvertTicks, long ReadTicks) loadFrom;
 
     /// <summary>A field load begins: <see cref="LoadEnds"/> counts from here.</summary>
-    public static void LoadBegins() => loadFrom = (Converted, FromStore, Interlocked.Read(ref ConvertTicks), Interlocked.Read(ref ReadTicks));
+    public static void LoadBegins()
+    {
+        _ = Converts;   // asked here, on the main thread: Find asks the engine nothing
+        loadFrom = (Converted, FromStore, Linked, Interlocked.Read(ref ConvertTicks), Interlocked.Read(ref ReadTicks));
+    }
 
     /// <summary>One log line for a field load on a device that converts: how many textures, and the time of all threads for it.</summary>
     public static void LoadEnds(string field)
@@ -46,7 +60,7 @@ public static class DeviceTextures
         if (!Converts) return;
         static double Ms(long ticks) => ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         GD.Print($"textures: converted {Converted - loadFrom.Converted} in {Ms(Interlocked.Read(ref ConvertTicks) - loadFrom.ConvertTicks):0} ms, "
-            + $"{FromStore - loadFrom.FromStore} kept ones read in {Ms(Interlocked.Read(ref ReadTicks) - loadFrom.ReadTicks):0} ms, for {field}");
+            + $"{FromStore - loadFrom.FromStore} kept ones ({Linked - loadFrom.Linked} without their originals) read in {Ms(Interlocked.Read(ref ReadTicks) - loadFrom.ReadTicks):0} ms, for {field}");
     }
 
     /// <summary>Whether this device needs the conversion.</summary>
@@ -68,7 +82,7 @@ public static class DeviceTextures
 
     static TextureStore Open()
     {
-        var s = new TextureStore(ProjectSettings.GlobalizePath(Root), Limit);
+        var s = new TextureStore(folder, Limit);
         Task.Run(() =>
         {
             try { s.Trim(); }
@@ -77,11 +91,50 @@ public static class DeviceTextures
         return s;
     }
 
+    /// <summary>The archive entry a texture file was read from, as it was before the read, and whether its largest level was to be
+    /// dropped: what <see cref="Fit"/> links the kept texture to.</summary>
+    public readonly struct Origin(PackSet.EntryStamp stamp, bool halved)
+    {
+        public readonly PackSet.EntryStamp Stamp = stamp;
+        public readonly bool Halved = halved, Known = true;
+    }
+
+    /// <summary>
+    /// The kept texture of an archive entry, found without reading the entry (<see cref="TextureLinks"/>), to be made an image by
+    /// <see cref="Make"/> and disposed; null when the entry must be read, and then <paramref name="origin"/> goes with its bytes to
+    /// <see cref="PackedBytes.LoadTexture"/>. No engine call: a worker asks before it takes the gate. Always null on a device
+    /// that shows the originals, and until the device was asked (<see cref="Converts"/>).
+    /// </summary>
+    public static TextureStore.Loan? Find(PackSet packs, string archive, string entry, bool halved, out Origin origin)
+    {
+        origin = default;
+        if (!convert.IsValueCreated || !convert.Value) return null;
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (packs.StampOf(archive, entry) is not { } stamp) return null;
+        origin = new Origin(stamp, halved);
+        if (links.Value.Find(stamp, halved) is not { } link || store.Value.Rent(link.Key) is not { } kept) return null;
+        if (link.Dropped > 0) TextureDetail.Count(link.Dropped);
+        Interlocked.Increment(ref FromStore);
+        Interlocked.Increment(ref Linked);
+        Interlocked.Add(ref ReadTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
+        return kept;
+    }
+
+    /// <summary>The image of a kept texture (under <see cref="EngineCalls.Gate"/> when not on the main thread).</summary>
+    public static Image Make(in TextureStore.Loan kept)
+    {
+        var image = new Image();
+        Set(image, kept.Width, kept.Height, kept.Mipmaps, kept.Layout, kept.Bytes);
+        return image;
+    }
+
     /// <summary>
     /// Makes <paramref name="image"/>, just loaded from the DDS file <paramref name="file"/>, one this device can show; nothing on a
     /// device that shows it as it is. Under <see cref="EngineCalls.Gate"/> when not on the main thread, as every engine call.
+    /// <paramref name="origin"/>: the archive entry of the file, when <see cref="Find"/> gave one; <paramref name="dropped"/>: the
+    /// bytes the file lost with its largest level.
     /// </summary>
-    public static void Fit(Image image, ReadOnlySpan<byte> file)
+    public static void Fit(Image image, ReadOnlySpan<byte> file, in Origin origin = default, int dropped = 0)
     {
         if (!convert.Value || !DdsPixels.IsBlockCompressed(file)) return;
         int w = image.GetWidth(), h = image.GetHeight();
@@ -105,6 +158,7 @@ public static class DeviceTextures
                     Set(image, w, h, kept.Mipmaps, layout, kept.Bytes);
                     Interlocked.Increment(ref FromStore);
                     Interlocked.Add(ref ReadTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
+                    if (origin.Known && links.Value.Add(origin.Stamp, origin.Halved, TextureLinks.Link.Of(key, dropped))) Task.Run(WriteLinks);
                     return;
                 }
         var bytes = Etc2FromBc.Convert(image.GetData(), from);
@@ -112,7 +166,13 @@ public static class DeviceTextures
         var made = new TextureStore.Texture(w, h, image.HasMipmaps(), layout, bytes);
         Set(image, w, h, made.Mipmaps, layout, bytes);
         Interlocked.Add(ref ConvertTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
-        Keep(key, made);
+        Keep(key, made, origin, dropped);
+    }
+
+    static void WriteLinks()
+    {
+        try { links.Value.Write(); }
+        catch (Exception e) { EngineCalls.WarnOnce("texture links", "texture store: its table is not written, " + e.Message); }   // nobody waits for this task
     }
 
     static void Set(Image image, int w, int h, bool mipmaps, TextureStore.Layout layout, ReadOnlySpan<byte> bytes)
@@ -123,16 +183,24 @@ public static class DeviceTextures
 
     static Image.Format FormatOf(TextureStore.Layout l) => l == TextureStore.Layout.Etc2Rgb8 ? Image.Format.Etc2Rgb8 : Image.Format.Etc2Rgba8;
 
-    static void Keep(string key, TextureStore.Texture t)
+    static void Keep(string key, TextureStore.Texture t, Origin origin, int dropped)
     {
         if (Interlocked.Add(ref pending, t.Bytes.Length) > MaxPending) { Interlocked.Add(ref pending, -t.Bytes.Length); return; }
         Task.Run(() =>
         {
-            try { store.Value.Write(key, t); }
+            try
+            {
+                store.Value.Write(key, t);
+                // after the picture, never before it: a link always leads to a whole file
+                if (origin.Known && links.Value.Add(origin.Stamp, origin.Halved, TextureLinks.Link.Of(key, dropped))) WriteLinks();
+            }
             catch (Exception e) { EngineCalls.WarnOnce("texture store", "texture store: a texture is not kept, " + e.Message); }   // nobody waits for this task: any error ends here
             finally { Interlocked.Add(ref pending, -t.Bytes.Length); }
         });
     }
+
+    /// <summary>The table as the next start finds it (tests).</summary>
+    internal static void ReadLinksAnew() => links = new(() => new TextureLinks(folder));
 
     /// <summary>The bytes that still wait to be written (tests).</summary>
     internal static long Pending => Interlocked.Read(ref pending);
