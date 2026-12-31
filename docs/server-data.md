@@ -318,15 +318,30 @@ rows/*.json            row changes
 Xml/...                new files, laid out like the archives
 Resource/Image/...
 Sound/...
+rows/server/*.json     row changes for the server only
+Server/...             files for the server only
 ```
+
+The last two are left out of the players' pack. The tool says how many there are.
 
 `tools/server-data`:
 
 | Command | Does |
 |---|---|
-| `check <folder> --data <game folder>` | All rules of the client, and every row change against the game's data |
-| `build <folder> --data <game folder> --out <folder>` | Checks, then writes `list.json` and `files/` |
+| `check <folder> --data <game folder> [--all]` | All rules of the client, and every row change against the game's data |
+| `build <folder> --data <game folder> --out <folder> [--all]` | Checks, then writes `list.json` and `files/` |
 | `compare <game folder> <changed folder> --out <folder>` | Writes an author's folder from the differences of two game folders: row changes for tables, whole files for the rest. It lists what a pack cannot carry |
+
+Many files of one folder with the same fault take one line; `check` and `build` with `--all` have a line for each. For the files that
+can not be in a pack, `compare` writes `left-out.txt` into the new folder, which names them all and is no part of a pack.
+
+`tools/server-data/example` has a small author's folder for each of the two data sets: a potion with another name, a new item with an own icon,
+and a small map laid out by us from parts the game has. The map file names those parts and holds nothing of them.
+
+A map of your own needs, besides its ground: a `SpawnPointPC`, where players arrive; two `MS2Bounding` objects, one at a low corner and one at a high
+corner around everything a player may reach (without them nobody can take a step); a row for the map (`table/fielddata.xml` in KMS data, a file of its
+own in `map/` in GMS2 data); and `Xml/mapxblock/<name of the map file>.xml` for the sky, the fog and the small map. The tool names the first,
+second and last when they are missing.
 
 To try a pack, start the client with the user argument `--server-data=<built folder>`. It is a setting for developers and authors and in no menu.
 

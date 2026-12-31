@@ -146,11 +146,15 @@ public static class ServerPackRules
         catch (DecoderFallbackException) { return "it is not UTF-8"; }
     }
 
-    /// <summary>A strict reader of a pack's XML: UTF-8 whatever the declaration says, no document type.</summary>
-    internal static XmlReader Reader(byte[] b) => XmlReader.Create(new StreamReader(new MemoryStream(b, false), strict, false), new XmlReaderSettings
+    /// <summary>A strict reader of a pack's XML: UTF-8 whatever the declaration says, with or without its byte order mark, no document type.</summary>
+    internal static XmlReader Reader(byte[] b)
     {
-        DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, CloseInput = true, MaxCharactersInDocument = MaxFile,
-    });
+        int mark = b.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xef, 0xbb, 0xbf]) ? 3 : 0;
+        return XmlReader.Create(new StreamReader(new MemoryStream(b, mark, b.Length - mark, false), strict, false), new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, CloseInput = true, MaxCharactersInDocument = MaxFile,
+        });
+    }
 
     /// <summary>A text with a web address the game could open in the browser.</summary>
     public static bool HasAddress(string text)

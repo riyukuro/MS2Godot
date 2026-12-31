@@ -21,6 +21,9 @@ sealed class PackLayer
 
     public Laid Of(int row) => rows.GetValueOrDefault(row);
 
+    /// <summary>The rows of the tables that changes were laid over, with those changes.</summary>
+    public IEnumerable<(int Row, IEnumerable<RowChange> Changes)> Changed() => rows.Where(r => r.Value.File < 0).Select(r => (r.Key, r.Value.Changes.SelectMany(c => c)));
+
     /// <summary>The names of an archive with the pack's laid over them; null when the pack has nothing for it. A new file of the pack is an
     /// entry behind the archive's own, so a search by file name alone finds the game's first.</summary>
     /// <param name="part">Each entry's part file, null for an archive of one file.</param>
@@ -127,7 +130,7 @@ sealed class PackLayer
         // a change for one language counts over one for all of them, and of two alike the later one
         var changes = laid.Changes.SelectMany(c => c).OrderBy(c => c.Star < 0).ThenBy(c => c.Order).ToList();
         bool told = laid.Size >= 0;
-        var table = RowTable.Apply(own(), changes, told ? null : (change, note) => { if (note != RowNote.Overruled) pack.Log($"{entry}: {change}: {Words(note)}"); }, out string fault);
+        var table = RowTable.Apply(own(), changes, told ? null : (change, note) => pack.Note(entry, change, note), out string fault);
         if (fault != null && !told) pack.Log($"{entry}: it is not changed: {fault}");
         laid.Size = table.Length;
         laid.Table.SetTarget(table);

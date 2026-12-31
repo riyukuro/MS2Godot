@@ -224,7 +224,17 @@ public sealed class ServerPack
         return null;
     }
 
-    const int MostLines = 200;
+    /// <summary>The author's tool: gets each note about a change with the table it was for, all of them, in place of the line in the log.</summary>
+    internal Action<string, RowChange, RowNote> Noted;
+
+    /// <summary>What became of a change in a table.</summary>
+    internal void Note(string table, RowChange change, RowNote note)
+    {
+        if (Noted != null) Noted(table, change, note);
+        else if (note != RowNote.Overruled) Log($"{table}: {change}: {PackLayer.Words(note)}");
+    }
+
+    internal int MostLines = 200;
     int lines;
 
     /// <summary>One line about something of the pack that does not fit the player's files.</summary>

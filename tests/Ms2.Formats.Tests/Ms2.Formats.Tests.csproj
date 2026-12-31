@@ -54,6 +54,9 @@
     <Compile Include="../../game/msbuild/ShaderSources.cs" Link="game/ShaderSources.cs" />
   </ItemGroup>
   <ItemGroup>
+    <!-- the author's tool for server data packs, without its entry point -->
+    <Compile Include="../../tools/server-data/*.cs" Exclude="../../tools/server-data/Program.cs" LinkBase="server-data" />
+    <None Include="../../tools/server-data/example/**" LinkBase="server-data-example" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../Shared/Alloc.cs" Link="Alloc.cs" />
     <Compile Include="../Shared/BalanceBytes.cs" Link="BalanceBytes.cs" />
     <Compile Include="../Shared/DataSets.cs" Link="DataSets.cs" />

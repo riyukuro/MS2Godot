@@ -304,6 +304,14 @@ public sealed class PackSet : IDisposable
 
     public IEnumerable<string> List(string archive) => Get(archive).Names.Names();
 
+    /// <summary>The tables of the archive that the data pack changes by rows, with the changes laid over each (the author's tool).</summary>
+    internal List<(string Entry, List<RowChange> Changes)> ChangedTables(string archive)
+    {
+        var a = Get(archive);
+        var names = a.Names.Names().ToArray();
+        return a.Over == null ? [] : a.Over.Changed().Select(c => (names[c.Row], c.Changes.ToList())).ToList();
+    }
+
     /// <summary>The index entry of <paramref name="entry"/>, null when the archive has none.</summary>
     internal PackIndex.Entry EntryOf(string archive, string entry)
     {
