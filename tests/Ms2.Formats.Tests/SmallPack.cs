@@ -16,18 +16,27 @@ sealed class SmallPack : IDisposable
     readonly string dir = Path.Combine(Path.GetTempPath(), "ms2-small-" + Guid.NewGuid().ToString("N"));
     readonly Dictionary<string, (int At, int Length)> places = new();
 
+    public string Dir => dir;
     public string List => Path.Combine(dir, "Xml.m2h");
     public string Body => Path.Combine(dir, "Xml.m2d");
 
     public SmallPack(params (string Name, string Text)[] entries)
     {
         Directory.CreateDirectory(Path.Combine(dir, "Resource"));
+        Write("Xml", entries.Select(e => (e.Name, Encoding.UTF8.GetBytes(e.Text))).ToArray());
+    }
+
+    /// <summary>One more archive in the folder, or another <c>Xml</c>.</summary>
+    public SmallPack Write(string archive, params (string Name, byte[] Bytes)[] entries)
+    {
+        string at = Path.Combine(dir, archive);
+        Directory.CreateDirectory(Path.GetDirectoryName(at));
         using var body = new MemoryStream();
         using var table = new MemoryStream();
         var names = new StringBuilder();
         for (int i = 0; i < entries.Length; i++)
         {
-            var plain = Encoding.UTF8.GetBytes(entries[i].Text);
+            var plain = entries[i].Bytes;
             var (coded, packed) = Code(plain);
             var row = new byte[0x30];
             BinaryPrimitives.WriteInt32LittleEndian(row.AsSpan(4), i + 1);
@@ -37,11 +46,11 @@ sealed class SmallPack : IDisposable
             BinaryPrimitives.WriteInt64LittleEndian(row.AsSpan(0x20), packed);
             BinaryPrimitives.WriteInt64LittleEndian(row.AsSpan(0x28), plain.Length);
             table.Write(row);
-            places[entries[i].Name] = ((int)body.Length, coded.Length);
+            if (archive == "Xml") places[entries[i].Name] = ((int)body.Length, coded.Length);
             body.Write(coded);
             names.Append($"{i + 1},{entries[i].Name}\r\n");
         }
-        File.WriteAllBytes(Body, body.ToArray());
+        File.WriteAllBytes(at + ".m2d", body.ToArray());
 
         var list = Encoding.UTF8.GetBytes(names.ToString());
         var (listCoded, listPacked) = Code(list);
@@ -51,7 +60,8 @@ sealed class SmallPack : IDisposable
         void Put(int at, long v) => BinaryPrimitives.WriteInt64LittleEndian(head.AsSpan(4 + at), v);
         Put(4, tablePacked); Put(12, tableCoded.Length); Put(20, list.Length); Put(28, listPacked); Put(36, listCoded.Length);
         Put(44, entries.Length); Put(0x34, table.Length);
-        File.WriteAllBytes(List, [.. head, .. listCoded, .. tableCoded]);
+        File.WriteAllBytes(at + ".m2h", [.. head, .. listCoded, .. tableCoded]);
+        return this;
     }
 
     /// <summary>zlib, the archive's cipher, base64. The cipher is its own inverse, and the reader's decode undoes a base64 first.</summary>
@@ -64,7 +74,7 @@ sealed class SmallPack : IDisposable
         return (Encoding.ASCII.GetBytes(Convert.ToBase64String(block, 0, n)), (int)z.Length);
     }
 
-    public PackSet Open() => new(dir);
+    public PackSet Open(ServerPack pack = null) => new(dir, pack);
 
     /// <summary>Changes the entry's coded bytes in the archive file.</summary>
     public SmallPack Damage(string entry, Action<Memory<byte>> change) => Change(Body, places[entry].At, places[entry].Length, change);
