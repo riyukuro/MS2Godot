@@ -24,6 +24,7 @@ public sealed class GroupChatWindowHost : NativeWindowHost
         Window.Opening = Build;
         Window.Report = (name, args) => Send(name, args);
         Window.Hovered = OnHover;
+        Window.LinkHovered = OnLinkHover;
         Window.WindowDrag = StartWindowDrag;
         Window.WindowDrop = StopWindowDrag;
         Window.Resized = Sized;
@@ -92,6 +93,7 @@ public sealed class GroupChatWindowHost : NativeWindowHost
 
     void Follow(string link)
     {
+        if (controller.SecondText?.Matches(link) == true) return;     // its text shows by hover
         var (x, y) = (Player.MouseX, Player.MouseY);
         if (ChatLinks.Follow(controller, link, x, y) is { } tip) PinTooltip(Host.ToAs(tip), x, y);
     }
@@ -105,6 +107,13 @@ public sealed class GroupChatWindowHost : NativeWindowHost
         GroupPart.Config => Localize("$s_groupmessenger_config"),
         _ => null,
     };
+
+    /// <summary>The second text of a line's link (<see cref="ChatSecondText"/>) is the tooltip of the link under the mouse.</summary>
+    void OnLinkHover(string link, double x, double y)
+    {
+        if (!NextTooltip(false, 0) || controller.SecondText?.Say(link) is not { } text) return;
+        TextTooltip(text, x, y, 1, 1, 5);
+    }
 
     void OnHover(GroupHit from, GroupHit to)
     {

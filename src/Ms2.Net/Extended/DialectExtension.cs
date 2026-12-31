@@ -5,9 +5,8 @@ namespace Ms2.Net.Packets;
 /// <summary>
 /// The packets a server of the extended dialect (<see cref="ServerDialect.Extended"/>) sends beyond the stock opcode table: 0xE000-0xE013.
 /// The ones with a name here are read; the others drive that server's own cosmetic or convenience features (channel labels, a fishing effect,
-/// a message style, the day cycle light, saved dyes, camera framing, a training dummy, a compass, a fishing bar, a party finder region, a
-/// channel on name tags, an emote style; 0xE006, 0xE007 and 0xE012 have no handler) and are ignored, as any opcode the
-/// profile has no name for.
+/// a message style, the day cycle light, saved dyes, camera framing, a training dummy, a compass, a fishing bar, a party finder region,
+/// an emote style; 0xE006, 0xE007 and 0xE012 have no handler) and are ignored, as any opcode the profile has no name for.
 /// </summary>
 public static class DialectExtension
 {

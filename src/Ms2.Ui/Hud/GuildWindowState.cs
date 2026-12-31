@@ -16,10 +16,10 @@ public readonly record struct GuildTab(GuildPage Page, string Name, string Label
 
 /// <summary>What the player's data has for guilds. <see cref="Levels"/>: the newer guilds with levels, else the older ones.</summary>
 [Flags]
-public enum GuildFeatures { None = 0, Levels = 1, Championship = 2, House = 4, Storage = 8, Raid = 16 }
+public enum GuildFeatures { None = 0, Levels = 1, Championship = 2, House = 4, Storage = 8, Raid = 16, Seen = 32 }
 
 /// <summary>The order of the members, by its place in the list of orders.</summary>
-public enum GuildSort { Grade, Name, Level, Job, Contribution, TotalContribution, Trophy, ItemLevel, Raid }
+public enum GuildSort { Grade, Name, Level, Job, Contribution, TotalContribution, Trophy, ItemLevel, Raid, Seen }
 
 /// <summary>
 /// The guild window without its places: what it shows, what a click does to it and what it reports, the same for every layout of the
@@ -49,7 +49,16 @@ public abstract class GuildWindowState : IGuildWindow
     /// <summary>Gives the text of a "$key" in the player's language.</summary>
     public Func<string, string> Translate = static k => k;
     /// <summary>What the player's data has for guilds; some tabs and buttons go by it.</summary>
-    public GuildFeatures Features;
+    public GuildFeatures Features
+    {
+        get => features;
+        set
+        {
+            features = value;
+            if (RowOf(Sort) < 0) SetSort(0);    // the order went with its feature
+        }
+    }
+    GuildFeatures features;
 
     AsObject IGuildWindow.Open(UiHost host) => Opening(host);
     public abstract (double Width, double Height) CentredSize { get; }
@@ -402,8 +411,34 @@ public abstract class GuildWindowState : IGuildWindow
         "$s_guild_member_sort_constribute", "$s_guild_member_sort_total_constribute", "$s_guild_member_sort_trophy", "$s_guild_member_sort_item_level",
         "$s_guild_member_sort_raid",
     };
-    /// <summary>The orders there are: the one by raid points, the last, comes with the raids.</summary>
-    public int SortCount => Features.HasFlag(GuildFeatures.Raid) ? SortLabels.Length : SortLabels.Length - 1;
+    /// <summary>What an order is called; the one by the last time in the game has a text of the client's own.</summary>
+    public static string LabelOf(int sort) => sort == (int)GuildSort.Seen ? SeenLabel : SortLabels[sort];
+    public const string SeenLabel = "$s_ms2godot_guild_sort_seen";
+    /// <summary>The orders there are, by their place in <see cref="SortLabels"/>: the one by raid points comes with the raids, the one by
+    /// the last time in the game where the server has it.</summary>
+    public int[] Orders
+    {
+        get
+        {
+            var has = Features & (GuildFeatures.Raid | GuildFeatures.Seen);
+            if (orders == null || ordersFor != has)
+            {
+                var all = new List<int>(AllOrders[..8]);
+                if (has.HasFlag(GuildFeatures.Raid)) all.Add((int)GuildSort.Raid);
+                if (has.HasFlag(GuildFeatures.Seen)) all.Add((int)GuildSort.Seen);
+                (orders, ordersFor) = (all.ToArray(), has);
+            }
+            return orders;
+        }
+    }
+    int[] orders;
+    GuildFeatures ordersFor;
+    static readonly int[] AllOrders = [0, 1, 2, 3, 4, 5, 6, 7, (int)GuildSort.Raid, (int)GuildSort.Seen];
+    public int SortCount => Orders.Length;
+    /// <summary>The order a row of the menu is.</summary>
+    public int SortAt(int row) => Orders[row];
+    /// <summary>The row of the menu an order has, -1 when it is not offered.</summary>
+    public int RowOf(int sort) => Array.IndexOf(Orders, sort);
 
     /// <summary>The number a member's row shows on its right under an order that has one.</summary>
     public static long? SortNumber(GuildMemberRow m, GuildSort sort) => sort switch
@@ -425,6 +460,7 @@ public abstract class GuildWindowState : IGuildWindow
             GuildSort.Name => string.CompareOrdinal(a.Name, b.Name),
             GuildSort.Level => b.Level.CompareTo(a.Level),
             GuildSort.Job => a.Job.CompareTo(b.Job),
+            GuildSort.Seen => (a.Seen, b.Seen) switch { (0, 0) => 0, (0, _) => 1, (_, 0) => -1, var (x, y) => y.CompareTo(x) },
             _ when SortNumber(a, sort) is { } x && SortNumber(b, sort) is { } y => y.CompareTo(x),
             _ => a.Grade.CompareTo(b.Grade),
         };
@@ -473,7 +509,7 @@ public abstract class GuildWindowState : IGuildWindow
 
     public void SetSort(int sort)
     {
-        if ((uint)sort >= SortCount || sort == Sort) return;
+        if (sort == Sort || RowOf(sort) < 0) return;
         Sort = sort;
         Arrange();
     }

@@ -197,6 +197,25 @@ public class SnapshotMeterTests
         Assert.That(s.SnapshotMeter.Counts(MeterDialog.Party), Is.False);
     }
 
+    /// <summary>The count and the channel on the name tags share a session: each packet reaches its own book, and a bad one of a kind costs the
+    /// other kind nothing.</summary>
+    [Test]
+    public void TheCountAndTheChannelTagsLiveSideBySide()
+    {
+        var log = new List<string>();
+        var s = new ExtendedSession { Log = log.Add };
+        byte[] body = SnapshotMeterFixture.Snapshot(MeterDialog.Party, [7, 8]), tag = [.. BitConverter.GetBytes(9), .. BitConverter.GetBytes((short)5)];
+        Assert.That(s.Handle(ProtocolProfile.Gms2Extended, GhostTagMessage.Op, tag));
+        Assert.That((s.Ghosts.ChannelOf(9), s.SnapshotMeter.Has(MeterDialog.Party)), Is.EqualTo((5, false)));
+        Assert.That(s.Handle(ProtocolProfile.Gms2Extended, DialectExtension.MeterOp, body));
+        Assert.That((s.Ghosts.ChannelOf(9), s.SnapshotMeter.Of(MeterDialog.Party).Count), Is.EqualTo((5, 2)));
+        s.Handle(ProtocolProfile.Gms2Extended, DialectExtension.MeterOp, tag);
+        s.Handle(ProtocolProfile.Gms2Extended, GhostTagMessage.Op, body);
+        Assert.That((s.Ghosts.ChannelOf(9), s.SnapshotMeter.Of(MeterDialog.Party).Count, log.Count), Is.EqualTo((5, 2, 2)));
+        s.Clear();
+        Assert.That((s.Ghosts.Count, s.SnapshotMeter.Has(MeterDialog.Party)), Is.EqualTo((0, false)));
+    }
+
     [Test]
     public void ASnapshotAllocatesNothing()
     {

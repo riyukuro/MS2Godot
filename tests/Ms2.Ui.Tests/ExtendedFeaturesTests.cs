@@ -110,6 +110,80 @@ public class ExtendedFeaturesTests
         Assert.That(log, Is.Unique.And.Not.Empty);
     }
 
+    // ---- the ghost tag
+
+    static byte[] Ghost(int id, short channel) => [.. BitConverter.GetBytes(id), .. BitConverter.GetBytes(channel)];
+
+    [Test]
+    public void AStockServerGetsNoChannelOnAnyTag()
+    {
+        var s = new ExtendedSession();
+        foreach (var p in new[] { ProtocolProfile.Gms2, ProtocolProfile.Kms2525, null })
+            Assert.That(s.Handle(p, GhostTagMessage.Op, Ghost(9, 5)), Is.False);
+        Assert.That((s.Ghosts.ChannelOf(9), s.Ghosts.Count), Is.EqualTo((0, 0)));
+    }
+
+    [Test]
+    public void AnExtendedServersChannelIsKeptAndChanged()
+    {
+        var s = new ExtendedSession();
+        var told = new List<int>();
+        s.Ghosts.Changed += told.Add;
+        Assert.That(s.Handle(ProtocolProfile.Gms2Extended, GhostTagMessage.Op, Ghost(9, 5)), Is.True);
+        Assert.That(s.Ghosts.ChannelOf(9), Is.EqualTo(5));
+        s.Handle(ProtocolProfile.Gms2Extended, GhostTagMessage.Op, Ghost(9, 5));   // the same again says nothing new
+        s.Handle(ProtocolProfile.Gms2Extended, GhostTagMessage.Op, Ghost(9, 12));
+        Assert.That((s.Ghosts.ChannelOf(9), s.Ghosts.ChannelOf(10), told), Is.EqualTo((12, 0, new[] { 9, 9 })));
+    }
+
+    [Test]
+    public void AMalformedChannelChangesNothingAndIsToldOnce()
+    {
+        var log = new List<string>();
+        var s = new ExtendedSession { Log = log.Add };
+        s.Handle(ProtocolProfile.Gms2Extended, GhostTagMessage.Op, Ghost(9, 5));
+        foreach (var bad in new[] { Ghost(9, 0), Ghost(9, 100), Ghost(0, 5), Ghost(-1, 5), Ghost(9, 5)[..5], [.. Ghost(9, 5), 0] })
+            Assert.That(s.Handle(ProtocolProfile.Gms2Extended, GhostTagMessage.Op, bad), Is.True, "taken, not passed on");
+        Assert.That((s.Ghosts.ChannelOf(9), s.Ghosts.Count, log.Count), Is.EqualTo((5, 1, 1)));
+    }
+
+    [Test]
+    public void TheChannelsGoWhenThePlayerLeavesAndWhenTheFieldChanges()
+    {
+        var s = new ExtendedSession();
+        var told = new List<int>();
+        s.Handle(ProtocolProfile.Gms2Extended, GhostTagMessage.Op, Ghost(9, 5));
+        s.Handle(ProtocolProfile.Gms2Extended, GhostTagMessage.Op, Ghost(10, 6));
+        s.Ghosts.Changed += told.Add;
+        s.Ghosts.Forget(9);
+        s.Ghosts.Forget(9);   // a player that has none: nothing
+        Assert.That((s.Ghosts.ChannelOf(9), s.Ghosts.ChannelOf(10), told), Is.EqualTo((0, 6, new[] { 9 })));
+        s.NewField();
+        Assert.That((s.Ghosts.ChannelOf(10), s.Ghosts.Count), Is.EqualTo((0, 0)));
+        s.Handle(ProtocolProfile.Gms2Extended, GhostTagMessage.Op, Ghost(11, 7));
+        s.Clear();
+        Assert.That(s.Ghosts.Count, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void AServerCannotFillTheBookWithoutEnd()
+    {
+        var s = new ExtendedSession();
+        for (int id = 1; id <= GhostTagBook.Most + 50; id++) s.Handle(ProtocolProfile.Gms2Extended, GhostTagMessage.Op, Ghost(id, 3));
+        Assert.That(s.Ghosts.Count, Is.EqualTo(GhostTagBook.Most));
+        s.Handle(ProtocolProfile.Gms2Extended, GhostTagMessage.Op, Ghost(1, 8));   // one already in the book still changes
+        Assert.That(s.Ghosts.ChannelOf(1), Is.EqualTo(8));
+    }
+
+    [TestCase("LiveSession.cs", "OnRequestFieldEnter(", "NewFieldPortals(")]
+    public void ANewFieldDropsTheChannels(string file, string from, string to)
+    {
+        string s = File.ReadAllText(Path.Combine(Root(), "game", "net", file)).Replace("\r\n", "\n");
+        int a = s.IndexOf(from, StringComparison.Ordinal);
+        Assert.That(a, Is.GreaterThan(0));
+        Assert.That(s[a..s.IndexOf(to, a + from.Length, StringComparison.Ordinal)], Does.Contain("Extended.NewField()"));
+    }
+
     [TestCase("LiveSession.Migration.cs", "void OnGameToGame(", "Migrating = true;")]
     [TestCase("LiveSession.SessionReset.cs", "r.Register(nameof(extended)", "\n")]
     [TestCase("LiveSession.cs", "if (game.IsDrained)", "\n")]

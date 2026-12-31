@@ -23,6 +23,16 @@ public class MailPacketTests {
         Assert.That(Bytes(new MailCollectListRequest(Array.Empty<long>())), Is.EqualTo(new byte[] { 0x13, 0, 0, 0, 0 }));
     }
 
+    /// <summary>A page of letters in one request: the mode, the count, then every id once, in order, and nothing after them.</summary>
+    [Test]
+    public void ARequestForAPageOfLettersIsOf117Bytes() {
+        long[] ids = Enumerable.Range(0, 14).Select(i => 0x0102030405060700L + i).ToArray();
+        byte[] body = Bytes(new MailCollectListRequest(ids));
+        Assert.That(body, Has.Length.EqualTo(1 + 4 + 14 * 8));
+        Assert.That(body.Take(13), Is.EqualTo(new byte[] { 0x13, 14, 0, 0, 0, 0, 7, 6, 5, 4, 3, 2, 1 }));
+        Assert.That(Enumerable.Range(0, 14).Select(i => BitConverter.ToInt64(body, 5 + 8 * i)), Is.EqualTo(ids));
+    }
+
     [Test]
     public void TheSendWritesModeOneAndThreeUnicodeStrings() {
         var p = new MailSendRequest("  Ann ", "Hi", "Body");

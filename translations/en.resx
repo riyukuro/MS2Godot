@@ -798,6 +798,10 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Tick letters first.</value>
     <comment>Phone mail page: collect or delete with no letter ticked.</comment>
   </data>
+  <data name="$s_ms2godot_mail_take_all" xml:space="preserve" weblate-flags="max-length:24">
+    <value>Collect All Mail</value>
+    <comment>Button of the mailbox: takes the items and the money of all letters, on every page. Short.</comment>
+  </data>
   <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
     <value>No letter here can be ticked.</value>
     <comment>Phone mail page: "all" on a page whose letters cannot be ticked.</comment>
@@ -1329,6 +1333,26 @@ Push a piece of equipment past its enchant cap.</value>
   <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
     <value>No reward waits here yet.</value>
     <comment>Trophies on a phone: why the button that takes a trophy's rewards is grey.</comment>
+  </data>
+  <data name="$s_ms2godot_achieve_claim_all" xml:space="preserve">
+    <value>Claim all</value>
+    <comment>Trophy window, extended server only: the button under the list that takes every waiting reward in one go.</comment>
+  </data>
+  <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
+    <value>Last seen</value>
+    <comment>Guild member list, extended server only: an entry of the sort menu. Online members come first, then the ones who were in the game most recently.</comment>
+  </data>
+  <data name="$s_ms2godot_name_channel" xml:space="preserve">
+    <value>Channel</value>
+    <comment>Name tag of another player on an extended server: the word before the channel number they are really on, shown as (Channel 7) after the name.</comment>
+  </data>
+  <data name="$s_ms2godot_beauty_find" xml:space="preserve">
+    <value>Search the looks</value>
+    <comment>Salon, extended server only: the hint of the search line over the list of looks. Looks whose name has the typed text stay in the list.</comment>
+  </data>
+  <data name="$s_ms2godot_beauty_fight" xml:space="preserve">
+    <value>Fighting expression</value>
+    <comment>Salon, extended server only: a tick box. While ticked, the face of the figure rests in the expression it has in a fight, so the look can be judged with it. It changes nothing but the picture.</comment>
   </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>One moment, please.</value>
@@ -3269,6 +3293,14 @@ Close it and start it again: it then goes on to "{0}".</value>
   <data name="$s_ms2godot_opt_web_addresses_in_chat_can_be_clicked" xml:space="preserve">
     <value>Web addresses in chat can be clicked. A box shows the address and asks before your browser opens.</value>
     <comment>Options, page Chat: hover text of "Clickable web links".</comment>
+  </data>
+  <data name="$s_ms2godot_opt_receive_translations" xml:space="preserve">
+    <value>Receive translations</value>
+    <comment>Options, page Chat: name of an option. What it does: Lines of other players come translated by the server; hover or tap a line to see the original. Off shows the original in its place. The server translates what you type, whatever this says. Shown only on a server that translates.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_lines_of_other_players_come_translated" xml:space="preserve">
+    <value>Lines of other players come translated by the server; hover or tap a line to see the original. Off shows the original in its place. The server translates what you type, whatever this says. Shown only on a server that translates.</value>
+    <comment>Options, page Chat: hover text of "Receive translations".</comment>
   </data>
   <data name="$s_ms2godot_opt_default_on" xml:space="preserve">
     <value>Default: On.</value>

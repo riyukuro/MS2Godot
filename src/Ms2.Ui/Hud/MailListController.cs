@@ -113,18 +113,112 @@ public sealed class MailListController : UiController
         Native?.SetWaiting(false);
     }
 
-    void Refused(int code) { if (!MailBook.RefusesSending(code)) Answered(); }
+    void Refused(int code)
+    {
+        if (MailBook.RefusesSending(code) || taking != null && code == AlreadyRead) return;
+        taking = null;
+        Answered();
+    }
+
+    /// <summary>What the server says to a letter that is opened and was read already. Taking from a letter reads it, so one that is opened
+    /// just then gets this, which says nothing about the taking.</summary>
+    const int AlreadyRead = 0x10;
 
     bool AnyLeft(IReadOnlyList<long> ids, Func<MailInfo, bool> still)
     {
-        foreach (long id in ids) if (Book.Find(id) is { } m && still(m)) return true;
+        for (int i = 0; i < ids.Count; i++) if (Book.Find(ids[i]) is { } m && still(m)) return true;     // each frame: no enumerator
         return false;
+    }
+
+    // ---- everything that can be taken, from all letters
+
+    /// <summary>The letters one request names: as many as a page has, the most the client sends.</summary>
+    public const int TakeAllBatch = PageSize;
+    long[] taking;              // the letters of the press, null when none is under way
+    int taken;                  // how many of them were asked for
+    List<long> asked;           // the letters of the request that is out
+    int held, left;             // what they held when they were asked for, and the least they held since
+
+    /// <summary>A press on "collect all" is under way: a request is out, and the next letters wait for its answer.</summary>
+    public bool TakingAll => taking != null;
+
+    /// <summary>A letter "collect all" takes from: one of the kinds that only bring something. An offer (it costs merets), a wedding
+    /// invitation, a kind the client does not know, a letter whose time is over and one with an attachment or an amount that is not valid
+    /// stay.</summary>
+    internal static bool GivesFreely(MailInfo m, long now) =>
+        (m.Kind is >= 1 and < 4 || IsSystemKind(m.Kind) && m.Kind != WeddingInvitation) && m.AdEnd == 0 && Array.TrueForAll(m.Ads, static a => a == null)
+        && !m.IsExpired(now) && m.HasAttachment() && Array.TrueForAll(m.Attachments, static a => a == null || a.ReceiveTime != 0 || a.ItemId > 0 && a.Amount > 0)
+        && m.Meso.Begin >= 0 && m.Meret.Begin >= 0 && m.RedMeret.Begin >= 0 && m.Benefits.TrueForAll(static b => b.Amount >= 0);
+    const int WeddingInvitation = 0x70;
+
+    bool Gives(MailInfo m) => GivesFreely(m, ServerTime());
+
+    void TellTakeAll()
+    {
+        if (Native == null) return;
+        bool any = false;
+        foreach (var m in Book.Mails) if (Gives(m)) { any = true; break; }
+        Native.SetTakeAll(any);
+    }
+
+    /// <summary>Takes what the letters of both tabs and all pages hold, with the request for the marked letters (u8 0x13), a page's worth
+    /// at a time. Every letter is asked for once. A refusal ends it, and so does a request nothing at all came back for: what is left
+    /// stays in the box. Letters that come meanwhile are left for the next press.</summary>
+    void TakeAll()
+    {
+        if (Native == null || Waits || IsClosed) return;
+        var ids = new List<long>();
+        int shown = SelectedTab();
+        foreach (int tab in new[] { shown, 1 - shown }) foreach (var m in TabMails(tab)) if (Gives(m)) ids.Add(m.Id);
+        if (ids.Count == 0) { TellTakeAll(); return; }
+        (taking, taken) = (ids.ToArray(), 0);
+        TakeNext();
+    }
+
+    /// <summary>Asks for the next letters; false when none are left.</summary>
+    bool TakeNext()
+    {
+        var ids = new List<long>(TakeAllBatch);
+        while (taken < taking.Length && ids.Count < TakeAllBatch)
+        {
+            long id = taking[taken++];
+            if (Book.Find(id) is { } m && Gives(m)) ids.Add(id);
+        }
+        if (ids.Count == 0) { taking = null; return false; }
+        asked = ids;
+        held = left = HeldByAsked();
+        // while the list is sent anew its letters are gone for a moment, which is no answer
+        Ask(new MailCollectListRequest(ids), () => Book.Listing || HeldByAsked() > 0);
+        return true;
+    }
+
+    int HeldByAsked()
+    {
+        int n = 0;
+        foreach (long id in asked) if (Book.Find(id) is { } m) n += m.PartsLeft();
+        return n;
+    }
+
+    /// <summary>A server that is slow answers a part at a time, and is still at it: the time for the rest counts from the last part. What
+    /// is left only gets less, so it ends.</summary>
+    void WatchAnswer()
+    {
+        if (Book.Listing || HeldByAsked() is var now && now >= left) return;
+        (left, askedAt) = (now, Milliseconds());
+    }
+
+    /// <summary>The request of a "collect all" was answered, or its time is over.</summary>
+    void TakeOn()
+    {
+        if (Book.Listing || left == held) taking = null;        // nothing at all came back
+        if (taking == null || !TakeNext()) Answered();
     }
 
     protected internal override void OnUnload()
     {
         Book.ErrorCode -= Refused;
         unanswered = null;
+        taking = null;
         base.OnUnload();
     }
 
@@ -138,6 +232,7 @@ public sealed class MailListController : UiController
         Book.ErrorCode -= Refused;
         Book.ErrorCode += Refused;
         unanswered = null;
+        taking = null;
         checkedMails.Clear();
         page = 0;
         UpdatePageText();
@@ -151,6 +246,9 @@ public sealed class MailListController : UiController
         internal long Open, AskedAt;
         internal long[] Checked;
         internal Func<bool> Unanswered;
+        internal long[] Taking;
+        internal int Taken, Held, Left;
+        internal List<long> Asked;
         public bool Is(int tab, int page, long open) => (Tab, Page, Open) == (tab, page, open);
     }
 
@@ -158,7 +256,7 @@ public sealed class MailListController : UiController
     public View Shown => new()
     {
         Tab = SelectedTab(), Page = page, Open = OpenMailId(), Checked = checkedMails.Where(static c => c.Value).Select(static c => c.Key).ToArray(),
-        Unanswered = unanswered, AskedAt = askedAt,
+        Unanswered = unanswered, AskedAt = askedAt, Taking = taking, Taken = taken, Asked = asked, Held = held, Left = left,
     };
 
     /// <summary>Puts a window that took the place of another one on what that one showed. A request that is out stays the only one.</summary>
@@ -173,6 +271,7 @@ public sealed class MailListController : UiController
         SetMailInfo(was.Open);
         RefreshMailList(was.Open);  // the movie takes the open letter from the chosen row, and has none yet
         (unanswered, askedAt) = (was.Unanswered, was.AskedAt);
+        (taking, taken, asked, held, left) = (was.Taking, was.Taken, was.Asked, was.Held, was.Left);
         Native?.SetWaiting(Waits);
     }
 
@@ -182,6 +281,7 @@ public sealed class MailListController : UiController
         ClearAttachmentTooltips();
         base.Close();
         refresh = false;
+        taking = null;
     }
 
     /// <summary>
@@ -206,6 +306,7 @@ public sealed class MailListController : UiController
             if (Native == null || Book.ListInfoId == OpenMailId()) SetMailInfo(Book.ListInfoId);
             else RefreshMailList();
             Book.ListInfoId = 0;
+            TellTakeAll();
         }
         if (Book.ListRemoved)
         {
@@ -216,7 +317,8 @@ public sealed class MailListController : UiController
         // m_timer.Check(1000). STILL-OPEN: whether Check restarts the timer; it is only read once per RequestRefresh, as
         // SendMailMode0 clears m_bRefresh.
         if (refresh && Milliseconds() - timerStart >= 1000) SendListRequest();
-        if (unanswered != null && (!unanswered() || Milliseconds() - askedAt >= AnswerMs)) Answered();
+        if (taking != null) WatchAnswer();
+        if (unanswered != null && (!unanswered() || Milliseconds() - askedAt >= AnswerMs)) { if (taking != null) TakeOn(); else Answered(); }
         if (Native != null) WatchTime();
     }
 
@@ -248,6 +350,7 @@ public sealed class MailListController : UiController
             if (m.AdEnd != 0 && !m.AdExpired(now)) nextEnd = Math.Min(nextEnd, m.AdEnd + 1);
         }
         Native.SetRows(PageRows());
+        TellTakeAll();
     }
 
     /// <summary>The rows and the open mail are written again with the names the mode shows (the book's texts are resolved before
@@ -612,9 +715,10 @@ public sealed class MailListController : UiController
     /// the newest. STILL-OPEN: CRBMultiMap's order of equal times; here the later-added one of a tie comes first, as the
     /// map's tail-to-head walk of an insert-after-equal tree gives.
     /// </summary>
-    public List<MailInfo> GetTabMails()
+    public List<MailInfo> GetTabMails() => TabMails(SelectedTab());
+
+    List<MailInfo> TabMails(int tab)
     {
-        int tab = SelectedTab();
         var ads = new List<MailInfo>();
         var rest = new List<(long Time, int Order, MailInfo Mail)>();
         int order = 0;
@@ -747,10 +851,14 @@ public sealed class MailListController : UiController
     void SendCollect(long id)
     {
         if (Waits || Book.Find(id) is not { } m || !m.HasClaimable(ServerTime())) return;
-        Ask(new MailCollectRequest(m.Id), () => AnyLeft(new[] { id }, Claimable));       // u8 0xb, i64 GetId
+        AskCollect(new MailCollectRequest(m.Id), new[] { id });         // u8 0xb, i64 GetId
     }
 
-    bool Claimable(MailInfo m) => m.HasClaimable(ServerTime());
+    void AskCollect(IOutPacket request, IReadOnlyList<long> ids)
+    {
+        Func<MailInfo, bool> claimable = m => m.HasClaimable(ServerTime());     // made once, not each frame
+        Ask(request, () => AnyLeft(ids, claimable));
+    }
 
     /// <summary>
     /// FUN_1419e6410 (onRemove): no id gives box 0x23d; an expired ad mail goes at once (u8 0xd, count 1, the id); else
@@ -853,7 +961,7 @@ public sealed class MailListController : UiController
     {
         if (button != 0 || Native != null && Waits) return true;
         var ids = ParseMailIds(Arg0(d), false);
-        Ask(new MailCollectListRequest(ids), () => AnyLeft(ids, Claimable));
+        AskCollect(new MailCollectListRequest(ids), ids);
         return true;
     }
 
@@ -952,6 +1060,9 @@ public sealed class MailListController : UiController
                 return false;
             case "onreceivelist":
                 if (any) ShowIdsBox(Texts.Common(0x22f), Str(0), OnReceiveListAnswer);
+                return false;
+            case "oncollectall":        // the window drawn by the engine only
+                TakeAll();
                 return false;
             case "onclickmailcheckbox":
                 if (any) checkedMails[U64Arg(0)] = args.Length > 1 && Rt.ToBoolean(args[1]);

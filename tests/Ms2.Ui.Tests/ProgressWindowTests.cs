@@ -352,6 +352,20 @@ public class ProgressWindowTests
         public int Opened;
     }
 
+    /// <summary>A guide's arrow at the mastery window's tab buttons and bars finds them in the engine's window and on the phone's page.</summary>
+    [GameData]
+    [Test]
+    public void AGuideFindsTheMasteryTabsAndBars([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Mastery, phone);
+        r.Hand.Run(0.3);
+        foreach (string name in new[] { "m_manufacturing", "m_leisure" })
+            Assert.That(GuidePlaces.Of(r.C.Host, name), Is.Not.Null, name + (phone ? " on the phone" : " drawn"));
+        if (phone) Assert.That(GuidePlaces.Of(r.C.Host, "m_scrollBar"), Is.Null, "the phone has no bar of the list to point at");
+        else foreach (string name in new[] { "m_subTab", "m_scrollBar" }) Assert.That(GuidePlaces.Of(r.C.Host, name), Is.Not.Null, name);
+        Assert.That(GuidePlaces.Of(r.C.Host, "m_noSuchControl"), Is.Null);
+    }
+
     /// <summary>Two quick presses, and presses while the answer is out, ask once; so does the other form the window is shown in meanwhile.</summary>
     [GameData]
     [Test]
@@ -402,6 +416,31 @@ public class ProgressWindowTests
         r.Yes();
         r.Hand.Reopen(phone);
         Assert.That(r.Claims.Any, Is.False);
+    }
+
+    /// <summary>The server takes one press for everything each 500 ms, also from a window that was closed and opened between.</summary>
+    [GameData]
+    [Test]
+    public void TheGapOfThePressForEverythingOutlastsAClose([Values] bool phone)
+    {
+        var r = Rig.Of(Kind.Trophy, phone);
+        var c = (AchieveController)r.C;
+        var sent = new List<Ms2.Net.Extended.TrophyClaimAll>();
+        c.Send = p => { if (p is Ms2.Net.Extended.TrophyClaimAll all) sent.Add(all); };
+        long now = 10_000;
+        Ms2.Ui.Extended.ClaimAllTrophies.Attach(c, new() { Connected = () => true, LoggedIn = () => true, Data = _ => true }).Now = () => now;
+        c.Many.Press();
+        Assert.That(sent, Has.Count.EqualTo(1));
+        r.C.Close();
+        r.Hand.Close();
+        r.Hand.Reopen(phone);
+        c.claims.End(sent[0].Ids[0]);
+        now += Ms2.Net.Extended.TrophyClaimAll.GapMs - 1;
+        c.Many.Press();
+        Assert.That(sent, Has.Count.EqualTo(1));
+        now++;
+        c.Many.Press();
+        Assert.That(sent, Has.Count.EqualTo(2));
     }
 
     /// <summary>What the server says about housing does not answer a reward of another mastery.</summary>
@@ -1387,6 +1426,66 @@ public class ProgressWindowTests
         if (!c.Native.CanSetKinds) { c.Native.SetKinds(); Assert.That(c.Native.KindsOpen, Is.True, "without a kind there is nothing to show"); }
         if (phone) r.Hand.Page.Back(); else Assert.That(r.Hand.Pc.Back(), Is.True);
         Assert.That((c.Native.KindsOpen, c.IsClosed, c.Native.Filled), Is.EqualTo((false, false, filled)), "the box alone, and nothing is chosen");
+    }
+
+    /// <summary>The trophy window's extra button, which a server may hand over: it is not there without one, it stands in both windows with one, and a press on a lit one is the server's.</summary>
+    [GameData]
+    [Test]
+    public void TheManyButtonIsThereOnlyWhenGiven([Values] bool phone, [Values(0, 1, 2)] int size)
+    {
+        var r = Rig.Of(Kind.Trophy, phone, BoardHand.Screens[size], size == 2 ? 1.5 : 1);
+        var c = (AchieveController)r.C;
+        bool ready = false;
+        int pressed = 0;
+        Assert.That(c.Native.ManyShown, Is.False);
+        if (phone) Assert.That(r.Hand.Has("many"), Is.False); else Assert.That(r.Hand.Pc.PlaceOf(new((int)AchieveSpot.Many, 0)), Is.Null);
+        c.Many = new AchieveMany { Text = "Claim all", Ready = () => ready, Press = () => pressed++ };
+        r.Hand.Run(0.2);
+        Assert.That(c.Native.ManyShown, Is.True);
+        if (phone)
+        {
+            Assert.That(r.Hand.Has("many"), Is.True);
+            r.Hand.PartsFit("the many button");
+            Assert.That(r.Hand.Part("many").Box.H, Is.GreaterThanOrEqualTo(((PhoneAchieveWindow)r.Hand.Page).M.Tap));
+        }
+        else Assert.That(r.Hand.Lit(AchieveSpot.Many), Is.False, "nothing waits");
+        if (phone) r.Hand.Tap("many"); else r.Hand.Click(AchieveSpot.Many);
+        Assert.That(pressed, Is.EqualTo(0), "an unlit button asks for nothing");
+        ready = true;
+        c.Native.ManyChanged();
+        r.Hand.Run(0.2);
+        if (!phone) Assert.That(r.Hand.Lit(AchieveSpot.Many), Is.True);
+        r.Later();
+        if (phone) r.Hand.Tap("many"); else r.Hand.Click(AchieveSpot.Many);
+        Assert.That(pressed, Is.EqualTo(1));
+        c.Many = null;
+        r.Hand.Run(0.2);
+        Assert.That(c.Native.ManyShown, Is.False);
+        if (phone) Assert.That(r.Hand.Has("many"), Is.False);
+    }
+
+    /// <summary>One press can bring thousands of answers together: the summary is made once for a frame's, and each trophy's wait ends.</summary>
+    [GameData]
+    [Test]
+    public void ManyAnswersInOneFrameFillTheSummaryOnce()
+    {
+        var r = Rig.Of(Kind.Trophy, false);
+        var c = (AchieveController)r.C;
+        c.Native.PickTab(0);
+        r.Hand.Run(0.1);
+        Assert.That(c.Native.OnSummary, Is.True);
+        int[] ids = c.RewardsWaiting(8, 50);
+        Assert.That(ids, Has.Length.EqualTo(50));
+        foreach (int id in ids) c.claims.Begin(id);
+        int pages = 0;
+        c.Native.Moved += change => { if ((change & AchieveChange.Page) != 0) pages++; };
+        foreach (int id in ids)
+        {
+            var a = c.Book.Find(id);
+            c.Book.Apply(new AchieveMessage.Update(id, new(3, 0, a.Data.MaxGrade, a.Data.MaxGrade + 1, false, 1, new Dictionary<int, long> { [a.Data.MaxGrade] = 1_700_000_000 })));
+        }
+        c.Process();
+        Assert.That((pages, ids.Count(c.claims.Out), c.RewardsWaiting(8, int.MaxValue).Intersect(ids).Count()), Is.EqualTo((1, 0, 0)));
     }
 
     /// <summary>The global client's box has more kinds and is taller; its rows stand over its buttons, and on the smallest phone it fits.</summary>

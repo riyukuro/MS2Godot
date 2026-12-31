@@ -229,7 +229,9 @@ public sealed class ProfileImages
     /// <summary>
     /// Whether a shot (RGBA8, <paramref name="width"/> x <paramref name="height"/>) shows something: at least a fifth of its
     /// pixels are not near black. A grab of the scene taken before its shaders are ready comes back black with a few
-    /// pieces; that picture must not become the character's profile picture.
+    /// pieces; that picture must not become the character's profile picture. A shot of one colour (the black the
+    /// stored pictures of the test server show, or the sky or backdrop alone when the doll is not drawn yet) has no
+    /// content either, whatever the colour: <see cref="IsOneColour"/>.
     /// </summary>
     public static bool HasContent(byte[] rgba, int width, int height)
     {
@@ -237,7 +239,30 @@ public sealed class ProfileImages
         int lit = 0, n = width * height;
         for (int i = 0; i < n; i++)
             if (rgba[i * 4] + rgba[i * 4 + 1] + rgba[i * 4 + 2] > 48 && rgba[i * 4 + 3] > 0) lit++;
-        return lit * 5 >= n;
+        return lit * 5 >= n && !IsOneColour(rgba, width, height);
+    }
+
+    /// <summary>The largest spread of one channel (0-255) that still counts as one colour: the noise of a compressed or dithered fill.</summary>
+    public const int OneColourSpread = 6;
+
+    /// <summary>
+    /// Whether every pixel of a shot (RGBA8) has the same colour, every channel within <see cref="OneColourSpread"/> of the
+    /// others. A head, a hairstyle or even a sky gradient puts far more than that between its darkest and lightest pixel.
+    /// </summary>
+    public static bool IsOneColour(byte[] rgba, int width, int height)
+    {
+        int n = width * height;
+        if (rgba == null || width <= 0 || height <= 0 || rgba.Length < n * 4) return false;
+        Span<int> lo = stackalloc int[4] { 255, 255, 255, 255 }, hi = stackalloc int[4];
+        for (int i = 0; i < n; i++)
+            for (int c = 0; c < 4; c++)
+            {
+                int v = rgba[i * 4 + c];
+                if (v < lo[c]) lo[c] = v;
+                if (v > hi[c]) hi[c] = v;
+            }
+        for (int c = 0; c < 4; c++) if (hi[c] - lo[c] > OneColourSpread) return false;
+        return true;
     }
 
     /// <summary>

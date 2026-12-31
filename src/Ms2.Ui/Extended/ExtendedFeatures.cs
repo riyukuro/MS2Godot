@@ -18,6 +18,14 @@ public enum ExtendedFeature
     WantedBoard,
     /// <summary>The damage meters as the server counts them, with the window that takes a value apart.</summary>
     SnapshotMeter,
+    /// <summary>The trophy window's button that takes every waiting reward in one send.</summary>
+    ClaimAll,
+    /// <summary>The guild member list's order by when a member was last in the game.</summary>
+    GuildLastSeen,
+    /// <summary>The salon's search of the looks by name, and the box that lets the figure's face rest in the fighting pose.</summary>
+    SalonExtras,
+    /// <summary>The chat lines that come translated, with the original in a link: shown on hover, or in place of the words.</summary>
+    TranslatedChat,
 }
 
 /// <summary>
@@ -64,6 +72,10 @@ public static class ExtendedData
         has[(int)ExtendedFeature.WantedBoard] = packs.Exists("Xml", WantedBoardTable.File) && packs.Exists("Resource/Gfx", WantedBoardDialogController.MovieName + ".gfx");
         has[(int)ExtendedFeature.SnapshotMeter] = packs.Exists("Xml", "string/en/stringcommon.xml")
             && new GameStrings(packs, "en").Table("stringcommon", "value", only: MeterText).Count > 0;      // the names of the values only that server counts
+        has[(int)ExtendedFeature.ClaimAll] = true;
+        has[(int)ExtendedFeature.GuildLastSeen] = true;
+        has[(int)ExtendedFeature.SalonExtras] = true;
+        has[(int)ExtendedFeature.TranslatedChat] = true;
         return has;
     }
 }

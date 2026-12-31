@@ -573,6 +573,9 @@ Enchante un équipement au-delà de sa limite.</value>
   <data name="$s_ms2godot_mail_tick_first" xml:space="preserve">
     <value>Coche d'abord des lettres.</value>
   </data>
+  <data name="$s_ms2godot_mail_take_all" xml:space="preserve">
+    <value>Tout récupérer</value>
+  </data>
   <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
     <value>Aucune lettre ne peut être cochée ici.</value>
   </data>
@@ -971,6 +974,21 @@ Enchante un équipement au-delà de sa limite.</value>
   </data>
   <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
     <value>Aucune récompense à récupérer pour l'instant.</value>
+  </data>
+  <data name="$s_ms2godot_achieve_claim_all" xml:space="preserve">
+    <value>Tout récupérer</value>
+  </data>
+  <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
+    <value>Dernière connexion</value>
+  </data>
+  <data name="$s_ms2godot_name_channel" xml:space="preserve">
+    <value>Canal</value>
+  </data>
+  <data name="$s_ms2godot_beauty_find" xml:space="preserve">
+    <value>Chercher un style</value>
+  </data>
+  <data name="$s_ms2godot_beauty_fight" xml:space="preserve">
+    <value>Expression de combat</value>
   </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>Un instant, s'il te plaît.</value>
@@ -2422,6 +2440,12 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   </data>
   <data name="$s_ms2godot_opt_web_addresses_in_chat_can_be_clicked" xml:space="preserve">
     <value>Les adresses web du chat sont cliquables. Une boîte montre l'adresse et demande avant d'ouvrir ton navigateur.</value>
+  </data>
+  <data name="$s_ms2godot_opt_receive_translations" xml:space="preserve">
+    <value>Recevoir les traductions</value>
+  </data>
+  <data name="$s_ms2godot_opt_lines_of_other_players_come_translated" xml:space="preserve">
+    <value>Les lignes des autres joueurs arrivent traduites par le serveur ; survolez ou touchez une ligne pour voir l'original. Désactivé, l'original s'affiche à la place. Le serveur traduit ce que vous écrivez, quel que soit ce réglage. Visible seulement sur un serveur qui traduit.</value>
   </data>
   <data name="$s_ms2godot_opt_default_on" xml:space="preserve">
     <value>Par défaut : activé.</value>

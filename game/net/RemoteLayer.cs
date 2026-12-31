@@ -252,6 +252,12 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     public event Action<ShownPc> PcShown;
     /// <summary>A pc left (FieldRemoveUser), by object id: UIMinimapDialog::vfunc_4's RemoveProxy.</summary>
     public event Action<int> PcLeft;
+    /// <summary>A player's removal from the field (not a replaced pc: that one is added again at once).</summary>
+    public event Action<int> PcRemoved;
+    /// <summary>The channel a server says a player is really on (object id -> 1..99, 0 = none).</summary>
+    public Func<int, int> ChannelOf;
+    /// <summary>Shows that channel on the player's name tag (0 takes it off).</summary>
+    public void SetChannel(int objectId, int channel) => tags?.SetChannel(objectId, channel);
     /// <summary>A pc's ~PC ran (a replaced or leaving pc), with its name (vfunc_77): the observe dialog's check (pc.cpp:769-776).</summary>
     public event Action<string> PcDestroyed;
     /// <summary>A pc with PvP points had an hp change (PC::vfunc_74, pc.cpp:1498-1507: HasPvPPoint, then the observer dialog's
@@ -994,6 +1000,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         field.AddChild(tags = new LiveNameTags(packs)
         {
             InParty = id => LiveSession.Instance?.Party is { } p && p.PartyId != 0 && p.Find(id) != null,
+            ChannelOf = id => ChannelOf?.Invoke(id) ?? 0,
             FieldSymbol = () => LiveSession.Instance?.FieldProperties.UserTagSymbol,
             ProxyTrophy = id => ProxyTrophy?.Invoke(id),
             BestEnchant = (worn, table) => LiveSession.Instance?.BestEnchant(worn, table),
@@ -2144,6 +2151,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
                     tags.Remove(gone.Root); bars.Remove(gone.Root); banners?.Remove(gone.ObjectId); gone.Death.Free(); FreeRidee(gone); FreeBody(gone.Pc);
                     TargetBar()?.Untrack(gone.ObjectId);      // UIUpperHpBar::vfunc_o70_2: the shown PC's bar goes
                     PcLeft?.Invoke(gone.ObjectId);
+                    PcRemoved?.Invoke(gone.ObjectId);
                     PcDestroyed?.Invoke(gone.Name ?? "");
                     SpawnCost.Leave();
                     if (LiveSession.LiveCheck) GD.Print($"live: other player {gone.Name} (object {rem.ObjectId}) left");
