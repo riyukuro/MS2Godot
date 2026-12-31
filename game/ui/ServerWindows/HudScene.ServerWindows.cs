@@ -191,13 +191,13 @@ public partial class HudScene
         serverNotice.Tick();
         if (spokenNotice == state.Notice) return;
         spokenNotice = state.Notice;
-        GameTts.SpeakNotice(state.Notice.Now.Title.Line(ServerNames, WindowLimits.ShortText));
+        GameTts.SpeakNotice(serverNotice.Spoken(state.Notice));
     }
 
     void LoadServerNotice(ServerWindowState state)
     {
         if (serverNoticeSlot == null || !IsInstanceValid(serverNoticeSlot) || BoardArt(serverNoticeLook) is not { } art) return;
-        var c = serverNotice = new ServerNoticeController { State = state, Names = ServerNames, TickerShown = () => CommunityPopup is { IsOpen: true } };
+        var c = serverNotice = new ServerNoticeController { State = state, Names = ServerNames, Words = assets.Str, TickerShown = () => CommunityPopup is { IsOpen: true } };
         var m = new MovieDialog(assets, c, NewModel(), ScreenMode.PixelSize(GetWindow()), native: NativeServerNotice.NewHost(c)) { PlacedByOwner = true };
         if (c.Native is { } part)
             m.View.AddNative(part.Root, () => new Native.ServerNoticeCanvas(part, assets, art, m.View.ResolveImage, what =>

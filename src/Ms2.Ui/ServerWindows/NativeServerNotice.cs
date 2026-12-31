@@ -8,8 +8,8 @@ namespace Ms2.Ui.ServerWindows;
 public enum ServerNoticeSpot { None, Line, Leave }
 
 /// <summary>
-/// The line that says a server has a window to show (ours): the title on the panel of the one-line ticker. A press on it opens the
-/// window, the cross at its right end puts it away.
+/// The line that says a server has a window to show (ours): whose it is, in the client's own words, and under that the title, on the
+/// panel of the one-line ticker. A press on it opens the window, the cross at its right end puts it away.
 /// </summary>
 public sealed class NativeServerNotice : NativeHudPart
 {
@@ -18,7 +18,7 @@ public sealed class NativeServerNotice : NativeHudPart
     public static readonly RectD Panel = new(0, 0, 275, 45);
     /// <summary>The y the text's field stands at.</summary>
     public const int FieldY = 13;
-    /// <summary>Where the title begins, and the room between it and the cross.</summary>
+    /// <summary>Where the texts begin, and the room between them and the cross.</summary>
     public const double TextX = 12, TextGap = 4;
     const double Cross = 45;
 
@@ -28,6 +28,8 @@ public sealed class NativeServerNotice : NativeHudPart
 
     /// <summary>The window's title, plain.</summary>
     public string Text { get; private set; } = "";
+    /// <summary>The client's own words above the title, which a server cannot change.</summary>
+    public string From { get; init; } = "";
     /// <summary>What the mouse stands on.</summary>
     public ServerNoticeSpot Lit { get; private set; }
     /// <summary>The line, or its cross, was pressed.</summary>
@@ -82,7 +84,7 @@ public sealed class NativeServerNotice : NativeHudPart
         }
     }
 
-    /// <summary>The room of the title.</summary>
+    /// <summary>The room of each of the two lines.</summary>
     public double TextRoom => LeaveBox.X - TextGap - TextX;
 
     public override void MarkAll() { anew = true; Mark(); }

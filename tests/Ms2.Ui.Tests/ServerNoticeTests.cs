@@ -25,7 +25,7 @@ public class ServerNoticeTests
         {
             State = new(Sent.Add, () => "en", () => Now) { Covered = () => Busy, Engaged = () => false };
             ServerWindowFixture.Connect(State);
-            C = new() { State = State, Names = new ServerWindowNames(ProgressData.Of.Tables), TickerShown = () => Ticker };
+            C = new() { State = State, Names = new ServerWindowNames(ProgressData.Of.Tables), TickerShown = () => Ticker, Words = static key => key == ServerWindowView.FromKey ? "From the server" : key };
             H = new UiHost(NativeServerNotice.NewHost(C).Player, C, HudTests.Model());
             H.Player.Clock = () => Now * 1000;
             Assert.That(H.Load(), Is.True);
@@ -59,6 +59,17 @@ public class ServerNoticeTests
         r.Press(40, 22);
         Assert.That((r.State.Shown?.Number, r.State.Notice, r.C.Native.Text), Is.EqualTo(((uint?) 4, (HeldWindow) null, "")));
         Assert.That(r.Sent, Is.Empty, "the window stays open at the server");
+        r.Away();
+    }
+
+    /// <summary>The page promises it for each notice: a title like the game's own does not pass for a message of the game.</summary>
+    [Test, GameData]
+    public void TheClientsOwnWordsStandAboveTheTitleAndAreSaidFirst()
+    {
+        var r = new Rig();
+        r.Open(4, """{"title":"System notice"}""");
+        Assert.That((r.C.Native.From, r.C.Native.Text), Is.EqualTo(("From the server", "System notice")));
+        Assert.That(r.C.Spoken(r.State.Notice), Is.EqualTo("From the server. System notice"));
         r.Away();
     }
 

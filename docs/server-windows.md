@@ -228,7 +228,7 @@ server sends here ends the connection or stops the client.
 **A server's window never passes for the client's.** The client draws the frame, and the server has no means to draw outside its column:
 
 - The title bar always carries the client's own words "From the server" beside the title, in a colour no window of the game uses there, and so
-  does each yes/no question of such a window and each notice. The server's title has its own place and is cut there.
+  does each yes/no question of such a window. A notice has them above its title. The server's title has its own place and is cut there.
 - There is no part to enter text in, hidden or not. A window with a `number` part always shows the client's line "Never enter a password or PIN here."
 - There are no links, and no server window opens a web address.
 - It does not open over a login, purchase or trade window, and none of those can be opened by a press in it.

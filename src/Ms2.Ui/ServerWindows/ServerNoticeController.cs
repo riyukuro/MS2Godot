@@ -24,6 +24,8 @@ public sealed class ServerNoticeController : UiController
     public ServerWindowState State;
     /// <summary>The names the title is written with.</summary>
     public IServerWindowNames Names;
+    /// <summary>The client's own words by their keys.</summary>
+    public Func<string, string> Words = static key => key;
     /// <summary>The ticker shows a line of its own.</summary>
     public Func<bool> TickerShown = () => false;
 
@@ -34,7 +36,7 @@ public sealed class ServerNoticeController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        Native = PartHost == null ? null : new NativeServerNotice(Host, PartHost.Entity) { Taken = () => State?.TakeNotice(), Left = () => State?.LeaveNotice() };
+        Native = PartHost == null ? null : new NativeServerNotice(Host, PartHost.Entity) { Taken = () => State?.TakeNotice(), Left = () => State?.LeaveNotice(), From = From };
         Tick();
     }
 
@@ -48,11 +50,15 @@ public sealed class ServerNoticeController : UiController
         Place();
     }
 
-    HeldWindow titled;
-    int titledAt;
+    string From => Words(ServerWindowView.FromKey);
+    /// <summary>What is said aloud of a notice: whose it is, then its title.</summary>
+    public string Spoken(HeldWindow window) => $"{From}. {TitleOf(window)}";
+
     /// <summary>The players' names are drawn in another way: the title is written anew.</summary>
     public void Again() => titled = null;
 
+    HeldWindow titled;
+    int titledAt;
     string title = "";
     string TitleOf(HeldWindow window)
     {
