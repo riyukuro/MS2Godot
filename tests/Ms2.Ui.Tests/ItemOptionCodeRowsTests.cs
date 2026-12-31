@@ -97,28 +97,24 @@ public class ItemOptionCodeRowsTests
         Assert.That(o.HasConstantSource(new ItemData { ConstantId = -5 }), Is.False);
     }
 
-    /// <summary>What a session's first question about one item's options and one item's data allocates on its thread.</summary>
+    /// <summary>What a session's first question about one item's options allocates on its thread.</summary>
     [Test]
     [GameData("kms")]
     public void TheFirstQuestionReadsNoWholeTable()
     {
         using var packs = new PackSet(DataSets.Dir());
-        var id = 11300451;
-        long options = long.MaxValue, item = long.MaxValue;
-        for (int i = 0; i < 3; i++)      // new tables each time, so each asks for the first time; the least: without the JIT's own
+        long options = Alloc.Least(() =>      // new tables for each window, so each asks for the first time
         {
             var g = new GameTables(packs, "en");
-            long at = GC.GetAllocatedBytesForCurrentThread();
-            var d = g.Items.Get(id);
-            item = Math.Min(item, GC.GetAllocatedBytesForCurrentThread() - at);
+            var d = g.Items.Get(11300451);
             g.ItemOptions.FindStatByName("hp");
             g.ItemOptions.FindSpecialByName("seg");
-            at = GC.GetAllocatedBytesForCurrentThread();
+            long at = GC.GetAllocatedBytesForCurrentThread();
             Assert.That(g.ItemOptions.HasConstantSource(d), Is.True);
             g.ItemOptions.RandomHas(d.RandomId, 0, 0);
-            options = Math.Min(options, GC.GetAllocatedBytesForCurrentThread() - at);
-        }
-        TestContext.Out.WriteLine($"the item's data {item / 1024} KB, its options {options / 1024} KB");
+            return GC.GetAllocatedBytesForCurrentThread() - at;
+        });
+        TestContext.Out.WriteLine($"the item's options {options / 1024} KB");
         Assert.That(options, Is.LessThan(1 << 20), "options");
     }
 }
