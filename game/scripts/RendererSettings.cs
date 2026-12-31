@@ -101,10 +101,22 @@ public static class RendererSettings
 
     static readonly StringName UseDisplayColoursMethod = "viewport_set_use_display_colors", DisplayColoursParam = "ms2_display_colours";
     static int displayColoursBound = -1;   // as saturateEachBlendBound
-    static bool displayColoursOff;
+    static bool displayColoursOff;         // the world's: also set when it falls back (RefuseDisplayColours)
+    static bool viewsKeepFloat;            // the views': what the run started with
     /// <summary>The world was last asked to be drawn in display colours, and the engine can.</summary>
     public static bool DisplayColours { get; private set; }
     static Rid displayViewport;   // whose scene DisplayColoursParam speaks of
+
+    /// <summary>Whether the engine has the method; the first call looks, and reads what keeps the float buffer in this run.</summary>
+    static bool BindDisplayColours()
+    {
+        if (displayColoursBound < 0)
+        {
+            displayColoursBound = RenderingServer.Singleton.HasMethod(UseDisplayColoursMethod) ? 1 : 0;
+            viewsKeepFloat = displayColoursOff = Ms2Bloom.NoPasses || TestHooks.Env(Hook.DISPLAY_COLOURS) == "0";
+        }
+        return displayColoursBound == 1;
+    }
 
     /// <summary>Asks the engine to draw a viewport's 3D scene in display colours (engine patch 0106): straight into an 8-bit
     /// buffer the picture is then shown from as it is, as the client's A8R8G8B8 scene target, instead of a float buffer that is
@@ -115,23 +127,17 @@ public static class RendererSettings
     /// called by name, so an engine without it skips this.</summary>
     public static void SetDisplayColours(Viewport vp, bool enable)
     {
-        if (vp == null) return;
-        var rs = RenderingServer.Singleton;
-        if (displayColoursBound < 0)
-        {
-            displayColoursBound = rs.HasMethod(UseDisplayColoursMethod) ? 1 : 0;
-            displayColoursOff = Ms2Bloom.NoPasses || TestHooks.Env(Hook.DISPLAY_COLOURS) == "0";
-        }
-        if (displayColoursBound != 1) return;
+        if (vp == null || !BindDisplayColours()) return;
         bool on = enable && !displayColoursOff;
         DisplayColours = on;
+        var rs = RenderingServer.Singleton;
         rs.Call(UseDisplayColoursMethod, displayViewport = vp.GetViewportRid(), on);
         rs.GlobalShaderParameterSet(DisplayColoursParam, on ? 1f : 0f);   // the sky picture on the world's background canvas (backdrop.gdshader)
     }
 
-    static readonly HashSet<Rid> viewsInDisplayColours = new();
+    static readonly Dictionary<Rid, ulong> viewsInDisplayColours = new();   // each view's viewport and its instance id
 
-    /// <summary>A character view in a viewport of its own (a paper doll, a portrait, a pet, a mount, a cube, the logo cube) is drawn
+    /// <summary>A character view in a viewport of its own (a paper doll, a portrait, a pet, a mount, a cube, a design's preview) is drawn
     /// in display colours as the world is: into an 8-bit buffer its picture is shown from as it is, not into a float buffer that is
     /// converted to 8 bits for the screen. Its compositor is <see cref="Ms2Bloom.GammaOut"/>, which runs no pass on that buffer. Not the
     /// world's: <see cref="DisplayColours"/> and the sky's shader switch stay as they are, and a view that falls back to its
@@ -139,31 +145,24 @@ public static class RendererSettings
     /// Mobile renderer (no passes) and the switch that keeps the float buffer leave the view as it was.</summary>
     public static void SetViewDisplayColours(Viewport vp)
     {
-        if (vp == null || Ms2Bloom.NoPasses) return;
-        var rs = RenderingServer.Singleton;
-        if (displayColoursBound < 0)
-        {
-            displayColoursBound = rs.HasMethod(UseDisplayColoursMethod) ? 1 : 0;
-            displayColoursOff = Ms2Bloom.NoPasses || TestHooks.Env(Hook.DISPLAY_COLOURS) == "0";
-        }
-        if (displayColoursBound != 1 || displayColoursOff) return;
+        if (vp == null || !ViewsCanUseDisplayColours) return;
         var rid = vp.GetViewportRid();
-        if (viewsInDisplayColours.Count >= 64) viewsInDisplayColours.Clear();      // a freed viewport's id is never handed out again
-        if (!viewsInDisplayColours.Add(rid)) return;
-        rs.Call(UseDisplayColoursMethod, rid, true);
+        if (viewsInDisplayColours.Count >= 64)      // the freed ones go; a living view stays known, its fallback asks for it
+            foreach (var (old, id) in viewsInDisplayColours)
+                if (!GodotObject.IsInstanceIdValid(id)) viewsInDisplayColours.Remove(old);
+        if (viewsInDisplayColours.TryAdd(rid, vp.GetInstanceId())) RenderingServer.Singleton.Call(UseDisplayColoursMethod, rid, true);
     }
 
     /// <summary>Whether <see cref="SetViewDisplayColours"/> has put this viewport into display colours, and not taken it out since.</summary>
-    public static bool ViewInDisplayColours(Viewport vp) => vp != null && viewsInDisplayColours.Contains(vp.GetViewportRid());
+    public static bool ViewInDisplayColours(Viewport vp) => vp != null && viewsInDisplayColours.ContainsKey(vp.GetViewportRid());
 
     /// <summary>Whether a character view can be drawn in display colours in this run (the engine has the method, the renderer
     /// has passes, and nothing keeps the float buffer).</summary>
-    public static bool ViewsCanUseDisplayColours =>
-        !Ms2Bloom.NoPasses && RenderingServer.Singleton.HasMethod(UseDisplayColoursMethod) && TestHooks.Env(Hook.DISPLAY_COLOURS) != "0";
+    public static bool ViewsCanUseDisplayColours => BindDisplayColours() && !viewsKeepFloat;
 
     /// <summary>A view converts through its environment (<see cref="GammaGuard"/>), which a buffer in display colours must not
-    /// go through: the world keeps the float buffer from now on. A view in another viewport (a portrait, a character window)
-    /// has its float buffer anyway and leaves the world as it is.</summary>
+    /// go through: the world keeps the float buffer from now on. A character view that is in display colours goes back to its
+    /// own float buffer, and leaves the world and the other views as they are.</summary>
     public static void RefuseDisplayColours(Viewport vp)
     {
         if (vp == null) return;

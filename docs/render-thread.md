@@ -689,7 +689,8 @@ follows. `RendererSettings.SetDisplayColours` is the only door to it, and an eng
 | Brightness, contrast or a colour correction of the environment | an 8-bit scene, a copy and the one pass that does it |
 | FXAA, a 3D scale without FSR | the 16-bit buffer, as before: these filters mixed linear light |
 | HDR output, path tracing | the 16-bit buffer, as before |
-| Character windows, portraits, the views of glow, shimmer and outlines | the 16-bit buffer, as before |
+| Character windows, portraits, pets, mounts, cubes, the design preview | as the world, into a texture of 8 bits (see below) |
+| The logo cube of the start page, the views of glow, shimmer and outlines | the 16-bit buffer, as before |
 
 The engine chooses by itself when an option changes in play (`RenderSceneBuffersRD::configure`). An effect that writes the colour
 buffer tells the two apart by the format of the texture (`Ms2Bloom`); a shader of the background by `ms2_display_colours`.

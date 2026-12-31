@@ -855,8 +855,8 @@ void main() {
         onDisplayColours = display;
         bool dof = Dof && size.X >= 4 && size.Y >= 4 && HasDof(display) && DofSetup(renderData);
         if (!dof && dofA.IsValid) FreeDofTargets();
-        // the outline's form for display colours: compiled behind the loading cover, not at the first outline
-        if (display && ConvertOnly) Has(Step.OutlineDisplay);
+        // the outline's form for display colours: compiled behind the loading cover, not at the first outline. A character view has no outline
+        if (display && ConvertOnly && Outline != null) Has(Step.OutlineDisplay);
         if (ConvertOnly || display && !Has(Step.BloomDisplay))
         {
             if (sceneCopy.IsValid) FreeShimmerTargets();   // HDR off: no bloom final, no shimmer (ShimmerPass is off too)

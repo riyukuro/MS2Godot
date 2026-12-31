@@ -25,7 +25,8 @@ namespace Ms2Godot.Tests;
 /// - the picture is the same under a bright day and a dark, foggy, tinted night;
 /// - an effect's lit mesh in the view takes the view's own directional light from the direction the model takes it from.
 /// Needs a display, MS2_DATA and MS2_NIFXML. PREVIEW_OUT: a folder for the pictures; PREVIEW_AT: the
-/// second every animation in them stands at (two runs' pictures can be compared). Quits with 0 when every check holds, else 1.
+/// second every animation in them stands at (two runs' pictures can be compared); PREVIEW_GPU: the card's time per view;
+/// PREVIEW_MSAA: the world's samples (0, 2, 4, 8); PREVIEW_HDR=1: the window as with HDR output. Quits with 0 when every check holds, else 1.
 /// </summary>
 public partial class PreviewWindowLightCheck : Node3D
 {
@@ -45,6 +46,14 @@ public partial class PreviewWindowLightCheck : Node3D
 
     async Task Run()
     {
+        // PREVIEW_MSAA: the world's multisampling (0, 2, 4 or 8 samples), as the player's option sets it
+        if (OS.GetEnvironment("PREVIEW_MSAA") is { Length: > 0 } samples)
+        {
+            GetViewport().Msaa3D = samples switch { "8" => Viewport.Msaa.Msaa8X, "4" => Viewport.Msaa.Msaa4X, "2" => Viewport.Msaa.Msaa2X, _ => Viewport.Msaa.Disabled };
+            ProjectSettings.SetSetting("rendering/anti_aliasing/quality/msaa_3d", (int)GetViewport().Msaa3D);
+        }
+        // PREVIEW_HDR: the window's 2D in linear light, as with HDR output
+        if (OS.GetEnvironment("PREVIEW_HDR") == "1") { GetViewport().UseHdr2D = true; HdrOutput.SetHdr2DGlobal(true); }
         var packs = PackSet.Shared(Settings.DataDir);
         var tables = GameTables.Shared(packs, "en");
         var cubeCamera = ItemPreviewCamera.Cube(tables);
@@ -127,6 +136,7 @@ public partial class PreviewWindowLightCheck : Node3D
     {
         if (view == null) { fails.Add($"{name}: no view"); return; }
         FieldLight(true);
+        var pipes = Pipes();
         AddChild(view);
         views++;
         await Frames(3);
@@ -141,6 +151,8 @@ public partial class PreviewWindowLightCheck : Node3D
             await Judge(name + tag, view);
             if (OS.GetEnvironment("PREVIEW_GPU") is { Length: > 0 } && tag == states[0].Tag) await GpuTime(name, view);
         }
+        await Frames(20);
+        GD.Print($"preview window light:   {name}: pipelines made: {string.Join(" ", Pipes().Select((n, i) => $"{PipeNames[i]} {n - pipes[i]}"))}");
         await EffectLight(name, view, view is PortraitView ? PortraitView.PortraitLightDir : PortraitView.ModelViewLightDir);
         view.QueueFree();
         await Frames(1);
@@ -234,6 +246,16 @@ public partial class PreviewWindowLightCheck : Node3D
         if (n < 200) fails.Add($"{name}: draws {n} pixels");
         if (diff > Same) fails.Add($"{name}: the picture changes with the field's light by {diff:F3}");
     }
+
+    static readonly string[] PipeNames = { "canvas", "mesh", "surface", "draw", "specialization" };
+
+    /// <summary>How many pipelines the engine has made so far, by what asked for them ("draw": a draw had to wait for it).</summary>
+    static ulong[] Pipes() => new[]
+    {
+        RenderingServer.RenderingInfo.PipelineCompilationsCanvas, RenderingServer.RenderingInfo.PipelineCompilationsMesh,
+        RenderingServer.RenderingInfo.PipelineCompilationsSurface, RenderingServer.RenderingInfo.PipelineCompilationsDraw,
+        RenderingServer.RenderingInfo.PipelineCompilationsSpecialization
+    }.Select(k => RenderingServer.GetRenderingInfo(k)).ToArray();
 
     static IEnumerable<ShaderMaterial> Materials(GeometryInstance3D g)
     {
