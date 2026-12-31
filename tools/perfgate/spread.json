@@ -1,0 +1,308 @@
+{
+  "note": "tools/perfgate/spread.sh: ms over the median frame (median itself: ms); a row without a limit scatters too much for one and is printed only; change only with a Perf-baseline: trailer",
+  "machines": {
+    "1280x720 vsync Disabled | AMD Ryzen 9 9950X3D 16-Core Processor (RADV RAPHAEL_MENDOCINO) (AMD, IntegratedGpu) vulkan 1.4.363 forward_plus | 32 cores": {
+      "runs": 3,
+      "rounds": 3,
+      "cases": {
+        "bosshits": {
+          "median": {
+            "min": 7.351,
+            "max": 7.353
+          },
+          "worst1": {
+            "min": 0.935,
+            "max": 0.941,
+            "limit": 1.438
+          },
+          "worst01": {
+            "min": 1.064,
+            "max": 1.076,
+            "limit": 1.57
+          },
+          "max": {
+            "min": 1.078,
+            "max": 1.111
+          }
+        },
+        "drops300": {
+          "median": {
+            "min": 17.605,
+            "max": 17.61
+          },
+          "worst1": {
+            "min": 0.677,
+            "max": 0.704,
+            "limit": 1.19
+          },
+          "worst01": {
+            "min": 0.868,
+            "max": 0.999,
+            "limit": 1.434
+          },
+          "max": {
+            "min": 0.98,
+            "max": 1.132
+          }
+        },
+        "mobs100": {
+          "median": {
+            "min": 7.995,
+            "max": 7.997
+          },
+          "worst1": {
+            "min": 1.465,
+            "max": 1.471,
+            "limit": 1.968
+          },
+          "worst01": {
+            "min": 1.657,
+            "max": 1.708,
+            "limit": 2.182
+          },
+          "max": {
+            "min": 1.718,
+            "max": 1.794
+          }
+        },
+        "town50": {
+          "median": {
+            "min": 11.625,
+            "max": 11.641
+          },
+          "worst1": {
+            "min": 2.66,
+            "max": 2.854,
+            "limit": 3.257
+          },
+          "worst01": {
+            "min": 4.692,
+            "max": 5.657
+          },
+          "max": {
+            "min": 4.913,
+            "max": 6.582
+          }
+        },
+        "windows": {
+          "median": {
+            "min": 8.792,
+            "max": 8.795
+          },
+          "worst1": {
+            "min": 1.263,
+            "max": 1.424,
+            "limit": 1.844
+          },
+          "worst01": {
+            "min": 2.678,
+            "max": 3.544
+          },
+          "max": {
+            "min": 2.949,
+            "max": 4.348
+          }
+        }
+      }
+    },
+    "1280x720 vsync Disabled | NVIDIA GeForce RTX 3060 (NVIDIA, DiscreteGpu) vulkan 1.4.357 forward_plus | 32 cores": {
+      "runs": 5,
+      "rounds": 3,
+      "cases": {
+        "bosshits": {
+          "median": {
+            "min": 1.106,
+            "max": 1.116
+          },
+          "worst1": {
+            "min": 0.369,
+            "max": 0.456,
+            "limit": 0.912
+          },
+          "worst01": {
+            "min": 0.964,
+            "max": 1.337,
+            "limit": 1.65
+          },
+          "max": {
+            "min": 1.116,
+            "max": 1.46
+          }
+        },
+        "drops300": {
+          "median": {
+            "min": 1.837,
+            "max": 1.869
+          },
+          "worst1": {
+            "min": 0.308,
+            "max": 1.087
+          },
+          "worst01": {
+            "min": 0.437,
+            "max": 1.325
+          },
+          "max": {
+            "min": 0.556,
+            "max": 1.633
+          }
+        },
+        "mobs100": {
+          "median": {
+            "min": 1.025,
+            "max": 1.139
+          },
+          "worst1": {
+            "min": 0.541,
+            "max": 0.744,
+            "limit": 1.142
+          },
+          "worst01": {
+            "min": 1.028,
+            "max": 2.088
+          },
+          "max": {
+            "min": 1.326,
+            "max": 2.417
+          }
+        },
+        "town50": {
+          "median": {
+            "min": 1.529,
+            "max": 1.543
+          },
+          "worst1": {
+            "min": 10.164,
+            "max": 11.255
+          },
+          "worst01": {
+            "min": 16.972,
+            "max": 20.099
+          },
+          "max": {
+            "min": 18.663,
+            "max": 23.353
+          }
+        },
+        "windows": {
+          "median": {
+            "min": 1.136,
+            "max": 1.163
+          },
+          "worst1": {
+            "min": 2.297,
+            "max": 2.665,
+            "limit": 2.981
+          },
+          "worst01": {
+            "min": 5.469,
+            "max": 6.842
+          },
+          "max": {
+            "min": 8.961,
+            "max": 9.831
+          }
+        }
+      }
+    },
+    "1280x720 vsync Disabled | NVIDIA GeForce RTX 3060 (NVIDIA, DiscreteGpu) vulkan 1.4.357 forward_plus | 6 cores": {
+      "runs": 5,
+      "rounds": 3,
+      "cases": {
+        "bosshits": {
+          "median": {
+            "min": 1.105,
+            "max": 1.113
+          },
+          "worst1": {
+            "min": 0.694,
+            "max": 0.904,
+            "limit": 1.299
+          },
+          "worst01": {
+            "min": 1.31,
+            "max": 1.732
+          },
+          "max": {
+            "min": 1.611,
+            "max": 1.788
+          }
+        },
+        "drops300": {
+          "median": {
+            "min": 1.842,
+            "max": 1.866
+          },
+          "worst1": {
+            "min": 1.194,
+            "max": 1.52,
+            "limit": 1.857
+          },
+          "worst01": {
+            "min": 2.284,
+            "max": 3.162
+          },
+          "max": {
+            "min": 2.627,
+            "max": 4.248
+          }
+        },
+        "mobs100": {
+          "median": {
+            "min": 1.044,
+            "max": 1.055
+          },
+          "worst1": {
+            "min": 2.17,
+            "max": 2.853
+          },
+          "worst01": {
+            "min": 3.866,
+            "max": 6.337
+          },
+          "max": {
+            "min": 4.723,
+            "max": 10.559
+          }
+        },
+        "town50": {
+          "median": {
+            "min": 1.592,
+            "max": 1.598
+          },
+          "worst1": {
+            "min": 10.132,
+            "max": 10.749
+          },
+          "worst01": {
+            "min": 18.242,
+            "max": 19.478
+          },
+          "max": {
+            "min": 21.43,
+            "max": 21.776
+          }
+        },
+        "windows": {
+          "median": {
+            "min": 1.135,
+            "max": 1.14
+          },
+          "worst1": {
+            "min": 2.866,
+            "max": 3.264,
+            "limit": 3.565
+          },
+          "worst01": {
+            "min": 6.219,
+            "max": 7.482
+          },
+          "max": {
+            "min": 8.556,
+            "max": 9.029
+          }
+        }
+      }
+    }
+  }
+}

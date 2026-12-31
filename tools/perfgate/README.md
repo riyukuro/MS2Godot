@@ -181,6 +181,26 @@ It is run by hand and is not part of the gate: these are times, so they need a q
 - The limits belong to one device, window size and number of cores. On another machine, or when other programs use more than two cores, the script exits 2: that is no result, neither good nor bad.
 - To see that a limit works, make a loss on purpose: `MS2_CENSUS_SPREAD_LOSS=1.5:20` makes every 20th frame wait 1.5 ms. A wait in frames that are not among the worst ones is hidden behind them: a limit on the worst frames cannot see it.
 
+**The numbers.** Five runs with all cores and five with six cores on the RTX 3060 (in turn), three on the Radeon, all of one build on a quiet machine; a run is three rounds. The table has the lowest and highest run, in ms over the median, and the limit in bold where there is one (15 of 30):
+
+| Value | RTX 3060, all cores | RTX 3060, 6 cores | Radeon, all cores |
+|---|---|---|---|
+| `town50.worst1` | 10.16-11.26 | 10.13-10.75 | 2.66-2.85, **3.26** |
+| `town50.worst01` | 16.97-20.10 | 18.24-19.48 | 4.69-5.66 |
+| `mobs100.worst1` | 0.54-0.74, **1.14** | 2.17-2.85 | 1.47-1.47, **1.97** |
+| `mobs100.worst01` | 1.03-2.09 | 3.87-6.34 | 1.66-1.71, **2.18** |
+| `bosshits.worst1` | 0.37-0.46, **0.91** | 0.69-0.90, **1.30** | 0.94-0.94, **1.44** |
+| `bosshits.worst01` | 0.96-1.34, **1.65** | 1.31-1.73 | 1.06-1.08, **1.57** |
+| `drops300.worst1` | 0.31-1.09 | 1.19-1.52, **1.86** | 0.68-0.70, **1.19** |
+| `drops300.worst01` | 0.44-1.32 | 2.28-3.16 | 0.87-1.00, **1.43** |
+| `windows.worst1` | 2.30-2.67, **2.98** | 2.87-3.26, **3.56** | 1.26-1.42, **1.84** |
+| `windows.worst01` | 5.47-6.84 | 6.22-7.48 | 2.68-3.54 |
+
+- With each run held to the limits of the others, none of 59 values was over. A single round is over its limit now and then (4 of 177), which is why a run needs three.
+- On the RTX 3060 with all cores, a loss made on purpose (1.5 ms in every 20th frame) was over the limits of `bosshits` (both) and `mobs100.worst1`. It was not over `windows.worst1` (2.91, limit 2.98): the opens themselves are slower than the frames that waited. There a loss shows when it is in the opens. The six-core and Radeon limits were not tried with a loss.
+- On the Radeon the median frame is 7 to 18 ms against 1 to 2 ms on the RTX 3060, so the GPU sets it. A loss on the main thread should stay hidden there until it is longer than the GPU's frame: those limits are for the drawing, the RTX 3060's for the main thread.
+- The values without a limit have two causes. In `town50` the slow frames are the game's own and the same ones in every run: another player's skill cast (131 of 425 of them take over 5 ms, the slowest about 20 ms), and their length varies. In the other cases some frames are slow in one round and not in the next.
+
 New limits come from at least three runs of one build, each made with `SPREAD_BASELINE=` (empty). The other machines' rows stay. The commit needs the same `Perf-baseline:` trailer:
 
 ```sh
