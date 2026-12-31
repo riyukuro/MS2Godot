@@ -13,7 +13,7 @@ namespace Ms2.Ui.Hud;
 /// members, 0x6e the result (opening it when closed); the score dialog's OnShowResult toggles it. Its close sends Pvp 0x6e once a
 /// result was set.
 /// </summary>
-public sealed class PvPTeamResultDialogController : UiController
+public sealed partial class PvPTeamResultDialogController : UiController
 {
     public PvPTeamResultDialogController(PvpTeamTables teams, GameTables tables) { Teams = teams; Tables = tables; }
 
@@ -65,7 +65,14 @@ public sealed class PvPTeamResultDialogController : UiController
     /// <summary>vfunc_43: UIDialog's, then align (1, 0, 150).</summary>
     public override void Layout(double stageW, double stageH)
     {
+        if (Native != null) Native.Layout(this, Place, stageW, stageH);
+        else Place(stageW, stageH);
+    }
+
+    void Place(double stageW, double stageH)
+    {
         base.Layout(stageW, stageH);
+        if (Native is { CoversStage: true }) return;     // a phone's page lies on the whole screen
         if (Host?.Entity != null) Host.Align(Host.Entity, 1, 0, 150);
     }
 
@@ -123,7 +130,8 @@ public sealed class PvPTeamResultDialogController : UiController
     void UpdateMyTeam()
     {
         if (Host?.Entity == null) return;
-        Host.Invoke(Host.Entity, "SetMyTeam", MyTeam);
+        if (Native != null) Native.ShowMine(MyTeam);
+        else Host.Invoke(Host.Entity, "SetMyTeam", MyTeam);
     }
 
     /// <summary>Streamer mode switched: the rows again.</summary>
@@ -145,7 +153,8 @@ public sealed class PvPTeamResultDialogController : UiController
                 if (Row(j, rows[j]) is not { } row) continue;
                 bool red = team == PvpTeamTables.RedTeam;
                 sentRows.Add((red, row));
-                Host.Invoke(Host.Entity, "AddOrUpdateTeamMember", red, Host.Obj(PvPRankingDialogController.Pairs(row)));
+                if (Native != null) Native.Rows(red ? PvpTeamResultView.Red : PvpTeamResultView.Blue).Put(j, PvpRowView.Of(row));
+                else Host.Invoke(Host.Entity, "AddOrUpdateTeamMember", red, Host.Obj(PvPRankingDialogController.Pairs(row)));
             }
         }
     }
@@ -173,13 +182,15 @@ public sealed class PvPTeamResultDialogController : UiController
     {
         if (Host?.Entity == null) return;
         var (red, blue) = Teams.Scores;
-        Host.Invoke(Host.Entity, "UpdateScore", red, blue);
+        if (Native != null) Native.ShowScores(red, blue);
+        else Host.Invoke(Host.Entity, "UpdateScore", red, blue);
     }
 
     /// <summary>SetResult (Pvp 0x6e): the count, the winning team as 1, 2 or 0; then the result when the movie is there.</summary>
     public void SetResult(int team, int count)
     {
         Count = count;
+        heard = false;
         WinTeam = TeamIndex(team);
         if (Host?.Entity != null) ShowResult();
     }
@@ -197,7 +208,8 @@ public sealed class PvPTeamResultDialogController : UiController
         if (Count < 0)
         {
             LastRewardText = "";
-            Host.Invoke(Host.Entity, "showLastResult", false, "", "", "", 0);
+            if (Native != null) Native.ShowResult(false, 0, "", null);
+            else Host.Invoke(Host.Entity, "showLastResult", false, "", "", "", 0);
             return;
         }
         int item = Tables?.PvpBtiRewardItem ?? 0;
@@ -207,16 +219,27 @@ public sealed class PvPTeamResultDialogController : UiController
         string text;
         if (MyTeam == WinTeam)
         {
-            Sound(WinSound);
+            Hear(WinSound);
             text = ClientFormat.Format(Tables?.Common(WinnerRewardKey) ?? "", name, Count);
         }
         else
         {
-            Sound(LoseSound);
+            Hear(LoseSound);
             text = ClientFormat.Format(Tables?.Common(LoserRewardKey) ?? "", name, Count);
         }
         LastRewardText = text;
-        Host.Invoke(Host.Entity, "showLastResult", true, icon, "", text, WinTeam);
+        if (Native != null) Native.ShowResult(true, WinTeam, text, icon.Length > 0 && Host.Model.ItemSlots.TryGetValue(icon, out var slot) ? slot : null);
+        else Host.Invoke(Host.Entity, "showLastResult", true, icon, "", text, WinTeam);
+    }
+
+    /// <summary>The result was heard: the window drawn the other way ("Original windows") shows it again without its sound.</summary>
+    bool heard;
+
+    void Hear(string name)
+    {
+        if (heard) return;
+        heard = true;
+        Sound(name);
     }
 
     /// <summary>BindRewardItem: the slot "PvPTeamResultDialog_&lt;item&gt;", made once with the item at rarity 1 and the count

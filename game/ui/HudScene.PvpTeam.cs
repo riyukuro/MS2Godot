@@ -87,8 +87,7 @@ public partial class HudScene
             // OnShowResult: the result dialog 0x4ed2 opens when closed and closes when open (UIPvPTeamScoreDialog::OnCallback)
             ToggleResult = () => { if (TeamResultDialog is { } r) r.Close(); else OpenTeamResult(live); },
         };
-        if (teamScoreMovie == null) teamScoreMovie = HostPvpDialog(teamScore, m => { if (teamScoreMovie == m) teamScoreMovie = null; });
-        return teamScore;
+        return HostTeamScore(teamScore);
     }
 
     /// <summary>CloseDialog(0x4ed3).</summary>
@@ -107,16 +106,14 @@ public partial class HudScene
             Send = live.SendTalk,
             Sound = key => FieldAudio.Instance?.PlayUi(key),
         };
-        if (teamResultMovie == null) teamResultMovie = HostPvpDialog(teamResult, m => { if (teamResultMovie == m) teamResultMovie = null; });
-        return teamResult;
+        return HostTeamResult(teamResult);
     }
 
     /// <summary>OpenDialog(0x4ed4) when it is closed (Unk_PvpEntryBlock::OnMessage 0x6f).</summary>
     PvPTeamFlagGagueDialogController OpenTeamFlagGauge()
     {
         teamFlagGauge ??= new PvPTeamFlagGagueDialogController { NowMs = () => (uint)Godot.Time.GetTicksMsec() };
-        if (teamFlagGaugeMovie == null) teamFlagGaugeMovie = HostPvpDialog(teamFlagGauge, m => { if (teamFlagGaugeMovie == m) teamFlagGaugeMovie = null; });
-        return teamFlagGauge;
+        return HostTeamFlagGauge(teamFlagGauge);
     }
 
     /// <summary>UIPvPTeamFlagGagueDialog::vfunc_72 each frame while it is loaded: the hide after two seconds.</summary>

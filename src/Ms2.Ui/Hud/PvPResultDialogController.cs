@@ -13,7 +13,7 @@ namespace Ms2.Ui.Hud;
 /// when closed and sets the last rank; 0x67 and 0x6a update the rows that moved while it is open. Its close sends Pvp 0x68 once a
 /// last rank was set.
 /// </summary>
-public sealed class PvPResultDialogController : UiController
+public sealed partial class PvPResultDialogController : UiController
 {
     public PvPResultDialogController(PvpRankingList ranking, GameTables tables) { Ranking = ranking; Tables = tables; }
 
@@ -70,7 +70,14 @@ public sealed class PvPResultDialogController : UiController
     /// <summary>vfunc_43 (@0x141344990): UIDialog's, then align (1, 0, 150).</summary>
     public override void Layout(double stageW, double stageH)
     {
+        if (Native != null) Native.Layout(this, Place, stageW, stageH);
+        else Place(stageW, stageH);
+    }
+
+    void Place(double stageW, double stageH)
+    {
         base.Layout(stageW, stageH);
+        if (Native is { CoversStage: true }) return;     // a phone's page lies on the whole screen
         if (Host?.Entity != null) Host.Align(Host.Entity, 1, 0, 150);
     }
 
@@ -116,7 +123,8 @@ public sealed class PvPResultDialogController : UiController
     {
         if (Row(rank, Ranking.At(rank)) is not { } row) return;
         sentRows.Add(row);
-        Host.Invoke(Host.Entity, "AddOrUpdateMember", Host.Obj(PvPRankingDialogController.Pairs(row)));
+        if (Native != null) Native.Rows.Put(rank - 1, PvpRowView.Of(row));
+        else Host.Invoke(Host.Entity, "AddOrUpdateMember", Host.Obj(PvPRankingDialogController.Pairs(row)));
     }
 
     /// <summary>
@@ -133,11 +141,17 @@ public sealed class PvPResultDialogController : UiController
         if (rank > 0)
         {
             text = ClientFormat.Format(Tables?.Common(RewardTextId) ?? "", Tables?.StringTableText(1, RewardItem) ?? "", rank);
+            if (Native != null)
+            {
+                Native.ShowReward(LastResultText = text, RewardIcon() ?? "");
+                return;
+            }
             if (Host.Has(Host.Entity, "setRewardText")) Host.Invoke(Host.Entity, "setRewardText", text);
             if (RewardIcon() is { } icon) Host.Invoke(Host.Entity, "setRewardIcon", icon);
         }
         LastResultText = text;
-        Host.Invoke(Host.Entity, "showLastResult", rank, text);
+        if (Native != null) Native.ShowReward("", "");
+        else Host.Invoke(Host.Entity, "showLastResult", rank, text);
     }
 
     /// <summary>FUN_1413440a0 (@0x1413440a0): with the local PC's PvP info, the mode and the reward item come from it

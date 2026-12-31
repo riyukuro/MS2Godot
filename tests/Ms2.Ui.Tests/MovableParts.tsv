@@ -224,7 +224,7 @@ PopupMenu	PlayerMenuHost	fixed
 PopupNpcTalk	PopupTalkHost	fixed
 PopupProfileImage	movie	fixed
 PortalTooltip	movie	fixed
-PrizeMoneyDialog	movie	forgets
+PrizeMoneyDialog	NativePrizeMoney	forgets
 PvPGuildTeamDialog	movie	fixed
 PvPGuildTeamResultDialog	movie	fixed
 PvPKillLog	movie	fixed

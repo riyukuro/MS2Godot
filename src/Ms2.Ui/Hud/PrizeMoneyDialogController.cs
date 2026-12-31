@@ -24,10 +24,14 @@ public sealed class PrizeMoneyDialogController : UiController
     public long Total { get; private set; }
     public long PerWinner { get; private set; }
 
+    /// <summary>What the engine draws; null with the original movie.</summary>
+    public NativePrizeMoney Panel { get; private set; }
+
     /// <summary>OnLoadComplete @0x140e78270: UIDialog's, then UpdatePrizeMoney.</summary>
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        Panel = PartHost == null ? null : new NativePrizeMoney(Host, PartHost.Entity);
         UpdatePrizeMoney();
     }
 
@@ -50,6 +54,8 @@ public sealed class PrizeMoneyDialogController : UiController
     void UpdatePrizeMoney()
     {
         if (Host?.Entity == null) return;
-        Host.Invoke(Host.Entity, "setPrizeMoney", AchieveTexts.Group(Total), AchieveTexts.Group(PerWinner));
+        string total = AchieveTexts.Group(Total), perWinner = AchieveTexts.Group(PerWinner);
+        if (Panel != null) Panel.Show(total, perWinner);
+        else Host.Invoke(Host.Entity, "setPrizeMoney", total, perWinner);
     }
 }

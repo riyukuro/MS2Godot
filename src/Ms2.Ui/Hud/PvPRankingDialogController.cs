@@ -8,7 +8,7 @@ namespace Ms2.Ui.Hud;
 /// opens it when closed and refreshes it, and so does 0x6a without the open. The ctor (@0x141342f10) sets flag 1 only: not
 /// closable, no tween. The movie's result button asks for the result dialog (OnShowResult).
 /// </summary>
-public sealed class PvPRankingDialogController : UiController
+public sealed partial class PvPRankingDialogController : UiController
 {
     public PvPRankingDialogController(PvpRankingList ranking) => Ranking = ranking;
 
@@ -53,7 +53,14 @@ public sealed class PvPRankingDialogController : UiController
     /// <summary>vfunc_43 (@0x141343620): UIDialog's, then align (5, 0, 100) unless placed from the settings file (m_78).</summary>
     public override void Layout(double stageW, double stageH)
     {
+        if (Native != null) Native.Layout(this, Place, stageW, stageH);
+        else Place(stageW, stageH);
+    }
+
+    void Place(double stageW, double stageH)
+    {
         base.Layout(stageW, stageH);
+        if (Native is { CoversStage: true }) return;     // a phone's page lies on the whole screen
         if (Host?.Entity != null && !PlacedFromFile) Host.Align(Host.Entity, 5, 0, 100);
     }
 
@@ -85,6 +92,7 @@ public sealed class PvPRankingDialogController : UiController
         memberRows.Clear();
         MeRow = null;
         if (Host?.Entity == null || OwnCharacterId() is not long own) return;
+        if (Native != null) { ShowNative(own); return; }
         var context = Host.Child("m_context");
         for (int rank = 1; rank <= TopRanks; rank++)
         {
