@@ -162,6 +162,8 @@ public static unsafe class NativeClips
         internal Clip(nint at, long bytes) { this.at = at; Bytes = bytes; }
         ~Clip() => Free();
         public void Dispose() { Free(); GC.SuppressFinalize(this); }
+        /// <summary>Not disposed yet, for checks.</summary>
+        internal bool Held => at != 0;
         void Free() { if (at != 0) ((Api*)Core)->Free(at); at = 0; }
 
         /// <summary>A track for every bone's part the file has keys for, on <paramref name="anim"/>, which keeps the keys (main thread).</summary>

@@ -4913,7 +4913,7 @@ public partial class LiveSession : Node
         {
             var b = BadgeEquipMessage.Read(p.Reader(), game.Profile);     // CSceneStateGame::OnBadgeEquip (scenestategame.cpp:11006); no ExpectEnd: the client ignores trailing bytes
             bool ownGems = Me.Apply(b, ItemExists);
-            if (ownGems) ListSwimRings(triggerFieldOf(this));
+            if (ownGems) ListOwnGems(triggerFieldOf(this));
             if (b.Mode == 4) GemEquipError?.Invoke(b.Error);
             else if (b.Mode == 1 || (b.Mode == 0 && b.Item != null && (ItemExists?.Invoke(b.Item.Id) ?? true))) BadgeEquipped?.Invoke(b);   // mode 0: FUN_140523c40 (:11017)
             if (LiveCheck) GD.Print($"live: badge equip mode {b.Mode} by {b.ObjectId}{(b.Mode == 4 ? $" error {b.Error}" : "")}{(ownGems ? " (own gems)" : "")}");

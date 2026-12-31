@@ -2259,9 +2259,11 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     /// <summary>
     /// The own PC's sounds a first cast would otherwise decode in its frame: <see cref="PredecodeEffectSounds"/> of the own
     /// skills' effect files <paramref name="preload"/> listed since the last call (its skill book at the field's load and at
-    /// a book change, <see cref="Ms2Godot.Net.EffectPreload.OwnFiles"/>) with the PC's <paramref name="jobCode"/>, and its
-    /// skill motions' "skill_action" voice (StateSkill::TextKeyEvent, HudScene's own cast; <see cref="PlayEventVoice"/>'s path
-    /// for the PC's <paramref name="gender"/> and job).
+    /// a book change, <see cref="Ms2Godot.Net.EffectPreload.OwnFiles"/>) with the PC's <paramref name="jobCode"/>, and its event
+    /// voices (<see cref="PlayEventVoice"/>'s path for the PC's <paramref name="gender"/> and job): its skill motions' shout
+    /// (StateSkill::TextKeyEvent, HudScene's own cast), its death and its revival, and what it says at a boss's death and at
+    /// another PC beaten. Each of them has a few waves, one picked at each play, so a fight decoded one in the frame of the boss's
+    /// death long after the first.
     /// </summary>
     public void PredecodeOwnSounds(Ms2Godot.Net.EffectPreload preload, int jobCode, int gender)
     {
@@ -2269,8 +2271,8 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
         var added = Slice(preload.OwnFiles, ref ownFilesQueued);
         if (added.Length > 0) PredecodeEffectSounds(preload.Table, added, jobCode);
         bool off = (GameOptions.Current?.StatusOption?.RegionKr ?? false) && GameOptions.SoundFlag.DisableJobSound;
-        if (eventSounds?.VoicePath(EventSoundTable.SkillAction, gender, jobCode, true, SoundMusicEffectState.CasterMyPc, off) is { } voice)
-            Predecode(voice);
+        for (int type = EventSoundTable.BossKill; type <= EventSoundTable.SkillAction; type++)
+            Predecode(eventSounds?.VoicePath(type, gender, jobCode, true, SoundMusicEffectState.CasterMyPc, off));
     }
 
     /// <summary>The events <see cref="PredecodeEvents"/>' lists named, and their pool time (ms), for the live check (written

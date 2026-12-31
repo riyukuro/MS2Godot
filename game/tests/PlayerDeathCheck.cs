@@ -121,6 +121,8 @@ public partial class PlayerDeathCheck : Node3D
                 : "tomb popup: the dead player's tomb was never built (no tomb node to pick), so its popup pick did not run");
             popupDone = true;
         }
+        // the gauge's movie is read on a worker, for longer than these frames on a busy machine
+        if (frames == 29 && !groggyBar.Shown && ++groggyWait < 2000) return;
         frames++;
         try
         {
@@ -299,6 +301,7 @@ public partial class PlayerDeathCheck : Node3D
 
     Ms2Godot.Ui.TombGaugeBar groggyBar;
     SubViewport groggyView;
+    int groggyWait;
 
     /// <summary>The bar over the tomb of a player who is groggy, not dead: seen from near, whatever camera the scene has.</summary>
     void GroggyBar()

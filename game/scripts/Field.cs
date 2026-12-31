@@ -422,7 +422,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         LoadStep.Set($"{LoadName}: the map enters the scene");   // the next frame asks for all its pipelines
         AddFieldDraws(fb, map, contents, builder, fieldName);
         var regionSkills = AddFieldEffects(fb, map, fd, contents, builder, taxis, taxiField, dayNightHere, out var particlesByEntity);
-        foreach (var _ in ScriptsAhead.Steps()) await Budget();   // before the preload makes the first effects
+        foreach (var _ in ScriptsAhead.Steps(Ui.PhoneUi.Chosen(GetWindow()))) await Budget();   // before the preload makes the first effects
         while (EffectPreloader.Step()) await Budget();
         LoadStep.Set($"{LoadName}: light, player and cubes");
         long tBuild = sw.ElapsedMilliseconds;
@@ -591,7 +591,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         RasterOrigin();
         rasterSource = GetViewport();
         rasterSource.SizeChanged += RasterOrigin;
-        bloom = new Ms2Bloom { Threshold = hdr.Threshold, Offset = hdr.Offset, BloomScale = hdr.BloomScale, GlowScale = hdr.GlowScale };
+        bloom = new Ms2Bloom { OneView = true, Threshold = hdr.Threshold, Offset = hdr.Offset, BloomScale = hdr.BloomScale, GlowScale = hdr.GlowScale };
         var effects = new Godot.Collections.Array<CompositorEffect>();   // perf-ok: once per field load
         if (rtShadow?.Pass != null) effects.Add(rtShadow.Pass);   // before the opaque pass: the sun visibility the field shaders read
         if (rtAo?.Pass != null) effects.Add(rtAo.Pass);   // before the opaque pass too: the ambient occlusion
@@ -1190,6 +1190,31 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     System.Threading.Tasks.Task<System.Collections.Generic.List<string>> ownBodyKeys;
     /// <summary>What an own death shows, being read on a worker (SpawnPlayer), null without a session.</summary>
     System.Threading.Tasks.Task<Net.OwnDeathAhead> ownDeath;
+    /// <summary>The tomb gem <see cref="ownDeath"/> was read with last, 0 without one; null before the own player is there.</summary>
+    int? ownTomb;
+
+    /// <summary>The own PC's tomb gem may be another: its tomb is read as the load read the first one, and its textures and effects go to the
+    /// field's preload. While the load has not listed the first one's yet, it lists these instead.</summary>
+    internal async void OwnTombChanged(Ms2.Ui.TombGems.Gem tomb, ModelBuilder builder)
+    {
+        int id = tomb?.Id ?? 0;
+        if (ownTomb == null || ownTomb == id || builder == null) return;
+        ownTomb = id;
+        var read = Net.OwnDeathAhead.Start(packs, builder, tomb, GameOptions.StringLanguage);
+        if (ownDeath != null) { ownDeath = read; return; }
+        try
+        {
+            var death = await read;
+            if (IsInstanceValid(this) && IsInstanceValid(EffectPreloader)) ListOwnDeath(death);
+        }
+        catch (System.Exception e) { GD.PushWarning($"own tomb: {e.Message}"); }
+    }
+
+    void ListOwnDeath(Net.OwnDeathAhead death)
+    {
+        EffectPreloader.AddTextures(death.Textures);
+        foreach (var file in death.Effects) EffectPreloader.AddFile(file, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
+    }
 
     /// <summary>The own body's actions whose text keys play an effect or an emotion no cast lists: the idle bore, the water, a hit, a fall,
     /// a death and the revival.</summary>
@@ -1221,11 +1246,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (death != null) waited += await LoadWait.ForTask(death, staged, NextFrame);
         int before = EffectPreloader.OwnFiles.Count;
         if (keys.IsCompletedSuccessfully) EffectPreloader.AddOwnBodyKeys(keys.Result, player.FaceEmotion?.Group);
-        if (death is { IsCompletedSuccessfully: true })
-        {
-            EffectPreloader.AddTextures(death.Result.Textures);
-            foreach (var file in death.Result.Effects) EffectPreloader.AddFile(file, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
-        }
+        if (death is { IsCompletedSuccessfully: true }) ListOwnDeath(death.Result);
         GD.Print($"MS2Godot own body effects: {EffectPreloader.OwnFiles.Count - before} files listed from {(keys.IsCompletedSuccessfully ? keys.Result.Count : 0)} keys, {waited} frames waited, {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0.0} ms");
     }
     System.Threading.Tasks.Task windowTables;
@@ -1632,8 +1653,8 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (Net.LiveSession.Instance is { } deathSession)
         {
             var tomb = deathSession.OwnTombGemWorn();
-            string language = GameOptions.StringLanguage;
-            ownDeath = System.Threading.Tasks.Task.Run(() => Net.OwnDeathAhead.Run(packs, builder, tomb, language));
+            ownTomb = tomb?.Id ?? 0;
+            ownDeath = Net.OwnDeathAhead.Start(packs, builder, tomb, GameOptions.StringLanguage);
         }
         if (System.Array.IndexOf(TestHooks.Args(), Flag.BATTLE) >= 0 || Net.LiveSession.Instance?.SelfInBattle == true)
             player.SetBattleStance(true);

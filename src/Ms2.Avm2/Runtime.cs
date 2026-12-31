@@ -104,18 +104,66 @@ public sealed partial class Runtime
     // a qualified name's lookup name, split once: the callers pass the same few class names on every event and display object
     readonly Dictionary<string, Name> globalNames = new();
 
-    public object GetGlobal(string qname)
+    Name GlobalName(string qname)
     {
         if (!globalNames.TryGetValue(qname, out var n))
         {
             int dot = qname.LastIndexOf('.');
             globalNames[qname] = n = new Name(dot < 0 ? qname : qname[(dot + 1)..], new[] { Ns.Get(NsKind.Public, dot < 0 ? "" : qname[..dot]) });
         }
+        return n;
+    }
+
+    public object GetGlobal(string qname)
+    {
+        var n = GlobalName(qname);
         var o = FindDefinition(n);
         return o == null ? Rt.Undef : GetProperty(o, n);
     }
 
     public AsClass GetClass(string qname) => GetGlobal(qname) as AsClass;
+
+    /// <summary>A native class, whatever the scripts define under its name; null for none.</summary>
+    AsClass NativeClass(string qname)
+    {
+        var n = GlobalName(qname);
+        return HasNative(n) ? GetProperty(nativeGlobals, n) as AsClass : null;
+    }
+
+    /// <summary>A native class a runtime defines when it is first asked for: a window uses some ten of the hundred and more,
+    /// and all of them took a quarter of a megabyte at each opening. What it is asked by, and what defines it.</summary>
+    internal sealed record Later(Ns Ns, Action<Runtime> Define)
+    {
+        /// <summary>Adds the class <paramref name="qname"/> to a process's list, which is by local name (no two share one).</summary>
+        public static void Add(Dictionary<string, Later> to, string qname, Action<Runtime> define)
+        {
+            int dot = qname.LastIndexOf('.');
+            to.Add(qname[(dot + 1)..], new Later(Ns.Get(NsKind.Public, dot < 0 ? "" : qname[..dot]), define));
+        }
+    }
+    /// <summary>The flash classes (<see cref="Flash.Player.InstallFlash"/>), null for a runtime without them.</summary>
+    internal Dictionary<string, Later> FlashClasses;
+
+    /// <summary>Whether the native globals have a definition; one that waited for its first use is made now.</summary>
+    bool HasNative(in Name n) =>
+        nativeTable.Find(n) != null || (n.Local != null && n.Set != null && (Define(Builtins.Later, n) || (FlashClasses != null && Define(FlashClasses, n))));
+
+    bool Define(Dictionary<string, Later> from, in Name n)
+    {
+        if (!from.TryGetValue(n.Local, out var d) || !TraitTable.Answers(d.Ns, n.Set)) return false;
+        d.Define(this);
+        return true;
+    }
+
+    /// <summary>Defines all that waits for its first use. The first runtime of a process does, so that no later first use
+    /// describes a class or compiles its code.</summary>
+    internal void DefineAll()
+    {
+        foreach (var from in new[] { Builtins.Later, FlashClasses })
+            foreach (var (local, d) in from)
+                HasNative(new Name(local, new[] { d.Ns }));
+        _ = Natives;
+    }
 
     /// <summary>The object that holds a definition: a script global (run first if needed) or the native globals.</summary>
     public AsObject FindDefinition(in Name n)
@@ -128,7 +176,7 @@ public sealed partial class Runtime
                         EnsureScript(so);
                         return so;
                     }
-        if (nativeTable.Find(n) != null) return nativeGlobals;
+        if (HasNative(n)) return nativeGlobals;
         if (AutoClass != null && n.Local != null)
             foreach (var ns in n.Set)
                 if (ns.Kind == NsKind.Public && AutoClass(ns.Uri, n.Local) != null) return nativeTable.Find(n) != null ? nativeGlobals : null;
