@@ -298,6 +298,45 @@ public class LampGridTests
         Assert.That(LampGrid.Build(crowds[3].Lamps).Cycling, Has.Count.GreaterThan(0));
     }
 
+    /// <summary>The cells the shader reads no lattice in (<see cref="LampGrid.LeavesNothing"/>) lose nothing by it: over
+    /// such a cell, its edges included, the left-out light is exactly 0 at every height and way a surface faces. The case is
+    /// a crowd that overflows its cells with lone lamps on past it, so the grid has cells of both kinds side by side.</summary>
+    [Test]
+    public void CellsThatLeaveNothingHaveNoRestLight()
+    {
+        var lamps = Enumerable.Range(0, 36).Select(i => new NightLamps.Lamp(new Vec3(i % 6 * 60, i / 6 * 60, 50 + i % 3 * 150), 400,
+            Size: 8, Emit: new[] { 0.02f, 0.02f, 0.02f }) with { Drop = 50 }).ToList();
+        lamps.AddRange(Enumerable.Range(1, 6).Select(i => Lamp(i * 700)));
+        var g = LampGrid.Build(lamps);
+        Assert.That(g.Overflow, Is.GreaterThan(0));
+        var ways = new[] { new Vec3(0, 1, 0), new Vec3(0, -1, 0), new Vec3(1, 0, 0), new Vec3(-1, 0, 0), new Vec3(0, 0, 1),
+            new Vec3(0, 0, -1), new Vec3(0.6, 0.8, 0), new Vec3(0, -0.8, 0.6), new Vec3(-0.48, 0.6, -0.64) };
+        int none = 0, beside = 0;
+        for (int cz = 0; cz < g.Nz; cz++)
+        for (int cx = 0; cx < g.Nx; cx++)
+        {
+            if (!g.LeavesNothing(cx, cz)) continue;
+            none++;
+            for (int k = 0; k < 4; k++)
+            {
+                int bx = cx + (k == 0 ? 1 : k == 1 ? -1 : 0), bz = cz + (k == 2 ? 1 : k == 3 ? -1 : 0);
+                if (bx >= 0 && bz >= 0 && bx < g.Nx && bz < g.Nz && !g.LeavesNothing(bx, bz)) beside++;
+            }
+            for (int i = 0; i <= 8; i++)
+            for (int j = 0; j <= 8; j++)
+            for (double y = -200; y <= 800; y += 75)
+            foreach (var n in ways)
+            {
+                var p = new Vec3(g.X0 + (cx + i / 8.0) * g.Cell, y, g.Z0 + (cz + j / 8.0) * g.Cell);
+                var (r, gr, b) = g.RestFacing(p, n);
+                Assert.That(Math.Max(r, Math.Max(gr, b)), Is.LessThan(1e-9f), $"cell {cx},{cz} at {p} facing {n}");
+            }
+        }
+        Assert.That(none, Is.GreaterThan(20), "cells with no left-out light");
+        Assert.That(none, Is.LessThan(g.Nx * g.Nz), "cells with left-out light");
+        Assert.That(beside, Is.GreaterThan(4), "the two kinds lie side by side");
+    }
+
     /// <summary>The left-out light follows the floors: sixteen bright lamps on a tower's upper floor over a street with one
     /// dim lamp. The street lamp takes a slot in the cells it lights (each floor's brightest lamps rank first, though the
     /// cells' lamps a floor up are brighter at their own floor); every lattice point, at every layer (a block top), gives
@@ -849,9 +888,18 @@ public class LampGridTests
             $"float m = texelFetch(ms2_lamp_grid, t + ivec2({LampGrid.Slots / 4} + k, 0), 0)[j] * 255.0;",
             "int id = int(ids[k & 3] + 0.5) - 1;",
             "texelFetch(ms2_lamp_table, ivec2(id, 2), 0), texelFetch(ms2_lamp_table, ivec2(id, 3), 0), p, n);",
-            "if (id < 0) { break; }",
+            // a lamp out of reach or behind the surface gives nothing, so its other rows are not read
+            "vec4 a = texelFetch(ms2_lamp_table, ivec2(id, 0), 0);",
+            "vec3 to = a.xyz - p;",
+            "if (dot(to, to) >= a.w * a.w || dot(to, n) <= 0.0) { continue; }",
+            // LampGrid.LeavesNothing
+            "bool whole = true, alone = false;",
+            "if (id < 0) { alone = whole; break; }",
+            "whole = whole && m == 255u;",
+            "if (alone) { return sum * (ms2_lamp_dim * MS2_LAMP_GAIN); }",
             // LampGrid.Share: the slot's share on the cell's five by five points, its mask's bits on the edges and corners
-            "float s = ms2_lamp_share(uint(masks[k & 3] + 0.5), f);",
+            "uint m = uint(masks[k & 3] + 0.5);",
+            "float s = ms2_lamp_share(m, f);",
             "if (s > 0.0) { sum += s * ms2_lamp_at(",
             "if (m == 255u) { return 1.0; }",
             "ivec2 i = min(ivec2(f), ivec2(3));",
@@ -927,11 +975,12 @@ public class LampGridTests
         Assert.That(lights, Does.Contain("Lattice(grid, grid.Ends, Image.Format.Rg8)"));
         string field = FieldLightShaderMirrorTests.Flat(FieldLightShaderMirrorTests.GameFile("shaders", "field_lit.gdshader"));
         Assert.That(field, Does.Contain("#include \"res://shaders/ms2_lamps.gdshaderinc\""));
-        Assert.That(field, Does.Contain("vec3 lamp = ms2_lamps(world_pos, normalize(world_normal));"));
+        Assert.That(field, Does.Contain("vec3 lamp = ms2_lamps(world_pos, night_n);"));
+        Assert.That(field, Does.Contain("vec3 night_n = normalize(world_normal);"));
         // the lamp shadow takes the lamps' gain with the night share, so a shadow takes off all the light the grid gave
         Assert.That(field, Does.Contain("lamp_alb = lamp_a * (ms2_lamp_dim * MS2_LAMP_GAIN);"));
         // the lamp shadow takes its shadow off the share of the lamp's exact light the pixel's cell takes, and writes no specular
-        Assert.That(field, Does.Contain("float taken = id >= 0 ? ms2_lamp_taken(world_pos, id) : 0.0;"));
+        Assert.That(field, Does.Contain("float taken = ms2_lamp_taken(world_pos, id);"));
         Assert.That(field, Does.Contain("* (lc.b / rg) * taken);"));
         Assert.That(field, Does.Not.Contain("SPECULAR_LIGHT"));
     }

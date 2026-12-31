@@ -765,6 +765,19 @@ public sealed class LampGrid
         return true;
     }
 
+    /// <summary>Whether none of the left-out light (<see cref="Rest"/>) lies in cell (<paramref name="cx"/>,
+    /// <paramref name="cz"/>): it has a slot free, so it names every lamp that reaches it, and each of them is exact to all
+    /// its edges and corners (<see cref="Masks"/>), so the lattice's points in and round the cell hold nothing. The shader
+    /// reads the lattice only where this is false (ms2_lamps.gdshaderinc's ms2_lamps).</summary>
+    public bool LeavesNothing(int cx, int cz)
+    {
+        int at = (cz * Nx + cx) * Slots;
+        if (Cells[at + Slots - 1] != 0) return false;
+        for (int s = 0; s < Slots && Cells[at + s] != 0; s++)
+            if (Masks[at + s] != 255) return false;
+        return true;
+    }
+
     /// <summary>The share of a slot's exact light at (<paramref name="fx"/>, <paramref name="fz"/>) (0..1 across the cell)
     /// for its <paramref name="mask"/> (<see cref="Masks"/>): 1 at the points inside the cell's edges and at each edge or
     /// corner whose bit is set, 0 at the others, taken between the nearest four of the cell's <see cref="RestNodes"/> by
@@ -1105,6 +1118,7 @@ public sealed class LampGrid
             var (lr, lg, lb) = At(Lights[Cells[at + s] - 1], p, n);
             r += k * lr; g += k * lg; b += k * lb;
         }
+        if (LeavesNothing(cx, cz)) return (r, g, b);
         var (rr, rg, rb) = RestFacing(p, n);
         return (r + rr, g + rg, b + rb);
     }
