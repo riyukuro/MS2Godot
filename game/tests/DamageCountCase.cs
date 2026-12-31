@@ -19,6 +19,7 @@ sealed class DamageCountCase : TableCase
 {
     public override string MovieField => "damageCountMovie";
     public override string ControllerField => "damageCount";
+    /// <summary>In no data's windows' table: there is no movie the window could be put beside.</summary>
     public override string OwnWord => "$s_dps_breakdown_own";
     public override System.Type Page => typeof(PhoneDamageCountWindow);
     public override bool OwnMiddle => true;
