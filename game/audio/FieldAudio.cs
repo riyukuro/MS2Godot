@@ -2139,6 +2139,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
         EndRepeats(slot);
         if (followed3d[slot] != null) { followed3d[slot] = null; following3d--; }
         gains3d.Clear(slot);
+        if (gateEnds3d != null) gateEnds3d[slot] = double.PositiveInfinity;
         if (voices3d[slot] is { } v && IsInstanceValid(v)) v.Stop();
     }
 

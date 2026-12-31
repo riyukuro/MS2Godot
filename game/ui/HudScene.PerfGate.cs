@@ -60,6 +60,9 @@ public partial class HudScene
     static void GateFrameClock()
     {
         if (GatePath != null) Ms2.Avm2.Flash.Player.TestClock = p => () => p.RT.TimerMs;
+        // a random effect part picks its child by the clock at process start until a cast sets the tick: each session's steps made
+        // another child, so the effect nodes of every window with a walk in it differed
+        if (GatePath != null) Ms2.Formats.World.EffectRandom.Tick = 1;
         if (GatePath != null) GateDumpInit();
     }
 
@@ -221,6 +224,8 @@ public partial class HudScene
             // the field music's segment switches follow the audio clock (wall time), so they would land in whichever
             // window is running then: the gate holds the playing segment (FieldAudio.GateHoldMusic)
             FieldAudio.Instance?.GateHoldMusic();
+            // the 3D sounds' playback objects end by the same clock, in whichever window that is: the engine plays none
+            FieldAudio.Instance?.GateHold3d();
             // MS2_PERF_GATE_TOUCH=1 (off by default, not for baselines): the on-screen touch controls are on in every window
             if (TestHooks.Env(Hook.PERF_GATE_TOUCH) == "1") Settings.TouchMode = Ms2.Formats.Options.TouchOptions.Mode.On;
             return;

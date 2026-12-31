@@ -77,6 +77,7 @@ public partial class FieldAudio
     void RollOff()
     {
         UpdateListener();
+        if (gateEnds3d != null) GateEnd3d();
         if (!HasListener) return;
         var l = ToNumerics(ListenerAt);
         var r = ToNumerics(ListenerRight);
@@ -88,7 +89,7 @@ public partial class FieldAudio
             if (gains3d.PastSilentChanged(i, out bool past))
             {
                 if (past) voices3d[i].Stop();
-                else if (started3d[i]) voices3d[i].Play((float)EventFadeIn.LoopPosition((loopClock - startedAt3d[i]) * voices3d[i].PitchScale, loopBegin3d[i], loopEnd3d[i], rate3d[i]));
+                else if (started3d[i] && gateEnds3d == null) voices3d[i].Play((float)EventFadeIn.LoopPosition((loopClock - startedAt3d[i]) * voices3d[i].PitchScale, loopBegin3d[i], loopEnd3d[i], rate3d[i]));
             }
         }
         Ambient?.RollOff(l, r, u);
@@ -162,6 +163,7 @@ public partial class FieldAudio
             if (Ms2Godot.Net.LiveSession.LiveCheck) GD.Print($"audio: not started 3d {clip.Name} at {d:F0}: it starts within {clip.StartsFrom:F0}..{clip.StartsTo:F0}");
             return;
         }
+        if (gateEnds3d != null) { GateStart3d(v, slot, clip); return; }
         if (!gains3d.IsPast(slot)) v.Play();
     }
 
