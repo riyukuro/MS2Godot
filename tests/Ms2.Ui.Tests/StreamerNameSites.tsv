@@ -19,6 +19,7 @@ game/net/RemoteLayer.cs	old.Name ?? ""	1	not drawn: the key of the leaving playe
 game/scripts/AndroidFiles.cs	name	1	not a name of a player: the name of a Java class
 game/scripts/GcRecorder.cs	"# error " + ex.GetType().Name + ": " + ex.Message	1	not drawn: an exception's type in a log
 game/scripts/SkySight.cs	name	-	game data
+game/scripts/StartGuard.cs	CrashReport.BuildName	1	not a name of a player: the number and the commit of the build
 game/scripts/movement/PadPoll.cs	name	-	game data
 game/scripts/movement/PlayerMicroGameCoupleDance.cs	Dance.Partner	1	not drawn: the partner's id in the request
 game/scripts/movement/PlayerMicroGameRps.cs	Rps.Partner	1	not drawn: the partner's id in the request
