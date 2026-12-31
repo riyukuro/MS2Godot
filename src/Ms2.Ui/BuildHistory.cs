@@ -43,6 +43,8 @@ public sealed class BuildHistory
     /// <summary>How long a step waits for its piece to show up in the storage: the answer to a removal can come before the stack.</summary>
     public const int StoredWaitMs = 1000;
     public const int AnswerMs = 5000;
+    /// <summary>How long an edit made by hand can still become a step; a press waits for it <see cref="AnswerMs"/> only.</summary>
+    public const int ForgetMs = 30000;
 
     /// <summary>What a cell holds: nothing, the map's own cube (item id 0), or a placed piece.</summary>
     internal readonly record struct Piece(bool Any, CubeItemInfo Item, float Yaw)
@@ -79,6 +81,7 @@ public sealed class BuildHistory
     readonly Action<IOutPacket> send;
     readonly List<Step> done = new(), undone = new();
     readonly List<Asked> asked = new();
+    readonly List<Asked> overdue = new();   // asked for longer than AnswerMs ago: no press waits for them
 
     /// <summary>The short line to show.</summary>
     public Action<BuildHistoryNote> Say;
@@ -173,6 +176,7 @@ public sealed class BuildHistory
         done.Clear();
         undone.Clear();
         asked.Clear();
+        overdue.Clear();
         wanted = 0;
         step = null;
         boughtSaid = false;
@@ -281,7 +285,12 @@ public sealed class BuildHistory
     {
         now = milliseconds;
         if (!Follow()) return;
-        if (asked.Count > 0 && now - asked[0].At > AnswerMs) asked.RemoveAt(0);
+        if (asked.Count > 0 && now - asked[0].At > AnswerMs)
+        {
+            overdue.Add(asked[0]);
+            asked.RemoveAt(0);
+        }
+        if (overdue.Count > 0 && now - overdue[0].At > ForgetMs) overdue.RemoveAt(0);
         switch (phase)
         {
             case Phase.Idle:
@@ -461,15 +470,20 @@ public sealed class BuildHistory
             return;
         }
         if (phase == Phase.Answer && step != null && step.Key == key) { Answered(); return; }
-        int at = asked.FindIndex(a => a.Kind == kind && a.Key == key);
+        // the answers come in the order of the requests: the late ones first
+        var from = overdue;
+        int at = overdue.FindIndex(a => a.Kind == kind && a.Key == key);
+        if (at < 0) at = (from = asked).FindIndex(a => a.Kind == kind && a.Key == key);
         if (at < 0)
         {
             // not asked for here one by one: a clear or a layout, which take many cubes in the player's name
             Reset();
             return;
         }
-        bool bought = asked[at].Bought;
-        asked.RemoveAt(at);
+        bool bought = from[at].Bought;
+        from.RemoveAt(at);
+        // a run did not wait for it: the presses still to do were meant for the step before
+        if (from == overdue) StopAfterThis();
         Record(before, PieceAt(key), bought);
     }
 
@@ -543,9 +557,10 @@ public sealed class BuildHistory
         if (!Follow()) return;
         if (mode == ResponseCubePlace.ModePlace && error == ResponseCubePlace.ErrorNoText)
         {
-            int sold = asked.FindIndex(a => a.Kind == Edit.Place);
-            if (sold >= 0) asked[sold] = asked[sold] with { Bought = true };
-            else if (phase == Phase.Answer) StopAfterThis();    // a run buys nothing: if a server sells all the same, no further step
+            var from = overdue.Exists(a => a.Kind == Edit.Place) ? overdue : asked;
+            int sold = from.FindIndex(a => a.Kind == Edit.Place);
+            if (sold >= 0) from[sold] = from[sold] with { Bought = true };
+            if (phase == Phase.Answer) StopAfterThis();    // a run buys nothing: if a server sells all the same, no further step
             return;
         }
         if (phase == Phase.Hold) { late = null; Stop(); return; }
@@ -560,7 +575,8 @@ public sealed class BuildHistory
             return;
         }
         var kind = KindOf(mode);
-        int at = asked.FindIndex(a => a.Kind == kind);
-        if (at >= 0) asked.RemoveAt(at);
+        int at = overdue.FindIndex(a => a.Kind == kind);
+        if (at >= 0) overdue.RemoveAt(at);
+        else if ((at = asked.FindIndex(a => a.Kind == kind)) >= 0) asked.RemoveAt(at);
     }
 }

@@ -834,6 +834,78 @@ public class BuildHistoryTests
     }
 
     [Test]
+    public void AnEditByHandWhoseAnswerIsLateIsStillAStep([Values("placed", "removed", "turned")] string late, [Values(4000, 6000, 20000)] int ms)
+    {
+        var w = Stored();
+        w.Place(Key(0));
+        w.Place(Key(1));
+        string before = w.Cells();
+        w.History.Sent(late switch
+        {
+            "placed" => new CubePlaceRequest(Key(2), w.Held, 0, CubePlaceRequest.PlaceMode),
+            "removed" => new CubeRemoveRequest(Key(1)),
+            _ => new CubeRotateRequest(Key(1)),
+        });
+        w.Run(ms);
+        if (late == "placed") w.PlaceAnswer(Self, Key(2), Info(Chair, 4000), 0, ResponseCubePlace.ModePlace);
+        else if (late == "removed") w.RemoveAnswer(Self, Key(1));
+        else w.RotateAnswer(Self, Key(1), 90);
+        Assert.That((w.History.UndoCount, w.History.Busy), Is.EqualTo((3, false)));
+        w.Undo();
+        Assert.That(w.Cells(), Is.EqualTo(before));
+        Assert.That(w.History.UndoCount, Is.EqualTo(2));
+        Assert.That(w.Notes, Is.Empty);
+    }
+
+    [Test]
+    public void ALateAnswerDuringARunLetsTheRunningStepEndAndStops()
+    {
+        var w = Stored();
+        for (int i = 0; i < 3; i++) w.Place(Key(i));
+        w.Remove(Key(2));
+        w.History.Sent(new CubePlaceRequest(Key(3), w.Held, 0, CubePlaceRequest.PlaceMode));
+        w.Run(6000);
+        w.History.Undo();
+        w.History.Undo();
+        w.SilentHold = true;
+        w.Run(100);
+        w.PlaceAnswer(Self, Key(3), Info(Chair, 4000), 0, ResponseCubePlace.ModePlace);
+        Assert.That(w.History.UndoCount, Is.EqualTo(5));
+        w.SilentHold = false;
+        w.History.OnHeld(((CubeCraftItemRequest)w.Sent.Last(p => p is CubeCraftItemRequest)).Item);
+        w.Run();
+        Assert.That(w.Edits(), Has.Length.EqualTo(1), "the second press is dropped");
+        Assert.That((w.History.UndoCount, w.History.RedoCount, w.History.Busy), Is.EqualTo((4, 1, false)));
+    }
+
+    [Test]
+    public void ASaleDuringARunStopsItAlsoWhileALatePlaceIsOut()
+    {
+        var w = Stored();
+        for (int i = 0; i < 3; i++) w.Place(Key(i));
+        for (int i = 0; i < 3; i++) w.Remove(Key(i));
+        w.History.Sent(new CubePlaceRequest(Key(3), w.Held, 0, CubePlaceRequest.PlaceMode));
+        w.Run(6000);
+        w.AtPlace = () => { while (w.Stock.StorageItems.Any(s => s.Count > 0)) w.Empty(); };
+        for (int i = 0; i < 3; i++) w.History.Undo();
+        w.Run();
+        Assert.That(w.Edits(), Has.Length.EqualTo(1));
+        Assert.That(w.Mesos, Is.EqualTo(900), "the one the server sold in between");
+    }
+
+    [Test]
+    public void ARequestThatWasNeverAnsweredIsForgottenInTheEnd()
+    {
+        var w = Stored();
+        w.Place(Key(0));
+        w.Place(Key(1));
+        w.History.Sent(new CubeRemoveRequest(Key(1)));
+        w.Run(40000);
+        w.RemoveAnswer(Self, Key(1));      // a clear in the player's name
+        Assert.That(w.History.UndoCount, Is.Zero);
+    }
+
+    [Test]
     public void ItWaitsForThePlayersOwnRequest()
     {
         var w = Stored();
