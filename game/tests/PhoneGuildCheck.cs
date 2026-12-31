@@ -235,6 +235,7 @@ public partial class PhoneGuildDriver : Node
         await Seconds(0.6);
         Check(Win != null, "the phone's window opens");
         foreach (var name in Canvas.Set.Art.Missing) GD.Print("phone guild: no picture for " + name);
+        foreach (var fault in PhonePictures.Lacking(Canvas.Set.Art, PhoneGuildWindow.Pictures.Where(n => n.Contains("Mark@")))) Check(false, fault);        // the grades of the championship
     }
 
     async Task GoTo(string page)

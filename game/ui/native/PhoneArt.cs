@@ -303,7 +303,7 @@ public sealed class PhoneArt
     /// <summary>A sprite of the client: "movie#symbol", "movie#symbol@frame" or "movie#symbol@state" (a button's state at rest), the symbol by its class, or a
     /// child of it as "class/child" or, without a name, "class/@depth,frame"
     /// (the classes are the same in every data set, the sprites' numbers are not).</summary>
-    Pixels Sprite(string name, bool all = false, bool still = false, bool top = false)
+    internal Pixels Sprite(string name, bool all = false, bool still = false, bool top = false)
     {
         int at = name.IndexOf('#'), end = name.IndexOf('@');
         if (end > 0 && name[end - 1] == '/') end = name.IndexOf('@', end + 1);      // a part without a name: NativeArt.Standing

@@ -17,7 +17,7 @@ using Ms2Godot.Ui.Native;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// Display check (res://tests/progress_window.tscn; args after `--`: --window NAME[,NAME...], --window-ui=classic|native, --phone, --cost (only what an opening costs: ten opens and what each leaves behind, a long list also scrolled for a minute), --beside (only the
+/// Display check (res://tests/progress_window.tscn; args after `--`: --window NAME[,NAME...], --window-ui=classic|native, --phone, --cost (only what an opening costs: ten opens and what each leaves behind, a long list also scrolled for a minute), --frames N (whole frames of both forms in turn, <see cref="ProgressDriver.WholeFrames"/>), --beside (only the
 /// movie's walk, in both forms, each picture compared), --sizes (only a window size, the full screen and a UI size changed while it is open), --size WxH, --interface PERCENT (the option of that name, 80 to 120),
 /// --text PERCENT, --scale PERCENT (the size of the UI), --shot-dir DIR; for a phone the density and the safe edges come from MS2_TOUCH_DPI and MS2_TOUCH_SAFE): a window of the
 /// player's progress in a HudScene without a session, over state of the check's own, taken through its states with real presses: what is
@@ -62,6 +62,8 @@ public abstract class ProgressCase
     /// <summary>The state of the check's own, made once before the first open, so that it is no part of what an open costs.</summary>
     public abstract void Prepare();
     public abstract void Open();
+    /// <summary>What moves in the window begins, for the measuring of whole frames.</summary>
+    public virtual void Begin() { }
     /// <summary>Takes away what <see cref="Prepare"/> made for this window only, once it is closed: the next window is not to find it.</summary>
     public virtual void PutBack() { }
     /// <summary>Opens it once more with what it showed, where an opening makes something new.</summary>
@@ -451,6 +453,7 @@ public partial class ProgressDriver : Node
                 PhoneUi.Prepare(Field<UiAssets>("assets"), GetWindow());
                 for (int i = 0; i < 6000 && PhoneUi.Working; i++) await Frames(1);
             }
+            if (ProgressWindowCheck.Arg("--frames") is { } turns) { await WholeFrames(ProgressWindowCheck.Arg("--window").Split(','), int.Parse(turns)); return; }
             var since = Stopwatch.StartNew();
             foreach (var name in ProgressWindowCheck.Arg("--window").Split(','))
             {
@@ -483,7 +486,12 @@ public partial class ProgressDriver : Node
         await OpenIt();
         await Seconds(1);
         Check(ProgressWindowCheck.Phone && it.Paged ? Page != null : Settings.OriginalInventory ? Original : Window != null, "the window has the form that is chosen");
-        if (Page != null) foreach (var name in ((PhonePageCanvas)Movie.View.Native).Set.Art.Missing) Check(false, "no picture for " + name);
+        if (Page != null)
+        {
+            var art = ((PhonePageCanvas)Movie.View.Native).Set.Art;
+            foreach (var name in art.Missing) Check(false, "no picture for " + name);
+            foreach (var fault in PhonePictures.Lacking(art, it.Page.GetField("Pictures")?.GetValue(null) as string[] ?? [])) Check(false, fault);
+        }
         await it.Pictures();
         if (Settings.OriginalInventory && it.Light is { } there) await Shines(there);
         if (Settings.OriginalInventory) return;

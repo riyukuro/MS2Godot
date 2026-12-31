@@ -69,6 +69,8 @@ sealed class GambleCase : TableCase
         D.Call("ShowGamble", stock.Make());
     }
 
+    public override void Begin() => stock.Give(3, true);
+
     public override void PutBack() { if (MovieLayerHost.Layers.InTalk) MovieLayerHost.Layers.LeaveTalk(); }
 
     /// <summary>The movie's null point is not the corner of what it shows.</summary>

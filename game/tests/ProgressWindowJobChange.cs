@@ -44,6 +44,8 @@ sealed class JobChangeCase : TableCase
         .. Enumerable.Range(0, JobChangeWindow.Places).Select(i => { var (x, y) = JobChangeWindow.SkillAt(i); return new Rect2((float)x + 60, (float)y + 30, 140, 36); }),
     ];
 
+    public override IEnumerable<Rect2> Behind => [new((float)JobChangeWindow.FilmX, (float)JobChangeWindow.FilmY, (float)JobChangeWindow.FilmWide, (float)JobChangeWindow.FilmHigh)];
+
     void Turn(int job) { C.Job = job; C.ShowDescription(job); C.ShowPreview(job); }
 
     async Task Plays(Func<VideoPlayerNode> film)
