@@ -19,7 +19,8 @@ namespace Ms2Godot.Tests;
 /// - its moves run meanwhile, a cast and what follows it wait and run after the change;
 /// - a second change before the first is drawn ends in the second's look, and change upon change holds no body longer than one may;
 ///   a player who leaves first is gone;
-/// - the own body follows the same way, its portrait's event with it, and wears a change still being read when it casts.
+/// - the own body follows the same way, its portrait's event with it, and wears a change still being read when it casts;
+/// - the own change does not queue behind other work in the thread pool.
 /// MS2_GEAR_CHANGE_NOW=1 runs it without the wait (the shape before): it fails. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class RemoteGearChangeCheck : Node3D
@@ -324,6 +325,29 @@ public partial class RemoteGearChangeCheck : Node3D
             Check(Look.PlayerLook.BuiltItem(pc, EquipSlot.FA) == face.Id && Look.FaceTexture.HasItemGroup(packs, face.Id), $"the own body wears the face {Look.PlayerLook.BuiltItem(pc, EquipSlot.FA)}, {face.Id} expected");
             Check(groups == 0 && tables == 0, $"the own face change read {groups} emotion groups and {tables} item tables on the main thread (0 expected)");
             changed = 1;
+            // every thread of the pool is taken and more work is queued (a crowd comes into view): the own change still comes
+            if (!now)
+            {
+                w = Weapon(80, 7007);
+                using var free = new System.Threading.ManualResetEventSlim();
+                var busy = Enumerable.Range(0, 1000).Select(_ => System.Threading.Tasks.Task.Run(() => free.Wait())).ToArray();
+                try
+                {
+                    live.Me.Equips = worn.Where(i => i.Slot != EquipSlot.RH).Append(w).ToList();
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    int frames = 0;
+                    redress.Invoke(live, new object[] { null });
+                    Check(prep.GetValue(live) != null, $"the weapon {w.Id} was here already: the busy pool is not tried");
+                    for (; prep.GetValue(live) != null && clock.ElapsedMilliseconds < 5000; frames++) { await Frame(); if (prep.GetValue(live) != null) take.Invoke(live, null); }
+                    GD.Print($"remote gear change: own {w.Id} with the pool busy: after {frames} frames, {clock.ElapsedMilliseconds} ms");
+                    Check(prep.GetValue(live) == null && Look.PlayerLook.BuiltItem(pc, EquipSlot.RH) == w.Id, $"with the pool busy the own change is not there after {clock.ElapsedMilliseconds} ms");
+                }
+                finally { free.Set(); }
+                await System.Threading.Tasks.Task.WhenAll(busy);
+                until = Time.GetTicksMsec() + 20000;
+                while (prep.GetValue(live) != null && Time.GetTicksMsec() < until) { await Frame(); if (prep.GetValue(live) != null) take.Invoke(live, null); }
+                changed = 1;
+            }
             // a cast while a change is read: worn before the cast's weapon effects are made
             if (!now)
             {

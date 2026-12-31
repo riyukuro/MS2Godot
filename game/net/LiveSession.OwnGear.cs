@@ -22,7 +22,7 @@ public sealed partial class LiveSession
         if (RemoteLayer.GearPrepOff || player == null || !IsInstanceValid(player)) return false;
         var dresser = Look.PlayerLook.ApplierOf(player.Visual);
         bool held = ownGearPrep != null;
-        var prep = OwnLook() == null ? null : dresser?.PrepareChange(player.Visual, OwnWornWithGear(), OwnHeld(), EquipApplier.InBattleStance(player.Visual));
+        var prep = OwnLook() == null ? null : dresser?.PrepareChange(player.Visual, OwnWornWithGear(), OwnHeld(), EquipApplier.InBattleStance(player.Visual), first: true);
         if (held)
         {
             ownGearDresser.Drop(ownGearPrep);   // after the new one listed what both need

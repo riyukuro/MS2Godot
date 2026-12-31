@@ -107,6 +107,8 @@ public sealed partial class EquipApplier
         /// <summary>A change of a dressed body: the items the body shows, and its held item (<see cref="PrepareChange"/>); null for a whole dress.</summary>
         internal Dictionary<EquipSlot, WornEquips.SlotKey> Was;
         internal EquipItem Held;
+        /// <summary>Its reads and decodes run on a thread of their own, not behind the other players' in the pool (<see cref="Work"/>).</summary>
+        internal bool First;
         internal (string Dir, string Nif, Movement.ActionAnims.Act[] Acts) Body;
         /// <summary>Other reads of its player's arrival, done when the prep is.</summary>
         internal Task Also;
@@ -201,9 +203,10 @@ public sealed partial class EquipApplier
     /// <summary>
     /// The prep of a change of a dressed body's worn items (<see cref="Reapply"/> with the same <paramref name="items"/> and
     /// <paramref name="held"/>): only the slots a new model comes into, and the ones whose variant hangs on them. Null when none comes
-    /// (something is taken off, or a kept item changed), or this applier did not dress the body.
+    /// (something is taken off, or a kept item changed), or this applier did not dress the body. <paramref name="first"/>: the own
+    /// body's, which the player looks at: it does not queue behind a crowd that comes into view.
     /// </summary>
-    public GearPrep PrepareChange(Node3D visual, IEnumerable<EquipItem> items, EquipItem held, bool inBattle)
+    public GearPrep PrepareChange(Node3D visual, IEnumerable<EquipItem> items, EquipItem held, bool inBattle, bool first = false)
     {
         if (!looks.TryGetValue(visual, out var was)) return null;
         var worn = items as List<EquipItem> ?? items.ToList();   // perf-ok: once per change of a player's gear
@@ -214,7 +217,7 @@ public sealed partial class EquipApplier
             var look = new BuiltLook { Gender = was.Gender, Rule = was.Rule };
             if (NewSlots(was.Keys, Drawn(WithHeld(look, worn, held), look)) == null) return null;
         }
-        var p = new GearPrep { Items = worn, Gender = was.Gender, Rule = was.Rule, InBattle = inBattle, Was = was.Keys, Held = held };
+        var p = new GearPrep { Items = worn, Gender = was.Gender, Rule = was.Rule, InBattle = inBattle, Was = was.Keys, Held = held, First = first };
         Advance(p, false);
         return p;
     }
@@ -251,6 +254,7 @@ public sealed partial class EquipApplier
     bool ListTables(GearPrep p)
     {
         p.Tables.Clear();
+        List<Task> own = null;
         // the lists of the archives ListGear looks in: the first lookup in one reads its list (6 MB for the effects'); a player
         // who wears nothing looks in none and waits for nothing
         if (p.Items.Exists(i => i.Slot != EquipSlot.SK))
@@ -273,6 +277,7 @@ public sealed partial class EquipApplier
             foreach (var item in p.Items) Data(data, item.Id);
             if (p.Held != null) Data(data, p.Held.Id);
         }
+        if (own != null) Work(p, () => { foreach (var t in own) t.RunSynchronously(TaskScheduler.Default); });   // a read that throws keeps it in its task
         return p.Tables.Count > 0;
 
         void Rows(int id)
@@ -296,7 +301,13 @@ public sealed partial class EquipApplier
         // whether the file's read ended; started, or waited for with the prep that started it
         bool Done<T>(TableKind kind, int id, Func<T> read)
         {
-            if (!shared.Reads.TryGetValue((kind, id), out var t)) { shared.Reads[(kind, id)] = t = Task.Run(read); TableReadsOff++; }
+            if (!shared.Reads.TryGetValue((kind, id), out var t))
+            {
+                if (p.First) (own ??= new()).Add(t = new Task<T>(read));
+                else t = Task.Run(read);
+                shared.Reads[(kind, id)] = t;
+                TableReadsOff++;
+            }
             if (t.IsCompleted) return true;
             if (!p.Tables.Contains(t)) p.Tables.Add(t);
             return false;
@@ -497,7 +508,7 @@ public sealed partial class EquipApplier
             }
         }
         p.Morphed.Clear();
-        if (make != null) Task.Run(() => MakeMorphs(make));
+        if (make != null) Work(p, () => MakeMorphs(make));
     }
 
     /// <summary>The morph meshes workers make or made for a dress that has not taken them, by mesh and weight (main thread).</summary>
@@ -521,6 +532,12 @@ public sealed partial class EquipApplier
             finally { done.SetResult(copy); }
         }
     }
+
+    /// <summary>Starts a prep's work: in the pool, where it queues behind what others started, or on a thread of its own for a
+    /// <see cref="GearPrep.First"/> one.</summary>
+    static Task Work(GearPrep p, Action work) => p.First
+        ? Task.Factory.StartNew(work, System.Threading.CancellationToken.None, TaskCreationOptions.LongRunning | TaskCreationOptions.DenyChildAttach, TaskScheduler.Default)
+        : Task.Run(work);
 
     static void Ref(GearPrep p, GearModel m) { m.Refs++; p.Models.Add(m); }
 
@@ -551,7 +568,7 @@ public sealed partial class EquipApplier
                     List<GearModel> batch = null;
                     foreach (var m in p.Models) if (m.Work == null && !m.Decal) (batch ??= new()).Add(m);
                     if (batch == null) continue;
-                    var read = Task.Run(() => ReadGear(batch));
+                    var read = Work(p, () => ReadGear(batch));
                     foreach (var m in batch) m.Work = read;
                     continue;
                 case 1:
@@ -580,7 +597,7 @@ public sealed partial class EquipApplier
                     }
                     if (decode != null)
                     {
-                        var work = Task.Run(() => DecodeGear(decode));
+                        var work = Work(p, () => DecodeGear(decode));
                         foreach (var t in decode) t.Work = work;
                     }
                     continue;
