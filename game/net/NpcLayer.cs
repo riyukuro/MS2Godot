@@ -636,7 +636,7 @@ public sealed partial class NpcLayer
         string kfm = n.ModelKfm(row.Kfm);           // a boss's model name from the packet over the row's kfm
         // in play, a row no prep had (an npc the field's list does not name: a summon, a script's spawn) or whose workers
         // still run: the workers read and decode its model and the body comes when they are done (ArrivedBodies)
-        Preload?.AddNpc(n.NpcId);                 // an npc the field's list did not name: its skill effects build a few ms per frame (its spawn's first, which the body waits for)
+        Preload?.AddNpc(n.NpcId, InPlayOnWorkers);      // an npc the field's list did not name: its skill effects build a few ms per frame (its spawn's first, which the body waits for)
         var pending = ArrivalPrep(row, kfm, Placed(n.Position), Others(e.Pet));
         var model = pending == null ? ModelFor(row, kfm) : null;
         var root = new Node3D { Name = $"Npc{n.ObjectId}" };

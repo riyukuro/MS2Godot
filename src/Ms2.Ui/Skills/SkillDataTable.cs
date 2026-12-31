@@ -1119,6 +1119,13 @@ public sealed class SkillDataTable : Ms2.Formats.World.ISkillRowSource
     /// reads whole files reads them all.</summary>
     public bool Read(uint id) => Row(id) != null;
 
+    /// <summary>Reads the texts of the skills of <paramref name="ids"/> that are not read yet in one pass over each file
+    /// (<see cref="SkillElements.Ahead"/>). It holds no lock: a lookup of the same time reads its own.</summary>
+    public void Ahead(IEnumerable<uint> ids)
+    {
+        if (Single() is { } one) one.Elements.Ahead(ids.Where(id => !one.Rows.ContainsKey(id)));
+    }
+
     /// <summary>
     /// Reads skill <paramref name="id"/> and every skill a cast of it can turn into, so none is read on the frame of a cast: the one of a
     /// jump (GetCastSkillId), the default one it falls back to, the combo's input and output and the ones its effects swap in
