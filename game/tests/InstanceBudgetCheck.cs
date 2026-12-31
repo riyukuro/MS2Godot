@@ -110,6 +110,7 @@ public partial class InstanceBudgetCheck : Node3D
         var spec = ModelBuilder.SharedSpec(Settings.NifXml);
         var list = packs.List(archive).Where(n => n.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)).ToList();
         var blocks = new System.Collections.Concurrent.ConcurrentBag<(int Blocks, string Name)>();
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(EffectInstance).TypeHandle);   // it asks the engine: here, not on a worker
         System.Threading.Tasks.Parallel.For(0, list.Count, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 6 }, k =>
         {
             try { blocks.Add((Ms2.Formats.Model.EffectScene.Load(Ms2.Formats.Nif.NifFile.Load(spec, packs.Read(archive, list[k]))).Meshes.Where(EffectInstance.DrawsSame).Sum(static m => m.GlowMask ? 2 : 1), list[k])); }
