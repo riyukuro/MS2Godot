@@ -538,6 +538,9 @@ public sealed partial class NativePictures
         return t;
     }
 
+    /// <summary>Takes a page before a picture asks for it.</summary>
+    internal void TakePage(string file) => Page(file);
+
     /// <summary>How many times a symbol was walked into a picture so far (for the cost check).</summary>
     internal int Flattened { get; private set; }
 

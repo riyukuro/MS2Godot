@@ -52,8 +52,8 @@ also while playing. A part whose pictures are not in the player's files falls ba
   no bar behind. A field's dark edge is `ScreenMaskCanvas`, one picture of the mask's own file over the whole window (`NativeArt.OnStage`: the
   only clip on a movie's stage); it belongs to its field and goes with it.
 - The films of a cut scene (movie files of their own, up to 75 seconds long) are played by `CutSceneFilmCanvas` (`NativeCutSceneFilm`). A
-  film's whole main timeline is one clip for a `NoticeFilm`: `NativeArt.Stage` ("##") names it. Its pictures are read on the workers before
-  the first frame and let go with the pane. `CutSceneMovieController.StepSwf` gives both forms the frame by the same clock, which follows the
+  film's whole main timeline is one clip for a `NoticeFilm`: `NativeArt.Stage` ("##") names it. Its pictures are read on the workers and
+  taken a few a frame before the first one (`NativeWindowArt.AtlasesTaken`: a film has more than are read ahead at a time); they go with the pane. `CutSceneMovieController.StepSwf` gives both forms the frame by the same clock, which follows the
   sound. A frame that no part of the picture changes in costs nothing. A film the pictures do not cover (`NativePictures.Broken`) is played
   by its movie, and so are the films that are videos.
 - The pointer is `PointerCanvas` (`CursorFace`): a move is one position in the same frame.

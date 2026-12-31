@@ -136,7 +136,7 @@ public sealed partial class CutSceneFilmCheck : Node
         second.Play(film + ".swf");
         ulong from = Time.GetTicksUsec();
         var made = NativeWindowArt.StartPart(assets, film, CutSceneFilmCanvas.AskFilm);
-        while (!NativeWindowArt.AtlasesRead(made, assets)) await Frames(1);
+        while (!NativeWindowArt.AtlasesTaken(made, assets)) await Frames(1);
         ulong read = Time.GetTicksUsec();
         filmArt = NativeWindowArt.Finish(made, assets, film, CutSceneFilmCanvas.AskFilm);
         Say($"{film}: read in {(read - from) / 1000.0:0.0} ms beside the frames, {(Time.GetTicksUsec() - read) / 1000.0:0.00} ms in a frame");
@@ -326,6 +326,7 @@ public sealed partial class CutSceneFilmCheck : Node
             }
             layer.AddChild(dialog);
             c.Play(film + ".swf");
+            int read = ReadInFrames;
             while (clock < Begins + seconds && c.SwfStops == 0 && fails.Count == 0)
             {
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -337,7 +338,7 @@ public sealed partial class CutSceneFilmCheck : Node
                 cpu.Add(RenderingServer.ViewportGetMeasuredRenderTimeCpu(screen) + RenderingServer.GetFrameSetupTimeCpu());
                 gpu.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(screen));
                 calls += RenderingServer.ViewportGetRenderInfo(screen, RenderingServer.ViewportRenderInfoType.Canvas, RenderingServer.ViewportRenderInfo.DrawCallsInFrame);
-                if (made != null && NativeWindowArt.AtlasesRead(made, assets))
+                if (made != null && NativeWindowArt.AtlasesTaken(made, assets))
                 {
                     art = NativeWindowArt.Finish(made, assets, film, CutSceneFilmCanvas.AskFilm);
                     made = null;
@@ -346,6 +347,7 @@ public sealed partial class CutSceneFilmCheck : Node
                 }
                 c.StepSwf(ms / 1000);
             }
+            if (own) NoneRead(film, read);
             if (rest.Count < 100) fails.Add($"{film}: only {rest.Count} frames");
             if (own && c.Native.Frame < 60 || !c.SwfContentUp) fails.Add($"{film}: it did not play");
             dialog.Free();
@@ -356,6 +358,14 @@ public sealed partial class CutSceneFilmCheck : Node
             double Worst(double part) => rest.TakeLast(Math.Max(1, (int)(rest.Count * part))).Average();
             return [rest.Average(), rest[rest.Count / 2], Worst(.01), Worst(.001), first.Average(), first.Max(), cpu[cpu.Count / 2], gpu[gpu.Count / 2], calls / cpu.Count, rest.Count];
         }
+    }
+
+    // the atlases a frame read itself or waited for
+    static int ReadInFrames => UiAssets.AtlasMainReads + UiAssets.AtlasWaits;
+
+    void NoneRead(string film, int before)
+    {
+        if (ReadInFrames != before) fails.Add($"{film}: frames read {ReadInFrames - before} atlases themselves or waited for them");
     }
 
     // ---- what a film holds
@@ -387,10 +397,11 @@ public sealed partial class CutSceneFilmCheck : Node
         dialog.View.AutoPlay = false;
         dialog.Player.Clock = () => now;
         c.Play(film + ".swf");
+        int read = ReadInFrames;
         if (own)
         {
             var made = NativeWindowArt.StartPart(assets, film, CutSceneFilmCanvas.AskFilm);
-            while (!NativeWindowArt.AtlasesRead(made, assets)) await Frames(1);
+            while (!NativeWindowArt.AtlasesTaken(made, assets)) await Frames(1);
             art = NativeWindowArt.Finish(made, assets, film, CutSceneFilmCanvas.AskFilm);
             if (art.Pictures.Broken is { } broken) { fails.Add($"{film}: {broken}"); dialog.Free(); return; }
             c.Native.FilmReady(art.Pictures.Timeline(NativeArt.Stage).Frames);
@@ -409,6 +420,7 @@ public sealed partial class CutSceneFilmCheck : Node
             most = (Math.Max(most.Texture, at.Texture), Math.Max(most.Managed, at.Managed), Math.Max(most.Own, at.Own), Math.Max(most.Resident, at.Resident));
         }
         if (c.SwfStops != 1) fails.Add($"{film}: it did not end");
+        if (own) NoneRead(film, read);
         dialog.Free();
         art?.EndReads();
         art = null;

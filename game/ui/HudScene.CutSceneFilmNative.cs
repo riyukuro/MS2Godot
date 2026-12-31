@@ -68,7 +68,7 @@ public partial class HudScene
     void TickNativeCutSceneFilm()
     {
         if (cutSceneSwfPane?.Native is not { } part || cutSceneSwfMovie is not { View: not null } m) return;
-        if (cutSceneFilmArtStarted is { } made && Native.NativeWindowArt.AtlasesRead(made, assets)) TakeCutSceneFilm(part, made);
+        if (cutSceneFilmArtStarted is { } made && Native.NativeWindowArt.AtlasesTaken(made, assets)) TakeCutSceneFilm(part, made);
         bool phone = PhoneHelps;
         var screen = (phone ? PhoneUi.ScreenOf(GetWindow()).Layout : default, Settings.TextSize, part.Width, part.Height, phone);
         if (!screen.Equals(cutSceneFilmScreen))
