@@ -145,6 +145,12 @@ public partial class CrashReportDriver : Node
         string words = RuntimeStderr.PathOf(logs, gone);
         File.WriteAllText(words, "Stack overflow.\n   at Game.Loop()\n");
 
+        StartGuard.Tell(0, dir);
+        Check(FailedStarts.Kept(dir) == null, "a start with its compiled code tells of no failed ones");
+        StartGuard.Tell(2, dir);
+        Check(FailedStarts.Kept(dir) is { } told && told.StartsWith("2 in a row ") && told.Contains("; app " + CrashReport.BuildCommit + ", " + OS.GetModelName() + ", " + OS.GetName() + " "),
+            "one without it names how many, the app and the device: " + FailedStarts.Kept(dir));
+
         Check(CrashReport.Begin(dir, log), "a run left behind by a process that is gone is a crash");
         Check(!File.Exists(CrashMarker.MarkerPath(dir, gone)), "its mark is removed");
         Check(File.Exists(CrashMarker.MarkerPath(dir, OS.GetProcessId())), "this run is marked");
