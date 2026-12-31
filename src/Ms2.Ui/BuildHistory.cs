@@ -212,13 +212,15 @@ public sealed class BuildHistory
         if (!Follow()) return;
         switch (packet)
         {
-            case CubePlaceRequest p:
-                asked.Add(new Asked(Edit.Place, p.CellKey, !Free && FreePiece(p.Item) == null, now));
-                break;
+            case CubePlaceRequest p: AskedPlace(p.CellKey, p.Item); break;
+            // a piece hung on a wall: its answer is a place answer with the wall's angle, and a plain place puts it back so
+            case CubeAttachRequest p: AskedPlace(p.CellKey, p.Item); break;
             case CubeRemoveRequest p: asked.Add(new Asked(Edit.Remove, p.CellKey, false, now)); break;
             case CubeRotateRequest p: asked.Add(new Asked(Edit.Rotate, p.CellKey, false, now)); break;
         }
     }
+
+    void AskedPlace(int key, CubeItemInfo item) => asked.Add(new Asked(Edit.Place, key, !Free && FreePiece(item) == null, now));
 
     /// <summary>Asks for one step back; the presses are done one after the other. False when there is none.</summary>
     public bool Undo() => Press(1, done.Count);

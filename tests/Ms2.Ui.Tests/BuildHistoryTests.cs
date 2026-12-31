@@ -185,6 +185,9 @@ public class BuildHistoryTests
                     PlaceAnswer(Self, c.CellKey, new CubeItemInfo { ItemId = Held.ItemId, InstanceId = nextUid++, Count = 1, Look = Held.Look }, c.Yaw, c.Mode);
                     break;
                 }
+                case CubeAttachRequest c:
+                    Answer(new CubePlaceRequest(c.CellKey, c.Item, c.Angle, c.Mode == CubeAttachRequest.ReplaceMode ? CubePlaceRequest.ReplaceMode : CubePlaceRequest.PlaceMode));
+                    break;
                 case CubeRemoveRequest c:
                     if (Refused(ResponseCubeRemove.Mode)) break;
                     if (!Planner) Back(c.CellKey);
@@ -483,6 +486,24 @@ public class BuildHistoryTests
         w.Undo();
         w.Redo();
         Assert.That((w.Cells(), w.Storage(), w.Mesos), Is.EqualTo((cells, "", 1000L)));
+        Assert.That(w.Notes, Is.Empty);
+    }
+
+    [TestCase(CubeAttachRequest.AttachMode, 1)]
+    [TestCase(CubeAttachRequest.ReplaceMode, 2)]
+    public void APieceHungOnAWallIsAStepLikeAnyOther(byte mode, int steps)
+    {
+        var w = Stored(tables: 1);
+        if (steps == 2) w.Place(Key(0));
+        string before = w.Cells();
+        w.HoldByHand(Table, 1001);
+        w.ByHand(new CubeAttachRequest(Key(0), w.Held, 270, 3, mode));
+        string cells = w.Cells(), storage = w.Storage();
+        Assert.That(w.History.UndoCount, Is.EqualTo(steps));
+        w.Undo();
+        Assert.That(w.Cells(), Is.EqualTo(before));
+        w.Redo();
+        Assert.That((w.Cells(), w.Storage(), w.Mesos), Is.EqualTo((cells, storage, 1000L)));
         Assert.That(w.Notes, Is.Empty);
     }
 
