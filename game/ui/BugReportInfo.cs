@@ -52,6 +52,7 @@ public static class BugReportInfo
                 + (PathTracer.Active ? ", path tracing" : "") + RendererStart.ReportText
                 + (ShaderStandIn.Count > 0 ? $", {ShaderStandIn.Count} shaders refused by the driver" : ""),
             LastEnd = LastRunEnd.Kept(ProjectSettings.GlobalizePath("user://")),
+            FailedStarts = FailedStarts.Kept(ProjectSettings.GlobalizePath("user://")),
             WarmupSkipped = PipelineWarmup.SkippedSince,
             DataSet = DebugInfoText.DataSetName(locale, patch != null),
             PatchVersion = patch,

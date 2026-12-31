@@ -28,7 +28,7 @@ public partial class EffectFlipArrayCheck : Node3D
         def = Nested("MeshState").GetField("Def", Any), mat = Nested("MeshState").GetField("Mat", Any), glow = Nested("MeshState").GetField("Glow", Any),
         ownT = Nested("FlipState").GetField("T", Any), param = Nested("FlipState").GetField("Param", Any), twin = Nested("FlipState").GetField("Twin", Any),
         layers = Nested("FlipState").GetField("Layers", Any), layer = Nested("FlipState").GetField("Layer", Any), at = Nested("FlipState").GetField("AtParam", Any),
-        frames = Nested("FlipState").GetField("Frames", Any);
+        frames = Nested("FlipState").GetField("Frames", Any), from = Nested("FlipState").GetField("From", Any), flipDef = Nested("FlipState").GetField("Def", Any);
     static readonly MethodInfo eachOwn = typeof(EffectInstance).GetMethod("EachOwn", Any);
     static readonly StringName[] maps = ["tex", "glow_tex", "detail_tex"];
 
@@ -166,7 +166,7 @@ public partial class EffectFlipArrayCheck : Node3D
             {
                 if (layers.GetValue(f) is not int[] all || (int)layer.GetValue(f) is var now && now < 0) continue;
                 var book = frames.GetValue(f);
-                book.GetType().GetMethod("Load", Any).Invoke(book, null);
+                book.GetType().GetMethod("Load", Any).Invoke(book, [from.GetValue(f), flipDef.GetValue(f)]);
                 var t = (Texture2D[])book.GetType().GetField("T", Any).GetValue(book);
                 var tex = t[(Array.IndexOf(all, now) + off) % t.Length];
                 foreach (var m in Mats(ms))

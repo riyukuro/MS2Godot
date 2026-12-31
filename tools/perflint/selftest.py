@@ -62,6 +62,10 @@ def main():
     run(d, *G, "add", "."); run(d, *G, "commit", "-qm", "w")
     rc, out = lint(d, "base")
     res.append(check("LINQ Take(n) and Skip(n) fail, an own Take() without a count passes", "W.cs:6" not in out and "W.cs:7: LINQ" in out and "W.cs:8: LINQ" in out))
+    open(d + "/game/scripts/X.cs", "w").write('using Godot;\npublic partial class X : CompositorEffect\n{\n    public override void _RenderCallback(int t, RenderData data)\n    {\n        using var owned = data;\n        using var scene = data.GetRenderSceneData();\n    }\n}\npublic partial class Y : CompositorEffect\n{\n    public override void _RenderCallback(int t, RenderData data)\n    {\n        using var buffers = data.GetRenderSceneBuffers();\n        var scene = data.GetRenderSceneData();\n    }\n}\npublic partial class Z : CompositorEffect\n{\n    public override void _RenderCallback(int t, RenderData data) { data.Dispose(); }\n}\n')
+    run(d, *G, "add", "."); run(d, *G, "commit", "-qm", "x")
+    rc, out = lint(d, "base")
+    res.append(check("RenderData and its scene data disposed fail, the buffers disposed pass", "X.cs:4: _RenderCallback" in out and "X.cs:7: GetRenderSceneData()" in out and "X.cs:12" not in out and "X.cs:14" not in out and "X.cs:15" not in out and "X.cs:20: _RenderCallback" in out))
     os.makedirs(d + "/tests/Shared"); os.makedirs(d + "/tests/Ms2.X.Tests")
     open(d + "/tests/Shared/Alloc.cs", "w").write("static class Alloc { static long R() => GC.GetAllocatedBytesForCurrentThread(); }\n")
     old = "class Old { void T() { long b = GC.GetAllocatedBytesForCurrentThread(); } }\n"
