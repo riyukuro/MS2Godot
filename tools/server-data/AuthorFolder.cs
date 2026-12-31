@@ -24,6 +24,7 @@ sealed class AuthorFolder
     JsonObject head;
     List<Source> files = [];
     readonly List<string> changes = [];         // where each row change of the pack stands, by its order
+    readonly List<RowChange> rows = [];         // the changes themselves
 
     AuthorFolder(string folder, ModelFiles models) => (this.folder, this.models) = (Path.GetFullPath(folder), models);
 
@@ -121,6 +122,7 @@ sealed class AuthorFolder
         var own = new List<RowChange>();
         RowChange.Parse(rel, b, own, odd => report.Warning(odd));
         for (int i = 0; i < own.Count; i++) changes.Add($"{rel}: change {i + 1}");
+        rows.AddRange(own);
     }
 
     static bool Under(string rel, string folder) => rel.Length > folder.Length && rel[folder.Length] == '/' && rel.StartsWith(folder, StringComparison.OrdinalIgnoreCase);
@@ -134,7 +136,8 @@ sealed class AuthorFolder
         var refused = errors.Select(e => e.Item1).ToHashSet();
         warnings.RemoveAll(w => refused.Contains(w.Item1));
         foreach (var f in files) CheckMap(f, plain, warnings);
-        if (!(report.Files(report.Warning, warnings) & report.Files(report.Error, errors))) report.Note("\"check\" with --all has a line for each file");
+        Say(report, report.Warning, warnings);
+        Say(report, report.Error, errors);
         string stage = Directory.CreateTempSubdirectory("ms2-server-data-").FullName;
         try
         {
@@ -150,6 +153,8 @@ sealed class AuthorFolder
             if (pack.Fits(plain) is { } fault) { report.Error(fault); return; }
             CheckAssets(pack, plain, report);
             CheckRows(pack, plain, report);
+            using var laid = new PackSet(plain.DataDir, pack);
+            CheckNames(laid, report);
         }
         finally { Directory.Delete(stage, true); }
     }
@@ -231,6 +236,34 @@ sealed class AuthorFolder
             if (game?.RelPath(a.Id.ToString("D")) is { } path) report.Error($"{Head}: the game has the model id {a.Id} already, for {path}");
             if (!own.Contains(a.Archive + ":" + a.Entry) && !(plain.HasArchive(a.Archive) && plain.Exists(a.Archive, a.Entry))) report.Error($"{Head}: model id {a.Id}: there is no {a.Archive}/{a.Entry}");
         }
+    }
+
+    /// <summary>Warns of names of files that are nowhere. Only a warning: the game's own tables have some too.</summary>
+    void CheckNames(PackSet laid, Report report)
+    {
+        var names = new NamedFiles(laid);
+        List<(string, string, string)> inRows = [], inFiles = [];
+        void Find(List<(string, string, string)> missing, string where, IEnumerable<string> of, string part = "")
+        {
+            var some = of.Distinct().ToList();
+            if (some.Count == 0) return;
+            missing.Add((where, $"names {part}{(part.Length > 0 && some.Count > 1 ? "s" : "")}{(part.Length > 0 ? " " : "")}{string.Join(", ", some.Take(5))}{(some.Count > 5 ? ", ..." : "")}, which neither the game nor the pack has", "name files that neither the game nor the pack has"));
+        }
+        for (int i = 0; i < rows.Count; i++) Find(inRows, changes[i], names.Missing(rows[i]));
+        foreach (var f in files.Where(f => f.Archive != null && ServerPackRules.KindOf(f.Name) == ServerPackRules.Kind.Xml))
+        {
+            byte[] b = File.ReadAllBytes(f.Path);
+            if (f.Name.EndsWith(".xblock", StringComparison.OrdinalIgnoreCase)) Find(inFiles, f.Shown, names.MissingParts(b), "the map part");
+            else Find(inFiles, f.Shown, names.Missing(b));
+        }
+        Say(report, report.Warning, inRows, "change");
+        Say(report, report.Warning, inFiles);
+    }
+
+    static void Say(Report report, Action<string> put, List<(string, string, string)> files, string what = "file")
+    {
+        const string all = "\"check\" with --all has a line for each";
+        if (!report.Files(put, files, what) && !report.Notes.Contains(all)) report.Note(all);
     }
 
     /// <summary>Lays the pack over the game's data as the client does, reads every changed table, and says what did not go as written.</summary>

@@ -14,8 +14,9 @@ sealed class Report
 
     /// <summary>A line for each file, or one for many of a folder with the same fault.</summary>
     /// <param name="files">A file, what is said of it alone, and what is said of many like it.</param>
+    /// <param name="what">What the many are, if not files.</param>
     /// <returns>Whether each has its line.</returns>
-    public bool Files(Action<string> put, IEnumerable<(string File, string One, string Many)> files)
+    public bool Files(Action<string> put, IEnumerable<(string File, string One, string Many)> files, string what = "file")
     {
         bool each = true;
         foreach (var group in files.GroupBy(f => (Folder: string.Join('/', f.File.Split('/')[..^1].Take(2)), f.Many)))
@@ -23,7 +24,7 @@ sealed class Report
             var same = group.ToList();
             if (All || same.Count <= 5) { foreach (var f in same) put($"{f.File}: {f.One}"); continue; }
             each = false;
-            put($"{(group.Key.Folder.Length > 0 ? group.Key.Folder : "the folder itself")}: {same.Count} files {group.Key.Many} ({same[0].File} and others)");
+            put($"{(group.Key.Folder.Length > 0 ? group.Key.Folder : "the folder itself")}: {Count(same.Count, what)} {group.Key.Many} ({same[0].File} and others)");
         }
         return each;
     }
