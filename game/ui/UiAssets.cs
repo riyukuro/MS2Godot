@@ -1740,14 +1740,14 @@ public sealed class UiAssets
     }
 
     /// <summary>The text of a key in the language of the game for <see cref="Ms2.Formats.World.OwnWords.Tables"/>: our sentences that stand in
-    /// the code in English. Null while there are no game files. On any thread.</summary>
+    /// the code in English, the questions about a password among them: never from a server's data pack. Null while there are no game files. On any thread.</summary>
     public static string OwnText(string key)
     {
         if (Settings.DataDir is not { } data) return null;
         if (ownTextPacks is not { } had || had.Dir != data)
         {
             if (Ms2.Formats.Pack.PackSet.ResolveFile(data, "Xml.m2d") == null) return null;
-            ownTextPacks = had = new(data, Ms2.Formats.Pack.PackSet.Shared(data));
+            ownTextPacks = had = new(data, Ms2.Formats.Pack.PackSet.Shared(data).Plain);
         }
         string language = GameOptions.StringLanguage;
         return StringTable(had.Packs, language).TryGetValue(key, out var text) ? Ms2.Formats.World.TouchWords.Shown(key, text, language) : null;
