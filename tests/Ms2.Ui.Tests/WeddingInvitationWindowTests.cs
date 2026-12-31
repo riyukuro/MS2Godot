@@ -1,0 +1,194 @@
+using Ms2.Net;
+using Ms2.Net.Packets;
+using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+using Hand = WindowHand<PhoneProgressWindow, PhoneProgressHost>;
+
+/// <summary>The wedding invitation as the engine draws it for a mouse and as the page of a phone, over the real controller (needs MS2_DATA).</summary>
+[DataFixture]
+public class WeddingInvitationWindowTests
+{
+    const long Now = 1_798_470_000;
+    static readonly PhoneScreen[] Screens = { PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60), new(1280, 720, 320) };
+
+    sealed class Rig
+    {
+        public readonly WeddingInvitationDialogController C;
+        public readonly Hand Hand;
+        public readonly List<WeddingAction> Sent = new();
+        public readonly List<MessageBoxData> Boxes = new();
+        public readonly List<string> Notices = new();
+        public int Lists;
+        public long Clock = 1000;
+        public WeddingInvitationView V => C.Native;
+        public bool Phone => Hand.Page != null;
+
+        public Rig(bool phone, long after = 7200, PhoneScreen? screen = null, double text = 1)
+        {
+            var manager = new WeddingManagerState();
+            manager.OnPacket(new WeddingPacket(0x16) { Ticket = new WeddingHallTicket(9, 1, 1, Now + after, true, 5, 6, "Rosewhisper", "Thornfield", default, 0) });
+            manager.OnPacket(new WeddingPacket(0)
+            {
+                Proxy = new WeddingProxyState(0, 1, 0, 0, new WeddingPartner(1, 2, "Rosewhisper", true), new WeddingPartner(3, 4, "Thornfield", true), 0, "", "", "", "", []),
+            });
+            C = new WeddingInvitationDialogController
+            {
+                Manager = manager, Halls = WeddingHallTable.Of((1, 1, new WeddingHallTable.Hall(62000001, 62000002, 10))), Now = () => Now, HallName = _ => "The hall by the sea",
+                Send = p => Sent.Add((WeddingAction)p), Notice = Notices.Add, ShowBox = Boxes.Add, QuestionStands = _ => true, ToggleGuestDialog = () => Lists++, Clock = () => Clock,
+            };
+            Hand = new Hand(C, ProgressData.Of.Model(50), phone, () => { var h = new WeddingInvitationWindowHost(C); return (h, h.Window); },
+                kit => { var p = new PhoneWeddingInvitationWindow(kit); return (p, new PhoneWeddingInvitationHost(C, p)); }, screen, text, PhoneWeddingInvitationWindow.LayoutWidth);
+        }
+
+        public static WeddingGuest[] People(int count) => Enumerable.Range(0, count).Select(i => new WeddingGuest(1, 11 + i, 101 + i, "Friend" + i)).ToArray();
+
+        void Press(WeddingInvitationSpot spot, string name)
+        {
+            if (Phone) Hand.Tap(name); else Hand.Click(spot);
+            Hand.Run(0.5);
+        }
+
+        public void Send() => Press(WeddingInvitationSpot.Send, "send");
+        public void Add() => Press(WeddingInvitationSpot.Add, "add");
+        public void Answer(int button) { var box = Boxes[^1]; box.Callback(button, box); Hand.Run(0.1); }
+    }
+
+    [GameData, Test]
+    public void TheCardNamesTheCoupleTheHallAndTheGuests([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        Assert.That((r.V.Card.Groom, r.V.Card.Bride, r.V.Card.Hall), Is.EqualTo(("Rosewhisper", "Thornfield", "The hall by the sea")));
+        r.Add();
+        Assert.That(r.Lists, Is.EqualTo(1));
+        r.C.SetGuests(Rig.People(3));
+        Assert.That((r.V.Receivers, r.V.Count), Is.EqualTo((r.C.Receiver, 3)));
+    }
+
+    [GameData, Test]
+    public void TheInvitationsArePaidForOnce([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Send();
+        Assert.That(r.Boxes, Is.Empty, "without a guest there is nothing to ask");
+        r.C.SetGuests(Rig.People(2));
+        r.Send();
+        r.Send();
+        Assert.That(r.Boxes, Has.Count.EqualTo(1));
+        r.Answer(1);
+        Assert.That(r.Sent, Is.Empty);
+        r.Send();
+        r.Answer(0);
+        r.Answer(0);
+        Assert.That(r.Sent.Select(a => (a.Mode, a.Guests.Count)), Is.EqualTo(new[] { (WeddingAction.SendInvitation, 2) }));
+        r.V.Send();
+        Assert.That((r.Boxes.Count, r.V.Waits()), Is.EqualTo((2, true)), "sent and not answered yet");
+        r.C.OnAnswered(0x11);
+        r.Send();
+        Assert.That(r.Boxes, Has.Count.EqualTo(3), "a refusal gives the button back");
+        r.Answer(0);
+        r.Clock += 60_000;
+        r.C.Tick();
+        r.Send();
+        Assert.That((r.Sent.Count, r.Boxes.Count), Is.EqualTo((2, 4)), "and so does an answer that never comes");
+    }
+
+    [GameData, Test]
+    public void OtherGuestsEndAnOpenQuestion([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.C.SetGuests(Rig.People(2));
+        r.Send();
+        r.C.SetGuests(Rig.People(5));
+        r.Answer(0);
+        Assert.That(r.Sent, Is.Empty, "the price asked was that of two");
+        r.Send();
+        r.Answer(0);
+        Assert.That(r.Sent.Single().Guests, Has.Count.EqualTo(5));
+    }
+
+    [GameData, Test]
+    public void TooLateOneNoticeAndNothingIsSent([Values] bool phone)
+    {
+        var r = new Rig(phone, after: 600);
+        r.C.SetGuests(Rig.People(1));
+        r.Send();
+        r.Answer(0);
+        Assert.That((r.Sent.Count, r.Notices.Count, r.V.Waits()), Is.EqualTo((0, 1, false)));
+    }
+
+    [GameData, Test]
+    public void TheOtherFormKeepsGuestsQuestionAndWait([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.C.SetGuests(Rig.People(2));
+        r.Send();
+        r.Hand.Switch(!phone, r.C.Keep);
+        Assert.That((r.Phone, r.V.Count), Is.EqualTo((!phone, 2)));
+        r.Answer(0);
+        Assert.That(r.Sent, Has.Count.EqualTo(1));
+        r.Hand.Switch(phone, r.C.Keep);
+        r.V.Send();
+        Assert.That((r.Boxes.Count, r.V.Waits()), Is.EqualTo((1, true)));
+        r.C.Close();
+        r.Hand.Run(1);
+        r.Hand.Close();
+        r.Hand.Reopen(phone);
+        Assert.That((r.V.Count, r.V.Waits()), Is.EqualTo((0, false)), "closed for good it begins anew");
+    }
+
+    [GameData, Test]
+    public void ManyNamesScroll([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.C.SetGuests(Rig.People(70));
+        r.Hand.Run(0.1);
+        Assert.That(r.V.Receivers, Does.Contain("Friend69"));
+        if (phone) { r.Hand.PartsFit("seventy names"); return; }
+
+        // What the canvas tells once it has set the names: ten lines of 23.
+        var w = r.Hand.Pc as WeddingInvitationWindow;
+        w.SetNames(10, 23);
+        r.Hand.Run(0.1);
+        Assert.That((w.Names.Height - 4) % 23, Is.Zero, "no line shows cut");
+        var bar = w.Names.Bar;
+        var (x, y) = (bar.X + bar.Width / 2, bar.Y + 1.5 * bar.Arrow + bar.Track);
+        Assert.That(w.HitTest(x, y).Part, Is.EqualTo((int)WeddingInvitationSpot.Down));
+        w.MouseDown(x, y);
+        w.MouseUp(x, y, false);
+        Assert.That(w.Names.Bar.First, Is.EqualTo(23), "one press, one line");
+        w.Names.Bar.MoveTo(int.MaxValue);
+        Assert.That(w.Names.Bar.First, Is.EqualTo((10 - 3) * 23), "the last page ends with the last line");
+        w.SetNames(2, 20);
+        Assert.That((w.Names.Bar.First, w.Names.Bar.Last), Is.EqualTo((0, 0)), "two lines need no bar");
+        w.SetNames(1, 120);
+        Assert.That(w.Names.Bar.Last, Is.Zero, "nor does one line, however large it is written");
+    }
+
+    [GameData, Test]
+    public void ThePageFitsEveryPhone([ValueSource(nameof(Screens))] PhoneScreen screen, [Values(1, 1.5)] double text)
+    {
+        var r = new Rig(true, screen: screen, text: text);
+        r.Hand.PartsFit("without a guest");
+        r.C.SetGuests(Rig.People(70));
+        r.Hand.PartsFit("seventy names");
+        r.Send();
+        r.Answer(0);
+        r.Hand.PartsFit("sent");
+    }
+
+    [GameData, Test]
+    public void TheWindowRestsAndThePadGoesEverywhere([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Hand.RestsForNothing();
+        if (!phone) r.Hand.PadReachesAll();
+        r.C.SetGuests(Rig.People(2));
+        r.Send();
+        r.Answer(0);
+        r.Hand.RestsForNothing();
+    }
+}

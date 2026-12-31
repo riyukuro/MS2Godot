@@ -143,7 +143,7 @@ public class StreamerModeAnswerTests
         var sent = new List<string>();
         var c = new WeddingInvitationDialogController
         {
-            Manager = m, Halls = halls, Now = () => Now, HallName = id => "map" + id, Send = p => sent.Add(Hex(p)), Notice = _ => { }, AskYesNo = (_, answer) => answer(0),
+            Manager = m, Halls = halls, Now = () => Now, HallName = id => "map" + id, Send = p => sent.Add(Hex(p)), Notice = _ => { }, ShowBox = b => b.Callback(0, b), QuestionStands = _ => true,
         };
         var h = Load(c, model);
         c.SetGuests(new[] { new WeddingGuest(1, 11, 12, First), new WeddingGuest(1, 21, 22, Second) });
