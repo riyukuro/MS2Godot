@@ -15,7 +15,8 @@ namespace Ms2Godot.Tests;
 /// text size and shrunk again to a narrow field. Every pair stands at the same part of a pixel, so the two have to be the same
 /// picture. <c>-- --out DIR</c> gets a picture per page. Quits with 1 when a line stands on another height, more than a pixel aside, or
 /// when more than a twentieth of its box differs clearly. A line with letters the font lacks has to be as wide and as high only: a movie's
-/// stands lower. <c>--part letters</c>: only the letters another font gives (<see cref="Letters"/>).
+/// stands lower. <c>--part letters</c>: only the letters another font gives (<see cref="Letters"/>); <c>--part wrapped</c>: only
+/// the centred and right-aligned texts of several lines (<see cref="Wrapped"/>).
 /// </summary>
 public partial class NativeTextLineCheck : Node2D
 {
@@ -95,6 +96,10 @@ public partial class NativeTextLineCheck : Node2D
         new Ms2.Avm2.Flash.Player(rt, layout).Start();
         if (Arg("--part") is null or "letters") await Letters(assets);
         if (Arg("--part") == "letters") return;
+        foreach (float zoom in new[] { 1f, 1.5f, 2f })
+            foreach (string font in new[] { "$Font_SD_Neo_1", "$Font_SD_Neo_3" })
+                await Wrapped(rt, scope, assets, zoom, font);
+        if (Arg("--part") == "wrapped") return;
         foreach (int text in new[] { 100, 150 })
             foreach (float zoom in new[] { 1f, 1.5f, 2f })
                 foreach (string font in new[] { "$Font_SD_Neo_1", "$Font_SD_Neo_3" })
@@ -357,6 +362,66 @@ public partial class NativeTextLineCheck : Node2D
             foreach (var r in rooms) { hold.RemoveChild(r); r.QueueFree(); }
             rooms.Clear();
         }
+    }
+
+    /// <summary>
+    /// Texts that break into several lines, centred and to the right: each line has to stand where the movie's field has it.
+    /// The engine rounds the advances along a whole paragraph, so a later line is not as wide in it as by itself, which is how the
+    /// field measures it.
+    /// </summary>
+    async Task Wrapped(Runtime rt, UiScope scope, UiAssets assets, float zoom, string font)
+    {
+        const float High = 62, Row = 70;
+        var hold = new Node2D { Scale = new Vector2(zoom, zoom) };
+        AddChild(hold);
+        var painter = new TextPainter(assets);
+        var cells = new List<(string Name, Rect2I Movie, Rect2I Ours)>();
+        var words = "The dragons came back when the dark did, and the soul of the maple world was their only hope of a long and quiet sleep".Split(' ');
+        int rows = (int)(1080 / (Row * zoom)), columns = (int)(1920 / ((W + 10) * 2 * zoom)), n = 0;
+        foreach (float size in new[] { 12f, 14f, 15f })
+            foreach (string align in new[] { "center", "right" })
+                for (int from = 0; from < 4 && n < rows * columns; from++, n++)
+                {
+                    string line = string.Join(' ', words.Skip(from * 3).Take(13));
+                    var def = new JsonObject { ["fontClass"] = font, ["size"] = (double)size, ["color"] = "#ffe0a0ff", ["align"] = align,
+                        ["initial"] = "", ["multiline"] = true, ["wordWrap"] = true, ["html"] = true, ["readOnly"] = true };
+                    var at = new Vector2(n / rows * (W + 10) * 2, n % rows * Row + 2);
+                    var tf = (AsTextField)rt.GetClass("flash.text.TextField").Construct();
+                    var symbol = new JsonObject { ["bounds"] = new JsonObject { ["x"] = 0.0, ["y"] = 0.0, ["w"] = (double)W, ["h"] = (double)High }, ["text"] = def };
+                    tf.Symbol = symbol;
+                    tf.FromSymbol(symbol);
+                    tf.width = W;
+                    tf.height = High;
+                    tf.htmlText = line;
+                    hold.AddChild(new FieldText(tf, scope) { Position = at });
+                    hold.AddChild(new Block { Painter = painter, Style = new PaintStyle(def, null), Text = line, Position = at + new Vector2(W + 10, 0) });
+                    Vector2I corner = (Vector2I)(at * zoom), room = (Vector2I)(new Vector2(W + 4, High) * zoom);
+                    cells.Add(($"{align} {font} {size}, window {zoom * 100:0} %, \"{line}\"", new Rect2I(corner, room), new Rect2I(corner + new Vector2I((int)((W + 10) * zoom), 0), room)));
+                }
+        await Frames(4);
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        using var all = GetViewport().GetTexture().GetImage();
+        all.Convert(Image.Format.Rgb8);
+        if (Arg("--out") is { } dir) all.SavePng($"{dir}/wrapped-{zoom * 100:0}-{font[^1]}.png");
+        int most = 0, aside = 0;
+        foreach (var (name, a, b) in cells)
+        {
+            using var p = all.GetRegion(a);
+            using var q = all.GetRegion(b);
+            pairs++;
+            byte[] u = p.GetData(), v = q.GetData();
+            int apart = 0;
+            for (int i = 0; i + 2 < u.Length; i += 3)
+                if (Math.Max(Math.Abs(u[i] - v[i]), Math.Max(Math.Abs(u[i + 1] - v[i + 1]), Math.Abs(u[i + 2] - v[i + 2]))) > 24) apart++;
+            most = Math.Max(most, apart);
+            // a letter or two on the border between two parts of a pixel may take the other one; a line that is aside differs by hundreds
+            if (apart <= 40 && Ink(v, b.Size).Size.X > 0) continue;
+            aside++;
+            fails.Add($"{name}: {apart} pixels differ, the movie's text covers {Ink(u, a.Size)}, ours {Ink(v, b.Size)}");
+        }
+        GD.Print($"native text line: {cells.Count} texts of several lines, {font}, window {zoom * 100:0} %: {aside} differ, at most {most} pixels");
+        RemoveChild(hold);
+        hold.QueueFree();
     }
 
     static Rect2I Ink(byte[] p, Vector2I size)
