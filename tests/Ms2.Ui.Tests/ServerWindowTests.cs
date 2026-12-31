@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Nodes;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui.Hud;
@@ -408,6 +409,146 @@ public class ServerWindowTests
             foreach (var p in b.Pieces)
                 Assert.That(p.X >= 0 && p.Y >= -0.01 && p.X + p.W <= ServerWindow.ColumnWidth + 0.01 && p.Y + p.H <= b.Height + 0.01, Is.True, $"{p.Kind} of {b.Part}/{b.Row}: {p}");
         Assert.That(r.Pc.Height, Is.LessThanOrEqualTo(ServerWindow.MostH));
+    }
+
+    /// <summary>A window that obeys every rule of the page and means ill: what stands at a limit, does not exist, or is as wide, as long or
+    /// as empty as it may be.</summary>
+    static string Nasty(Random random)
+    {
+        int n = 0;
+        bool Half() => random.Next(2) == 0;
+        T One<T>(params T[] of) => of[random.Next(of.Length)];
+        string Id(string of) => One(of, of + ".-_", new string('z', 30)) + n++;
+        long Number() => One(0, 1, 7, 86399, 2147483648, WindowLimits.Most);
+        JsonNode Words(int most, bool seen = false) => random.Next(12) switch
+        {
+            0 => new string('W', most),
+            1 => string.Concat(Enumerable.Repeat("\U0001F600", most)),
+            2 => "a" + new string('\n', most - 2) + "b",
+            3 when !seen => "",
+            4 when !seen => "\u200b",
+            5 => "<font size='90'><img src='a'>{0}{9}$a$%s</font>"[..Math.Min(most, 40)],
+            6 => new JsonObject { ["item"] = One(1, AnItem, int.MaxValue) },
+            7 => new JsonObject { ["npc"] = One(1, AnNpc, int.MaxValue) },
+            8 => new JsonObject { ["number"] = Number() },
+            9 => new JsonObject { ["pack"] = "a..b", ["plain"] = seen ? "p" : "" },
+            10 => new JsonObject { ["key"] = One("s_gone", "s_word_enable", "s_quest_error_accept_fail"), ["args"] = new JsonArray("{0}", "") },
+            _ => "a\u0301\u0301\u0301\u0301 " + One("b", "\uac00", "\u0e01"),
+        };
+        JsonArray Many(int most, Func<JsonNode> each, int least = 0) =>
+            new(Enumerable.Range(0, One(least, Math.Max(least, 1), most)).Select(_ => each()).ToArray());
+        JsonObject Picture() => One<Func<JsonObject>>(
+            () => new() { ["item"] = One(1, AnItem, int.MaxValue) }, () => new() { ["npc"] = One(1, AnNpc, int.MaxValue) },
+            () => new() { ["sign"] = One("quest", "star", "later") }, () => new() { ["pack"] = "a/b.png" }, () => [])();
+        JsonObject Item() => new() { ["item"] = One(1, AnItem, int.MaxValue), ["rank"] = random.Next(1, 7), ["count"] = One(1, int.MaxValue) };
+        JsonObject Button()
+        {
+            var b = new JsonObject { ["id"] = Id("b"), ["text"] = Words(WindowLimits.ShortText, true), ["on"] = Half() };
+            if (Half()) b["ask"] = Words(WindowLimits.LongText);
+            if (Half()) b["why"] = Words(WindowLimits.LongText);
+            if (Half()) b["cost"] = new JsonObject { [One("mesos", "merets")] = WindowLimits.Most, ["times"] = "amount" };
+            return b;
+        }
+        JsonObject Row()
+        {
+            var r = new JsonObject { ["id"] = Id("r") };
+            if (Half()) r["picture"] = Picture();
+            if (Half()) r["title"] = Words(WindowLimits.LongText);
+            if (Half()) r["text"] = Words(WindowLimits.LongText);
+            if (Half()) (r["value"], r["of"]) = (Number(), Math.Max(1, Number()));
+            if (Half()) r["seconds"] = Number();
+            if (Half()) r["items"] = Many(WindowLimits.ItemsEach, Item);
+            if (Half()) r["button"] = Button();
+            return r;
+        }
+        JsonObject Part()
+        {
+            string kind = One(WindowDescription.Kinds.Append("later").ToArray());
+            var p = new JsonObject { ["part"] = kind, ["id"] = Id("p"), ["text"] = Words(WindowLimits.LongText) };
+            switch (kind)
+            {
+                case "text": p["style"] = One("heading", "small", "later"); break;
+                case "picture": p["picture"] = Picture(); break;
+                case "items": p["items"] = Many(WindowLimits.ItemsEach, Item); break;
+                case "bar": (p["value"], p["of"]) = (Number(), Math.Max(1, Number())); break;
+                case "countdown": (p["seconds"], p["over"]) = (Number(), Words(WindowLimits.LongText)); break;
+                case "buttons": p["buttons"] = Many(WindowLimits.ButtonsEach, Button); break;
+                case "list": (p["rows"], p["empty"]) = (Many(9, Row), Words(WindowLimits.LongText)); break;
+                case "table":
+                    int columns = random.Next(1, WindowLimits.Columns + 1);
+                    p["columns"] = new JsonArray(Enumerable.Range(0, columns).Select(_ => (JsonNode) new JsonObject
+                        { ["title"] = Words(WindowLimits.ShortText), ["side"] = One("left", "right"), ["wide"] = One(1, 4) }).ToArray());
+                    p["rows"] = Many(5, () => new JsonObject
+                        { ["id"] = Id("r"), ["mark"] = Half(), ["cells"] = new JsonArray(Enumerable.Range(0, columns).Select(_ => Words(WindowLimits.LongText)).ToArray()) });
+                    break;
+                case "choice":
+                    p["options"] = Many(WindowLimits.Options, () => new JsonObject { ["id"] = Id("o"), ["text"] = Words(WindowLimits.LongText, true) }, 2);
+                    break;
+                case "number": (p["min"], p["max"], p["step"], p["value"]) = (0, int.MaxValue, One(1, int.MaxValue), 0); break;
+            }
+            return p;
+        }
+        var window = new JsonObject
+        {
+            ["title"] = Words(WindowLimits.ShortText, true),
+            ["parts"] = Many(6, Part),
+            ["tabs"] = Many(WindowLimits.Tabs, () => new JsonObject { ["id"] = Id("t"), ["title"] = Words(WindowLimits.ShortText, true), ["parts"] = Many(3, Part) }),
+            ["foot"] = Many(WindowLimits.Foot, Button),
+        };
+        window["parts"]!.AsArray().Add(new JsonObject { ["part"] = "number", ["id"] = "amount", ["min"] = 0, ["max"] = int.MaxValue, ["value"] = One(0, int.MaxValue) });
+        return window.ToJsonString();
+    }
+
+    /// <summary>Whatever a good description says: it is drawn inside its window, every press is one press or a reason, and nothing is thrown.</summary>
+    [Test, GameData]
+    public void NastyWindowsStayWholeAndAnswer([Values] bool phone)
+    {
+        var random = new Random(1796);
+        int pressed = 0, asked = 0;
+        for (int i = 0; i < 150; i++)
+        {
+            string json = Nasty(random);
+            var r = new Rig(phone, json, phone ? screens[i % screens.Length] : null, phone ? 1 + i % 3 * .5 : 1);
+            for (int t = 0; t < Math.Max(1, r.View.Tabs); t++)
+            {
+                r.View.ShowTab(t);
+                r.Tick();
+                r.Hand.Page?.Settle();
+                double wide = phone ? double.MaxValue : ServerWindow.ColumnWidth;
+                foreach (var b in r.Column.Blocks)
+                    foreach (var p in b.Pieces)
+                        if (!(p.X >= 0 && p.Y >= -.01 && p.W >= 0 && p.H >= 0 && p.X + p.W <= wide + .01 && p.Y + p.H <= b.Height + .01)) Assert.Fail($"window {i}: {p.Kind} of {b.Part}/{b.Row}: {p}\n{json}");
+                if (phone && i % 10 == 0) r.Hand.PartsFit($"window {i}, tab {t}");
+            }
+            if (!phone) Assert.That(r.Pc.Height, Is.InRange(ServerWindow.LeastH, ServerWindow.MostH));
+            foreach (var part in r.View.Held.Now.All.ToArray())
+            {
+                var buttons = part switch
+                {
+                    ServerPart.Buttons b => b.Each.Select(x => ("", x)),
+                    ServerPart.List l => l.Rows.Where(x => x.Button != null).Select(x => (x.Id, x.Button)),
+                    _ => [],
+                };
+                foreach (var (row, button) in buttons.ToArray())
+                {
+                    r.Sent.Clear();
+                    r.State.Press(part.Id, row, button.Id);
+                    if (r.View.Held.Question is { } q)
+                    {
+                        asked++;
+                        Assert.That(r.C.QuestionText(q), Does.StartWith("<font color='").And.Contain(ServerWindowView.FromKey).Or.Contain("erver"));
+                        r.Tick();
+                        r.State.Answer(true);
+                    }
+                    Assert.That(r.Sent, Has.Count.EqualTo(button.On ? 1 : 0), json);
+                    pressed += r.Sent.Count;
+                    r.Tick();
+                }
+            }
+            r.State.Close();
+            r.Tick();
+        }
+        Assert.That((pressed > 100, asked > 50), Is.EqualTo((true, true)), $"{pressed} pressed, {asked} asked");
     }
 
     /// <summary>A question may be as long as the box and longer: what a yes costs stands before it, where no text of the server can push it out of sight.</summary>
