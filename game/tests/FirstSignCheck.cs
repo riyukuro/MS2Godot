@@ -100,7 +100,8 @@ public partial class FirstSignCheck : Node3D
         var art = new SlowSignArt(ui);
         for (int i = 0; i < 6000 && !art.Begun; i++) System.Threading.Thread.Sleep(1);
         var usable = art.Usable;
-        Is(art.Begun && !usable, "the slow sign's art is usable, or its worker did not begin (the check sees nothing)");
+        for (int i = 0; i < 6000 && !art.Done; i++) System.Threading.Thread.Sleep(1);    // the answer is the worker's, whether or not the frame waited
+        Is(art.Done && !usable, "the slow sign's art is usable, or its worker did not end (the check sees nothing)");
         Is(art.BrokenBeside == null, $"the frame of the first sign wrote to the pictures beside the worker: {art.BrokenBeside}");
     }
 
@@ -108,7 +109,7 @@ public partial class FirstSignCheck : Node3D
     sealed class SlowSignArt : Ui.Native.HeadSignArt
     {
         const string Movie = "uitamingbar";
-        public volatile bool Begun;
+        public volatile bool Begun, Done;
         public string BrokenBeside;
         public SlowSignArt(UiAssets ui) : base(ui, Movie, "slow signs", Ui.Native.TamingSignArt.Ask, Ui.Native.NativeWindowArt.StartPart(ui, Movie, Ui.Native.TamingSignArt.Ask)) => LayOutAhead();
         protected override string LayOut(Ui.Native.NativePictures pics)
@@ -118,6 +119,7 @@ public partial class FirstSignCheck : Node3D
             Begun = true;
             System.Threading.Thread.Sleep(300);
             BrokenBeside = pics.Broken;
+            Done = true;
             return null;
         }
     }
