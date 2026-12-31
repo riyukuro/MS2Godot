@@ -383,7 +383,7 @@ sys.exit(open(sys.argv[-1], 'rb').read().endswith(b'BAD'))
         write(self.path("bin/openssl"), """#!/bin/bash\n{ env; printf '%s\\n' "$*"; } >> "$LISTS/seen"\nexec "$REAL_OPENSSL" "$@"\n""", 0o755)
         self.release()
 
-    def release(self, tag=None, listed=None, repository="o/r", time=None, dll="our game", signed=False, draft=False):
+    def release(self, tag=None, listed=None, repository="o/r", time=None, dll="our game", stamp=None, signed=False, draft=False):
         """The newest commit's release as publish.sh leaves it."""
         self.sha = self.git("rev-parse", "HEAD")
         self.tag = tag or "client-" + self.sha[:9]
@@ -391,7 +391,7 @@ sys.exit(open(sys.argv[-1], 'rb').read().endswith(b'BAD'))
         self.git("push", "-q", "origin", f"HEAD:refs/tags/{self.tag}")
         shutil.rmtree(self.path("release"), ignore_errors=True)
         names = update_text.archives(self.tag)
-        files = {"MS2Godot-files.txt": f"tag {listed or self.tag}\nrepository {repository}\ntime {time or self.time}\nfile {'0' * 64} 1 - MS2Godot.pck\n", "data_MS2Godot_x/MS2Godot.dll": dll}
+        files = {"MS2Godot-files.txt": f"tag {listed or self.tag}\nrepository {repository}\ntime {time or self.time}\nfile {'0' * 64} 1 - MS2Godot.pck\n", "data_MS2Godot_x/MS2Godot.dll": dll + update_text.stamp(stamp or self.time).decode()}
         write(self.path("release", names["android"]), "apk")
         with zipfile.ZipFile(self.path("release", names["windows"]), "w") as z:
             for name, text in files.items():
@@ -521,6 +521,12 @@ sys.exit(open(sys.argv[-1], 'rb').read().endswith(b'BAD'))
         for other in ({"listed": "client-123456789"}, {"repository": "o/other"}, {"time": "1700000000"}):
             self.release(**other)
             self.refused("names another tag, repository or time")
+
+    def test_a_game_that_does_not_know_its_age_is_not_signed(self):
+        for stamp in ("0", "1700000000"):
+            self.release(stamp=stamp)
+            self.refused("does not name the time of its commit")
+        self.assertIn("<_Parameter1>Ms2CommitUnix</_Parameter1>", read(REPO, "game", "MS2Godot.csproj"))
 
     def test_a_package_that_does_not_pass_is_not_signed(self):
         for platform, name in update_text.archives(self.tag).items():

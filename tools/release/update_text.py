@@ -7,7 +7,8 @@ tools/release/sign-update.sh makes it:
     python3 -I tools/release/update_text.py check <signed text> <owner/name> <tag> <public key.pem>...
 
 write: <release dir> holds what was downloaded of the release and nothing else. Each file must be one a release of this tag has, and
-SHA256SUMS.txt must name it once with the right sum; the lists in the two packages must name this tag, repository and time. Leaves the
+SHA256SUMS.txt must name it once with the right sum; the lists in the two packages must name this tag, repository and time, and their
+MS2Godot.dll the time: the game holds the next release against it. Leaves the
 text without its signature in <work dir>/body, and each package's MS2Godot.dll as <work dir>/linux.dll and windows.dll.
 keys: the game's public keys as <work dir>/key-1.pem and key-2.pem.
 check: what the game does with a signed text. Exit code 1 and a line that says why when something is wrong.
@@ -79,6 +80,11 @@ def of_package(path):
     return found[update_pack.LIST].decode("ascii", "replace"), found["MS2Godot.dll"]
 
 
+def stamp(time):
+    """The commit time as the game has it: the two strings of an AssemblyMetadata attribute, each after its length (game/MS2Godot.csproj)."""
+    return b"".join(bytes([len(s)]) + s for s in (b"Ms2CommitUnix", str(time).encode("ascii")))
+
+
 def write(folder, repository, tag, commit, time, work):
     there = {}
     for name in sorted(os.listdir(folder)):
@@ -111,6 +117,8 @@ def write(folder, repository, tag, commit, time, work):
         listed = update_pack.read_list(text)
         if not listed or (listed[0], listed[1], listed[3]) != (tag, repository, int(time)):
             raise Wrong(f"the list in {ours[platform]} names another tag, repository or time: {listed and (listed[0], listed[1], listed[3])}")
+        if stamp(time) not in dll:
+            raise Wrong(f"the game in {ours[platform]} does not name the time of its commit: it could never be updated")
         with open(os.path.join(work, platform + ".dll"), "wb") as f:
             f.write(dll)
     text = body(repository, tag, commit, time, [(n, *there[n]) for n in ours.values() if n in there])

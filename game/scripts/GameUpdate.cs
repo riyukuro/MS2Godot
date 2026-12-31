@@ -199,8 +199,9 @@ public static class GameUpdate
         _ => null,
     };
 
-    /// <summary>Whether the button can do anything here: a package of a release. The banner asks at each change, also while the worker is at it.</summary>
-    public static bool CanUpdate(string tag) => place is { FromNew: false } && UpdateDownload.ArchiveName(tag, OperatingSystem.IsWindows()) != null
+    /// <summary>Whether the button can do anything here: a package of a release that knows when its commit was made (without that it calls no other one
+    /// newer, and would say of a right one that it is not ours). The banner asks at each change, also while the worker is at it.</summary>
+    public static bool CanUpdate(string tag) => place is { FromNew: false } && UpdateCheckHost.BuildCommitUnix() > 0 && UpdateDownload.ArchiveName(tag, OperatingSystem.IsWindows()) != null
         && !InSandbox && place.Offers(tag, UpdateCheckHost.ResolveRepository()) == UpdateBar.None;
 
     static bool InSandbox => OperatingSystem.IsLinux() && File.Exists("/.flatpak-info");
