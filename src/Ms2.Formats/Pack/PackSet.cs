@@ -257,6 +257,9 @@ public sealed class PackSet : IDisposable
 
     public IEnumerable<string> List(string archive) => Get(archive).Names.Names();
 
+    /// <summary>The name at a place of <see cref="List"/>, made for the caller.</summary>
+    internal string NameAt(string archive, int place) => Get(archive).Names.Name(place);
+
     /// <summary>The index entry of <paramref name="entry"/>, null when the archive has none.</summary>
     internal PackIndex.Entry EntryOf(string archive, string entry)
     {

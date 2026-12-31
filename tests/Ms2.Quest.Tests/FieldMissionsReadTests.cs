@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text;
+using Ms2.Formats.Cache;
 using Ms2.Formats.Pack;
 using NUnit.Framework;
 
@@ -53,15 +54,16 @@ public class FieldMissionsReadTests
         var own = FieldMissions.Load(p, langs, "en", features);
         var shared = FieldMissions.Load(p, langs, "en", features, quests.Words);
 
-        var tables = typeof(ReservedWords).GetField("tables", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var a = (Dictionary<int, Dictionary<long, string>>)tables.GetValue(own.Words)!;
-        var b = (Dictionary<int, Dictionary<long, string>>)tables.GetValue(shared.Words)!;
+        var tables = typeof(ReservedWords).GetField("packed", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var a = (Dictionary<int, PackedTexts<uint>>)tables.GetValue(own.Words)!;
+        var b = (Dictionary<int, PackedTexts<uint>>)tables.GetValue(shared.Words)!;
+        Assert.That(a.Values.Sum(t => t.Count), Is.GreaterThan(1000));
         Assert.That(b.Keys, Is.EquivalentTo(a.Keys));
         foreach (var (t, d) in a)
         {
             Assert.That(b[t].Count, Is.EqualTo(d.Count), $"table {t}");
-            foreach (var (id, text) in d)
-                if (!b[t].TryGetValue(id, out var other) || other != text) Assert.Fail($"table {t} id {id}: \"{text}\" vs \"{other}\"");
+            foreach (uint id in d.Ids)
+                if (b[t].Get(id) != d.Get(id)) Assert.Fail($"table {t} id {id}: \"{d.Get(id)}\" vs \"{b[t].Get(id)}\"");
         }
         Assert.That(shared.CountFormat, Is.EqualTo(own.CountFormat));
         Assert.That(own.CountFormat, Is.Not.Null.And.Not.Empty);

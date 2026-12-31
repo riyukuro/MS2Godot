@@ -83,11 +83,63 @@ public static class PerFileTable
     public static IReadOnlyDictionary<long, string> Entries(PackSet packs, string folder) =>
         entries.GetOrCreateValue(packs).GetOrAdd(folder, static (folder, packs) =>
         {
-            var index = new Dictionary<long, string>();
+            var index = new Dictionary<long, int>();
+            int place = 0;
             foreach (var name in packs.List("Xml"))
-                if (name.StartsWith(folder, StringComparison.Ordinal) && name.EndsWith(".xml", StringComparison.Ordinal) && IdOf(name) is long id) index[id] = name;
-            return index;
+            {
+                if (name.StartsWith(folder, StringComparison.Ordinal) && name.EndsWith(".xml", StringComparison.Ordinal) && IdOf(name) is long id) index[id] = place;
+                place++;
+            }
+            return new FileIndex(packs, index);
         }, packs);
+
+    /// <summary>The files of a folder by number, in the pack's order: the number and the place in the pack's list of names. The name, which the
+    /// open archive holds already, is made for the one who asks.</summary>
+    sealed class FileIndex : IReadOnlyDictionary<long, string>
+    {
+        readonly PackSet packs;
+        readonly long[] ids;
+        readonly int[] places;
+        readonly int[] sorted;      // the rows by number; null where they stand in that order
+
+        public FileIndex(PackSet packs, Dictionary<long, int> index)
+        {
+            this.packs = packs;
+            ids = index.Keys.ToArray();
+            places = index.Values.ToArray();
+            for (int i = 1; i < ids.Length; i++)
+                if (ids[i] < ids[i - 1])
+                {
+                    sorted = Enumerable.Range(0, ids.Length).ToArray();
+                    Array.Sort((long[])ids.Clone(), sorted);
+                    break;
+                }
+        }
+
+        int RowOf(long id)
+        {
+            int lo = 0, hi = ids.Length;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) >> 1;
+                if (ids[sorted?[mid] ?? mid] < id) lo = mid + 1; else hi = mid;
+            }
+            if (lo == ids.Length) return -1;
+            int row = sorted?[lo] ?? lo;
+            return ids[row] == id ? row : -1;
+        }
+
+        string Name(int row) => packs.NameAt("Xml", places[row]);
+
+        public int Count => ids.Length;
+        public bool ContainsKey(long id) => RowOf(id) >= 0;
+        public bool TryGetValue(long id, out string name) => (name = RowOf(id) is >= 0 and var row ? Name(row) : null) != null;
+        public string this[long id] => TryGetValue(id, out var name) ? name : throw new KeyNotFoundException();
+        public IEnumerable<long> Keys => ids;
+        public IEnumerable<string> Values => Enumerable.Range(0, ids.Length).Select(Name);
+        public IEnumerator<KeyValuePair<long, string>> GetEnumerator() => Enumerable.Range(0, ids.Length).Select(i => KeyValuePair.Create(ids[i], Name(i))).GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 
     static readonly PackCache<System.Collections.Concurrent.ConcurrentDictionary<string, IReadOnlyDictionary<long, string>>> entries = new();
 
@@ -97,7 +149,7 @@ public static class PerFileTable
         Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(0, Math.Max(count, 1), Math.Max(count / 64, 16)), new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount - 1, 1, 8) },
             range => { for (int i = range.Item1; i < range.Item2 && i < count; i++) one(i); });
 
-    static long? IdOf(string name)
+    internal static long? IdOf(string name)
     {
         int slash = name.LastIndexOf('/');
         return long.TryParse(name.AsSpan(slash + 1, name.Length - slash - 5), NumberStyles.None, CultureInfo.InvariantCulture, out long id) ? id : null;
