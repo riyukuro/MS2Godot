@@ -17,6 +17,8 @@ raise: sets the number in version.txt for the next push: one above what main on 
 number that is above it already stays, so it can run twice.
 before-push: exit code 1 when HEAD has no higher number than main on GitHub: two builds would have the same one. What main has is what
 origin/main says here, so "git fetch" comes first.
+check and before-push also refuse a heading in docs/whats-new.txt above the number of the client: players who have read it would never be
+shown the versions up to it.
 """
 import os
 import re
@@ -26,6 +28,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 FILE = "tools/release/version.txt"
+NOTES = "docs/whats-new.txt"
 MAIN = "refs/remotes/origin/main"
 # no leading zeros: each number has one way to be written. It always has a dot, which the letters of a commit never have
 NUMBER = re.compile(r"(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){1,2}", re.ASCII)
@@ -140,12 +143,20 @@ def title(commit, repo=REPO):
     return f"MS2Godot {number_at(commit, repo)} ({MONTHS[month - 1]} {day}, {year})"
 
 
+def check_notes(commit, number, repo=REPO):
+    """Raises Wrong when the players' notes at a commit name a version that is after its own."""
+    for heading in re.findall(r"(?m)^\[(.*)\]\r?$", git(repo, "show", f"{commit}:{NOTES}").stdout):
+        if is_number(heading) and key(heading) > key(number):
+            raise Wrong(f"{NOTES} has the heading [{heading}], and this client is {number}")
+
+
 def check(commit, releases, repo=REPO):
     """Raises Wrong when a release that is out has the number of this commit's client or a higher one."""
     commit = full(commit, repo)
     own = at(commit, repo)
     if own is None:
         raise Wrong(f"{commit} has no {FILE}")
+    check_notes(commit, own[0], repo)
     for line in releases:
         tag, _, made = line.strip().partition(" ")
         if made == commit or not is_client(tag):
@@ -191,6 +202,7 @@ def before_push(repo=REPO):
         raise Wrong(f"HEAD has no {FILE}")
     if main is not None and key(own[0]) <= key(main) and full("HEAD", repo) != full(MAIN, repo):
         raise Wrong(f"HEAD is {own[0]} and main has {main} already: python3 tools/release/release_name.py raise, and commit {FILE}")
+    check_notes("HEAD", own[0], repo)
     return own[0]
 
 
