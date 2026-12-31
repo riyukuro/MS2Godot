@@ -11,11 +11,8 @@ namespace Ms2.Quest;
 public sealed class ConditionParam
 {
     public string Text = "";
-    // most have neither, so these two are one for all; nobody but Parse adds to a list
-    static readonly List<(long, long)> NoRanges = new();
-    static readonly List<long> NoIds = new();
-    public List<(long Start, long End)> Ranges { get; private set; } = NoRanges;
-    public List<long> Ids { get; private set; } = NoIds;
+    public FixedRows<(long Start, long End)> Ranges { get; private set; }
+    public FixedRows<long> Ids { get; private set; }
     public long Min, Max;
     /// <summary>The param of a condition that has none (a code or a target that is absent, empty or "0").</summary>
     public static readonly ConditionParam None = new();
@@ -30,13 +27,15 @@ public sealed class ConditionParam
     {
         var p = new ConditionParam { Text = text ?? "" };
         if (p.Text.StartsWith("dict:", StringComparison.Ordinal)) { p.Flags |= 8; return p; }
+        List<(long, long)> ranges = null;
+        List<long> ids = null;
         foreach (var item in FieldMissions.Tokens(p.Text, ", "))
         {
             if (item.Contains('-'))
             {
                 var pair = FieldMissions.Tokens(item, "-");
                 if (pair.Length != 2) continue;
-                (p.Ranges == NoRanges ? p.Ranges = new(1) : p.Ranges).Add((FieldMissions.Int(pair[0]), FieldMissions.Int(pair[1])));
+                (ranges ??= new()).Add((FieldMissions.Int(pair[0]), FieldMissions.Int(pair[1])));
                 p.Flags |= 1;
             }
             else if (item.Contains(':'))
@@ -49,10 +48,12 @@ public sealed class ConditionParam
             }
             else
             {
-                foreach (var t in FieldMissions.Tokens(item, ",")) (p.Ids == NoIds ? p.Ids = new(1) : p.Ids).Add(FieldMissions.Long(t));
-                if (p.Ids.Count > 0) p.Flags |= 2;
+                foreach (var t in FieldMissions.Tokens(item, ",")) (ids ??= new()).Add(FieldMissions.Long(t));
+                if (ids != null) p.Flags |= 2;
             }
         }
+        p.Ranges = ranges.Fixed();
+        p.Ids = ids.Fixed();
         return p;
     }
 
@@ -66,7 +67,7 @@ public sealed class ConditionParam
         if ((Flags & 1) != 0)
             foreach (var (start, end) in Ranges)
                 if (start <= value && value <= end) return true;
-        return (Flags & 2) != 0 && Ids.Contains(value);
+        return (Flags & 2) != 0 && Ids.Span.Contains(value);
     }
 
     /// <summary>GetFirstValue: the first range's start, else the first id, else 0.</summary>
