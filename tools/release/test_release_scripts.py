@@ -466,6 +466,7 @@ esac
         for part in (secret[:40], secret[-40:]):
             self.assertNotIn(part, r.stdout + r.stderr + seen)
         self.assertNotIn("MS2_UPDATE_KEY", seen)
+        self.assertNotIn(self.key("right"), r.stdout + r.stderr)
         self.assertNotIn(self.key("right"), self.sign().stdout + self.sign("foreign").stderr)
 
     def test_a_draft_a_signed_and_a_half_release_are_left_alone(self):
