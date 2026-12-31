@@ -634,7 +634,11 @@ public partial class HudScene : Node, IUiStageHost
         unwatchItemMerge?.Invoke();
         unwatchItemMerge = null;
         UnwatchPhotoMode();
-        if (hudModel?.Keys != null) hudModel.Keys.LocalKeysSaved -= Settings.SavePhotoModeKeys;
+        if (hudModel?.Keys != null)
+        {
+            hudModel.Keys.LocalKeysSaved -= Settings.SavePhotoModeKeys;
+            hudModel.Keys.BuildKeysSaved -= Settings.SaveBuildKeys;
+        }
         unwatchPhotoStudio?.Invoke();
         unwatchPhotoStudio = null;
         unwatchItemRemake?.Invoke();
@@ -5576,6 +5580,8 @@ public partial class HudScene : Node, IUiStageHost
         if (Settings.ReadPhotoModeKeys(out int pmPrimary, out int pmSecondary))
             hudModel.Keys.SetPhotoModeKeys(pmPrimary, pmSecondary);
         hudModel.Keys.LocalKeysSaved += Settings.SavePhotoModeKeys;
+        Settings.ReadBuildKeys(hudModel.Keys);
+        hudModel.Keys.BuildKeysSaved += Settings.SaveBuildKeys;
         hudModel.Keys.ApplyInScene(hudModel.ServerKeys, PadDefaultsKind(), ScenePadKind());
         SettingsBackupHost.ConsumePendingKeybinds(hudModel.Keys);
         // the own skill system's skill sets live with the session's own pc (a mount's set outlasts a HUD rebuild)
