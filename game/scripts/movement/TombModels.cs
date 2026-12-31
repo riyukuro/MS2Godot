@@ -49,6 +49,7 @@ internal sealed class TombModels
     /// <summary>The kept models, the one used last at the end; locked, never while one is parsed.</summary>
     readonly List<TombModel> models = new();
     TombModel[] own = [];
+    int ownTurn;
 
     TombModels(PackSet packs) => this.packs = packs;
 
@@ -83,10 +84,16 @@ internal sealed class TombModels
         }
     }
 
-    /// <summary>The models the own player's death shows, kept however many others are used; the ones before them count as others again.</summary>
-    public void Own(TombModel[] now)
+    /// <summary>The models the own player's death shows, kept however many others are used; the ones before them count as others again.
+    /// <paramref name="turn"/> is the ask's place in the order of the asks: one that ends after a later one's changes nothing.</summary>
+    public void Own(TombModel[] now, int turn)
     {
-        lock (models) { own = now; Trim(); }
+        lock (models)
+        {
+            if (turn < ownTurn) return;
+            (own, ownTurn) = (now, turn);
+            Trim();
+        }
     }
 
     void Trim()
