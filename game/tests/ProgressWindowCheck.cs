@@ -197,6 +197,7 @@ public partial class ProgressDriver : Node
         "skillset" => new SkillSetCase(),
         "preview" => new PreviewCase(),
         "wanted" => new WantedBoardCase(),
+        "damagecount" => new DamageCountCase(),
         _ => throw new ArgumentException("no such window: " + name),
     };
 

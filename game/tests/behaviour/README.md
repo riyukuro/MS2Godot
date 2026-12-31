@@ -20,6 +20,8 @@ What has to be right before a difference means anything:
 - A display of its own. Two games on one display share its pointer: the cursor and tooltip of one of them is then now and then the
   other's.
 - `--window wanted_board` needs the data of an extended server, and says so without it.
+- The breakdown window beside an extended server's damage meters is not in the list: it is our own and no movie shows it. `DamageCountTests` plays it in both
+  forms, `progress_window --window damagecount --looks` draws it, and `meter_look` puts the meters themselves beside their movies.
 - A long window (`palette`, `world_map`, `pets`) can be split with `--part K/N`.
 
 | Argument | Meaning |

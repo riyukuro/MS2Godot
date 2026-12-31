@@ -4386,4 +4386,31 @@
   <data name="$s_ms2godot_instrument_no_scores" xml:space="preserve">
     <value>背包里没有乐谱。</value>
   </data>
+  <data name="$s_ms2godot_meter_breakdown" xml:space="preserve">
+    <value>明细</value>
+  </data>
+  <data name="$s_ms2godot_meter_columns" xml:space="preserve">
+    <value>显示列</value>
+  </data>
+  <data name="$s_ms2godot_meter_boss_only" xml:space="preserve">
+    <value>仅首领</value>
+  </data>
+  <data name="$s_ms2godot_meter_colour" xml:space="preserve">
+    <value>统计窗颜色</value>
+  </data>
+  <data name="$s_ms2godot_meter_dark" xml:space="preserve">
+    <value>深色</value>
+  </data>
+  <data name="$s_ms2godot_meter_yellow" xml:space="preserve">
+    <value>黄色</value>
+  </data>
+  <data name="$s_ms2godot_meter_columns_most" xml:space="preserve">
+    <value>最多{0}列。</value>
+  </data>
+  <data name="$s_ms2godot_meter_per_second" xml:space="preserve">
+    <value>每秒 {0}</value>
+  </data>
+  <data name="$s_ms2godot_meter_empty" xml:space="preserve">
+    <value>还没有统计数据。</value>
+  </data>
 </root>

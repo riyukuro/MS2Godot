@@ -4388,4 +4388,31 @@ Es kann 7 Tage lang zurückgegeben werden, solange es dort liegt.</value>
   <data name="$s_ms2godot_instrument_no_scores" xml:space="preserve">
     <value>In deiner Tasche sind keine Notenblätter.</value>
   </data>
+  <data name="$s_ms2godot_meter_breakdown" xml:space="preserve">
+    <value>Aufschlüsselung</value>
+  </data>
+  <data name="$s_ms2godot_meter_columns" xml:space="preserve">
+    <value>Spalten</value>
+  </data>
+  <data name="$s_ms2godot_meter_boss_only" xml:space="preserve">
+    <value>Nur Boss</value>
+  </data>
+  <data name="$s_ms2godot_meter_colour" xml:space="preserve">
+    <value>Farbe der Anzeige</value>
+  </data>
+  <data name="$s_ms2godot_meter_dark" xml:space="preserve">
+    <value>Dunkel</value>
+  </data>
+  <data name="$s_ms2godot_meter_yellow" xml:space="preserve">
+    <value>Gelb</value>
+  </data>
+  <data name="$s_ms2godot_meter_columns_most" xml:space="preserve">
+    <value>Bis zu {0} Spalten.</value>
+  </data>
+  <data name="$s_ms2godot_meter_per_second" xml:space="preserve">
+    <value>{0} pro Sekunde</value>
+  </data>
+  <data name="$s_ms2godot_meter_empty" xml:space="preserve">
+    <value>Noch nichts gezählt.</value>
+  </data>
 </root>
