@@ -205,7 +205,7 @@ public class ServerWindowTests
         r.Step("n", true);
         Assert.That(r.Value("n"), Is.EqualTo(3));
         r.Press("shop/cake", "buy");
-        Assert.That(r.Boxes.Single().Msg, Does.EndWith("\n3 x 20 mesos = 60 mesos"));
+        Assert.That(r.Boxes.Single().Msg.Split('\n')[1], Is.EqualTo("3 x 20 mesos = 60 mesos"));
         r.Boxes[0].Callback(0, r.Boxes[0]);
         Assert.That(r.Pressed().Values, Is.EquivalentTo(new[] { ("n", 3), ("c", 1) }));
     }
@@ -408,6 +408,18 @@ public class ServerWindowTests
             foreach (var p in b.Pieces)
                 Assert.That(p.X >= 0 && p.Y >= -0.01 && p.X + p.W <= ServerWindow.ColumnWidth + 0.01 && p.Y + p.H <= b.Height + 0.01, Is.True, $"{p.Kind} of {b.Part}/{b.Row}: {p}");
         Assert.That(r.Pc.Height, Is.LessThanOrEqualTo(ServerWindow.MostH));
+    }
+
+    /// <summary>A question may be as long as the box and longer: what a yes costs stands before it, where no text of the server can push it out of sight.</summary>
+    [Test, GameData]
+    public void APriceStandsBeforeTheServersWords()
+    {
+        var r = new Rig(false, """{"title":"T","foot":[{"id":"a","text":"A","ask":"Only 1 for you!\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n.","cost":{"mesos":1234567}}]}""");
+        r.Hand.Words["s_ms2godot_server_window_cost"] = "Costs {0}";
+        r.Hand.Words["s_ms2godot_say_n0_mesos"] = "{0} mesos";
+        r.Foot(0, "a");
+        string text = r.C.QuestionText(r.View.Held.Question);
+        Assert.That(text.IndexOf("1,234,567", StringComparison.Ordinal), Is.InRange(0, text.IndexOf("Only 1", StringComparison.Ordinal)));
     }
 
     [Test, GameData]

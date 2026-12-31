@@ -152,14 +152,15 @@ public sealed class ServerWindowDialogController : UiController
         State.Answer(yes);
     }
 
-    /// <summary>The question's text: whose it is in the client's own words and colour, the server's question, and what the press costs.</summary>
+    /// <summary>The question's text: whose it is and what the press costs, in the client's own words, and then the server's question. The
+    /// price stands first because the server's text can be longer than the box, which then scrolls.</summary>
     public string QuestionText(ServerQuestion q)
     {
-        string text = $"<font color='{FromColor}'>{Localize(ServerWindowView.FromKey)}</font>\n" + PlayerText.Escape(q.Button.Ask?.In(Names) ?? q.Button.Text.Line(Names, WindowLimits.ShortText));
-        if (q.Button.Cost is not { } cost) return text;
-        string price = q.Amount == 0 ? ClientFormat.Format(Localize(CostKey), Price(cost, cost.Each))
-            : ClientFormat.Format(Localize(TimesKey), Names.Number(q.Amount), Price(cost, cost.Each), Price(cost, q.Total));
-        return text + "\n" + price;
+        string text = $"<font color='{FromColor}'>{Localize(ServerWindowView.FromKey)}</font>\n";
+        if (q.Button.Cost is { } cost)
+            text += (q.Amount is not { } amount ? ClientFormat.Format(Localize(CostKey), Price(cost, cost.Each))
+                : ClientFormat.Format(Localize(TimesKey), Names.Number(amount), Price(cost, cost.Each), Price(cost, q.Total))) + "\n";
+        return text + PlayerText.Escape(q.Button.Ask?.In(Names) ?? q.Button.Text.Line(Names, WindowLimits.ShortText));
     }
 
     string Price(ServerCost cost, decimal amount)

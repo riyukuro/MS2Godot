@@ -4,10 +4,11 @@ namespace Ms2.Ui.ServerWindows;
 
 /// <summary>A yes or no the client asks before it sends a press.</summary>
 /// <param name="Revision">The revision the player pressed in: the server refuses the press when the button's meaning changed since.</param>
-/// <param name="Amount">How many are bought when the price is for one; 0 when the price is the whole price.</param>
-public sealed record ServerQuestion(string Part, string Row, ServerButton Button, uint Revision, int Amount)
+/// <param name="Amount">How many are bought when the price is for one; null when the price is the whole price.</param>
+/// <param name="Values">The window's numbers and choices as they stood then: a yes is a yes to these, whatever the server changed since.</param>
+public sealed record ServerQuestion(string Part, string Row, ServerButton Button, uint Revision, int? Amount, IReadOnlyList<(string Part, int Value)> Values)
 {
-    public decimal Total => Button.Cost is { } cost ? Amount == 0 ? cost.Each : (decimal) cost.Each * Amount : 0;
+    public decimal Total => Button.Cost is { } cost ? (decimal) cost.Each * (Amount ?? 1) : 0;
 }
 
 /// <summary>A line the window shows for a while: the server's answer, or why a button is off. <c>Text</c> null is a refusal without a
@@ -158,8 +159,8 @@ public sealed class HeldWindow
 
     internal void Ask(string part, string row, ServerButton button)
     {
-        int amount = button.Cost?.Times is { } times && Now.Entries.FirstOrDefault(e => e.Id == times) is ServerPart.Number n ? ValueOf(n) : 0;
-        Question = new(part, row, button, Revision, amount);
+        int? amount = button.Cost?.Times is { } times && Now.Entries.FirstOrDefault(e => e.Id == times) is ServerPart.Number n ? ValueOf(n) : null;
+        Question = new(part, row, button, Revision, amount, Values());
         Version++;
     }
 

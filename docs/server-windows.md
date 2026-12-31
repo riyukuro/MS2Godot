@@ -71,8 +71,8 @@ A **button**:
 | `id`, `text` | Needed. |
 | `on` | False: drawn off, not pressable. True without the field. |
 | `why` | Why it is off; shown when the player presses or points at it. |
-| `ask` | A text. The client asks it as a yes/no question first and sends the press only after yes. |
-| `cost` | `{ "mesos": n }`, `{ "merets": n }` or `{ "item": id, "count": n }`. The client shows it on the question, in its own words. A button with a cost always asks, with or without `ask`. With `"times": id`, the id of a `number` part of the window, n is the price of one and the question shows the amount and the total. |
+| `ask` | A text. The client asks it as a yes/no question first and sends the press only after yes. The question says first that it is the server's, then the cost, then this text. |
+| `cost` | `{ "mesos": n }`, `{ "merets": n }` or `{ "item": id, "count": n }`. The client shows it on the question, in its own words. A button with a cost always asks, with or without `ask`. With `"times": id`, the id of a `number` part of the window, n is the price of one and the question shows the amount and the total. An amount of 0 costs nothing. |
 
 An `id` is 1 to 40 of `a-z`, `0-9`, `_`, `-` and `.`. Ids of parts, tabs and foot buttons are unique in the window, ids of rows in their list,
 ids of buttons in their part.
@@ -167,7 +167,8 @@ that. It refuses a press when
 5. a value is outside what the part allows, or belongs to a choice whose options were changed after that revision: it travels as the place of
    the option, which may be another option by now.
 
-The revision of a press after a question is the one the question was asked in: the player agreed to that price.
+The revision of a press after a question is the one the question was asked in, and so are the numbers and choices: the player agreed to that
+price for that amount.
 
 Rule 4 looks at the button, not at the window: progress that moves in the same moment must not refuse an honest press. What a press does is
 decided from the server's own state alone. The numbers in it are wishes.

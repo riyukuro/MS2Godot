@@ -246,7 +246,7 @@ public class ServerWindowStateTests
         w.Enter("n", 5);
         rig.State.Press("goals", "shop", "buy");
         Assert.That(rig.Took(), Is.Empty);
-        Assert.That((w.Question.Amount, w.Question.Total), Is.EqualTo((5, 100m)));
+        Assert.That((w.Question.Amount, w.Question.Total), Is.EqualTo(((int?) 5, 100m)));
         rig.State.Press("foot", "", "next");
         Assert.That(rig.Took(), Is.Empty, "a question holds the window");
         rig.State.Answer(false);
@@ -266,6 +266,30 @@ public class ServerWindowStateTests
         Assert.That(w.Question, Is.Null);
         rig.State.Answer(true);
         Assert.That(rig.Took(), Is.Empty);
+    }
+
+    [Test]
+    public void ANumberThatStandsAtNoneCostsNothing()
+    {
+        var rig = new Rig();
+        var w = rig.Asked(Board.Replace("\"min\":1", "\"min\":0").Replace("\"value\":1}", "\"value\":0}"));
+        rig.State.Press("goals", "shop", "buy");
+        Assert.That((w.Question.Amount, w.Question.Total), Is.EqualTo(((int?) 0, 0m)), "the price of none, not of one");
+    }
+
+    [Test]
+    public void AYesSendsWhatTheQuestionNamed()
+    {
+        var rig = new Rig();
+        var w = rig.Asked();
+        w.Enter("n", 5);
+        w.Enter("c", 0);
+        rig.State.Press("goals", "shop", "buy");
+        rig.Change(2, """{"set":[{"id":"n","value":99},{"id":"c","value":"b"}]}""");
+        Assert.That((w.Question.Amount, w.Question.Total), Is.EqualTo(((int?) 5, 100m)));
+        rig.State.Answer(true);
+        var press = (ServerWindowPress) rig.Took().Single();
+        Assert.That(press.Values, Is.EqualTo(new[] { ("n", 5), ("c", 0) }), "five were asked about, and five are bought");
     }
 
     [Test]

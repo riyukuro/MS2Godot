@@ -262,22 +262,22 @@ public sealed class ServerWindowState
         }
         if (!window.Takes(part, row, pressed)) return;
         if (pressed.Asks) window.Ask(part, row, pressed);
-        else Send(window, part, row, button, window.Revision);
+        else Send(window, part, row, button, window.Revision, window.Values());
     }
 
     /// <summary>The player answers the open question.</summary>
     public void Answer(bool yes)
     {
         if (Shown is not { } window || window.TakeQuestion() is not { } asked || !yes) return;
-        Send(window, asked.Part, asked.Row, asked.Button.Id, asked.Revision);
+        Send(window, asked.Part, asked.Row, asked.Button.Id, asked.Revision, asked.Values);
     }
 
-    void Send(HeldWindow window, string part, string row, string button, uint revision)
+    void Send(HeldWindow window, string part, string row, string button, uint revision, IReadOnlyList<(string Part, int Value)> values)
     {
         double now = clock();
         acts[++act] = (now, null);
         window.Out(part, row, button, act, now + AnswerWait);
-        send(new ServerWindowPress(act, window.Number, revision, part, row, button, window.Values()));
+        send(new ServerWindowPress(act, window.Number, revision, part, row, button, values));
     }
 
     /// <summary>The player closes the shown window.</summary>
