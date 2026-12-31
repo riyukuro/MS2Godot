@@ -172,9 +172,18 @@ public class PackReadTests
 
     /// <summary>The platform-AES route (and <see cref="PackSet.OpenRead"/>'s streamed inflate) against the package reader over
     /// 4000+ entries of every archive under the data folder.</summary>
-    [Test]
+    [TestCase(4096)]
+    [TestCase(256 << 10)]   // Android's
     [GameData]
-    public void PlatformAesMatchesThePackageReaderOverEveryArchive()
+    public void PlatformAesMatchesThePackageReaderOverEveryArchive(int piece)
+    {
+        int was = PackSet.KeystreamPiece;
+        PackSet.KeystreamPiece = piece;
+        try { MatchesThePackageReader(); }
+        finally { PackSet.KeystreamPiece = was; }
+    }
+
+    static void MatchesThePackageReader()
     {
         var data = DataSets.Dir();
         var packs = new PackSet(data);

@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Binary;
 using System.Buffers.Text;
 using System.IO.Compression;
 using System.Numerics;
@@ -515,19 +516,24 @@ public sealed class PackSet : IDisposable
     // The package's AES entries are base64 text of a CTR-style stream: keystream block i is AES-ECB(key) of the 128-bit
     // big-endian counter iv + i (CipherKeys.GetKeyAndIV gives key and iv), xored over the decoded bytes. The package makes one
     // transform call and one 16-byte array per block and runs over the base64 length (a third more blocks than bytes). Here
-    // the same standard AES (System.Security.Cryptography.Aes, AES-NI) makes exactly the needed blocks, a chunk at a time into
-    // one stack buffer, and the xor is vectorized. The base64 is decoded in place, so the entry's encoded bytes are the only
+    // the same standard AES (System.Security.Cryptography.Aes, AES-NI) makes exactly the needed blocks, a piece at a time into
+    // one buffer (KeystreamPiece), and the xor is vectorized. The base64 is decoded in place, so the entry's encoded bytes are the only
     // array. Returns the decrypted length at the start of src, or -1 for anything else (not an AES entry, any exception);
     // decoded says whether the in-place decode ran, after which src may be overwritten and the package's decrypt runs on a
     // fresh read (a miss before it leaves src as read).
     // FastAesMisses counts every entry the platform-AES route did not decrypt (a -1 return for any reason); Fallbacks every
     // read that ended in the package's GetBytes. Zero of both over a test run means every entry took the fast path.
-    // EncodedReads counts the reads of an entry's encoded bytes from its archive file.
-    internal static long FastAesHits, FastAesMisses, Fallbacks, EncodedReads;
+    // EncodedReads counts the reads of an entry's encoded bytes from its archive file, AesCalls the calls of the platform's AES.
+    internal static long FastAesHits, FastAesMisses, Fallbacks, EncodedReads, AesCalls;
 
     static int Miss() { Interlocked.Increment(ref FastAesMisses); return -1; }
 
-    const int KeystreamChunk = 4096;
+    const int StackPiece = 4096;
+
+    /// <summary>The keystream bytes made by one call of the platform's AES. On Android each call crosses into Java, which costs
+    /// more than the cipher's own work on 4 KB (a map's load made 19,000 of them), so a piece is large there, in a rented array;
+    /// elsewhere it is one that fits the stack and the processor's nearest cache. A multiple of 16; the tests set it.</summary>
+    internal static int KeystreamPiece = OperatingSystem.IsAndroid() ? 256 << 10 : StackPiece;
 
     /// <summary>The pool of the encoded bytes a read decrypts in. Not ArrayPool.Shared: that one keeps an array per thread
     /// and per core for each size, freed only by gen2 collections a minute after its last use, so a burst of reads on all
@@ -542,6 +548,7 @@ public sealed class PackSet : IDisposable
     static int FastAes(PackVersion version, ulong packed, Encryption flag, Span<byte> src, out bool decoded)
     {
         decoded = false;
+        byte[] rented = null;
         try
         {
             if (((uint)flag & 0xee000000) != 0xee000000) return Miss();
@@ -551,17 +558,16 @@ public sealed class PackSet : IDisposable
             if (Base64.DecodeFromUtf8InPlace(src, out int written) != System.Buffers.OperationStatus.Done) return Miss();
             using var aes = Aes.Create();
             aes.Key = key;
-            Span<byte> chunk = stackalloc byte[KeystreamChunk];
+            int piece = Math.Min(KeystreamPiece, (written + 15) / 16 * 16);
+            Span<byte> chunk = piece <= StackPiece ? stackalloc byte[StackPiece] : (rented = Buffers.Rent(piece));
+            ulong hi = BinaryPrimitives.ReadUInt64BigEndian(iv), lo = BinaryPrimitives.ReadUInt64BigEndian(iv.AsSpan(8));
             int vs = Vector<byte>.Count;
-            for (int at = 0; at < written; at += KeystreamChunk)
+            if (written > 0) Interlocked.Add(ref AesCalls, (written + piece - 1) / piece);
+            for (int at = 0; at < written; at += piece)
             {
-                int n = Math.Min(KeystreamChunk, written - at);
+                int n = Math.Min(piece, written - at);
                 var ks = chunk[..((n + 15) / 16 * 16)];
-                for (int b = 0; b < ks.Length; b += 16)
-                {
-                    iv.CopyTo(ks.Slice(b, 16));
-                    for (int k = 15; k >= 0 && ++iv[k] == 0; k--) { }
-                }
+                Counters(ks, ref hi, ref lo);
                 aes.EncryptEcb(ks, ks, PaddingMode.None);
                 var d = src.Slice(at, n);
                 int i = 0;
@@ -573,6 +579,18 @@ public sealed class PackSet : IDisposable
             return written;
         }
         catch (Exception) { return Miss(); }
+        finally { if (rented != null) Buffers.Return(rented); }
+    }
+
+    /// <summary>Fills whole 16-byte blocks with the counter, big-endian, and leaves it at the block after them.</summary>
+    internal static void Counters(Span<byte> blocks, ref ulong hi, ref ulong lo)
+    {
+        for (; blocks.Length >= 16; blocks = blocks[16..])
+        {
+            BinaryPrimitives.WriteUInt64BigEndian(blocks, hi);
+            BinaryPrimitives.WriteUInt64BigEndian(blocks[8..], lo);
+            if (++lo == 0) hi++;
+        }
     }
 
     byte[] ReadPlain(Archive a, PackIndex.Head e)
