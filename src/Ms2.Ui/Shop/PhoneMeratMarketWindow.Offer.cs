@@ -197,6 +197,8 @@ public sealed partial class PhoneMeratMarketWindow
         }
     }
 
+    static Action Heard(MeratSpot part, Action what) => () => { UiSound.Play(MeratMarketView.SoundOf(part)); what(); };
+
     void AddButtons(MarketRow r)
     {
         string why = View.CanBuy(r) ? null : PhoneMarkup.Text(Note(r).Text) is { Length: > 0 } s ? s : T("$s_ms2godot_shop_not_now");
@@ -206,14 +208,14 @@ public sealed partial class PhoneMeratMarketWindow
             Sheet.Main = new("draw", PhoneMarkup.Text(T(DrawLabel(r))), () => View.PickBuy(r), why, Key: BuyKey(r, false));
         else if (!r.TwoPrices) Sheet.Main = Price("buy", false) with { Look = PhoneLook.Yellow };
         else { Sheet.Row.Add(Price("buy", false)); Sheet.Row.Add(Price("buy 2", true)); }
-        if (View.Tab != MeratMarketView.Basket && !r.HasBlueprint && View.HasBasket(r)) Sheet.Small.Add(new("to basket", Head("btn_to_basket"), () => View.PickToBasket(r), Key: r.Oid));
+        if (View.Tab != MeratMarketView.Basket && !r.HasBlueprint && View.HasBasket(r)) Sheet.Small.Add(new("to basket", Head("btn_to_basket"), Heard(MeratSpot.ToBasket, () => View.PickToBasket(r)), Key: r.Oid));
         var more = new List<PhoneKit.Cell>();
         if (r.Extra.Length > 0) more.Add(new("extra", PhoneMarkup.Text(r.Extra), () => View.PickExtra(r)));
         if (r.HasBlueprint) { more.Add(new("estimate", Head("btn_blueprint_calculate"), () => View.PickEstimate(r))); more.Add(new("model house", Head("btn_blueprint_modelhouse"), () => View.PickModelHouse(r))); }
-        if (r.HasRecipe) more.Add(new("recipe", Head("btn_recipe"), () => View.PickRecipe(r)));
-        if (r.HasInside) more.Add(new("inside", Head("btn_preview"), () => View.PickInside(r)));
-        if (!r.Premium && View.HasDesigners && View.Tab is not (MeratMarketView.Basket or MeratMarketView.Saved)) more.Add(new("save", Head("btn_add_bookmark"), () => View.PickSave(r)));
-        if (!r.Premium && View.Tab != MeratMarketView.Basket) more.Add(new("report", Head("btn_report"), () => View.PickReport(r)));
+        if (r.HasRecipe) more.Add(new("recipe", Head("btn_recipe"), Heard(MeratSpot.Recipe, () => View.PickRecipe(r))));
+        if (r.HasInside) more.Add(new("inside", Head("btn_preview"), Heard(MeratSpot.Inside, () => View.PickInside(r))));
+        if (!r.Premium && View.HasDesigners && View.Tab is not (MeratMarketView.Basket or MeratMarketView.Saved)) more.Add(new("save", Head("btn_add_bookmark"), Heard(MeratSpot.Save, () => View.PickSave(r))));
+        if (!r.Premium && View.Tab != MeratMarketView.Basket) more.Add(new("report", Head("btn_report"), Heard(MeratSpot.Report, () => View.PickReport(r))));
         if (more.Count == 1) Sheet.Small.Add(more[0] with { Key = r.Oid });
         else if (more.Count > 1) Sheet.Small.Add(new("more", T(More), () => ShowMenu("more", offer, more, M.S(720)), Key: r.Oid));
 
