@@ -2354,7 +2354,8 @@ public sealed partial class ModelBuilder
     /// an override take the form too: NodeFade's restore drops its override, and a value set while it was on (a chaos
     /// layer going on mid-fade) must still be declared by what draws after. A draw already in that form is left as it is,
     /// so a second call does nothing. The copies made are added to <paramref name="made"/> for a caller that frees them.
-    /// <paramref name="shared"/>: the copy per material, one for every draw of it (<see cref="NodeFade.Out"/>).
+    /// <paramref name="shared"/>: the copy per material, one for every draw of it (<see cref="NodeFade.Out"/>); a copy a colour
+    /// boost left on a surface (<see cref="BoostMaterials.SourceOf"/>) with the value its mesh's material draws counts as that one.
     /// </summary>
     internal static void UseInstanceParams(GeometryInstance3D g, List<Resource> made = null, Dictionary<ShaderMaterial, ShaderMaterial> shared = null)
     {
@@ -2364,7 +2365,8 @@ public sealed partial class ModelBuilder
         if (g is not MeshInstance3D mi || mi.Mesh == null) return;
         int n = mi.Mesh.GetSurfaceCount();
         for (int i = 0; i < n; i++)
-            if ((mi.GetSurfaceOverrideMaterial(i) ?? mi.Mesh.SurfaceGetMaterial(i)) is ShaderMaterial sm && InstanceCopy(sm, shared) is { } c)
+            if ((mi.GetSurfaceOverrideMaterial(i) ?? mi.Mesh.SurfaceGetMaterial(i)) is ShaderMaterial sm
+                && InstanceCopy(shared != null && BoostMaterials.SourceOf(sm) is { } own && own == mi.Mesh.SurfaceGetMaterial(i) && BoostMaterials.Drawn(sm) == BoostMaterials.Drawn(own) ? own : sm, shared) is { } c)
             {
                 mi.SetSurfaceOverrideMaterial(i, c);
                 made?.Add(c);
@@ -2382,7 +2384,7 @@ public sealed partial class ModelBuilder
     static ShaderMaterial InstanceCopy(ShaderMaterial m, Dictionary<ShaderMaterial, ShaderMaterial> shared)
     {
         if (shared == null || m == null || HasInstanceParams(m.Shader)) return NewInstanceCopy(m);
-        if (!shared.TryGetValue(m, out var copy)) shared[m] = copy = NewInstanceCopy(m);
+        if (!shared.TryGetValue(m, out var copy)) { shared[m] = copy = NewInstanceCopy(m); NodeFade.Shares(copy); }
         return copy;
     }
 

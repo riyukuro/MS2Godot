@@ -323,6 +323,9 @@ appear: 0, was one for each new glow form; then two bosses in the game's own lay
 ones beside the drawing; each of the twelve is also given the chaos light layer of a hit, four are read before the glow pass is there, as the character list does, and the own player is dressed on the main thread and hit: 0), `npc_skill_pipelines` (the effects of an npc's skills
 play as the client plays them, the turned ones mirrored too: 0, was 4 for npc 23000101; `-- --fields all --together 16 --part i/n` takes
 every npc the fields can spawn). The stall recorder's last column has the pipelines of a frame by kind, for its sum counts those too.
+`effect_build` (every effect file built and played beside one that writes everything: a new material is given only what differs from its
+shader's defaults, 87,038 values for 197,924, and draws the same), `drop_still` (a dropped item's model without its unused nodes: 321 nodes for
+579) and `npc_fade_share` (monsters that fade out together: one blended copy a material, not one a body) count what a crowd's death makes.
 
 **In the engine**, for its next release: the 8-bit target of the see-through surfaces had another usage than a buffer in display colours, so a
 view without display colours (a portrait, a character window, HDR output) compiled every see-through form at its first draw.
