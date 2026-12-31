@@ -18,7 +18,7 @@ namespace Ms2Godot.Tests;
 /// (MS2_FLIP_SHOTS, default 40) also play beside a copy that is given each frame's own texture, and the pictures are compared; the
 /// copy with a wrong frame must show a difference, or the comparison sees nothing. Before that: an array something draws stays
 /// in the cache past its lifetime and over field loads, and goes when nothing draws it; a base map set from outside shows until the
-/// flipbook's next frame. Quits with 0.
+/// flipbook's next frame; of two files readied at once with the same flipbook one array is left. Quits with 0.
 /// </summary>
 public partial class EffectFlipArrayCheck : Node3D
 {
@@ -67,8 +67,8 @@ public partial class EffectFlipArrayCheck : Node3D
             int Env(string n, int d) => int.TryParse(System.Environment.GetEnvironmentVariable(n), out int e) ? e : d;
             int every = Env("MS2_FLIP_EVERY", 4), want = DisplayServer.GetName() == "headless" ? 0 : Env("MS2_FLIP_SHOTS", 40);
             var list = packs.List(Archive).Where(n => n.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).ToList();
-            bool stays = false; int outside = 0;
-            for (int k = 0; k < list.Count && !(stays && outside == 3); k++)
+            bool stays = false, once = false; int outside = 0;
+            for (int k = 0; k < list.Count && !(stays && outside == 3 && once); k++)
             {
                 EffectScene sc;
                 try { sc = EffectScene.Load(NifFile.Load(spec, packs.Read(Archive, list[k]))); }
@@ -77,9 +77,10 @@ public partial class EffectFlipArrayCheck : Node3D
                 var sources = em.Flips.Find(f => EffectInstance.ArrayFlip(em, f)).Sources;
                 if (new ModelBuilder(spec, packs).EffectFlips(sources) == null) continue;
                 if (!stays) { stays = true; Stays(new ModelBuilder(spec, packs), sources); }
+                if (!once) { once = true; Once(packs, new ModelBuilder(spec, packs), sources); }
                 if (outside != 3) outside |= Outside(sc, builder);
             }
-            if (!stays || outside != 3) fails.Add($"no flipbook to look at: array kept {stays}, base map from outside {outside}");
+            if (!stays || outside != 3 || !once) fails.Add($"no flipbook to look at: array kept {stays}, base map from outside {outside}, two at once {once}");
             NifCache.Clear();
             for (int k = 0; k < list.Count; k += every)
             {
@@ -206,6 +207,34 @@ public partial class EffectFlipArrayCheck : Node3D
             RemoveChild(fx); fx.QueueFree();
         }
         return seen;
+    }
+
+    /// <summary>Two files with the same flipbook whose workers run at once: the second array is let go.</summary>
+    void Once(PackSet packs, ModelBuilder mb, string[] sources)
+    {
+        NifCache.Clear();
+        var lease = new NifCache.Lease();
+        var pre = new EffectPreload(packs, mb, lease);
+        var prep = typeof(EffectPreload).GetNestedType("FilePrep", BindingFlags.NonPublic);
+        string key = mb.FlipKey(sources, out var files, out var layer);
+        var queue = typeof(EffectPreload).GetField("queue", Any).GetValue(pre);
+        var two = new object[2];
+        for (int i = 0; i < 2; i++)
+        {
+            two[i] = Activator.CreateInstance(prep, [new List<(string, string, string)>()]);
+            prep.GetField("Books").SetValue(two[i], new List<(string, List<(string, string, string)>, int[])> { (key, files, layer) });
+            queue.GetType().GetMethod("Enqueue").Invoke(queue, [two[i]]);
+        }
+        var prepare = typeof(EffectPreload).GetMethod("Prepare", Any);
+        foreach (var p in two) prepare.Invoke(pre, [p, false]);
+        foreach (var p in two) prepare.Invoke(pre, [p, true]);
+        var made = two.SelectMany(p => (List<(string, ModelBuilder.FlipBook, int)>)prep.GetField("Made").GetValue(p) ?? []).Select(b => b.Item2.Array.GetInstanceId()).ToArray();
+        while (pre.Step()) { }
+        int left = made.Count(GodotObject.IsInstanceIdValid);
+        if (made.Length != 2 || left != 1) fails.Add($"two files with one flipbook: {made.Length} arrays made, {left} left, want 2 and 1");
+        pre.Free();
+        lease.Dispose();
+        NifCache.Clear();
     }
 
     /// <summary>The effect at three times beside its copy with the frames' own textures: the largest difference of a pixel's
