@@ -68,7 +68,7 @@ public partial class HudScene
         TickNativeCutSceneFilm();
         cutSceneSwfPane.StepSwf(realDelta, heard);
         if (cutSceneSwfPane == null) return;        // it was hidden, and is gone with this frame
-        if (cutSceneSwfSoundWaits) { if (cutSceneSwfPane.SwfContentUp) PlayCutSceneSwfSound(); }
+        if (cutSceneSwfSoundWaits) { if (cutSceneSwfPane is { SwfContentUp: true, Hiding: false }) PlayCutSceneSwfSound(); }
         else if (playing && cutSceneSwfPane.SwfDriven && cutSceneSwfPane.SwfClock - heard > 0.1 && cutSceneSwfPane.SwfClock + cutSceneSwfSoundLatency < cutSceneSwfSoundSeconds)
             cutSceneSwfSound.Seek((float)(cutSceneSwfPane.SwfClock + cutSceneSwfSoundLatency));     // heard = the picture's clock again
     }
@@ -149,7 +149,7 @@ public partial class HudScene
     /// first frame, sfr_gfx_08e.cpp:404-411). Volume 0 builds it without playing.</summary>
     void FinishCutSceneSwfSound(int generation, int cutSceneId, string path, Ms2.Audio.Pcm16 pcm, byte[] samples, string note, float volume, bool live)
     {
-        if (generation != cutSceneSwfSoundGeneration || cutSceneSwfPane == null) return;      // the movie stopped while it decoded
+        if (generation != cutSceneSwfSoundGeneration || cutSceneSwfPane is not { Hiding: false }) return;      // the movie stopped while it decoded
         if (pcm == null) { if (live) GD.Print($"cut scene movie {cutSceneId}: {path} sound: {note}"); return; }
         var player = new AudioStreamPlayer
         {
