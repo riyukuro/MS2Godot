@@ -6,6 +6,8 @@ using System.Text.Json.Nodes;
 //   PerfGate baseline OUT.json RUN.json...        a baseline with limits from one or more summarized runs
 //   PerfGate baseline-add BASELINE.json PREFIX RUN...   the baseline's rows whose names start with PREFIX made anew
 //                                                 from these runs (the rest kept as they are), e.g. new rows' limits
+//   PerfGate raised OLD.json NEW.json             the limits NEW raises over OLD, each with its reason from NEW's "reasons";
+//                                                 exit 1 when one has none
 //   PerfGate compare BASELINE.json RUN.json       exit 1 when any count is past its limit (or missing), else 0
 //   PerfGate images DIR                           the game build's libraries in DIR whose r2r/ image is of the same
 //                                                 build (MVID): prints their count, exit 2 when any has none or another's
@@ -22,8 +24,9 @@ try
     switch (args[0])
     {
         case "summarize": Write(args[1], Summarize(args.Skip(2).Select(Load).ToList())); return 0;
-        case "baseline": Write(args[1], Baseline(args.Skip(2).Select(Load).ToList())); return 0;
+        case "baseline": Write(args[1], WithReasons(Baseline(args.Skip(2).Select(Load).ToList()), args[1])); return 0;
         case "baseline-add" when args.Length >= 4: Write(args[1], BaselineAdd(Load(args[1]), args[2], args.Skip(3).Select(Load).ToList())); return 0;
+        case "raised": return Raised(Load(args[1]), Load(args[2]));
         case "compare": return Compare(Load(args[1]), Load(args[2]));
         case "images": Console.WriteLine(Images(args[1])); return 0;
         default: return Usage();
@@ -39,7 +42,7 @@ catch (Exception e) when (e is IOException or UnauthorizedAccessException or Jso
 
 static int Usage()
 {
-    Console.Error.WriteLine("PerfGate summarize OUT SESSION... | baseline OUT RUN... | baseline-add BASELINE PREFIX RUN... | compare BASELINE RUN | images DIR");
+    Console.Error.WriteLine("PerfGate summarize OUT SESSION... | baseline OUT RUN... | baseline-add BASELINE PREFIX RUN... | raised OLD NEW | compare BASELINE RUN | images DIR");
     return 2;
 }
 
@@ -306,6 +309,45 @@ static JsonObject Baseline(List<JsonObject> runFiles)
     if (GpuDevice(runFiles) is string device) o["gpu_device"] = device;
     o["metrics"] = outM;
     return o;
+}
+
+// A baseline's "reasons": a name of rows ("*" stands for any text) and why their limit is as high as it is. Written by
+// hand; a baseline made anew over an old file keeps the ones that still name a row.
+static JsonObject WithReasons(JsonObject made, string oldPath)
+{
+    if (!File.Exists(oldPath) || Load(oldPath)["reasons"] is not JsonObject reasons) return made;
+    var metrics = made["metrics"].AsObject();
+    var kept = new JsonObject();
+    foreach (var (pattern, why) in reasons)
+        if (metrics.Any(m => Names(pattern, m.Key))) kept[pattern] = why?.DeepClone();
+        else Console.WriteLine($"perfgate: the reason for {pattern} is dropped, no row has that name");
+    made.Remove("metrics");
+    made["reasons"] = kept;
+    made["metrics"] = metrics;
+    return made;
+}
+
+static bool Names(string pattern, string name) => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(pattern, name, ignoreCase: false);
+
+// The limits that went up by more than their own tolerance (less is the runs' scatter), and why.
+static int Raised(JsonObject old, JsonObject made)
+{
+    if (old["metrics"] is not JsonObject om || made["metrics"] is not JsonObject nm) throw new GateError("a baseline has no metrics");
+    var reasons = made["reasons"] as JsonObject ?? new JsonObject();
+    int raised = 0, bare = 0;
+    foreach (var (name, row) in nm)
+    {
+        if (row?["limit"] is not JsonValue to || om[name]?["limit"] is not JsonValue from) continue;
+        double a = from.GetValue<double>(), b = to.GetValue<double>();
+        var (rel, abs) = CountTolerance(name);
+        if (b - a <= Math.Max(Math.Abs(a) * rel, abs)) continue;
+        raised++;
+        string why = reasons.Where(r => Names(r.Key, name)).Select(r => (string)r.Value).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
+        if (why == null) bare++;
+        Console.WriteLine($"{(why == null ? "FAIL" : "raised")} {name}: limit {a:0.##} -> {b:0.##}: {why ?? "no reason in the file"}");
+    }
+    Console.WriteLine($"perfgate: {raised} limits raised, {bare} without a reason");
+    return bare > 0 ? 1 : 0;
 }
 
 // The baseline's PREFIX rows from these runs (their own inputs must be the baseline's); every other row stays as it is,

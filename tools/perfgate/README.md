@@ -152,6 +152,15 @@ dotnet run --project tools/PerfGate -- baseline tools/perfgate/baseline.json R1/
 
 Use `--full` runs, or mix them with plain runs: either way every metric gets values from both cases.
 
+**Reasons.** `baseline.json` has a `reasons` map: a name of rows (`*` stands for any text) and why their limit is as high as it is. It is written by hand, and a baseline made over the old file keeps it (a reason whose rows are gone is dropped, with a line that says so). Every limit that goes up by more than its own floor needs a named cause there. This lists them, and exits 1 when one has none:
+
+```sh
+git show origin/main:tools/perfgate/baseline.json > OLD.json
+dotnet run --project tools/PerfGate -- raised OLD.json tools/perfgate/baseline.json
+```
+
+"The runs measured more" is not a cause. Find what the rows count first: `MS2_PERF_GATE_DUMP=1` prints what each window allocated by type and which wrappers it made. Then remove the cost, or name the feature it pays for.
+
 ## Census on a desktop (`census.sh`)
 
 The gate measures on an `Xvnc` display, where copying each frame into the X server is most of the main thread's time. `tools/perfgate/census.sh` measures the same frame on a real display with a real present. It is not part of the gate. Run it by hand on a desktop, with nothing else running:
