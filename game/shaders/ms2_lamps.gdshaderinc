@@ -102,19 +102,29 @@ vec3 ms2_lamps(vec3 p, vec3 n) {
 	vec2 f = (g - vec2(c)) * 4.0;
 	vec4 ids = texelFetch(ms2_lamp_grid, t, 0) * 255.0;
 	vec4 masks = texelFetch(ms2_lamp_grid, t + ivec2(6, 0), 0) * 255.0;
+	bool whole = true, alone = false;
 	for (int k = 0; k < 24; k++) {
 		if (k > 0 && (k & 3) == 0) {
 			ids = texelFetch(ms2_lamp_grid, t + ivec2(k >> 2, 0), 0) * 255.0;
 			masks = texelFetch(ms2_lamp_grid, t + ivec2(6 + (k >> 2), 0), 0) * 255.0;
 		}
 		int id = int(ids[k & 3] + 0.5) - 1;
-		if (id < 0) { break; }
-		float s = ms2_lamp_share(uint(masks[k & 3] + 0.5), f);
+		if (id < 0) { alone = whole; break; }
+		uint m = uint(masks[k & 3] + 0.5);
+		whole = whole && m == 255u;
+		// its place and reach alone first: most of the lamps a cell names end before the pixel or stand behind its surface
+		vec4 a = texelFetch(ms2_lamp_table, ivec2(id, 0), 0);
+		vec3 to = a.xyz - p;
+		if (dot(to, to) >= a.w * a.w || dot(to, n) <= 0.0) { continue; }
+		float s = ms2_lamp_share(m, f);
 		if (s > 0.0) {
-			sum += s * ms2_lamp_at(texelFetch(ms2_lamp_table, ivec2(id, 0), 0), texelFetch(ms2_lamp_table, ivec2(id, 1), 0),
+			sum += s * ms2_lamp_at(a, texelFetch(ms2_lamp_table, ivec2(id, 1), 0),
 				texelFetch(ms2_lamp_table, ivec2(id, 2), 0), texelFetch(ms2_lamp_table, ivec2(id, 3), 0), p, n);
 		}
 	}
+	// a cell with a slot free names every lamp that reaches it, and with all of them exact to its edges none of their light is
+	// in the lattice at its points (LampGrid.LeavesNothing)
+	if (alone) { return sum * (ms2_lamp_dim * MS2_LAMP_GAIN); }
 	// the lattice (LampGrid.RestFacing): a texel centre a point, four a cell, a layer a floor, past its edges its edge's;
 	// the up or down face between two layers taken where its light ends there (LampGrid.Ends, Lattice)
 	vec3 lsize = vec3(textureSize(ms2_lamp_rest, 0));
