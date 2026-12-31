@@ -139,6 +139,11 @@ public partial class OwnBorePreloadCheck : Node3D
             }
         GD.Print($"own death: {others} tomb gems' models asked for, {models.Count} kept");
         Expect(others > TombModels.Limit && models.Count <= TombModels.Limit + 2, $"{models.Count} tomb models kept of {others}");
+        long held = GC.GetTotalMemory(true);
+        BackgroundMemory.Asked(15);     // Android is short of memory: the own two are left
+        held -= GC.GetTotalMemory(true);
+        GD.Print($"own death: the others' {TombModels.Limit} models held at most {held / 1048576.0:0.0} MB with what else went");
+        Expect(models.Count == 2, $"{models.Count} tomb models are kept when memory is short");
         int parsed = TombModels.Parsed;
         foreach (bool blocked in new[] { false, true }) PlayerTombstone.Build(this, packs, builder, this, static () => true, blocked, true)?.Free();
         Expect(TombModels.Parsed == parsed, "the own tombs' models were dropped for others'");

@@ -96,11 +96,20 @@ internal sealed class TombModels
         }
     }
 
-    void Trim()
+    /// <summary>Memory is short: the models kept for others' tombs go, the own ones stay. A tomb that stands keeps its own.</summary>
+    internal static void LetGoOthers()
+    {
+        lock (stores)
+            foreach (var kept in stores)
+                if (kept.TryGetTarget(out var store))
+                    lock (store.models) store.Trim(0);
+    }
+
+    void Trim(int limit = Limit)
     {
         int others = 0;
         for (int i = models.Count - 1; i >= 0; i--)
-            if (Array.IndexOf(own, models[i]) < 0 && ++others > Limit) models.RemoveAt(i);
+            if (Array.IndexOf(own, models[i]) < 0 && ++others > limit) models.RemoveAt(i);
     }
 
     /// <summary>The kept models, for checks.</summary>
