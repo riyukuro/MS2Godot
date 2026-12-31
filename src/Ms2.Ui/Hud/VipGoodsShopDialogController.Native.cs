@@ -22,8 +22,7 @@ public sealed partial class VipGoodsShopDialogController
     }
     VipGoodsView native;
 
-    /// <summary>The memberships that were paid for and not answered yet: until then theirs cannot be bought again.</summary>
-    internal readonly OnceEach orders = new();
+    internal OnceEach orders => state.GoodsOrders;
 
     /// <summary>Escape shuts what is open in the window before the window.</summary>
     public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();

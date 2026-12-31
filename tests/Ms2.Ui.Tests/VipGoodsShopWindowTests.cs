@@ -49,7 +49,7 @@ public class VipGoodsShopWindowTests
     {
         public long End;
         public long Time = Now;
-        public readonly VipState State = new();
+        public readonly VipState State;
         public readonly List<IOutPacket> Sent = [];
         public readonly List<MarketBillParam> Bills = [];
         public readonly List<string> Boxes = [], Bought = [];
@@ -60,8 +60,9 @@ public class VipGoodsShopWindowTests
         public readonly bool Phone;
         public VipGoodsView View => C.Native;
 
-        public Rig(bool phone, bool many = true, PhoneScreen? screen = null, double text = 1)
+        public Rig(bool phone, bool many = true, PhoneScreen? screen = null, double text = 1, VipState state = null)
         {
+            State = state ?? new();
             Phone = phone;
             var data = sets.Value ??= new();
             data.Put(many);
@@ -255,6 +256,57 @@ public class VipGoodsShopWindowTests
         r.Hand.Run(1);
         Assert.That((r.Bought.Count, r.Lit(1)), Is.EqualTo((1, true)));
         Assert.That(r.Sent, Is.EqualTo(new[] { r.Orders(id)[0], PremiumClubRequest.LoadGoods() }), "it asks what is left again, and pays for nothing");
+    }
+
+    /// <summary>The HUD makes the shop anew at every opening; what is out belongs to the player.</summary>
+    [GameData]
+    [Test]
+    public void AShopOpenedAnewKnowsWhatIsOut([Values] bool phone)
+    {
+        var first = new Rig(phone);
+        int id = first.Row(1).Id;
+        first.Buy(1);
+        first.Confirm(first.Bills[0]);
+        first.C.CloseAtOnce();
+        var r = new Rig(phone, state: first.State);
+        Assert.That((r.Lit(1), r.Lit(0)), Is.EqualTo((false, true)), "its answer is still out");
+        r.Buy(1);
+        Assert.That(r.Bills, Is.Empty);
+        r.State.ApplyGoodsPurchased(id);
+        Assert.That((r.Lit(1), r.Bought.Count, first.Bought.Count), Is.EqualTo((true, 1, 0)));
+        r.Hand.Run(1);      // a quick second tap at the same place is none
+        r.Buy(1);
+        r.Confirm(r.Bills[0]);
+        r.C.CloseAtOnce();
+        r.State.ApplyGoodsPurchased(id);
+        Assert.That(new Rig(phone, state: first.State).Lit(1), Is.True, "answered while no shop was open");
+    }
+
+    [GameData]
+    [Test]
+    public void ABillThatOutlastsItsShopPaysOnce([Values] bool phone)
+    {
+        var first = new Rig(phone);
+        int id = first.Row(1).Id;
+        first.Buy(1);
+        first.C.CloseAtOnce();
+        var r = new Rig(phone, state: first.State);
+        r.Buy(1);
+        first.Confirm(first.Bills[0]);
+        r.Confirm(r.Bills[0]);
+        Assert.That(first.Sent.Concat(r.Sent), Is.EqualTo(r.Orders(id)));
+    }
+
+    [GameData]
+    [Test]
+    public void AnotherLoginHasNothingOut()
+    {
+        var first = new Rig(false);
+        first.Buy(1);
+        first.Confirm(first.Bills[0]);
+        first.C.CloseAtOnce();
+        first.State.Reset();
+        Assert.That(first.State.GoodsOrders.Any, Is.False);
     }
 
     [GameData]

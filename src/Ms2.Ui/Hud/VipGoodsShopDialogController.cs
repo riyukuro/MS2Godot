@@ -122,9 +122,8 @@ public sealed partial class VipGoodsShopDialogController : UiController
 
     void OnGoodsPurchased(int goodsId)
     {
-        bool asked = orders.End(goodsId);
         if (!Loaded) return;
-        if (asked) Native?.Again();
+        Native?.Again();
         var goods = Model?.Tables.Vip.GetGoods(goodsId);
         if (goods == null) return;
         string name = Model.Tables.Vip.GoodsName(goodsId);
@@ -369,7 +368,7 @@ public sealed partial class VipGoodsShopDialogController : UiController
     void OpenBillDialog(VipGoods g)
     {
         int payType = g.PayType;
-        bool buySent = false;
+        bool buySent = false, once = Native != null;    // the bill may outlast the shop
         var param = new MarketBillParam
         {
             Type = 3,
@@ -382,7 +381,7 @@ public sealed partial class VipGoodsShopDialogController : UiController
                 if (buySent) return;
                 if (!CheckPayment(pay)) return;
                 buySent = true;
-                if (Native != null && !orders.Begin(g.Id)) return;
+                if (once && !orders.Begin(g.Id)) return;
                 Send(PremiumClubRequest.PurchaseGoods(g.Id));
                 Native?.Again();
             },
