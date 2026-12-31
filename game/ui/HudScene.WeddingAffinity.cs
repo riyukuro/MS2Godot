@@ -16,12 +16,13 @@ public partial class HudScene
     void ToggleWeddingAffinity()
     {
         if (weddingAffinitySide != null && !weddingAffinitySide.IsClosed && weddingAffinityMovie != null) { weddingAffinitySide.Close(); return; }
-        if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("wedding: no game server, the affinity window needs the wedding proxy"); return; }
+        if (Wedding() is not { } world) { GD.Print("wedding: no game server, the affinity window needs the wedding proxy"); return; }
         if (weddingAffinityMovie != null) { weddingAffinityMovie.Host.Unload(); weddingAffinityMovie.QueueFree(); weddingAffinityMovie = null; }
         var side = new WeddingAffinityDialogController
         {
-            ProxyOf = () => Ms2Godot.Net.LiveSession.Instance?.Wedding.Proxy,
-            Now = () => Ms2Godot.Net.LiveSession.Instance?.ServerTime ?? System.DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            ProxyOf = () => world.Manager.Proxy,
+            Now = world.Now,
+            Wedding = world.Table,
         };
         side.Unloaded += () =>
         {

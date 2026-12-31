@@ -34,16 +34,16 @@ public partial class HudScene
 
     void OpenWeddingHallList()
     {
-        if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("wedding hall list: needs the live session"); return; }
+        if (Wedding() is not { } world) { GD.Print("wedding hall list: needs the live session"); return; }
         if (GuideRefusesOpen("WeddingHallListDialog")) return;
         if (weddingHallListMovie != null) { weddingHallListMovie.Host.Unload(); weddingHallListMovie.QueueFree(); weddingHallListMovie = null; }
         var c = new WeddingHallListDialogController
         {
-            Manager = live.Wedding,
-            Halls = hudModel.Tables.WeddingHalls,
-            Now = () => live.ServerTime,
+            Manager = world.Manager,
+            Halls = WeddingHallsOf(world),
+            Now = world.Now,
             HallName = id => hudModel.Tables.MapName(id) ?? "",
-            Send = live.SendBirthdayWedding,
+            Send = world.Send,
             ShowError = WeddingShowError,
         };
         c.Unloaded += () => { weddingHallListMovie?.Host.Unload(); weddingHallListMovie?.QueueFree(); weddingHallListMovie = null; };

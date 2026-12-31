@@ -28,7 +28,7 @@ public partial class HudScene
     /// <summary>CUIService::OpenDialog of the card: a closed dialog opens, one that is open is left.</summary>
     void OpenWeddingInvitation()
     {
-        if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("wedding invitation: needs the live session"); return; }
+        if (Wedding() is not { } world) { GD.Print("wedding invitation: needs the live session"); return; }
         if (WeddingInvitationOpen) return;
         if (GuideRefusesOpen("WeddingInvitationDialog")) return;
         if (weddingInvitationMovie != null) { weddingInvitationMovie.Host.Unload(); weddingInvitationMovie.QueueFree(); weddingInvitationMovie = null; }
@@ -36,11 +36,11 @@ public partial class HudScene
         {
             LowerCutGlobalY = () => World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
             IllustGlobalX = () => World.NpcTalk.Current?.IllustGlobalX ?? -1,
-            Manager = live.Wedding,
-            Halls = hudModel.Tables.WeddingHalls,
-            Now = () => live.ServerTime,
+            Manager = world.Manager,
+            Halls = WeddingHallsOf(world),
+            Now = world.Now,
             HallName = id => hudModel.Tables.MapName(id) ?? "",
-            Send = live.SendBirthdayWedding,
+            Send = world.Send,
             Notice = SystemNoticeText,
             AskYesNo = (text, answer) =>
             {
@@ -49,7 +49,7 @@ public partial class HudScene
             },
             ToggleGuestDialog = ToggleWeddingGuest,
             ClearGuestDialog = () => weddingGuest?.ClearGuests(),
-            EndTalk = live.EndTalkMode0,
+            EndTalk = world.EndTalk,
         };
         c.Unloaded += () => { weddingInvitationMovie?.Host.Unload(); weddingInvitationMovie?.QueueFree(); weddingInvitationMovie = null; };
         weddingInvitation = c;
@@ -61,17 +61,17 @@ public partial class HudScene
     void ToggleWeddingGuest()
     {
         if (WeddingGuestOpen) { weddingGuest.Close(); return; }
-        if (Ms2Godot.Net.LiveSession.Instance is not { } live || !WeddingGuestDialogController.CanOpen(live.Wedding)) return;
+        if (Wedding() is not { } world || !WeddingGuestDialogController.CanOpen(world.Manager)) return;
         if (GuideRefusesOpen("WeddingGuestDialog")) return;
         if (weddingGuestMovie != null) { weddingGuestMovie.Host.Unload(); weddingGuestMovie.QueueFree(); weddingGuestMovie = null; }
         var c = new WeddingGuestDialogController
         {
             LowerCutGlobalY = () => World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
             IllustGlobalX = () => World.NpcTalk.Current?.IllustGlobalX ?? -1,
-            Manager = live.Wedding,
-            Buddies = live.Buddies,
-            Guilds = live.Guilds,
-            Send = live.SendBirthdayWedding,
+            Manager = world.Manager,
+            Buddies = world.Buddies,
+            Guilds = world.Guilds,
+            Send = world.Send,
             ShowError = WeddingShowError,
             Notice = SystemNoticeText,
             ProfileImagePath = (id, code) => Ms2Godot.Net.ProfileImageService.Images.Path(id, code, true),

@@ -26,8 +26,8 @@ public partial class HudScene
     /// <summary>The action's pre-open step (:1229-1244): the planner's package (no package ends the action) and the mode argument.</summary>
     bool PrepareWeddingReservation(string argument)
     {
-        if (Ms2Godot.Net.LiveSession.Instance is not { } live) return false;
-        if (!WeddingHallReservationDialogController.TryPrepare(hudModel.Tables.WeddingHalls, live.TalkNpcDataId, argument, out int package, out int mode)) return false;
+        if (Wedding() is not { } world) return false;
+        if (!WeddingHallReservationDialogController.TryPrepare(WeddingHallsOf(world), world.TalkNpc(), argument, out int package, out int mode)) return false;
         weddingResvPackage = package;
         weddingResvMode = mode;
         if (WeddingResvOpen) { weddingResv.Package = package; weddingResv.Mode = mode; }
@@ -36,32 +36,29 @@ public partial class HudScene
 
     void OpenWeddingReservation()
     {
-        if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("wedding reservation: needs the live session"); return; }
+        if (Wedding() is not { } world) { GD.Print("wedding reservation: needs the live session"); return; }
         if (WeddingResvOpen) return;
         if (GuideRefusesOpen("WeddingHallReservationDialog")) return;
         if (weddingResvMovie != null) { weddingResvMovie.Host.Unload(); weddingResvMovie.QueueFree(); weddingResvMovie = null; }
-        var halls = hudModel.Tables.WeddingHalls;
-        var table = WeddingTable.Load(assets.Packs);
         var c = new WeddingHallReservationDialogController
         {
             LowerCutGlobalY = () => World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
             IllustGlobalX = () => World.NpcTalk.Current?.IllustGlobalX ?? -1,
-            Manager = live.Wedding,
-            Halls = halls,
-            Table = table,
-            Now = () => live.ServerTime,
-            CharacterId = () => live.CharacterId,
-            World = () => Ms2Godot.Flow.Session.ServerId,        // DAT_143ab2830, the picked server's id (scenestatemulti.cpp:552)
-            InField = id => live.FieldUsers().Any(u => u.CharacterId == id),
-            Portrait = p => live.FieldUsers().FirstOrDefault(u => u.CharacterId == p.CharacterId) is { } u
-                ? Net.ProfileImageService.Images.Path(u.CharacterId, u.Picture ?? "", true) : WeddingHallReservationDialogController.DefaultPortrait,
+            Manager = world.Manager,
+            Halls = WeddingHallsOf(world),
+            Table = WeddingTableOf(world),
+            Now = world.Now,
+            CharacterId = world.CharacterId,
+            World = world.Server,
+            InField = world.InField,
+            Portrait = world.Portrait,
             HallName = id => hudModel.Tables.MapName(id) ?? "",
-            Send = live.SendBirthdayWedding,
+            Send = world.Send,
             Notice = SystemNoticeText,
             ShowError = WeddingShowError,
-            EndTalk = live.EndTalkMode0,
-            HasCoupon = BagHasUsableTag,
-            ShowBill = data => ShowBill(live, data),
+            EndTalk = world.EndTalk,
+            HasCoupon = world.HasCoupon,
+            ShowBill = world.ShowBill,
             Package = weddingResvPackage,
             Mode = weddingResvMode,
         };
