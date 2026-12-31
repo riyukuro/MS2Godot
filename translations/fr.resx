@@ -645,8 +645,8 @@ Enchante un équipement au-delà de sa limite.</value>
   <data name="$s_ms2godot_setup_done" xml:space="preserve">
     <value>Terminé</value>
   </data>
-  <data name="$s_ms2godot_setup_graphics" xml:space="preserve">
-    <value>Préparation des graphismes pour cet appareil (une seule fois)...</value>
+  <data name="$s_ms2godot_setup_prepare" xml:space="preserve">
+    <value>Préparation des graphismes (au premier lancement et après certaines mises à jour)...</value>
   </data>
   <data name="$s_ms2godot_setup_opening" xml:space="preserve">
     <value>Ouverture des fenêtres du jeu</value>

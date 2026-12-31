@@ -894,9 +894,9 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Done</value>
     <comment>Start screen, status line: this step is ready.</comment>
   </data>
-  <data name="$s_ms2godot_setup_graphics" xml:space="preserve" weblate-flags="max-length:96">
-    <value>Preparing the graphics for this device (once)...</value>
-    <comment>Cover over the first map after an install, first line. The seconds so far are added behind it.</comment>
+  <data name="$s_ms2godot_setup_prepare" xml:space="preserve" weblate-flags="max-length:96">
+    <value>Preparing the graphics (at the first start and after some updates)...</value>
+    <comment>Cover over the first map, first line: at the first start, and again after an update of the game that changes how things are drawn or of the graphics driver. The seconds so far are added behind it.</comment>
   </data>
   <data name="$s_ms2godot_setup_opening" xml:space="preserve" weblate-flags="max-length:96">
     <value>Opening the game's windows</value>

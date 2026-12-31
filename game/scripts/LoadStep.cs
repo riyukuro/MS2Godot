@@ -32,6 +32,7 @@ public static class LoadStep
     public static void Set(string step)
     {
         StallRecorder.Step = step;
+        Ms2.Formats.Cache.LoadTrace.Mark(step);
         if (writer == null) return;
         long free = 0, own = 0;
         try

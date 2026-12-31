@@ -645,8 +645,8 @@ Leve um equipamento além do limite de encantamento.</value>
   <data name="$s_ms2godot_setup_done" xml:space="preserve">
     <value>Pronto</value>
   </data>
-  <data name="$s_ms2godot_setup_graphics" xml:space="preserve">
-    <value>Preparando os gráficos para este dispositivo (só uma vez)...</value>
+  <data name="$s_ms2godot_setup_prepare" xml:space="preserve">
+    <value>Preparando os gráficos (na primeira vez e após algumas atualizações)...</value>
   </data>
   <data name="$s_ms2godot_setup_opening" xml:space="preserve">
     <value>Abrindo as janelas do jogo</value>

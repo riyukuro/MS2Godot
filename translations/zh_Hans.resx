@@ -643,8 +643,8 @@
   <data name="$s_ms2godot_setup_done" xml:space="preserve">
     <value>完成</value>
   </data>
-  <data name="$s_ms2godot_setup_graphics" xml:space="preserve">
-    <value>正在为此设备准备画面（仅一次）...</value>
+  <data name="$s_ms2godot_setup_prepare" xml:space="preserve">
+    <value>正在准备画面（首次启动时和部分更新后）...</value>
   </data>
   <data name="$s_ms2godot_setup_opening" xml:space="preserve">
     <value>正在打开游戏窗口</value>

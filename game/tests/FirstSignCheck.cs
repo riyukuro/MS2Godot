@@ -13,7 +13,8 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Check (res://tests/first_sign.tscn, needs the game data and a renderer) of the first gauge of a session over a head: the frame that asks
 /// for it takes no picture that is still to be read. The gauge of a shield, of a pet that is tamed, over a tomb and the icon of an effect
-/// come some frames later, with what they show by then, and none is lost. The same in the next field, once the layers of the last one took
+/// come some frames later, with what they show by then, and none is lost. The health bar of an npc waits for nothing: its pictures are read
+/// from when the field is built. The same in the next field, once the layers of the last one took
 /// the pictures with them, on a computer and on a phone, where the pictures wait packed and the game may go to the background meanwhile.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
@@ -81,7 +82,7 @@ public partial class FirstSignCheck : Node3D
     // the worker that reads a gauge's movie works out its places too: the frame of the first gauge, a death's among them, does not
     async Task LaidAhead(UiAssets ui)
     {
-        foreach (var (name, art) in new (string, HeadSignArt)[] { ("over a tomb", TombSignArt.Of(ui)), ("of a shield", ShieldSignArt.Of(ui)), ("of a tamed pet", TamingSignArt.Of(ui)) })
+        foreach (var (name, art) in new (string, HeadSignArt)[] { ("over a tomb", TombSignArt.Of(ui)), ("of a shield", ShieldSignArt.Of(ui)), ("of a tamed pet", TamingSignArt.Of(ui)), ("of an npc's health", HpBarArt.Of(ui)) })
         {
             for (int i = 0; i < 600 && !art.Read; i++) await Frames(1);
             long before = GC.GetAllocatedBytesForCurrentThread(), from = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -136,6 +137,9 @@ public partial class FirstSignCheck : Node3D
         AddChild(shields);
         AddChild(tamings);
         AddChild(icons);
+        var bars = new CanvasLayer();
+        var health = new HpBarSigns(bars, FieldContents.Ui(packs));
+        AddChild(bars);
         if (background == null) await Settled();
         int read = UiAssets.AtlasMainReads, waited = UiAssets.AtlasWaits;
 
@@ -152,6 +156,7 @@ public partial class FirstSignCheck : Node3D
         icons.Of(Self)?.Show(1, "icon", uint.MaxValue);
         Is(icons.Signs.Unread, $"{name}: the first icon of an effect did not wait");
         Untaken("asks");
+        var hpArt = HpBarArt.Of(FieldContents.Ui(packs));
         if (background != null)
         {
             // to the background and back before the signs are up
@@ -160,7 +165,13 @@ public partial class FirstSignCheck : Node3D
             background.LetGoReadAhead();
             background.ReadAhead();
         }
-        for (int i = 0; i < 600 && (shields.Signs.Unread || tamings.Signs.Unread || icons.Signs.Unread); i++) await Frames(1);
+        // nobody but the layer itself has asked for the bar's pictures by now
+        for (int i = 0; i < 600 && (shields.Signs.Unread || tamings.Signs.Unread || icons.Signs.Unread || health.Reading); i++) await Frames(1);
+        Is(hpArt.Read, $"{name}: the pictures of the health bars are not read before the first bar");
+        var bar = health.Add(Vector2.One);
+        bool dirty = true;
+        bar?.Draw(new Vector2(100, 100), 1, false, 40, 100, ref dirty);
+        Is(bar is { IsClip: false, Raised: true, Drawn: true, Width: > 0 } && health.Paints == 1, $"{name}: the first health bar is not drawn in the frame it comes in");
         await Frames(3);
         Is(shields.Signs.Drawn && shields.Controller.Entities.TryGetValue(Self, out var s) && s.Active && s.Sign is ShieldSign && !s.Reopen && s.Cur == 40,
             $"{name}: the shield that was asked for is not up");
@@ -173,6 +184,7 @@ public partial class FirstSignCheck : Node3D
         shields.Free();
         tamings.Free();
         icons.Free();
+        bars.Free();
     }
 
     // the pictures went with the signs, and what is kept of closed windows is taken by others

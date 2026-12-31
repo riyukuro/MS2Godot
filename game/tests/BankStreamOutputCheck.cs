@@ -92,6 +92,9 @@ public partial class BankStreamOutputCheck : Node
             if ((got.Loops, got.Rate) != (want.Loops, want.Rate) || got.Loops && (got.Begin, got.End) != (want.Begin, want.End))
                 fails.Add($"{name}: loops {got.Loops} [{got.Begin}, {got.End}) at {got.Rate}, want {want.Loops} [{want.Begin}, {want.End}) at {want.Rate}");
             double end = (double)(clip.Loops ? want.End : pcm.Frames) / want.Rate;
+            // a gate session ends a one-shot after the stream's own length (FieldAudio.GateStart3d)
+            if (!clip.Loops && Math.Abs(stream.GetLength() - own.GetLength()) > 1.5 / want.Rate)
+                fails.Add($"{name}: {stream.GetLength():F4} s long, the wave {own.GetLength():F4} s");
             float rate = Rates[sounds % Rates.Length];
             Play(name, own, stream, 0, end > LongSeconds ? PartSeconds : end + PartSeconds / 4, rate);
             Play(name, own, stream, end / 2, Math.Min(end / 2, PartSeconds), Rates[(sounds + 1) % Rates.Length]);

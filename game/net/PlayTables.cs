@@ -64,7 +64,12 @@ public sealed class PlayTables
             Try(() => _ = shared.SetItems);                    // a worn set's name, at each player's add
             Try(() => _ = shared.MagicPaths);                  // another player's first missile
             Try(() => shared.Pets.Find(0));                    // a player's pet, for its speeds
-            Try(() => { foreach (uint pet in shared.Pets.Ids) if (shared.Pets.NpcIdOf(pet) is { } npc) npcs.Find((int)npc); });   // and its npc's row, for its add
+            Try(() =>                                          // and its npc's row, for its add
+            {
+                var ids = shared.Pets.Ids.Select(shared.Pets.NpcIdOf).Where(npc => npc != null).Select(npc => (int)npc).ToList();
+                npcs.Ahead(ids);
+                foreach (int id in ids) npcs.Find(id);         // Ahead makes no row of data with a file per npc
+            });
             Try(() => LiveSession.PerMilleAbility(0));         // the first glide in view
         });
         // a table that does not read is left to its first use, which says so

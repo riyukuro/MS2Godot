@@ -348,6 +348,8 @@ public interface ISkillRowSource
     /// <summary>Reads skill <paramref name="id"/> unless it is read already (a caller waits while another thread reads it);
     /// false when the files hold no such skill.</summary>
     bool Read(uint id);
+    /// <summary>Reads the texts of these skills together, those not read yet, for the reads that follow.</summary>
+    void Ahead(IEnumerable<uint> ids);
     /// <summary>Reads every skill not read yet.</summary>
     void Load();
     /// <summary>The ids of the files' skills.</summary>
@@ -373,6 +375,13 @@ public sealed class SkillTable
     /// yet; null when the files hold no such skill.</summary>
     Skill Of(int id) => skills.TryGetValue(id, out var s) ? s
         : source is { ById: true } && source.Read((uint)id) && skills.TryGetValue(id, out s) ? s : null;
+
+    /// <summary>For a reader that is about to ask for these skills: their texts are read in one pass over each file
+    /// (<see cref="ISkillRowSource.Ahead"/>). Nothing for the skills the table holds.</summary>
+    public void Ahead(IEnumerable<int> ids)
+    {
+        if (source is { ById: true }) source.Ahead(ids.Where(id => id > 0 && !skills.ContainsKey(id)).Select(id => (uint)id));
+    }
 
     System.Collections.Concurrent.ConcurrentDictionary<int, Skill> All()
     {

@@ -3,9 +3,9 @@
 # 1. identity: every commit in RANGE must have author AND committer exactly
 #    "riyukuro <68317883+riyukuro@users.noreply.github.com>" (the merge gate and the push step refuse any other).
 #    Each offending commit is printed with its author and committer.
-# 2. every commit in RANGE that changes tools/perfgate/baseline.json must carry a "Perf-baseline: <reason>" trailer
+# 2. every commit in RANGE that changes tools/perfgate/baseline.json or tools/perfgate/spread.json must carry a "Perf-baseline: <reason>" trailer
 #    with a reason (the key matches in any case). Prints each such commit and its reason (for the reviewer to accept or not).
-#    A merge whose baseline.json equals any parent's version takes an existing baseline and is skipped (printed as such);
+#    A merge whose baselines each equal a parent's takes existing ones and is skipped (printed as such);
 #    a merge that makes a new baseline still needs the trailer.
 # 3. every commit in RANGE with that identity must carry a Co-Authored-By trailer that git itself parses
 #    (git interpret-trailers --parse on the message): a "Co-Authored-By:" line glued under prose, with no blank line
@@ -17,7 +17,8 @@ set -u
 [ $# = 1 ] || { echo "usage: tools/perfgate/check-trailer.sh RANGE" >&2; exit 2; }
 cd "$(dirname "$0")/../.." || exit 2
 want="riyukuro <68317883+riyukuro@users.noreply.github.com>"
-revs=$(git rev-list "$1" -- tools/perfgate/baseline.json) || { echo "perfgate: bad range: $1" >&2; exit 2; }
+files=(tools/perfgate/baseline.json tools/perfgate/spread.json)
+revs=$(git rev-list "$1" -- "${files[@]}") || { echo "perfgate: bad range: $1" >&2; exit 2; }
 ident=0
 sep=$(printf '\037')
 idents=$(git log --format="%h%x1f%an <%ae>%x1f%cn <%ce>" "$1") || { echo "perfgate: git log failed for: $1" >&2; exit 2; }
@@ -32,15 +33,18 @@ while IFS="$sep" read -r h a c; do
 done <<< "$idents"
 bad=0
 for c in $revs; do
-  # a merge whose baseline equals one parent's takes an existing baseline (that parent's own commit carries the reason): skip it
+  # a merge whose baselines each equal one parent's takes existing baselines (that parent's own commits carry the reasons): skip it
   same=0
   parents=$(git rev-list --parents -n 1 "$c" | cut -d' ' -f2-)
   if [ "$(echo $parents | wc -w)" -gt 1 ]; then
-    for p in $parents; do
-      git diff --quiet "$p" "$c" -- tools/perfgate/baseline.json && { same=1; break; }
+    same=1
+    for f in "${files[@]}"; do
+      own=1
+      for p in $parents; do git diff --quiet "$p" "$c" -- "$f" && { own=0; break; }; done
+      [ $own = 1 ] && same=0
     done
   fi
-  if [ $same = 1 ]; then echo "perfgate: $(git log -1 --format='%h' "$c") merge takes an existing baseline (same as parent $(git rev-parse --short "$p"))"; continue; fi
+  if [ $same = 1 ]; then echo "perfgate: $(git log -1 --format='%h' "$c") merge takes existing baselines (each the same as a parent's)"; continue; fi
   reason=$(git log -1 --format='%(trailers:key=Perf-baseline,valueonly)' "$c" | sed '/^[[:space:]]*$/d' | head -1)
   if [ -z "$reason" ]; then echo "perfgate: $(git log -1 --format='%h %s' "$c"): changes the baseline without a Perf-baseline: trailer"; bad=1
   else echo "perfgate: $(git log -1 --format='%h' "$c") updates the baseline: $reason"; fi

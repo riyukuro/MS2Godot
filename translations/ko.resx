@@ -643,8 +643,8 @@
   <data name="$s_ms2godot_setup_done" xml:space="preserve">
     <value>완료</value>
   </data>
-  <data name="$s_ms2godot_setup_graphics" xml:space="preserve">
-    <value>이 기기에 맞게 그래픽 준비 중 (한 번만)...</value>
+  <data name="$s_ms2godot_setup_prepare" xml:space="preserve">
+    <value>그래픽 준비 중 (처음 실행할 때와 일부 업데이트 후)...</value>
   </data>
   <data name="$s_ms2godot_setup_opening" xml:space="preserve">
     <value>게임 창을 여는 중</value>

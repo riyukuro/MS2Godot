@@ -195,6 +195,12 @@ the first time it is used: same size in memory as the original. The result is ke
 (`textures/`, up to 1 GiB, the longest unused go first; one town takes about 40 MB), so later loads only read it. User
 interface pictures are not affected: they are uncompressed on every system.
 
+A kept texture is named by the hash of the original file. The table `textures/entries.links` says which one belongs to an
+entry of the game's archives, so that a later load does not read the original at all. A row counts only while the entry's
+place, sizes and last 16 stored bytes (they end in the checksum of its content) and the archive's length and write time are
+those it was made with. Otherwise the original is read and hashed again: nothing is converted twice because an archive was
+copied or touched. The table can be deleted at any time.
+
 With the option Texture detail at Reduced the pictures of maps, characters and items lose their largest level before they are
 converted and loaded: half the width and height, a quarter of the memory. Pictures under 256 lines, faces, effects, the interface,
 character select and creation, and the pictures players made stay as they are. A change shows from the next map on.
