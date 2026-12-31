@@ -22,6 +22,8 @@ namespace Ms2Godot.Tests;
 ///   read through, and every voice of the player's gender and job was read and none is kept;
 /// - the first plays of the first emotions take their sequence from the prefetch, none reads its kf in the frame;
 /// - a second player of the same gender, job and face asks for nothing; one of another job reads its voices, no sequence again;
+/// - a read that runs when a field loads or casts are waiting stops, and goes on after it;
+/// - MS2_FILE_CACHE=0 reads no voices, and the first sequences are held ready all the same;
 /// - when the field leaves, what is waiting is dropped.
 /// Quits with 0 when all hold, else 1.
 /// </summary>
@@ -62,6 +64,11 @@ public partial class RemoteEmotionPrepCheck : Node3D
         AddChild(new Camera3D { Current = true });
         AddChild(audio = new FieldAudio { Viewer = () => Vector3.Zero });
         if (!audio.Open(Settings.DataDir, packs)) throw new InvalidOperationException("no sound bank");
+        NewLayer();
+    }
+
+    void NewLayer()
+    {
         layer = new RemoteLayer(field, new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs), Self) { ItemExists = _ => true };
         layer.Tracker.Entered(Self);
         layer.Numbered = (_, _, _) => { };
@@ -161,6 +168,22 @@ public partial class RemoteEmotionPrepCheck : Node3D
         Check(layer.EmotionSeqsReady == ready && layer.EmotionSeqsRead == read, "another job's player read sequences again");
         Check(layer.EmotionVoiceBytes > voice, "another job's voices were not read");
 
+        // the worker's step itself, begun while the field loads
+        Loaded(false);
+        await Enter(14, gender, 30);
+        voice = layer.EmotionVoiceBytes;
+        foreach (var ask in (System.Collections.IEnumerable)typeof(RemoteLayer).GetField("emotionAsks", Any)!.GetValue(layer)!)
+        {
+            ask.GetType().GetField("Audio")!.SetValue(ask, audio);
+            foreach (var step in new[] { "ListEmotions", "ReadEmotions" }) typeof(RemoteLayer).GetMethod(step, Any)!.Invoke(layer, [ask]);
+        }
+        Check(layer.EmotionVoiceBytes == voice, $"{layer.EmotionVoiceBytes - voice} bytes were read on while a field loads");
+        Loaded(true);
+        Check(await Until(() => layer.EmotionsWaiting == 0, 60000), "the read that gave way did not end within a minute");
+        Check(layer.EmotionVoiceBytes > voice, "the read that gave way did not go on");
+
+        await Off(gender, 40);
+
         Loaded(false);
         await Enter(13, 0, job);
         Check(layer.EmotionsWaiting == 1, "a player of the other gender asked for nothing");
@@ -168,6 +191,24 @@ public partial class RemoteEmotionPrepCheck : Node3D
         Check(layer.EmotionsWaiting == 0, "the field left with players' emotions waiting");
         layer.QueueFree();
         await Frame();
+    }
+
+    /// <summary>A field of its own with the reading ahead turned off.</summary>
+    async System.Threading.Tasks.Task Off(int gender, int job)
+    {
+        var first = layer;
+        System.Environment.SetEnvironmentVariable("MS2_FILE_CACHE", "0");
+        try
+        {
+            NewLayer();
+            await Enter(20, gender, job);
+            Check(await Until(() => layer.EmotionsWaiting == 0, 60000), "turned off: a player's emotions wait");
+            Check(layer.EmotionVoiceBytes == 0 && layer.EmotionSeqsRead == 0, $"turned off: {layer.EmotionVoiceBytes} bytes of voices and {layer.EmotionSeqsRead} sequences were read");
+            Check(layer.EmotionSeqsReady > First, $"turned off: only {layer.EmotionSeqsReady} sequences are held ready");
+            layer.GetParent().RemoveChild(layer);
+            layer.QueueFree();
+        }
+        finally { System.Environment.SetEnvironmentVariable("MS2_FILE_CACHE", null); layer = first; }
     }
 
     void Done()

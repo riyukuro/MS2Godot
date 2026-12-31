@@ -256,7 +256,10 @@ field's load, and keeps nothing: `Xml.m2d`, the UI's layouts and `Character.m2d`
   16 MB. It is then left alone while a field loads, and for three quarters of the time otherwise. After 15 s of reading the rest is given up. This
   is checked with a clock of the test's own (`FileCacheWarmerTests`) and was not measured on a real hard disk, nor on Windows.
 - **The log says it**, one line at the start and one for each field: `file cache: 503 files, 222 MB read ahead in 340 ms (room 512 MB)`, or why nothing was read.
-- **`MS2_FILE_CACHE=0`** in the environment turns it off.
+- **Emotions of other players** follow the same rules (`game/net/RemoteLayer.EmotionPrefetch.cs`, `SparingReads`): the voices of each gender and job that is
+  in view are read once in a field and not kept, about 2 MB each and 35 to 43 MB when every job is there, up to a sixteenth of the free memory of their own.
+  The read stops between two files while a field loads or a new player's skills are made ready, and on a slow drive also for a new player's gear.
+- **`MS2_FILE_CACHE=0`** in the environment turns it off, that of the emotions' voices too.
 
 ## No pipeline compiled in play
 

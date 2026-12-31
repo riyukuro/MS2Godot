@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Godot;
+using Ms2.Formats.Cache;
 using Ms2.Formats.Model;
 using Ms2.Formats.World;
 using Ms2Godot.Movement;
@@ -31,6 +32,8 @@ public sealed partial class RemoteLayer
         public ActionAnims Anims;
         public FieldAudio Audio;
         public Task Work;
+        /// <summary>The voices and the sequences that are read and not kept; the worker makes it in its first step.</summary>
+        public SparingReads Reads;
         /// <summary>The worker's: the sequences to hold ready, the ones to read through only, and the effect files with the voices.</summary>
         public readonly List<string> Ready = new(), Rest = new(), Files = new();
     }
@@ -42,14 +45,21 @@ public sealed partial class RemoteLayer
     readonly HashSet<string>[] emotionSeqs = { new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase) };
     readonly long[] emotionHeld = new long[2];
     readonly HashSet<string> emotionVoices = new(StringComparer.OrdinalIgnoreCase);
+    readonly byte[] emotionBuffer = GC.AllocateUninitializedArray<byte>(64 << 10);
     List<uint> emotionIds;
     bool emotionsDropped;
+    /// <summary>The main thread's word to the worker: others need the drive now.</summary>
+    bool emotionsHeld;
+    /// <summary>What is known of the drive, and the bytes that may be read and not kept in this field (<see cref="FileCacheStart.Room"/>; -1
+    /// before the first player's turn).</summary>
+    FileCacheWarmer.Pace emotionPace;
+    long emotionRoom = -1;
 
     /// <summary>Players whose emotions are not all read yet (the checks wait for them).</summary>
     public int EmotionsWaiting => emotionAsks.Count;
-    /// <summary>Sequences handed to the bodies' prefetch, sequences read through only and the bytes read of the voices (for checks and logs).</summary>
+    /// <summary>Sequences handed to the bodies' prefetch, sequences read through only and the bytes read of the voices and of both (for checks and logs).</summary>
     public int EmotionSeqsReady, EmotionSeqsRead;
-    public long EmotionVoiceBytes;
+    public long EmotionVoiceBytes, EmotionBytes;
 
     /// <summary>
     /// The emotions a player of this gender, job and face can play, read before it plays one (main thread, at its spawn; nothing when a
@@ -57,8 +67,9 @@ public sealed partial class RemoteLayer
     /// is shown and the casts are handed on (<see cref="HandEmotions"/>); the first sequences are held ready like a cast's
     /// (<see cref="ActionAnims.Prefetch"/>) up to <see cref="EmotionHoldBytes"/> a body, and the rest and all voices are read once and not
     /// kept (<see cref="ReadEmotions"/>): their first play finds the files in the system's cache. One player's at a time, so at most a
-    /// sequence for the skeleton, one for the engine's poses and one other file are read at once. An emotion that comes before its data
-    /// plays as it does without this.
+    /// sequence for the skeleton, one for the engine's poses and one other file are read at once. What is read and not kept follows the
+    /// rules of the files read ahead at a load (<see cref="FileCacheStart"/>: the free memory, a slow drive, turned off), and stops between two
+    /// files for a load or a new player's casts. An emotion that comes before its data plays as it does without this.
     /// </summary>
     void PrefetchEmotions(byte gender, int job, int face, ActionAnims anims)
     {
@@ -70,7 +81,11 @@ public sealed partial class RemoteLayer
     /// <summary>The step of the player who came first (main thread, once a frame): it only starts workers and hands their list on.</summary>
     void HandEmotions()
     {
-        if (emotionAsks.Count == 0 || castAsks.Count > 0 || !Field.LoadComplete) return;
+        if (emotionAsks.Count == 0) return;
+        // a slow drive is left to the new players' gear too; a fast one has room for both
+        bool held = castAsks.Count > 0 || !Field.LoadComplete || (gearPreps.Count > 0 && emotionPace is { Slow: true });
+        Volatile.Write(ref emotionsHeld, held);
+        if (held) return;
         var ask = emotionAsks.Peek();
         if (ask.Work == null)
         {
@@ -81,8 +96,18 @@ public sealed partial class RemoteLayer
         }
         if (!ask.Work.IsCompleted || !ask.Anims.PrefetchIdle) return;
         if (ask.Work.IsFaulted) GD.PushWarning($"emotion prefetch: {ask.Work.Exception?.InnerException?.Message}");
-        if (ask.Handed || ask.Work.IsFaulted) { emotionAsks.Dequeue(); return; }
+        if (ask.Handed || ask.Work.IsFaulted)
+        {
+            if (ask.Work.IsFaulted || ask.Reads.Done) emotionAsks.Dequeue();
+            else if (ask.Reads.Due) Start(ask, list: false);     // it gave way
+            return;
+        }
         ask.Handed = true;
+        if (emotionRoom < 0)
+        {
+            emotionRoom = FileCacheStart.Room;
+            emotionPace = new(FileCacheStart.SlowDrive);
+        }
         SpawnCost.Enter(SpawnCost.Part.Casts);
         try
         {
@@ -129,19 +154,38 @@ public sealed partial class RemoteLayer
         }
     }
 
-    /// <summary>The worker's second part: the voices, then the sequences past the budget, each read once and let go.</summary>
+    /// <summary>The worker's second part, a step of it: the voices, then the sequences past the budget, each read once and let go.</summary>
     void ReadEmotions(EmotionAsk ask)
     {
-        var buffer = GC.AllocateUninitializedArray<byte>(64 << 10);
-        if (ask.Audio != null)
-            Interlocked.Add(ref EmotionVoiceBytes, ask.Audio.ReadThroughEffectSounds(EffectTable.For(packs), ask.Files, ask.Job, ask.JobSoundOff, emotionVoices, buffer));
+        ask.Reads ??= ReadsOf(ask);
+        ask.Reads.Step(EmotionsGiveWay);
+    }
+
+    bool EmotionsGiveWay() => Volatile.Read(ref emotionsDropped) || Volatile.Read(ref emotionsHeld) || !Field.LoadComplete;
+
+    SparingReads ReadsOf(EmotionAsk ask)
+    {
+        long room = emotionRoom - Volatile.Read(ref EmotionBytes);
+        if (room <= 0) return new(0, null, 0, emotionPace);
+        var clips = ask.Audio?.EffectSoundClips(EffectTable.For(packs), ask.Files, ask.Job, ask.JobSoundOff, emotionVoices) ?? new();
         string dir = BodyDir(ask.Gender);
-        foreach (var seq in ask.Rest)
+        return new(clips.Count + ask.Rest.Count, i =>
         {
-            if (Volatile.Read(ref emotionsDropped)) return;
-            packs.Read(BodySequences.Archive, BodySequences.Entry(dir, seq), ref buffer);
-            Interlocked.Increment(ref EmotionSeqsRead);
-        }
+            long n;
+            if (i < clips.Count)
+            {
+                n = ask.Audio.ReadThrough(clips[i], emotionBuffer);
+                Interlocked.Add(ref EmotionVoiceBytes, n);
+            }
+            else
+            {
+                var buffer = emotionBuffer;
+                n = packs.Read(BodySequences.Archive, BodySequences.Entry(dir, ask.Rest[i - clips.Count]), ref buffer);
+                Interlocked.Increment(ref EmotionSeqsRead);
+            }
+            Interlocked.Add(ref EmotionBytes, n);
+            return n;
+        }, room, emotionPace);
     }
 
     /// <summary>The field left: the workers end after the file they are on.</summary>

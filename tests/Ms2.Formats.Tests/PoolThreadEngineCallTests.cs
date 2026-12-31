@@ -401,7 +401,7 @@ public class PoolThreadEngineCallTests
             "thread takes the list only once the task completed (HandEmotions)"),
         new("net/RemoteLayer.EmotionPrefetch.cs", "Task.Run(() => ReadEmotions(ask))", null,
             "the emotions' voices and sequences read through a buffer and not kept: files only, a failed read warns through EngineCalls.Warn, " +
-            "and it ends with the field (FieldAudio.poolClosed, emotionsDropped)"),
+            "and it ends with the field (FieldAudio.poolClosed, emotionsDropped); it stops between two files for a load or waiting casts"),
         new("net/PlayTables.cs", "Try(() => _ = StateEffects);", null,
             "the tables the first players ask in play: each behind its Lazy or its lock, PackSet reads, no engine but the warning " +
             "of a special ability table that does not read"),
