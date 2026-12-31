@@ -370,4 +370,28 @@ public class GroupChatWindowHostTests
         Switch(false);
         Assert.That(TooltipTests.TextFields(hosts[w1].Player.Root).Select(t => t.Text), Does.Contain(name));
     }
+
+    /// <summary>An extended server's translated line: the choice between it and its original changes the lines already on the screen.</summary>
+    [Test]
+    [GameData]
+    public void TheChoiceOfTheOriginalChangesTheLinesOnTheScreen()
+    {
+        bool original = false;
+        var features = new Ms2.Ui.Extended.ExtendedFeatures { Connected = () => true, LoggedIn = () => true, Data = _ => true };
+        Ms2.Ui.Extended.TranslatedChat.Attach(browser.Names, features, () => original, _ => { });
+        OpenBar();
+        browser.Process();
+        var w1 = browser.FindWindowByGroupId(1);
+        browser.QueueTalkLog(1, "Al", "<a href='event:original,Hello%20there'>Hallo da</a>");
+        browser.Process();
+        string Shown() => ChatPlainText.Read(drawn[w1].Window.Log.Entries[^1].Line.Text).Text;
+        int lines = drawn[w1].Window.Log.Entries.Count;
+        Assert.That(Shown(), Does.Contain("Hallo da"));
+        original = true;
+        browser.Process();
+        Assert.That((Shown(), drawn[w1].Window.Log.Entries.Count), Is.EqualTo(("Hello there", lines)));
+        original = false;
+        browser.Process();
+        Assert.That(Shown(), Does.Contain("Hallo da"), "the line kept still has both");
+    }
 }

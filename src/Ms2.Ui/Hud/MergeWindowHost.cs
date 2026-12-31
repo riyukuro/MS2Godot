@@ -68,8 +68,8 @@ public sealed partial class MergeWindowHost : NativeWindowHost
         }
     }
 
-    /// <summary>Over the part, as the movie's mark has it.</summary>
-    const int TooltipAbove = 1;
+    /// <summary>On the side the movie's mark has it.</summary>
+    const int TooltipSide = 5;
 
     void OnHover(MergeHit from, MergeHit to)
     {
@@ -77,7 +77,7 @@ public sealed partial class MergeWindowHost : NativeWindowHost
         if (!NextTooltip(from == to, name != null ? ItemIn(name) : 0)) return;
         var box = Window.BoxOf(to);
         if (to.Part == MergePart.Info)
-            TextTooltip(Localize(to.Index == 0 ? MergeWindowState.ItemsTip : MergeWindowState.CrystalsTip), box.X, box.Y, box.Width, box.Height, TooltipAbove);
+            TextTooltip(Localize(to.Index == 0 ? MergeWindowState.ItemsTip : MergeWindowState.CrystalsTip), box.X, box.Y, box.Width, box.Height, TooltipSide);
         else if (name != null && controller.TipOf(name) is { } tip) Tooltip(Host.ToAs(tip), box.X, box.Y, box.Width, box.Height);
     }
 

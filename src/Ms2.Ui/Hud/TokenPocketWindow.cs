@@ -77,12 +77,15 @@ public sealed partial class TokenPocketWindow : IDrawnWindow
 
     void Look(TokenPocketHit hover, TokenPocketHit pressed)
     {
+        hover = Lights.Of(hover, pressed, default);
         if (Hover == hover && Pressed == pressed) return;
         var from = Hover;
         (Hover, Pressed) = (hover, pressed);
         Mark(TokenPocketDirty.Look);
         if (from != hover) Hovered?.Invoke(from, hover);
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y) => Look(HitTest(x, y), Pressed);
     public void MouseGone() { LetGo(); Look(default, default); }

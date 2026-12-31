@@ -117,6 +117,7 @@ public sealed partial class RevivalWindow : RevivalState, IDrawnWindow
 
     void SetHover(RevivalSpot to)
     {
+        to = Lights.Of(to, pressed, default);
         if (to == hover) return;
         Mark(PartDirty(hover) | PartDirty(to));
         hover = to;
@@ -136,6 +137,8 @@ public sealed partial class RevivalWindow : RevivalState, IDrawnWindow
     /// <summary>The ground was taken and let go again.</summary>
     public Action WindowDrag, WindowDrop;
     bool taken;
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y) => SetHover(HitTest(x, y));
 

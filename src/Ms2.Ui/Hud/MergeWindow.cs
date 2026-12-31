@@ -253,6 +253,7 @@ public sealed partial class MergeWindow : MergeWindowState, IDrawnWindow
 
     void SetHover(MergeHit to)
     {
+        to = Lights.Of(to, pressed, default);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -273,10 +274,12 @@ public sealed partial class MergeWindow : MergeWindowState, IDrawnWindow
         if ((PartDirty(a) | PartDirty(b)) is not MergeDirty.None and var what) Mark(what);
     }
 
+    public LitParts Lights { get; set; }
+
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
-        if (Array.Find(scrolls, static s => s.Dragging) is { } scroll) { scroll.Drag(y); return; }
+        if (Array.Find(scrolls, static s => s.Dragging) is { } scroll) scroll.Drag(y);       // the rest lights up under it all the same
         if (pressedItem != 0 && Math.Max(Math.Abs(x - pressX), Math.Abs(y - pressY)) >= BagWindow.DragDistance)
         {
             var (binding, item) = (BindingOf(pressed), pressedItem);

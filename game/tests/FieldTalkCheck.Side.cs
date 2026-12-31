@@ -40,6 +40,17 @@ public partial class FieldTalkDriver
         return OnScreen(m, x0, y0, w, h);
     }
 
+    /// <summary>The first-use help is not read yet while a talk stands in <paramref name="talk"/>: it shows, and takes a place the talk does not hold.</summary>
+    async Task HelpBeside(string name, Rect2 talk)
+    {
+        Settings.TouchHelpRead = false;
+        for (int i = 0; i < 12 && ((Rect2)Get("touchHelpBox")).Size.X <= 0; i++) await Seconds(.25);
+        var help = (Rect2)Get("touchHelpBox");
+        Settings.TouchHelpRead = true;
+        Check(help.Size.X > 0, $"{name}: the first-use help does not show while the talk stands");
+        Check(!help.Intersects(talk), $"{name}: the first-use help {help} lies over the talk {talk}");
+    }
+
     async Task Side()
     {
         var c = SideTalk;
@@ -75,7 +86,8 @@ public partial class FieldTalkDriver
                     static float Far(Color c) => Math.Abs(c.R - Back.R) + Math.Abs(c.G - Back.G) + Math.Abs(c.B - Back.B);
                 }
                 if (Phone) Measure(kind, part, ink);
-                else Check(new Rect2(Vector2.Zero, GetViewport().GetVisibleRect().Size).Grow(1).Encloses(ink), $"side {kind}: {ink} leaves the screen");
+                Check(new Rect2(Vector2.Zero, GetViewport().GetVisibleRect().Size).Grow(1).Encloses(ink), $"side {kind}: {ink} leaves the screen");
+                if (Phone && kind == Kind.Talk) await HelpBeside("side Talk", TalkBox(kind, part));
             }
             if (kind is Kind.FieldWar or Kind.Wedding) await Press(kind, part);
             else { SideAnew(); await Seconds(.3); }
@@ -84,14 +96,20 @@ public partial class FieldTalkDriver
         await Switched(c);
         SideAnew();
 
+        // where the talk stands, in the window's pixels
+        Rect2 TalkBox(Kind kind, NativeSidePopup part)
+        {
+            var own = part.PhoneBox(kind);
+            var (x, y, scale) = part.Seat(kind);
+            return SideRoom(SideDialog, x + own.X * scale, y + own.Y * scale, own.W * scale, own.H * scale);
+        }
+
         void Measure(Kind kind, NativeSidePopup part, Rect2I ink)
         {
             Check(part.Phone, $"side {kind}: it has not the form for fingers");
             float mm = Layout.PxPerMm;
-            var own = part.PhoneBox(kind);
-            var (x, y, scale) = part.Seat(kind);
-            var box = SideRoom(SideDialog, x + own.X * scale, y + own.Y * scale, own.W * scale, own.H * scale);
-            double unit = box.Size.X / own.W;
+            var box = TalkBox(kind, part);
+            double unit = box.Size.X / part.PhoneBox(kind).W;
             Say($"side {kind} on a phone: {box}, drawn {ink}, letters {NativeSidePopup.LetterOf(kind) * unit / mm:0.0} mm");
             Clear($"side {kind}", box, Settings.TextSize >= 150 && Layout.Height < 800 ? [TouchHudPart.QuestStrip] : []);
             if (ink.Size.X > 0 && !box.Grow(3).Encloses(ink)) Fail($"side {kind}: {ink} is drawn over its room {box}");

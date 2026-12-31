@@ -217,6 +217,7 @@ public sealed partial class BoardWindow : BoardWindowState, IDrawnWindow
 
     void SetHover(BoardHit to)
     {
+        to = Lights.Of(to, pressed, default);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -237,10 +238,12 @@ public sealed partial class BoardWindow : BoardWindowState, IDrawnWindow
         if ((PartDirty(a.Part) | PartDirty(b.Part)) is not BoardDirty.None and var what) Mark(what);
     }
 
+    public LitParts Lights { get; set; }
+
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
-        if (ItemScroll.Dragging) { ItemScroll.Drag(y); return; }
+        if (ItemScroll.Dragging) ItemScroll.Drag(y);       // the rest lights up under it all the same
         if (pressedItem != 0 && Math.Max(Math.Abs(x - pressX), Math.Abs(y - pressY)) >= BagWindow.DragDistance)
         {
             string binding = BindingOf(pressed);

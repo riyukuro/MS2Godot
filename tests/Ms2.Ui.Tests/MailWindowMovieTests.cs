@@ -103,7 +103,7 @@ public partial class MailWindowMovieTests
         var places = new Dictionary<MailHit, (double X, double Y, double Width, double Height)>();
         for (double y = 5; y < MailWindow.Height; y += 5)
             for (double x = 5; x < MailWindow.Width; x += 5)
-                if (w.HitTest(x, y) is var h && Looks(h))
+                if (w.HitTest(x, y) is var h && Looks(h) && h.Part != MailSpot.TakeAll)      // ours: the movie has nothing there
                     places[h] = !places.TryGetValue(h, out var b) ? (x, y, 0, 0) : (Math.Min(b.X, x), b.Y, Math.Max(b.X + b.Width, x) - Math.Min(b.X, x), y - b.Y);
         var apart = new List<string>();
         foreach (var (hit, b) in places)

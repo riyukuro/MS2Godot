@@ -74,6 +74,7 @@ public sealed partial class PetAvatarView : Node
             Size = size, TransparentBg = true, OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
         };
         v.AddChild(v.view);
+        RendererSettings.SetViewDisplayColours(v.view);
         AlphaSortGuard.Attach(v.view);
         v.turn = new Node3D { Name = "Turn" };
         v.view.AddChild(v.turn);

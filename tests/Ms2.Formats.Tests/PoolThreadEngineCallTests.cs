@@ -53,6 +53,10 @@ public class PoolThreadEngineCallTests
             "ReadAhead, the sound bank and the two tables for the screens before the first field: SoundLibrary.Shared (Ms2.Audio, under " +
             "its lock) and the tables' parse from the pack set the main thread chose (Ms2.Formats, Ms2.Ui), no engine; the warnings go through EngineCalls, and " +
             "the bank is bound on the main thread (the queue drained in _Process), unless another was asked for since"),
+        new("audio/UiAudio.cs", "if (library == bank) PredecodeHud(keys)", null,
+            "ReadThenPredecode, the events of the UI's own sounds: SoundLibrary.FindEvent (the bank file opened by Fsb5 the first time, " +
+            "its caches under the library's gate) is Ms2.Audio, no engine; the warning goes through EngineCalls, and the waves are asked " +
+            "for on the main thread (the queue drained in _Process), unless the bank changed since"),
         new("audio/UiAudio.cs", "KeepPredecoded(batch, clip, key, baked)", null,
             "PredecodeHud, the HUD's own short system sounds read ahead: SafeDecode (MpegDecoder) and the fade-in bytes " +
             "(EventFadeIn) are Ms2.Audio (no engine); the batch's generation (PredecodeBatches, Ms2.Audio) is read with Volatile; " +
@@ -108,9 +112,9 @@ public class PoolThreadEngineCallTests
             "ReadTables, a language's game tables: src tables; the language is the caller's and the warning goes through EngineCalls"),
         new("scripts/Field.cs", "FieldMap.Load(packs, f, fieldName)", null,
             "staged field load off-thread parse: UiCode.RootPath is initialized on the main thread first; AssetIndex.For, FlatLibrary, and FieldMap.Load are pure Ms2.Formats reads over PackSet with no engine calls; awaited on the main thread while polling NextFrame"),
-        new("scripts/Field.cs", "Net.OwnDeathAhead.Run(packs, builder, tomb, language)", null,
-            "what an own death and the revival read first (the tombstones' models, sequences and effect names, the buffs' icons): PackSet " +
-            "reads and Ms2.Formats and Ms2.Ui tables behind their locks (ModelBuilder.ReadModelOff, FindTexture), no engine; the load takes the finished " +
+        new("net/OwnDeathAhead.cs", "Run(packs, builder, tomb, language, turn)", null,
+            "Start, what an own death and the revival read first (the tombstones' models, sequences and effect names, the buffs' icons): PackSet " +
+            "reads and Ms2.Formats and Ms2.Ui tables behind their locks (ModelBuilder.ReadModelOff, FindTexture), no engine; the load, or the field once another tomb gem is put on, takes the finished " +
             "lists on the main thread, and a file that fails is left to its first user"),
         new("scripts/Field.cs", "_ = DateTime.Now", null,
             "the PC's time zone read ahead (TimeZoneInfo.Local: the BCL reads and parses the zone file once per process, under " +
@@ -478,6 +482,10 @@ public class PoolThreadEngineCallTests
         new("ui/native/NativeWindowArt.cs", "var art = new NativeWindowArt(assets, movie, ask)", null,
             "the same for a window that opens at once, which gives the names of its atlases to the readers' queue as well " +
             "(ReadAtlases: pack lookups under its locks)"),
+        new("ui/native/HeadSignArt.cs", "LayOut(pics)", null,
+            "a gauge over the heads whose first one comes in a fight (tomb, shield, taming), laid out by the worker that read its movie: " +
+            "frames, rectangles and transforms from the pictures its Ask named, inside NativePictures.Prepare, which takes no texture; " +
+            "the frame that first needs it waits for the task (Finish) and takes the atlas pages itself"),
         new("ui/LobbyArt.cs", "t.Result.EndReads()", "EngineCalls.Gate",
             "a lobby window left before its pictures were laid out: once they are, the atlases read ahead for them are let go " +
             "(UiAssets.DropAtlasReads, under the readers' lock; its perf log line prints), under EngineCalls.Gate while the quit has " +

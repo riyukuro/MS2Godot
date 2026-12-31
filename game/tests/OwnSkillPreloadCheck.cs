@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using Godot;
 using Ms2.Formats.Model;
 using Ms2.Formats.Pack;
@@ -163,8 +164,40 @@ public partial class OwnSkillPreloadCheck : Node3D
             Expect(unread == 0, $"{unread} sequences of the worn swim gem {gem.Id} are not read ahead");
             foreach (var ring in new[] { gem.IdleEffect, gem.RunEffect, gem.DashEffect }.Where(e => e.Length > 0))
                 Expect(pre.OwnFiles.Contains(ring, StringComparer.OrdinalIgnoreCase), $"the ring of the worn swim gem {gem.Id} is not listed: {ring}");
+            Tomb(packs, bodies, session, field, pre, Call);
         }
         finally { session.Free(); field.Free(); pre.Free(); pc?.Free(); }
+    }
+
+    /// <summary>A tomb gem put on in the field: its tomb is read ahead as the load reads the one worn there, and its effect is listed. Of two
+    /// put on at once the later one's stays.</summary>
+    void Tomb(PackSet packs, ModelBuilder builder, LiveSession session, FieldStub field, EffectPreload pre, Action<string, object[]> call)
+    {
+        var gems = Ms2.Ui.TombGems.Load(packs);
+        var worn = Ms2.Formats.Text.PackXml.Parse(packs.Read("Xml", "table/itemgemproperty_tomb.xml")).Root!.Elements("tomb").Select(e => gems.Find((int)e.Attribute("id")))
+            .Where(g => g?.Normal is { RegenEffect.Length: > 0 } row && Movement.PlayerTombstone.GemKfm(packs, row.Kfm).Archive != null).DistinctBy(g => g.Normal.RegenEffect).Take(2).ToList();
+        if (worn.Count == 0) { GD.Print("own skill preload: no tomb gem with an effect in the data"); return; }
+        typeof(LiveSession).GetField("fieldBuilder", Any)!.SetValue(session, builder);
+        typeof(LiveSession).GetField("gemTombFeature", Any)!.SetValue(session, true);
+        void PutOn(Ms2.Ui.TombGems.Gem gem)
+        {
+            session.Me.Gems = [new EquipItem { GemType = Ms2.Ui.TombGems.GemType, GemId = gem.Id }];
+            call("ListOwnGems", [field]);
+        }
+        typeof(Field).GetField("ownTomb", Any)!.SetValue(field, 0);     // as the load left it: no gem worn
+        foreach (var gem in worn) PutOn(gem);
+        var context = SynchronizationContext.Current as GodotSynchronizationContext;
+        for (int i = 0; i < 3000 && !worn.All(g => pre.OwnFiles.Contains(g.Normal.RegenEffect)); i++) { Thread.Sleep(10); context?.ExecutePendingContinuations(); }
+        foreach (var gem in worn) Expect(pre.OwnFiles.Contains(gem.Normal.RegenEffect), $"the effect {gem.Normal.RegenEffect} of a tomb gem put on in the field is not listed");
+        int parsed = Movement.TombModels.Parsed;
+        Movement.PlayerTombstone.Build(this, packs, builder, this, static () => true, false, true, new(worn[^1].Id, worn[^1]))?.Free();
+        Expect(Movement.TombModels.Parsed == parsed, $"the tomb of the gem put on in the field was parsed {Movement.TombModels.Parsed - parsed} times at the death");
+        // two under way, the earlier one ends last
+        var models = Movement.TombModels.For(packs);
+        var own = Own();
+        models.Own([], 0);
+        Expect(own.Length == 2 && Own().SequenceEqual(own), "the tombs of an earlier gem took the place of the ones worn now");
+        Movement.TombModel[] Own() => (Movement.TombModel[])typeof(Movement.TombModels).GetField("own", Any)!.GetValue(models)!;
     }
 
     /// <summary>A file of strips listed for another PC, worked off, then listed for the own one: its nif stays as long as the own PC's do.</summary>

@@ -573,6 +573,9 @@ Leve um equipamento além do limite de encantamento.</value>
   <data name="$s_ms2godot_mail_tick_first" xml:space="preserve">
     <value>Marque cartas primeiro.</value>
   </data>
+  <data name="$s_ms2godot_mail_take_all" xml:space="preserve">
+    <value>Receber todas as cartas</value>
+  </data>
   <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
     <value>Nenhuma carta aqui pode ser marcada.</value>
   </data>
@@ -971,6 +974,21 @@ Leve um equipamento além do limite de encantamento.</value>
   </data>
   <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
     <value>Ainda não há recompensa para receber.</value>
+  </data>
+  <data name="$s_ms2godot_achieve_claim_all" xml:space="preserve">
+    <value>Receber tudo</value>
+  </data>
+  <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
+    <value>Último acesso</value>
+  </data>
+  <data name="$s_ms2godot_name_channel" xml:space="preserve">
+    <value>Canal</value>
+  </data>
+  <data name="$s_ms2godot_beauty_find" xml:space="preserve">
+    <value>Buscar estilos</value>
+  </data>
+  <data name="$s_ms2godot_beauty_fight" xml:space="preserve">
+    <value>Expressão de combate</value>
   </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>Um momento, por favor.</value>
@@ -2422,6 +2440,12 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_web_addresses_in_chat_can_be_clicked" xml:space="preserve">
     <value>Endereços da web no bate-papo podem ser clicados. Uma caixa mostra o endereço e pergunta antes de abrir o navegador.</value>
+  </data>
+  <data name="$s_ms2godot_opt_receive_translations" xml:space="preserve">
+    <value>Receber traduções</value>
+  </data>
+  <data name="$s_ms2godot_opt_lines_of_other_players_come_translated" xml:space="preserve">
+    <value>As falas de outros jogadores chegam traduzidas pelo servidor; passe o mouse ou toque numa linha para ver o original. Desligado mostra o original no lugar. O servidor traduz o que você digita, independentemente desta opção. Só aparece em servidores que traduzem.</value>
   </data>
   <data name="$s_ms2godot_opt_default_on" xml:space="preserve">
     <value>Padrão: ligado.</value>
@@ -4363,5 +4387,32 @@ Ele pode ser devolvido por 7 dias enquanto não for retirado.</value>
   </data>
   <data name="$s_ms2godot_instrument_no_scores" xml:space="preserve">
     <value>Não há partituras na sua bolsa.</value>
+  </data>
+  <data name="$s_ms2godot_meter_breakdown" xml:space="preserve">
+    <value>Detalhes</value>
+  </data>
+  <data name="$s_ms2godot_meter_columns" xml:space="preserve">
+    <value>Colunas</value>
+  </data>
+  <data name="$s_ms2godot_meter_boss_only" xml:space="preserve">
+    <value>Só o chefe</value>
+  </data>
+  <data name="$s_ms2godot_meter_colour" xml:space="preserve">
+    <value>Cor do medidor</value>
+  </data>
+  <data name="$s_ms2godot_meter_dark" xml:space="preserve">
+    <value>Escuro</value>
+  </data>
+  <data name="$s_ms2godot_meter_yellow" xml:space="preserve">
+    <value>Amarelo</value>
+  </data>
+  <data name="$s_ms2godot_meter_columns_most" xml:space="preserve">
+    <value>Até {0} colunas.</value>
+  </data>
+  <data name="$s_ms2godot_meter_per_second" xml:space="preserve">
+    <value>{0} por segundo</value>
+  </data>
+  <data name="$s_ms2godot_meter_empty" xml:space="preserve">
+    <value>Nada contado ainda.</value>
   </data>
 </root>

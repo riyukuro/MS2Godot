@@ -6,6 +6,24 @@ using Ms2.Ui.Touch;
 
 namespace Ms2.Ui.Hud;
 
+/// <summary>Which of a window's parts light up under the mouse now.</summary>
+public enum LitParts
+{
+    /// <summary>The part under the mouse, also while the button is held on another one.</summary>
+    All,
+    /// <summary>A finger is the mouse and holds a part: that part alone, for a finger that wanders points at nothing.</summary>
+    Held,
+    /// <summary>No part: the button is held here, and the mouse is over another window or beside this one.</summary>
+    None,
+}
+
+public static class LitPart
+{
+    /// <summary>What is lit of the part under the mouse.</summary>
+    public static T Of<T>(this LitParts lit, T under, T held, T none) where T : struct =>
+        lit == LitParts.All || lit == LitParts.Held && EqualityComparer<T>.Default.Equals(under, held) ? under : none;
+}
+
 /// <summary>What a window drawn by the engine takes from its <see cref="NativeWindowHost"/>: the mouse in its own units, and time.</summary>
 public interface INativeWindow
 {
@@ -25,6 +43,9 @@ public interface INativeWindow
     /// <summary>Has the window drawn again, or its running parts looked at.</summary>
     void Wake();
 
+    /// <summary>What lights up under the mouse: told before each of its moves, so that a window need not know what covers it or
+    /// that a finger moves it. A window without parts that light up has no use for it.</summary>
+    LitParts Lights { get => LitParts.All; set { } }
     void MouseMove(double x, double y);
     void MouseGone();
     void MouseDown(double x, double y);
@@ -209,13 +230,13 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         Function(e, "stopTweens", _ => StopMotion());
         Function(e, "stopOpenTweens", _ => { if (motion == Motion.Open) StopMotion(); });
         Built(e);
-        host.Cursor?.Watch(() => motion == Motion.Close ? CursorDelegate.Hand : CursorAt(At().X, At().Y), () => SlotAt(At().X, At().Y) is { } slot && ItemIn(slot) != 0);
+        host.Cursor?.Watch(() => motion == Motion.Close || Deaf ? CursorDelegate.Hand : CursorAt(At().X, At().Y), () => SlotAt(At().X, At().Y) is { } slot && ItemIn(slot) != 0);
 
         var stage = Player.Stage;
         Listen(stage, "mouseMove", Move);
         Listen(stage, "mouseDown", Down);
         Listen(stage, "mouseUp", Up);
-        Listen(stage, "mouseWheel", ev => { if (Over(ev)) { var (x, y) = At(); window.Wheel(x, y, Math.Sign(ev.delta)); } });
+        Listen(stage, "mouseWheel", ev => { if (!Deaf && Over(ev)) { var (x, y) = At(); window.Wheel(x, y, Math.Sign(ev.delta)); } });
         Listen(stage, "rightMouseDown", ev =>
         {
             if (DragBinding == null && Over(ev)) { dropSeen = false; var (x, y) = At(); window.RightDown(x, y); }
@@ -228,7 +249,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
             var (x, y) = Over(ev) ? At() : (-1, -1);
             window.RightUp(x, y);
         });
-        Listen(e, "rollOut", _ => { if (!window.Pressing && !padOn) window.MouseGone(); });
+        Listen(e, "rollOut", _ => { resting = false; if (!window.Pressing && !padOn) window.MouseGone(); });
         Listen(e, "rollOver", Move);   // a window over the resting mouse closed: no mouse move says so
         return e;
     }
@@ -293,16 +314,44 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
 
     void Move(AsMouseEvent ev)
     {
+        bool over = resting = Over(ev);
         if (padOn || DragBinding != null && !HoversInDrag) return;
-        if (!Over(ev) && !window.Pressing) { window.MouseGone(); return; }
+        if (!over && !window.Pressing) { window.MouseGone(); return; }
+        // what is held follows the mouse everywhere; the other parts light up only where the mouse could press them
+        LightsUp(!over || Deaf ? LitParts.None : window.Pressing && Player.ByFinger ? LitParts.Held : LitParts.All);
         if (dropSeen) { dropSeen = false; window.MouseGone(); }   // what lies there now explains itself with the mouse's next move
         var (x, y) = At();
         window.MouseMove(x, y);
     }
 
+    /// <summary>The window takes no mouse now, as one that waits for the server's answer: nothing in it lights up, explains itself or
+    /// can be pressed. It still covers what lies under it.</summary>
+    protected virtual bool Deaf => false;
+    bool deaf;       // as of the last frame
+    bool resting;    // the mouse is over the window
+
+    /// <summary>The window went deaf under the resting mouse, or hears it again: no mouse move says so.</summary>
+    void HearingChanged()
+    {
+        deaf = !deaf;
+        if (padOn) return;
+        if (deaf) { window.MouseGone(); LightsUp(LitParts.None); HideTooltip(); }
+        else if (resting && motion != Motion.Close && DragBinding == null)
+        {
+            LightsUp(LitParts.All);
+            var (x, y) = At();
+            window.MouseMove(x, y);
+        }
+    }
+
+    LitParts lights;
+    void LightsUp(LitParts what) => window.Lights = lights = what;
+
     void Down(AsMouseEvent ev)
     {
         if (!Over(ev)) { window.PressedOutside(); return; }
+        if (Deaf) return;
+        LightsUp(LitParts.All);
         dropSeen = false;   // the press is the part's: the mouse's next move does not take it back
         if (!window.KeepsTooltip) HideTooltip();
         if (RaisedByPress) Send("OnTopMostLayer");
@@ -317,6 +366,8 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         if (DragBinding != null) { EndSlotDrag(); return; }
         var (x, y) = At();
         if (!Over(ev)) { LetGoBeside(x, y); return; }
+        if (Deaf) { LetGoBeside(x, y); return; }
+        window.Lights = LitParts.All;   // nothing is held any more: a finger that moved on its button has pressed it all the same
         window.MouseUp(x, y, Player.ShiftKeyDown);
     }
 
@@ -426,7 +477,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         HideTooltip();
         if (samePart && !padOn && !TellsNext && uid != 0 && hoverUid != 0 && uid != hoverUid) return false;
         hoverUid = dropped ? -1 : uid;
-        return !dropped && Host != null && DragBinding == null && !window.TooltipWaits;
+        return !dropped && Host != null && DragBinding == null && lights == LitParts.All && !window.TooltipWaits;
     }
 
     /// <param name="offDelay">How long it stays in ms; null: as long as the tooltip layer keeps one by itself.</param>
@@ -473,7 +524,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
     void TakePlace() { if (motion != Motion.None && Entity.y != steppedY) restY = steppedY = Entity.y; }
 
     /// <summary>Time has to pass for the window: it moves, or something in it counts.</summary>
-    public bool Running => motion != Motion.None || window.Counting;
+    public bool Running => motion != Motion.None || window.Counting || Deaf != deaf;
     /// <summary>Time may stand still while the window is hidden.</summary>
     public bool Idles => motion == Motion.None && window.Idles;
 
@@ -527,7 +578,29 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         if (Entity == null) return;
         Resize();
         double over = Rest.Y + height * Entity.scaleY - Player.StageH;
-        if (over > 0) Rest = (Rest.X, Math.Max(0, Rest.Y - over));
+        if (over > 0) RaiseTo(Math.Max(0, Rest.Y - over));
+    }
+
+    /// <summary>The same for a window whose texts give it its height: one that stands in the middle of the stage stays in the middle. One
+    /// that stands elsewhere, by the player's hand or beside another window, keeps its top.</summary>
+    protected void FitMiddle(double was, double height)
+    {
+        if (Entity == null) return;
+        double Top(double high) => Math.Max(0, Math.Floor((Player.StageH - high * Entity.scaleY) / 2));
+        if (was > 0 && Math.Abs(Rest.Y - Top(was)) <= 1) RaiseTo(Top(height));
+        Fit(height);
+    }
+
+    double raised, raisedTo;
+    /// <summary>By how much its height alone has put the window higher than its place. Nothing any more once it was put elsewhere.</summary>
+    double Raised => Entity != null && Math.Abs(Rest.Y - raisedTo) < 0.5 ? raised : 0;
+    void RaiseTo(double y)
+    {
+        double up = Raised + Rest.Y - y;
+        Rest = (Rest.X, y);
+        (raised, raisedTo) = (up, y);
+        Host.Controller.StandsAt(Rest);
+        Host.Controller.Raised = () => Raised;
     }
 
     static double EaseOut(double t) => 1 - (1 - t) * (1 - t);
@@ -576,6 +649,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
     public void Advance(double dt)
     {
         if (motion != Motion.None) Step(Math.Min(dt, LongestStep));
+        if (Deaf != deaf) HearingChanged();
         window.Advance(dt);
     }
 
@@ -592,6 +666,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         }
         dropSeen = false;
         window.MouseGone();
+        LightsUp(LitParts.All);
         HideTooltip();
     }
 

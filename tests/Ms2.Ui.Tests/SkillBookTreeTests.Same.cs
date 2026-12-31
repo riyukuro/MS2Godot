@@ -81,12 +81,20 @@ public partial class SkillBookTreeTests
             };
         }
 
+        /// <summary>A tooltip's box is told by its place in the window: ours opens with its panel in the middle, the movie with its emblem counted in.</summary>
+        object FromWindow(string key, object value) => (key, value) switch
+        {
+            ("x", double x) => x - Entity.LocalToGlobal(0, 0).X,
+            ("y", double y) => y - Entity.LocalToGlobal(0, 0).Y,
+            _ => value,
+        };
+
         string Text(object o) => o switch
         {
             null => "null",
             double d => Math.Round(d, 0).ToString(System.Globalization.CultureInfo.InvariantCulture),
             AsObject a => "{" + string.Join(",", new[] { "tooltip", "skillID", "level", "text", "tooltipAlign", "enablePuton", "x", "y", "width", "height" }
-                .Select(k => (k, v: H.Get(a, k))).Where(t => t.v is not null && !ReferenceEquals(t.v, Rt.Undef)).Select(t => t.k + ":" + Text(t.v is int or uint ? Rt.ToNumber(t.v) : t.v))) + "}",
+                .Select(k => (k, v: H.Get(a, k))).Where(t => t.v is not null && !ReferenceEquals(t.v, Rt.Undef)).Select(t => t.k + ":" + Text(FromWindow(t.k, t.v is int or uint ? Rt.ToNumber(t.v) : t.v)))) + "}",
             _ => o.ToString(),
         };
 

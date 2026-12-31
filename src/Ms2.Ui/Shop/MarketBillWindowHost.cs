@@ -38,11 +38,15 @@ public sealed class MarketBillWindowHost : PlacedWindowHost
     }
 
     double height;
+    bool gifting;
     void Grown()
     {
         if (Entity == null) return;
+        double was = height;
         height = Window.Height;
-        Fit(height);
+        // the gift's page only adds to the lower end, so that what the player has just pressed stays under the mouse
+        if (gifting == Window.View.Gifting) FitMiddle(was, height); else Fit(height);
+        gifting = Window.View.Gifting;
         PlaceFields();
     }
 

@@ -9,7 +9,7 @@ namespace Ms2Godot.Ui;
 /// windows", or when the player's UI packs lack a part. A meter that is open changes its view and keeps its controller.</summary>
 public partial class HudScene
 {
-    static DrawnLook MeterLook(string movie) => new(movie, pics => Native.DamageMeterCanvas.Ask(movie, pics));
+    static DrawnLook MeterLook(string movie) => new(movie, pics => Native.DamageMeterCanvas.Ask(movie, pics, movie != Native.DamageMeterCanvas.ChaosMovie && ExtendedHost.CountsFights));
 
     readonly DrawnLook partyMeterLook = MeterLook(Native.DamageMeterCanvas.PartyMovie), chaosMeterLook = MeterLook(Native.DamageMeterCanvas.ChaosMovie),
         ownMeterLook = MeterLook(Native.DamageMeterCanvas.OwnMovie);

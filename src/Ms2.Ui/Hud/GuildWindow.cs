@@ -349,7 +349,7 @@ public sealed partial class GuildWindow : GuildWindowState, IDrawnWindow
 
     void LayMembers()
     {
-        Put(GuildSpot.Sort, 419, 5, 154, 30, Drop, SortLabels[Sort], selected: Menu == GuildMenu.Sort);
+        Put(GuildSpot.Sort, 419, 5, 154, 30, Drop, LabelOf(Sort), selected: Menu == GuildMenu.Sort);
         EachRow(i =>
         {
             InRow(GuildSpot.Row, i, 0, 0, 536, 61);
@@ -586,10 +586,10 @@ public sealed partial class GuildWindow : GuildWindowState, IDrawnWindow
     public GuildMenu Menu { get; private set; }
 
     /// <summary>The orders are shown all at once.</summary>
-    int MenuShown => Math.Min(Menu == GuildMenu.Sort ? SortLabels.Length : MenuRows, MenuCount);
+    int MenuShown => Math.Min(Menu == GuildMenu.Sort ? SortCount : MenuRows, MenuCount);
     int MenuCount => Menu switch { GuildMenu.Sort => SortCount, GuildMenu.Grade => Math.Max(0, GradeRows.Count - 1), GuildMenu.Receiver => Receivers.Count, _ => 0 };
-    string MenuLabel(int row) => Menu switch { GuildMenu.Sort => SortLabels[row], GuildMenu.Grade => GradeOf(row + 1)?.Name ?? "", GuildMenu.Receiver => Receivers[row].Name, _ => "" };
-    int MenuChosen => Menu switch { GuildMenu.Sort => Sort, GuildMenu.Grade => NewGrade - 1, _ => -1 };
+    string MenuLabel(int row) => Menu switch { GuildMenu.Sort => LabelOf(SortAt(row)), GuildMenu.Grade => GradeOf(row + 1)?.Name ?? "", GuildMenu.Receiver => Receivers[row].Name, _ => "" };
+    int MenuChosen => Menu switch { GuildMenu.Sort => RowOf(Sort), GuildMenu.Grade => NewGrade - 1, _ => -1 };
     bool MenuPick(int row) => Menu == GuildMenu.Receiver ? Receivers[row] == GiftTo : row == MenuChosen;
 
     /// <summary>The open list, below its box, or above it where the window ends; its bar takes the right end.</summary>
@@ -644,7 +644,7 @@ public sealed partial class GuildWindow : GuildWindowState, IDrawnWindow
     {
         switch (Menu)
         {
-            case GuildMenu.Sort: SetSort(row); break;
+            case GuildMenu.Sort: SetSort(SortAt(row)); break;
             case GuildMenu.Grade: PickNewGrade(row + 1); break;
             case GuildMenu.Receiver when (uint)row < (uint)Receivers.Count: PickReceiver(Receivers[row].Name); break;
         }
@@ -699,6 +699,7 @@ public sealed partial class GuildWindow : GuildWindowState, IDrawnWindow
 
     void SetHover(GuildHit to)
     {
+        to = Lights.Of(to, pressed, GuildHit.None);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -713,17 +714,19 @@ public sealed partial class GuildWindow : GuildWindowState, IDrawnWindow
         Mark(GuildDirty.Look);
     }
 
+    public LitParts Lights { get; set; }
+
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
-        if (List.Dragging) { List.Drag(y); return; }
-        if (Letter.Dragging) { Letter.Drag(y); return; }
-        if (MenuBar.Dragging) { MenuBar.Drag(y); return; }
+        if (List.Dragging) List.Drag(y);       // the rest lights up under it all the same
+        if (Letter.Dragging) Letter.Drag(y);
+        if (MenuBar.Dragging) MenuBar.Drag(y);
         switch (pressed.Part)
         {
-            case GuildSpot.Slider: Slide(x); return;
-            case GuildSpot.HousePicture: House.Drag(x, y); return;
-            case GuildSpot.PopupBar: MovePopup(x - grabX, y - grabY); return;
+            case GuildSpot.Slider: Slide(x); break;
+            case GuildSpot.HousePicture: House.Drag(x, y); break;
+            case GuildSpot.PopupBar: MovePopup(x - grabX, y - grabY); break;
         }
         SetHover(HitTest(x, y));
     }
@@ -1030,6 +1033,16 @@ public sealed partial class GuildWindow : GuildWindowState, IDrawnWindow
         GuildSpot.Counts => new object[] { "m_participate" },
         GuildSpot.GradeHelp => new object[] { "campionship_grade" },
         GuildSpot.Row or GuildSpot.Memo when Page == GuildPage.Member && (uint)h.Index < (uint)Members.Count => new object[] { "member_memo", Members[h.Index].Name },
+        _ => null,
+    };
+    /// <summary>The text a button at the foot explains itself with, null for another part.</summary>
+    public static string TooltipText(GuildHit h) => h.Part switch
+    {
+        GuildSpot.EnterHouse => "$s_guild_bottom_tooltip_house",
+        GuildSpot.Donate => "$s_guild_bottom_tooltip_donate",
+        GuildSpot.Invite => "$s_guild_bottom_tooltip_invite",
+        GuildSpot.Mail => "$s_guild_bottom_tooltip_mail",
+        GuildSpot.Attend => "$s_guild_bottom_tooltip_attend",
         _ => null,
     };
     /// <summary>The part's place, which its tooltip stands at.</summary>

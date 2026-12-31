@@ -183,6 +183,7 @@ public partial class ProgressDriver : Node
         "service" => new ServiceBillCase(),
         "exit" => new SalonExitCase(),
         "salon" => new SalonCase(),
+        "salon-extras" => new SalonExtrasCase(),
         "wardrobe" => new WardrobeCase(),
         "emotes" => new EmotesAloneCase(),
         "couple" => new EmotesForTwoCase(),
@@ -196,6 +197,7 @@ public partial class ProgressDriver : Node
         "skillset" => new SkillSetCase(),
         "preview" => new PreviewCase(),
         "wanted" => new WantedBoardCase(),
+        "damagecount" => new DamageCountCase(),
         _ => throw new ArgumentException("no such window: " + name),
     };
 
@@ -1132,6 +1134,20 @@ sealed class AchieveCase : ProgressCase
         await D.Look("tab1");
         await D.Click(AchieveSpot.Category, 3);
         await D.Look("tab3");
+        // the button a server may hand over: lit it asks for its press, unlit it asks for nothing
+        int pressed = 0;
+        C.Many = new() { Text = Ms2.Ui.Extended.ClaimAllTrophies.Text, Ready = () => true, Press = () => pressed++ };
+        await D.Frames(3);
+        await D.Look("many");
+        await D.Click(AchieveSpot.Many);
+        D.Check(pressed == 1, "the lit button's press goes on");
+        C.Many = new() { Text = Ms2.Ui.Extended.ClaimAllTrophies.Text, Ready = () => false, Press = () => pressed++ };
+        await D.Frames(3);
+        await D.Look("many-off", aside: false);
+        await D.Click(AchieveSpot.Many);
+        D.Check(pressed == 1, "the unlit button asks for nothing");
+        C.Many = null;
+        await D.Frames(3);
         D.Sent.Clear();
         int row = Enumerable.Range(0, w.View.Count).First(w.View.CanClaim);
         w.List.Show(row, 160); w.MarkAll();
@@ -1201,6 +1217,19 @@ sealed class AchieveCase : ProgressCase
         await D.Look("tab1");
         await D.Tap(w.Tree, "category " + w.View.Nodes[3].Id);
         await D.Look("tab3");
+        int pressed = 0;
+        C.Many = new() { Text = Ms2.Ui.Extended.ClaimAllTrophies.Text, Ready = () => true, Press = () => pressed++ };
+        await D.Frames(3);
+        await D.Look("many");
+        await D.Tap(w.List, "many");
+        D.Check(pressed == 1, "the lit button's tap goes on");
+        C.Many = new() { Text = Ms2.Ui.Extended.ClaimAllTrophies.Text, Ready = () => false, Press = () => pressed++ };
+        await D.Frames(3);
+        await D.Look("many-off");
+        await D.Tap(w.List, "many");
+        D.Check(pressed == 1, "the unlit button asks for nothing");
+        C.Many = null;
+        await D.Frames(3);
         D.Sent.Clear();
         int row = Enumerable.Range(0, w.View.Count).First(w.View.CanClaim), id = w.View.IdOf(row);
         await D.Tap(w.List, $"claim {id}", 2);

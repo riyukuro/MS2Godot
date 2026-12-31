@@ -62,6 +62,7 @@ mail	picture	offer price	.*	The movie writes the price before the discount over 
 mail	picture	offer delete	.*	An offer's second button says that it deletes. The movie's still has its placeholder word.
 mail	picture	offer note	.*	A note that is wider than its field is written smaller and whole. The movie cuts it.
 mail	picture	player's gift	.*	A player's letter that holds something can be taken in the native window. The movie writes two words over each other on a grey button.
+mail	picture|motion|change	take all	.*	The button that collects from all letters is ours. The movie has nothing in its place.
 mail	picture	long row \d+	.*	A long sender's name is made smaller to fit. The movie cuts it.
 mail	tooltip|state	native|tooltip	(shift-)?click row 3|over row 2	A title that is cut explains itself in the native window.
 trade	picture|change	resting lock	(click|press|double) lock|release	The lock rests grey until the server has answered. The movie's stays yellow and sends once more with each click.
@@ -75,7 +76,7 @@ quest	picture	detail	shift-click row 4	The text's lines break where the client's
 quest	change	(row|check) \d+	click list tab 3|click action 1	The rows of a list that is filled again rest in one shade. The movie leaves the row that was under the mouse a touch lighter.
 quest	picture|change	(row|long row|check) \d+|list bar	server removed	After a quest was taken out the native list stays where it was. The movie's jumps.
 mail	sound	button_click .* times, the native window [1-9].*	(press|click|double) mark [2-9]	The movie's check box hands its press on to its row, which clicks once more. One press is one sound in the native window.
-quest	picture	list bar	over list thumb|release|out	The movie's thumb keeps its light when the held mouse has gone over it. The native one goes dark again.
+quest	picture|change	list bar	over (list thumb|reward 0)|release|out	The movie's thumb keeps its light when the held mouse has gone over it. The native one goes dark again.
 quest	picture	the rest	server removed	After a quest was taken out the native list stays where it was. The movie's jumps.
 trade	tooltip|state	native|tooltip	over mine 3	With the button held from the mesos the movie does not explain the first thing the mouse comes to.
 friends	motion|time	row \d|window	type xyz	The light round a note that is typed beats and its cursor blinks, each on its own clock.
@@ -139,6 +140,7 @@ options@text150	picture	page|list [0-4]	click (group [13]|sheet [01]|track 0|bar
 options@text150	picture	page	click (sheet 3|radio [014]|defaults)|over radio 2|out	The movie's larger headings grow past their field. The native ones grow as far as it has room.
 shop	sound	button_click .* times, the native window [1-9].*	.*buy \d+|click take off 0	The movie asks for the click of the price and of the cell under it. One press is one sound in the native window.
 shop	state	cursor	(over|click) search|type (a|zzzz)|key (Enter|Backspace)	The text cursor stands over the native search field. The movie keeps the arrow.
+shop	state	cursor	(over|click|wheel) title.*|pull title by .*	Both show the four arrows over the title. The movie brings a cursor class of its own, which this check does not read.
 shop	picture	cell [01]|cell under the mouse	wheel (cell [05]|buy 5) 1|pull thumb by 0,120|click buy 1	The movie leaves the "NEW" ribbon on a cell when the wheel has brought another item into it.
 shop	tooltip|state	movie|native|tooltip	wheel (cell|buy) 5 (-?1|2|20)|server (bought|restocked)	After the wheel or the server's answer the native item under the mouse explains itself at once. The movie waits for the next move, or still shows the item that was there.
 shop	picture	scroll bar|the rest	pull thumb by 0,(120|-300)	The movie loses the scroll bar's thumb when the mouse leaves it on the way. The native one is held until the button is let go.
@@ -374,3 +376,27 @@ wanted_board	tooltip	movie|native	over item .*|over any item .*	The same tooltip
 wanted_board	state	tooltip	over item .*|over any item .*	The same tooltip stands beside the item, and the native window stands elsewhere: The movie counts the posters it hides as its width, so it opens left of the middle. The native window opens in the middle.
 wanted_board	state	cursor	pull title by .*|click title|out|release|server .*|(click|press|over|double) any .*	The mouse over the title bar shows the cursor for moving, as over every native window.
 wanted_board	tooltip	movie	out	With the button of the mouse held down the movie still explains an item that the mouse goes over. A native window explains nothing until the button is let go.
+held_mail_send	state	cursor	out|over other 2	Outside the window the movie shows the hand although it still holds the text field. The native window keeps the text cursor until the button comes up.
+held_store	state	cursor	out|over other 2	Outside the window the movie shows the hand although it still holds the text field. The native window keeps the text cursor until the button comes up.
+held_mail_send	picture|change|motion	content|title|text (thumb|track|up|down)	over other \d|out|release	Pulled over a text the native window selects it and the letter scrolls along. The movie selects nothing.
+held_mail_send	picture|change|motion	receiver|title|body|content	over other \d|out|release	The movie leaves a faint rim on the fields that the mouse passed or that had the keys. The native window lights only the field that has the keys.
+held_mail_send	picture	text thumb	open|press (bar|field) \d	The movie's scroll bar counts fourteen lines although fifteen show, so its thumb is shorter. The native window counts the lines that show.
+held_store	picture|change	search|search go|body	over other \d|out	The movie's search field looks left after the button came up outside. The native one still takes letters and shows it.
+held_store	picture|change	slot \d+|body	over other \d	The list rolls with the last move of the mouse. The native window lights the part that is now under the mouse, the movie the one that was there before or none.
+held_quest_post	picture|change	panel|row \d+	over other \d|release|out	The list rolls with the last move of the mouse. The native window lights the part that is now under the mouse, the movie the one that was there before or none.
+held_lapenshard	picture|change	body|item \d+	over other \d|release|out	The native window lights the item under the mouse, as every list of items does. The movie's list has no light here.
+held_lapenshard	picture	item [13]0<=50	open|press .*|over other \d	The window stands between two pixels: the mark of an improved item is a pixel wider.
+held_lapenshard	motion	worn 0	over other \d	A faint shine that both windows have, at the limit of what the comparison sees.
+held_reward	picture	body<=55	over other \d|release|out	The native window keeps the empty slots of the last row. The movie takes them away while its list is scrolled.
+held_merge	picture	body<=62	.*	The movie cuts the words of the button off. The native window writes them whole and smaller.
+held_guild	picture	body<=55	over other 4	Held at its end, the notice stands on a whole line in the movie. The native window shows it down to its last line's edge.
+held_guild	picture	body<=50	.*	Some lines of text stand a pixel higher in the native window.
+held_transfer	picture	body<=45	.*	Some lines of text stand a pixel higher in the native window.
+held_socket	picture	item \d+<=48	.*	The window stands between two pixels: the mark of an improved item is a pixel wider.
+held_socket	picture	body<=42	.*	The window stands between two pixels: the dark ground begins a pixel higher.
+held_socket	change	item \d+	over other \d	The movie's light on an item fades a little longer.
+held_socket	motion	body	.*	A faint light that beats in both windows, at the limit of what the comparison sees.
+held_limit_break	motion	body	.*	A faint light that beats in both windows, at the limit of what the comparison sees.
+held_transfer	motion	body	.*	A faint light that beats in both windows, at the limit of what the comparison sees.
+held_system_menu	state	place	.*	The movie counts entries it hides as its height, so it opens above the middle. The native window opens in the middle.
+held_black_market	change	field 1	release|out	The text cursor blinks in the field that has the keys.

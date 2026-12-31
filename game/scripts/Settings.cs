@@ -2607,6 +2607,15 @@ public static class Settings
         set => chatWebLinks = value;
     }
 
+    /// <summary>Whether the lines an extended server translates are shown translated ([chat] receive_translations; on by default). Off
+    /// shows the original of each line in its place. The server translates what the player types either way.</summary>
+    public static bool ReceiveTranslations
+    {
+        get => receiveTranslations ??= CfgBool("chat", "receive_translations", true);
+        set => receiveTranslations = value;
+    }
+    static bool? receiveTranslations;
+
     /// <summary>How the player's own name is marked in other players' chat lines (Ms2.Ui.Hud.ChatNameMark: off, name, line;
     /// [chat] chat_name_mark; the name by default, off draws the lines as the client does).</summary>
     public static int ChatNameMark
@@ -2653,6 +2662,7 @@ public static class Settings
         chatCopy = null;
         chatLogFile = null;
         chatWebLinks = null;
+        receiveTranslations = null;
         chatNameMark = null;
     }
 
@@ -2669,6 +2679,7 @@ public static class Settings
             "chat_copy" => local.HasSectionKey("chat", "copy") ? Source.LocalCfg : Source.Player,
             "chat_log_file" => local.HasSectionKey("chat", "log_to_file") ? Source.LocalCfg : Source.Player,
             "chat_web_links" => local.HasSectionKey("chat", "web_links") ? Source.LocalCfg : Source.Player,
+            "receive_translations" => local.HasSectionKey("chat", "receive_translations") ? Source.LocalCfg : Source.Player,
             "chat_name_mark" => local.HasSectionKey("chat", "chat_name_mark") ? Source.LocalCfg : Source.Player,
             _ => throw new System.ArgumentException("no [chat] option " + key),
         };

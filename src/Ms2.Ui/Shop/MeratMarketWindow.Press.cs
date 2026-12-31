@@ -138,7 +138,11 @@ public sealed partial class MeratMarketWindow
     protected override void FigureFreed() => View.Grip.Drop();
     protected override void FigureWheeled(int steps) => View.Grip.Wheel(steps);
 
-    protected override void Taken(PlaceHit part, double x, double y) => Slide(part);
+    protected override void Taken(PlaceHit part, double x, double y)
+    {
+        if (MeratMarketView.SoundOf((MeratSpot)part.Part) is { } sound) UiSound.Play(sound);
+        Slide(part);
+    }
     protected override void Dragged(PlaceHit part, double byX, double byY) => Slide(part);
     void Slide(PlaceHit part)
     {

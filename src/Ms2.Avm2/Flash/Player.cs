@@ -100,6 +100,8 @@ namespace Ms2.Avm2.Flash
         /// <see cref="ModifierKeys"/> where a key went elsewhere.
         /// </summary>
         public bool ShiftKeyDown, CtrlKeyDown, AltKeyDown;
+        /// <summary>The mouse of this movie is a finger now; the host sets it before each mouse event.</summary>
+        public bool ByFinger;
         public object Focus;
         /// <summary>
         /// The clipboard every movie's text fields share (the one TextClipboard state the client's loader installs,
@@ -151,22 +153,22 @@ namespace Ms2.Avm2.Flash
 
         static readonly Type[] FlashTypes = typeof(Player).Assembly.GetTypes().Where(t => t.GetCustomAttribute<AsClassAttribute>() != null).ToArray();
 
-        /// <summary>Defines every [AsClass] type of this assembly (bases first) and the Scaleform natives.</summary>
+        static readonly Dictionary<string, Runtime.Later> FlashClasses = ByName();
+        static Dictionary<string, Runtime.Later> ByName()
+        {
+            var by = new Dictionary<string, Runtime.Later>();
+            foreach (var t in FlashTypes) Runtime.Later.Add(by, Runtime.AsClassOf(t).Name, rt => rt.Bind(t));
+            return by;
+        }
+        static int installed;
+
+        /// <summary>Gives a runtime every [AsClass] type of this assembly and the Scaleform natives. Each is defined in it when it
+        /// is first asked for (a class after its base); the first runtime of the process defines them all.</summary>
         public static void InstallFlash(Runtime rt)
         {
-            // the attributes as read once per process (reading one again compiles reflection stubs, every runtime)
-            var byName = FlashTypes.ToDictionary(t => Runtime.AsClassOf(t).Name);
-            var done = new HashSet<string>();
-            void Def(string n)
-            {
-                if (done.Contains(n) || !byName.TryGetValue(n, out var t)) return;
-                done.Add(n);
-                var sup = Runtime.AsClassOf(t).Super;
-                if (sup != null) Def(sup);
-                rt.Bind(t);
-            }
-            foreach (var n in byName.Keys.OrderBy(k => k)) Def(n);
-            ScaleformNatives.Install(rt);
+            rt.FlashClasses = FlashClasses;
+            if (rt.HasNatives) ScaleformNatives.Install(rt);
+            if (System.Threading.Interlocked.Exchange(ref installed, 1) == 0) rt.DefineAll();
         }
 
         /// <summary>Things Scaleform tolerates that Flash would throw on (missing frame labels ...), by count.</summary>
@@ -177,7 +179,7 @@ namespace Ms2.Avm2.Flash
         {
             RT = rt; Layout = layout;
             rt.Player = this;
-            if (rt.GetClass("flash.display.Stage") == null) InstallFlash(rt);
+            if (rt.FlashClasses == null) InstallFlash(rt);
             var st = layout["stage"] as JsonObject;
             StageW = J.D(st?["width"]) ?? 1024; StageH = J.D(st?["height"]) ?? 768;
             FrameRate = HeaderFrameRate = J.D(layout["fps"]) ?? 30;

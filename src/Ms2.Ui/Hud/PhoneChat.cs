@@ -21,7 +21,7 @@ public readonly record struct PhoneChatHit(PhoneChatPiece Part, int Index = 0)
 [Flags]
 public enum PhoneChatDirty
 {
-    None = 0, Closed = 1, Frame = 2, Tabs = 4, Log = 8, Input = 16, List = 32, Preview = 64, Feed = 128, FeedAlpha = 256, All = 511,
+    None = 0, Closed = 1, Frame = 2, Tabs = 4, Log = 8, Input = 16, List = 32, Preview = 64, Feed = 128, FeedAlpha = 256, Note = 512, All = 1023,
 }
 
 /// <summary>The list that is open over the window: one at a time.</summary>
@@ -56,6 +56,7 @@ public static class PhoneChatSizes
     public const double MenuW = 640, TargetsW = 760;
     public const double DragStart = 16;
     public const double LongPress = 0.5, FeedLife = 4, FeedFade = 0.8;
+    public const double NotePad = 24, NoteLife = 6, NoteLetter = 0.05;
 }
 
 /// <summary>
@@ -188,6 +189,7 @@ public sealed class PhoneChat : IDrawnWindow
         page.Log.Lay = null;
         if (Shown == page)
         {
+            CloseNote();
             CloseList();
             Shown = null;
             if (pages.Length > 0) Show(pages[Math.Max(0, at - 1)]);
@@ -221,6 +223,7 @@ public sealed class PhoneChat : IDrawnWindow
     public void Close()
     {
         if (!IsOpen) return;
+        CloseNote();
         CloseList();
         foreach (var p in pages) p.Field?.Focus(false);
         Shown?.CloseEmoticonPreview();
@@ -236,6 +239,7 @@ public sealed class PhoneChat : IDrawnWindow
     public void Show(PhoneChatPage page)
     {
         if (page == null || page == Shown || Array.IndexOf(pages, page) < 0) return;
+        CloseNote();
         CloseList();
         Shown?.Field?.Focus(false);
         Shown = page;
@@ -360,6 +364,7 @@ public sealed class PhoneChat : IDrawnWindow
         MeasureTabs();
         KeepTabInSight();
         PlaceList();
+        PlaceNote();
         Mark(PhoneChatDirty.All);
         Resized?.Invoke();
     }
@@ -389,6 +394,46 @@ public sealed class PhoneChat : IDrawnWindow
     public ChatRect EmotionRect { get; private set; }
     public ChatRect PreviewRect { get; private set; }
     public ChatRect ListRect { get; private set; }
+
+    // ---- a note over the log
+
+    /// <summary>What a tapped link has to say, laid out as a line of the log is; null when there is none.</summary>
+    public ILaidText Note { get; private set; }
+    public ChatRect NoteRect { get; private set; }
+    string noteHtml;
+    double noteLeft, noteFrom;
+
+    /// <summary>Shows a text over the log for some seconds, a long one for longer, at the end of the log that is away from the finger.
+    /// The next press takes it away.</summary>
+    public void ShowNote(string html)
+    {
+        CloseNote();
+        if (!IsOpen || string.IsNullOrEmpty(html)) return;
+        (noteHtml, noteFrom) = (html, pressY);
+        PlaceNote();
+        if (Note == null) { noteHtml = null; return; }
+        noteLeft = PhoneChatSizes.NoteLife + PhoneChatSizes.NoteLetter * Note.Text.Length;
+        Changed?.Invoke();
+    }
+
+    public void CloseNote()
+    {
+        if (noteHtml == null) return;
+        (noteHtml, Note, NoteRect) = (null, null, default);
+        Mark(PhoneChatDirty.Note);
+    }
+
+    /// <summary>The note again at the log's size: the window moved or the texts' size changed.</summary>
+    public void PlaceNote()
+    {
+        if (noteHtml == null || lay == null) return;
+        Note = lay(noteHtml);
+        double pad = PhoneChatSizes.NotePad * Places.Scale, bottom = PanelRect.Bottom;
+        double tall = Math.Min(Note.Advance + 2 * pad, bottom - WindowRect.Y);
+        bool under = noteFrom < LogRect.Y + LogRect.H / 2 || tall > PanelRect.H;      // one that is taller than the log covers the tabs too
+        NoteRect = new(PanelRect.X, under ? bottom - tall : PanelRect.Y, PanelRect.W, tall);
+        Mark(PhoneChatDirty.Note);
+    }
 
     void Layout()
     {
@@ -758,7 +803,7 @@ public sealed class PhoneChat : IDrawnWindow
 
     public bool Pressing => pressed.Part != PhoneChatPiece.None;
     /// <summary>Time matters: a finger is held, lines fade, or a group chat's window has to follow its tab.</summary>
-    public bool Counting => settleLater || membersLater || Pressing && !moved && !handled && pressed.Part is PhoneChatPiece.Tab or PhoneChatPiece.Log || feedText[^1] != null
+    public bool Counting => settleLater || membersLater || Pressing && !moved && !handled && pressed.Part is PhoneChatPiece.Tab or PhoneChatPiece.Log || feedText[^1] != null || Note != null
         || Shown?.Field?.Dragging == true;
 
     /// <summary>What became of the last press, for a test's message.</summary>
@@ -794,6 +839,12 @@ public sealed class PhoneChat : IDrawnWindow
     {
         var h = HitTest(x, y);
         (pressX, pressY, lastX, lastY, held, moved, handled) = (x, y, x, y, 0, false, false);
+        if (Note != null)
+        {
+            // a finger on the note only takes it away; what it covers is not meant
+            if (NoteRect.Has(x, y)) h = new(PhoneChatPiece.Panel);
+            CloseNote();
+        }
         if (List != PhoneChatList.None && h.Part is not (PhoneChatPiece.Row or PhoneChatPiece.List))
         {
             // beside an open list a finger closes it and does no more, unless it goes to a tab or starts to type
@@ -929,6 +980,7 @@ public sealed class PhoneChat : IDrawnWindow
             handled = true;
             Held(pressed, pressX, pressY);
         }
+        if (Note != null && (noteLeft -= dt) <= 0) CloseNote();
         if (feedText[^1] == null) return;
         for (int i = 0; i < FeedLines; i++)
         {

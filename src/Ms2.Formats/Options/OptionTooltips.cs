@@ -111,6 +111,7 @@ public static class OptionTooltips
         ["chat_copy"] = "Right-click a chat line or a name to copy it.\n\n<FONT color='#FFD200' >Default: Off.</FONT>",
         ["chat_log_file"] = "Writes your chat to a text file on disk.\n\n<FONT color='#FFD200' >Default: Off.</FONT>",
         ["chat_web_links"] = "Web addresses in chat can be clicked. A box shows the address and asks before your browser opens.\n\n<FONT color='#FFD200' >Default: On.</FONT>",
+        ["receive_translations"] = "Lines of other players come translated by the server; hover or tap a line to see the original. Off shows the original in its place. The server translates what you type, whatever this says. Shown only on a server that translates.\n\n<FONT color='#FFD200' >Default: On.</FONT>",
         ["chat_name_mark"] = "Shows your name, or the whole line, in orange when another player writes your name in chat.\n\n<FONT color='#FFD200' >Default: Name. The original had no mark.</FONT>",
         ["alert_flash"] = "Flashes the taskbar when something needs you while the game is in the background.\n\n<FONT color='#FFD200' >Default: Off.</FONT>",
         ["alert_desktop"] = "Shows a desktop notification when something needs you while the game is in the background.\n\n<FONT color='#FFD200' >Default: Off.</FONT>",

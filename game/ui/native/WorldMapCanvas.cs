@@ -341,7 +341,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
     /// <summary>Whether a name of the list is written smaller, as it has no room.</summary>
     internal bool LineIsLong(int row) =>
         (uint)row < (uint)win.Rows.Count && win.Rows[row] is { Line: not (MapLine.Fishing or MapLine.Heading) } line && pics.Get(Row).Texts is { Count: > 0 } texts &&
-        TextWidth(texts[0], assets.Str(line.Text)) > RoomOf(texts[0], line);
+        TextWidth(texts[0], assets.Str(line.Plain)) > RoomOf(texts[0], line);
 
     void DrawRow(Part p)
     {
@@ -362,7 +362,8 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
                 return;
         }
         float room = RoomOf(t, row);
-        if (Ms2.Quest.FieldMissions.SaysLocked(row.Text)) { DrawRich(p.Layer, t, row.Text, at, shrinks: true); return; }
+        // a row with markup (a locked goal, a boss's spawn time) is drawn through the markup reader, as the movie's html field does
+        if (row.HasMarkup) { DrawRich(p.Layer, t with { Rect = new Rect2(t.Rect.Position, new Vector2(room + 4, t.Rect.Size.Y)) }, row.Text, row.Line == MapLine.Title ? at + Vector2.Down : at, shrinks: true); return; }
         DrawFitted(p.Layer, t with { Rect = new Rect2(t.Rect.Position, new Vector2(room + 4, t.Rect.Size.Y)) }, assets.Str(row.Text), row.Line == MapLine.Title ? at + Vector2.Down : at);
     }
 

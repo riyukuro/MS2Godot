@@ -61,6 +61,7 @@ public sealed partial class MeratMarketCanvas
         if (r.Banner) RowIcon(v, new Rect2(at, At(MeratMarketWindow.CardWidth, MeratMarketWindow.CardHeight)), r.Ground);
         var l = RowLayer(v);
         if (!r.Banner && r.Ground.Length > 0 && pics.Has(BoardOf(r))) DrawPicture(l, pics.Get(BoardOf(r)), at);
+        if (home && !r.Banner && !(r.Ground.Length > 0 && pics.Has(BoardOf(r)))) DrawBare(v, l, r, at);
         if (home) DrawHomeTexts(l, r, at); else DrawSetTexts(l, r, at);
         if (r.PcBang && pics.Has(Cafe)) DrawPicture(l, Only(pics, card, "m_pcBang"), at);
         if (r.Extra.Length > 0) DrawPicture(l, Only(pics, card, "m_extraButtonBg"), at);
@@ -74,6 +75,17 @@ public sealed partial class MeratMarketCanvas
             DrawPrices(v.Over, BigPrice, r, at + At(340, 232), !view.CanBuy(r));
             if (r.TwoPrices) DrawPrices(v.Over, BigPrice, r, at + At(340 - MeratMarketWindow.SecondPrice, 232), !view.CanBuy(r), true);
         }
+    }
+
+    /// <summary>An offer whose picture is no banner and brings no board: the card shows its thing and name, as the page of a phone does.</summary>
+    void DrawBare(RowView v, DrawLayer l, MarketRow r, Vector2 at)
+    {
+        const double Side = 130;
+        if (r.Icon.Length > 0) RowIcon(v, new Rect2(at + At((MeratMarketWindow.CardWidth - Side) / 2, 28), At(Side, Side)), r.Icon);
+        if (view.NameOf(r) is not { Length: > 0 } name) return;
+        var t = Text(HomeCard + "/m_content", "m_desc");
+        t = t with { Rect = new Rect2(At(40, 168), At(MeratMarketWindow.CardWidth - 80, t.Rect.Size.Y)) };
+        DrawLaid(l, t, LayOut(t, name), at, shrink: true, align: HorizontalAlignment.Center);
     }
 
     void DrawHomeTexts(DrawLayer l, MarketRow r, Vector2 at)

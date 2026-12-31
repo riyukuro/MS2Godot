@@ -157,14 +157,17 @@ public sealed partial class QuestPostWindow : IDrawnWindow, IQuestPostWindow
 
     void Look(QuestPostHit hover, QuestPostHit pressed)
     {
+        hover = Lights.Of(hover, pressed, default);
         if (hover == Hover && pressed == Pressed) return;
         (Hover, Pressed) = (hover, pressed);
         Mark(false);
     }
 
+    public LitParts Lights { get; set; }
+
     public void MouseMove(double x, double y)
     {
-        if (Scroll.Dragging) { Scroll.Drag(y); return; }
+        if (Scroll.Dragging) Scroll.Drag(y);       // the rest lights up under it all the same
         Look(HitTest(x, y), Pressed);
     }
 

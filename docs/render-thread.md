@@ -689,7 +689,8 @@ follows. `RendererSettings.SetDisplayColours` is the only door to it, and an eng
 | Brightness, contrast or a colour correction of the environment | an 8-bit scene, a copy and the one pass that does it |
 | FXAA, a 3D scale without FSR | the 16-bit buffer, as before: these filters mixed linear light |
 | HDR output, path tracing | the 16-bit buffer, as before |
-| Character windows, portraits, the views of glow, shimmer and outlines | the 16-bit buffer, as before |
+| Character windows, portraits, pets, mounts, cubes, the design preview | as the world, into a texture of 8 bits (see below) |
+| The logo cube of the start page, the views of glow, shimmer and outlines | the 16-bit buffer, as before |
 
 The engine chooses by itself when an option changes in play (`RenderSceneBuffersRD::configure`). An effect that writes the colour
 buffer tells the two apart by the format of the texture (`Ms2Bloom`); a shader of the background by `ms2_display_colours`.
@@ -733,6 +734,14 @@ The bloom then starts from a scene rounded to 8 bits, as the client's does. In m
 levels, by more than 2 in 0.2 % of it. An even, bright area that lies just at the threshold of the bright pass can fall on the other
 side of it: a pale cloud of field 02000010 lost 9 levels of its green (1.5 % of that view by more than 2). Dark parts moved by 2
 levels at most, and nothing over white is lost, because the bright pass and the final mix cut the scene at white before too.
+
+The character views of the windows (the paper doll, the portrait, the pet, the mount, the cubes, the design preview) are in display
+colours too: `RendererSettings.SetViewDisplayColours` after the view's viewport is added, which `RefuseDisplayColours` takes back for a
+view that falls back to its environment's conversion. Their pictures are the same as in the float buffer (the 33 pictures of the
+preview window light check without an animation in them differ by 1 of 255 at most; the others differ by as much between two runs).
+The card's time for the 12 view states of the check, 300 pixels each, on the 3060: 1.02 ms in the float buffer, 0.74 ms in display
+colours (medians of 3 and 4 runs, `PREVIEW_GPU=1`). The logo cube of the start page stays in the float buffer: its unshaded
+material is in linear light and comes out darker in an 8-bit buffer (its mean difference from the painted cube went from 2.5 to 13).
 
 The 3060 needs a second program that keeps it busy to hold its clock, and that program shows up in the times: slices of 0.25 ms in
 single passes on Vulkan, in every pass on Direct3D 12, the empty ones too. Compare pass by pass, never the sums on Direct3D 12. The

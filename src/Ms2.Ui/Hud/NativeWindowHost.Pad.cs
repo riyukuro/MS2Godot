@@ -112,7 +112,7 @@ public abstract partial class NativeWindowHost : IPadWindow
     (int Kind, int Index) IPadWindow.FirstPlace => PadFirst;
 
     (double X, double Y, double Width, double Height) IPadWindow.MarkOf(in PadPart place) => PadMark(place);
-    void IPadWindow.FocusOn(in PadPart place) { padOn = true; PadLight(place); }
+    void IPadWindow.FocusOn(in PadPart place) { padOn = true; LightsUp(LitParts.All); PadLight(place); }
     void IPadWindow.FocusGone()
     {
         if (!padOn) return;

@@ -519,6 +519,16 @@ public partial class PartySearchWindowTests
     }
 
     [Test, GameData]
+    public void TheTitleIsATextFieldForTheMouseUntilItIsListed([Values] bool listed)
+    {
+        var f = new Finder();
+        if (listed) f.Book.Apply(new PartyRecruitRegistered(new PartyRecruit { Id = 900, PartyId = 1, Title = "mine", MaxMembers = 6, LeaderCharacterId = Me, LeaderName = "Mine" }));
+        f.OpenRegister();
+        uint Over(RegisterSpot spot) { var b = PartyRegisterWindow.Box(spot); return HostCursor.Over(f.RegisterStage, b.X + b.Width / 2, b.Y + b.Height / 2); }
+        Assert.That((Over(RegisterSpot.Title), Over(RegisterSpot.Do)), Is.EqualTo((listed ? CursorDelegate.Hand : CursorDelegate.Text, CursorDelegate.Hand)));
+    }
+
+    [Test, GameData]
     public void WhatIsWrittenStaysWhenTheRegisterWindowBecomesAnotherOne()
     {
         var f = new Finder().OpenRegister();

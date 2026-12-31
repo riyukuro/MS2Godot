@@ -102,6 +102,18 @@ public class GuildDialogTests
         Assert.That(Rt.ToInt32(kept.Host.Get(kept.Host.Child("m_category"), "selectedIndex")), Is.EqualTo(0), "an unreadable value keeps the ctor's 0");
     }
 
+    /// <summary>The order by the last time in the game is one of the native window's: saved there, the movie's dropdown stands on its first row.</summary>
+    [Test]
+    [GameData]
+    public void TheMoviesSortHasNoRowForTheLastTimeInTheGame()
+    {
+        var folder = new MemoryFolder();
+        folder.Files["GuildDialog.xml"] = $"<GuildDialog><History lastMemberSortindex=\"{(int)GuildSort.Seen}\"/></GuildDialog>";
+        var c = Load(InGuild(), folder: folder);
+        c.OpenCategoryPage("Member");
+        Assert.That(Rt.ToInt32(c.Host.Get(c.Host.Child("m_sortDropdown", c.MemberPage), "selectedIndex")), Is.Zero);
+    }
+
     /// <summary>The file replaced while the dialog is up (a settings import): the close keeps the imported tab and sort, a pick made
     /// after the import is saved.</summary>
     [Test]
