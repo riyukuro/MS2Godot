@@ -135,7 +135,7 @@ Server to client:
 
 | Kind | Fields | Meaning |
 |---|---|---|
-| 0 Offer | u8 format (1), body | Once at the end of each field-server entry. The body is `{ "entries": [ { "id", "title" } ] }`, up to 8: what the game menu shows. May be sent again when the list changes. |
+| 0 Offer | u8 format (1), body | Once at the end of each field-server entry. The body is `{ "entries": [ { "id", "title" } ] }`, up to 8: what the game menu shows, first at the top of the list of its adventure button (a press on the button itself still opens what it always did). May be sent again when the list changes. |
 | 1 Open | u32 window, u32 revision, u8 cause, u32 act, body | A window, or the same window anew. The number is the server's choice, not 0, and not used twice on a connection. |
 | 2 Change | u32 window, u32 revision, body | Some values of it. The revision is the last one plus 1. |
 | 3 Close | u32 window | |

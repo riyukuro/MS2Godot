@@ -393,8 +393,9 @@ public sealed class GameMenuTable
     const string ContentsGroup = "ContentsGroup", PadContentsGroup = "GamePad_ContentsGroup";
     int serverEntries;
 
-    /// <summary>Ours: the entries the connected server brings, by their captions, at the end of the contents group of the field's menu and
-    /// of the pad's, in the place of those of before. False when there were none and there are none.</summary>
+    /// <summary>Ours: the entries the connected server brings, by their captions, at the start of the contents group of the field's menu and
+    /// of the pad's, in the place of those of before: the last child is the row next to the button and what a press on the button itself
+    /// runs, so that one stays the game's. False when there were none and there are none.</summary>
     public bool SetServerEntries(IReadOnlyList<string> captions)
     {
         if (serverEntries == 0 && captions.Count == 0) return false;
@@ -414,7 +415,7 @@ public sealed class GameMenuTable
             foreach (var top in sets[set]) top.Children.RemoveAll(static c => c.Id >= ServerEntryId && c.Id < ServerEntryId + ServerEntriesMost);
             int group = IdOf(set == SetGame ? ContentsGroup : PadContentsGroup);
             var into = FindTopItem(group, set) ?? sets[set].FindLast(static t => t.Children.Count > 0);
-            for (int i = 0; into != null && i < captions.Count; i++) into.Children.Add(new GameMenuItem { Id = ServerEntryId + i });
+            for (int i = 0; into != null && i < captions.Count; i++) into.Children.Insert(i, new GameMenuItem { Id = ServerEntryId + i });
         }
         return true;
     }
