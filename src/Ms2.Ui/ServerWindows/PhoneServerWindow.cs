@@ -39,6 +39,8 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
             foreach (string line in text.Split('\n'))
             {
                 if (line.Length == 0) all.Add([]);
+                // a box as wide as its line holds it: the breaker adds up the words, which can come to some pixels more
+                else if (Width(line, ink) <= key.Item3) all.Add([new PhoneRun(line, Color(ink))]);
                 else all.AddRange(kit.Wrap([new PhoneRun(line, Color(ink))], Size(ink), key.Item3));
             }
             return lines[key] = [.. all];

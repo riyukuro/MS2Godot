@@ -28,7 +28,7 @@ public class ServerWindowTests
         public ServerWindowView View => C.Native;
         public ServerWindowColumn Column => Pc != null ? Pc.Column : ((PhoneServerWindow) Hand.Page).Column;
 
-        public Rig(bool phone, string json, PhoneScreen? screen = null, double text = 1, Func<IReadOnlyList<int>, Task> prefetch = null)
+        public Rig(bool phone, string json, PhoneScreen? screen = null, double text = 1, Func<IReadOnlyList<int>, Task> prefetch = null, IPhoneInk letters = null)
         {
             State = new(Sent.Add, () => "en", () => Now) { Covered = () => false, Engaged = () => false };
             State.Connected(ExtensionSet.Of(ServerExtension.ServerWindows));
@@ -494,6 +494,32 @@ public class ServerWindowTests
         double row = Begin("A");
         Assert.That(row, Is.GreaterThan(0));
         foreach (string of in new[] { "Before", "Ends in", "Colour", "Amount" }) Assert.That(Begin(of), Is.EqualTo(row).Within(1), of);
+    }
+
+    /// <summary>Letters as the game's: a text ends at a whole pixel, so its words one by one are wider than the text.</summary>
+    sealed class WholePixels : IPhoneInk
+    {
+        public double Cap(int size) => size * 0.7;
+        public double Drop(int size) => 0;
+        public (double Left, double Right) Ink(string text, int size) => (0, Math.Ceiling(text.Length * size * 0.53));
+        public double Shape(string icon) => icon == "none" ? 0 : 1;
+    }
+
+    /// <summary>A countdown's words have a box of just their own width, in which they stay one line at every size.</summary>
+    [Test, GameData]
+    public void TheWordsBesideAClockStayOneLine([Values(0, 1, 2)] int screen)
+    {
+        string[] words = ["New goals in", "The event ends in", "The shop closes in", "Time left", "Next round in", "To the next wave", "A V W y to A V W y"];
+        var broken = new List<string>();
+        for (int percent = 100; percent <= 150; percent += 2)
+        {
+            var r = new Rig(true, $$"""
+            {"title":"T","parts":[{{string.Join(',', words.Select((w, i) => $$"""{"part":"countdown","id":"c{{i}}","text":"{{w}}","seconds":90}"""))}}]}
+            """, screens[screen], percent / 100.0, letters: new WholePixels());
+            var drawn = ((PhoneServerWindow) r.Hand.Page).Main.List.Parts.SelectMany(p => p.Texts).Select(t => t.Text).ToList();
+            broken.AddRange(words.Where(w => !drawn.Contains(w)).Select(w => $"{percent} %: {w}"));
+        }
+        Assert.That(broken, Is.Empty);
     }
 
     /// <summary>A column that does not scroll has as much room right of it as left; one that does leaves room for the bar, and keeps it.</summary>
