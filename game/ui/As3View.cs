@@ -1104,12 +1104,12 @@ public partial class As3View : Node2D
 
     static readonly Dictionary<string, Material> blends = new();
 
-    /// <summary>Flash blend modes the movies use, as canvas blend modes (add and screen both add light; multiply darkens, <see cref="MultiplyBlend"/>).</summary>
+    /// <summary>Flash blend modes the movies use, as canvas blend modes (add adds light; multiply darkens, <see cref="MultiplyBlend"/>; screen is ordinary blending in the client, HAL::applyBlendMode @0x142736ac0).</summary>
     static Material BlendFor(string mode)
     {
         int index = mode switch
         {
-            "add" or "screen" or "lighten" => 1,
+            "add" or "lighten" => 1,
             "multiply" or "darken" => 2,
             "subtract" => 3,
             _ => 0,
