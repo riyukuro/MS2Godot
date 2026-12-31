@@ -46,6 +46,24 @@ public sealed partial class DamageCountCanvas : PlacedCanvas
         Only(p, CheckBox, TextField);
     }
 
+    // ---- one letter size for the page of the columns
+
+    const double TickX = 29, ChosenTextWidth = DamageCountWindow.ChosenWidth - 2 * DamageCountWindow.ArrowSize - 16;
+    readonly Dictionary<PaintStyle, PaintStyle> evened = new();     // by the grown style: a new text size or language makes new ones
+
+    /// <summary>The names on the page of the columns grow alike with the text size, as far as the longest has room: each for itself, a short
+    /// name would stand large beside a long one that stayed small.</summary>
+    protected override PaintStyle StyleOf(PictureText t)
+    {
+        var s = base.StyleOf(t);
+        if (!view.OnColumns || s.Grown <= 1 || s.Wrap || t.Rect.Size.X > DamageCountWindow.FigureWidth) return s;     // the foot stays as on the other page
+        if (evened.TryGetValue(s, out var even)) return even;
+        float widest = 0, room = (float)Math.Min(ChosenTextWidth, DamageCountWindow.FigureWidth - TickX - 1) - 4;
+        foreach (var figure in view.Figures) widest = Math.Max(widest, text.WholeWidth(s, view.NameOf(figure), t.Scale.Y));
+        if (evened.Count > 32) evened.Clear();
+        return evened[s] = widest <= room ? s : t.Style.Sized(Math.Max(1, s.Grown * room / widest));
+    }
+
     /// <summary>A text in the letters of a check box, at a place of this window.</summary>
     PictureText In(double x, double y, double w, double h) => Field(CheckBox, TextField) with { Rect = Box(x, y, w, h) };
     void Say(DrawLayer l, string s, double x, double y, double w, double h, Color? color = null) => One(l, In(x, y, w, h), s, Vector2.Zero, 0, color);
@@ -78,7 +96,7 @@ public sealed partial class DamageCountCanvas : PlacedCanvas
             {
                 double y = DamageCountWindow.ChosenY + i * DamageCountWindow.ChosenStep;
                 Fill(texts, DamageCountWindow.ChosenX, y + 2, DamageCountWindow.ChosenWidth, DamageCountWindow.ChosenStep - 4, head);
-                Say(texts, view.NameOf(view.Side.Columns[i]), DamageCountWindow.ChosenX + 6, y + 7, DamageCountWindow.ChosenWidth - 2 * DamageCountWindow.ArrowSize - 16, 20);
+                Say(texts, view.NameOf(view.Side.Columns[i]), DamageCountWindow.ChosenX + 6, y + 7, ChosenTextWidth, 20);
             }
             return;
         }
@@ -119,7 +137,8 @@ public sealed partial class DamageCountCanvas : PlacedCanvas
         }
 
         static Face Dot(in Place p, string label, bool on) => new(Radio, label) { Selected = on, Room = Box(25, 1, p.Width - 26, 22) };
-        static Face Tick(in Place p, string label, bool on) => new(CheckBox, label) { Selected = on, Room = Box(29, 1, p.Width - 30, 26), Off = At(0, 4) };
+        // larger letters stand halfway down their field, the movie's at its top: both at the middle of the tick
+        Face Tick(in Place p, string label, bool on) => new(CheckBox, label) { Selected = on, Room = Box(TickX, LargeText ? -3 : 1, p.Width - TickX - 1, 26), Off = At(0, 4) };
     }
 
     protected override void DrawRow(int list, int row, RowView v)
