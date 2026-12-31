@@ -606,9 +606,10 @@ the lock the release takes.
 A texture made on a loading thread goes to the graphics card by one of several transfer workers, and each layer of an array
 picks a worker of its own. The engine remembered only the last operation of a texture. When the array was used or freed, it
 waited for that one worker; the image barriers of the others were recorded later, some of them after the image was gone. Mesa's
-Radeon driver reads the image there and ends with SIGSEGV. The driver of an NVIDIA card went on, but the validation layer
-reports the destroyed image. It needs an array whose layers went to more than one worker, so it comes with several loading
-threads at once: in the game, when a monster or another new model appears.
+Radeon driver reads the image there and ends with SIGSEGV. NVIDIA's driver often goes on, and the validation layer then reports
+the destroyed image, but in the game it ends with SIGSEGV at the same place too. It needs an array whose layers went to more than
+one worker, so it comes with several loading threads at once: in the game, in the first seconds on a map, or when a monster or
+another new model appears.
 
 The fix: a texture keeps the last operation of every worker its layers went to, and all of them are waited for. That is 16 bytes a
 texture and one small allocation for a texture that used more than one worker; there is no new lock and nothing per draw.
@@ -618,8 +619,9 @@ thread could use or free the texture without them. The barriers are handed over 
 put into that moment.
 
 Repro: `engine/repro/arraylayers` makes and lets go arrays of 30 layers on two threads while four others upload plain textures, for
-10 s under the validation layer (`validation_errors` in the output of `run.sh`). It is run by hand: on an NVIDIA card it counts
-without a crash, on a Radeon the unpatched engine crashes, and Mesa's software Vulkan is too slow to show it each time.
+10 s under the validation layer (`validation_errors` in the output of `run.sh`). It is run by hand: on an NVIDIA card this scene
+counts errors without a crash, on a Radeon the unpatched engine crashes, and Mesa's software Vulkan is too slow to show it each
+time.
 
 ### Results
 
