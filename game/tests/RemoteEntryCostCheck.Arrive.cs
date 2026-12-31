@@ -18,7 +18,7 @@ namespace Ms2Godot.Tests;
 /// of a session, the first of the other gender, 1, 10 and 30 players and the same again, changed gear on others and on the
 /// own body, mounts called in view, npcs and bosses. A line per step: the longest frames of the main thread and of the render
 /// thread by their own processor time (a wait for a core or for the screen is not in it), what the main thread's was made of,
-/// the longest wall time, and how long until all was shown. Fails when the main thread reads a model or an item's rows or decodes a texture itself. MS2_READY_ROUNDS=n repeats the crowds with new gear (3).
+/// the longest wall time, and how long until all was shown. Fails when the main thread reads a model, an item's rows, a sequence or a face's emotions or decodes a texture itself. MS2_READY_ROUNDS=n repeats the crowds with new gear (3).
 /// </summary>
 public partial class RemoteEntryCostCheck
 {
@@ -38,10 +38,10 @@ public partial class RemoteEntryCostCheck
 
     readonly record struct Row(double Main, double Render, double Wall, double Pause, double Jit, string Parts);
 
-    /// <summary>What the main thread read itself so far: models, item tables, item data, textures, sequences.</summary>
+    /// <summary>What the main thread read itself so far: models, item tables, item data, textures, sequences, faces' emotion groups.</summary>
     int[] MainReads() =>
     [
-        EquipApplier.GearMainReads + NpcLayer.MainThreadModelReads, EquipApplier.TableMainReads, EquipApplier.ItemDataMainReads, mb.Decodes, RemotePoses.ClipsReadOnMain + WornClips.MainReads,
+        EquipApplier.GearMainReads + NpcLayer.MainThreadModelReads, EquipApplier.TableMainReads, EquipApplier.ItemDataMainReads, mb.Decodes, RemotePoses.ClipsReadOnMain + WornClips.MainReads, Look.FaceTexture.GroupMainReads,
     ];
 
     /// <summary>Sends, then takes every frame until <paramref name="done"/> and <paramref name="after"/> frames more.</summary>
@@ -80,6 +80,7 @@ public partial class RemoteEntryCostCheck
         Check(doneAt >= 0, $"{name}: not done after {clock.Elapsed.TotalSeconds:0} s");
         var now = MainReads();
         Check(now[0] == reads[0] && now[1] == reads[1] && now[2] == reads[2], $"{name}: the main thread read {now[0] - reads[0]} models, {now[1] - reads[1]} item tables and the data of {now[2] - reads[2]} items (0 expected)");
+        Check(now[4] == reads[4] && now[5] == reads[5], $"{name}: the main thread read {now[4] - reads[4]} sequences and {now[5] - reads[5]} face emotion groups (0 expected)");
         Check(mb.DecodedKeys.Count == 0, $"{name}: the main thread decoded {string.Join(", ", mb.DecodedKeys)}");
         mb.DecodedKeys = null;
         var most = rows.OrderByDescending(r => r.Main).Take(3).ToList();
