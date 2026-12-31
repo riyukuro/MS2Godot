@@ -186,6 +186,7 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
         Close();
         opensOn = (1024, 768);
         Open(false);
+        Run(0.3);        // the opening moves it from below its place
         var (_, bottom) = PcHost.Entity.LocalToGlobal(0, h);
         var (right, _) = PcHost.Entity.LocalToGlobal(w, 0);
         Assert.That(right <= 1024.01 && bottom <= 768.01, Is.True, $"opened on a small stage: to {right:F1},{bottom:F1}");
