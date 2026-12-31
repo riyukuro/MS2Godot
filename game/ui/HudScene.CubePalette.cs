@@ -272,6 +272,7 @@ public partial class HudScene
     void LackMeratAsk() => SmartPushNotices.ShowLackMeratAsk();
 
     void OnCubePaletteAdded(FurnishingStock.Stored s) => cubePalette?.OnItemAdded(s.ItemId, s.Uid, s.Look?.Uid ?? 0);
+
     /// <summary>The undo (1) or redo (-1) key of the build mode, by the key table; 0 for any other key.</summary>
     int BuildStepOfKey(InputEventKey k)
     {
