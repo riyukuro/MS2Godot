@@ -27,6 +27,23 @@ static class Builtins
         return ot;
     }
 
+    /// <summary>The classes few windows use: each is defined in a runtime when it is first asked for.</summary>
+    internal static readonly Dictionary<string, Runtime.Later> Later = MakeLater();
+
+    static Dictionary<string, Runtime.Later> MakeLater()
+    {
+        var l = new Dictionary<string, Runtime.Later>();
+        Runtime.Later.Add(l, "Math", InstallMath);
+        Runtime.Later.Add(l, "RegExp", InstallRegExp);
+        Runtime.Later.Add(l, "Date", InstallDate);
+        foreach (var n in new[] { "TypeError", "ReferenceError", "ArgumentError", "RangeError", "SecurityError", "EvalError", "SyntaxError",
+            "URIError", "VerifyError", "DefinitionError", "UninitializedError", "flash.errors.IOError", "flash.errors.IllegalOperationError",
+            "flash.errors.EOFError", "flash.errors.MemoryError", "flash.errors.ScriptTimeoutError", "flash.errors.StackOverflowError",
+            "flash.errors.InvalidSWFError" })
+            Runtime.Later.Add(l, n, rt => rt.NewNativeClass(n, rt.ErrorClass, null, true));
+        return l;
+    }
+
     public static void Install(Runtime rt)
     {
         // bootstrap Object and Class by hand
@@ -61,10 +78,7 @@ static class Builtins
         InstallArray(rt);
         InstallString(rt);
         InstallNumbers(rt);
-        InstallMath(rt);
         InstallErrors(rt);
-        InstallRegExp(rt);
-        InstallDate(rt);
         InstallGlobals(rt);
     }
 
@@ -626,10 +640,6 @@ static class Builtins
         Runtime.Accessor(err.InstanceTraits, "errorID", s => ((AsObject)s).Slots[idB.Slot]);
         Runtime.Method(err.InstanceTraits, "getStackTrace", (s, a) => null);
         Runtime.Method(err.InstanceTraits, "toString", (s, a) => { var o = (AsObject)s; var msg = Rt.ToString(o.GetPublic("message")); return Rt.ToString(o.GetPublic("name")) + (msg.Length > 0 ? ": " + msg : ""); });
-        foreach (var n in new[] { "TypeError", "ReferenceError", "ArgumentError", "RangeError", "SecurityError", "EvalError", "SyntaxError", "URIError", "VerifyError", "DefinitionError", "UninitializedError" })
-            rt.NewNativeClass(n, err, null, true);
-        foreach (var n in new[] { "flash.errors.IOError", "flash.errors.IllegalOperationError", "flash.errors.EOFError", "flash.errors.MemoryError", "flash.errors.ScriptTimeoutError", "flash.errors.StackOverflowError", "flash.errors.InvalidSWFError" })
-            rt.NewNativeClass(n, err, null, true);
     }
 
     // ---- RegExp ----------------------------------------------------------------------------------------------

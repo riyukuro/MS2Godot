@@ -571,6 +571,9 @@
   <data name="$s_ms2godot_mail_tick_first" xml:space="preserve">
     <value>请先勾选邮件。</value>
   </data>
+  <data name="$s_ms2godot_mail_take_all" xml:space="preserve">
+    <value>领取全部邮件</value>
+  </data>
   <data name="$s_ms2godot_mail_no_ticks" xml:space="preserve">
     <value>这里没有可以勾选的邮件。</value>
   </data>
@@ -969,6 +972,21 @@
   </data>
   <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
     <value>目前还没有可领取的奖励。</value>
+  </data>
+  <data name="$s_ms2godot_achieve_claim_all" xml:space="preserve">
+    <value>全部领取</value>
+  </data>
+  <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
+    <value>最后在线</value>
+  </data>
+  <data name="$s_ms2godot_name_channel" xml:space="preserve">
+    <value>频道</value>
+  </data>
+  <data name="$s_ms2godot_beauty_find" xml:space="preserve">
+    <value>搜索造型</value>
+  </data>
+  <data name="$s_ms2godot_beauty_fight" xml:space="preserve">
+    <value>战斗表情</value>
   </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>请稍候。</value>
@@ -2420,6 +2438,12 @@
   </data>
   <data name="$s_ms2godot_opt_web_addresses_in_chat_can_be_clicked" xml:space="preserve">
     <value>聊天中的网址可以点击。打开浏览器前会显示网址并询问。</value>
+  </data>
+  <data name="$s_ms2godot_opt_receive_translations" xml:space="preserve">
+    <value>接收翻译</value>
+  </data>
+  <data name="$s_ms2godot_opt_lines_of_other_players_come_translated" xml:space="preserve">
+    <value>其他玩家的话由服务器翻译后送达；把鼠标放在该行上或点按它即可看到原文。关闭则显示原文。无论此项如何设置，服务器都会翻译你输入的内容。仅在会翻译的服务器上显示。</value>
   </data>
   <data name="$s_ms2godot_opt_default_on" xml:space="preserve">
     <value>默认：开启。</value>

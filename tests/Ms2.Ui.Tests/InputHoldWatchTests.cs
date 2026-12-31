@@ -153,4 +153,13 @@ public class InputHoldWatchTests
         }
         Assert.That(least, Is.EqualTo(0));
     }
+
+    /// <summary>The line comes in ordinary play (dead for 20 seconds, a window open that long): it must not take the stack of a warning,
+    /// whose first one costs a frame.</summary>
+    [Test]
+    public void TheGamesLineTakesNoStack()
+    {
+        var line = HudSource.File("HudScene.cs").Split('\n').Single(l => l.Contains("InputHoldWatch inputHolds"));
+        Assert.That(line, Does.Contain("GD.Print(m)").And.Not.Contain("GD.Push"));
+    }
 }

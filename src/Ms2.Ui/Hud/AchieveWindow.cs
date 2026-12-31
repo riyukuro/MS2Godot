@@ -5,7 +5,7 @@ public enum AchieveSpot
     None, Body, Bar, Close, Up, Down, Thumb, Track,
     Category, Clear, Kinds, Search, Magnifier, Cross, Filter, FilterRow,
     Claim, Expand, Mark, Reward, Color, Need, Grade, Link,
-    TickAll, Tick, Ok, Cancel,
+    TickAll, Tick, Ok, Cancel, Many,
 }
 
 /// <summary>
@@ -32,6 +32,8 @@ public sealed class AchieveWindow : PlacedWindow
     public static double BoxFoot(int kinds) => 326 + TickStep * (kinds - 8);
     /// <summary>An opened row: the ground of its details, their lines and the grades.</summary>
     public const double DetailX = 7, DetailY = 143, DetailWidth = 570, LineStep = 26, SlotSize = 61, SlotStep = 62, SlotInset = 7;
+    /// <summary>The button under the list that takes many rewards at once.</summary>
+    public const double ManyX = 667, ManyY = 713, ManyWidth = 106, ManyHeight = 42;
     public const int ClearColumns = 4, ClearPlaces = 12;
 
     /// <summary>The number of a part in a row: the row's place in the list and which one of the row.</summary>
@@ -150,6 +152,7 @@ public sealed class AchieveWindow : PlacedWindow
         Put(into, AchieveSpot.Search, 0, SearchX, SearchY, SearchWidth, SearchHeight);
         if (View.Search.Length > 0) Put(into, AchieveSpot.Cross, 0, GoX - CrossWidth - 2, GoY + 1, CrossWidth, 23);
         Put(into, AchieveSpot.Magnifier, 0, GoX, GoY, GoWidth, GoHeight);
+        if (View.ManyShown) Put(into, AchieveSpot.Many, 0, ManyX, ManyY, ManyWidth, ManyHeight, off: !View.CanMany);
         if (List.Hidden) return;
         into.Begin(0);
         for (int row = List.First; row < List.End; row++)
@@ -217,6 +220,7 @@ public sealed class AchieveWindow : PlacedWindow
             case AchieveSpot.Tick: View.Tick(View.KindRows[hit.Index]); break;
             case AchieveSpot.Ok: View.SetKinds(); break;
             case AchieveSpot.Cancel: View.CloseKinds(); break;
+            case AchieveSpot.Many: View.PickMany(); break;
         }
     }
 
@@ -246,6 +250,7 @@ public sealed class AchieveWindow : PlacedWindow
     public override string PadWord(PlaceHit hit) => (AchieveSpot)hit.Part switch
     {
         AchieveSpot.Claim => "$s_achieve_reward_accept",
+        AchieveSpot.Many => View.ManyText,
         AchieveSpot.Grade => null,
         _ => "ok",
     };

@@ -83,6 +83,7 @@ public sealed partial class RideeAvatarView : Node
                 Size = size, TransparentBg = true, OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
             };
             v.AddChild(v.view);
+            RendererSettings.SetViewDisplayColours(v.view);
             AlphaSortGuard.Attach(v.view);
             var builder = ModelBuilder.Ui(packs, nifXml);
             (v.packs, v.spec) = (packs, builder.Spec);

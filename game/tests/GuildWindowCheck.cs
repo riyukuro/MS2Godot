@@ -290,6 +290,24 @@ public partial class GuildWindowDriver : Node
         }
     }
 
+    /// <summary>The order by the last time in the game, given by a server: one more row at the end of the menu, and the list follows it.</summary>
+    async Task SeenOrder(string kind)
+    {
+        if (Window?.PartOf(new(GuildSpot.Sort, 0)) is not { } sort) return;
+        Window.Features |= GuildFeatures.Seen;
+        await Click(sort.X + 6, sort.Y + 6);
+        await Seconds(0.3);
+        await Shot($"{kind}-orders-seen");
+        Check(Window.Menu == GuildMenu.Sort && Window.SortCount == Window.Orders.Length, $"{kind}: the order menu lists every order");
+        if (Window.PartOf(new(GuildSpot.MenuRow, Window.SortCount - 1)) is { } row) await Click(row.X + 6, row.Y + 6);
+        await Seconds(0.3);
+        Check(Window.Sort == (int)GuildSort.Seen && Window.Menu == GuildMenu.None, $"{kind}: the last row chooses the order by the last time");
+        await Shot($"{kind}-ordered-seen");
+        Window.Features &= ~GuildFeatures.Seen;
+        Window.SetSort(0);
+        await Seconds(0.2);
+    }
+
     async Task Pages()
     {
         foreach (string kind in (GuildWindowCheck.Arg("--guilds") ?? "out,master,member").Split(','))
@@ -305,6 +323,7 @@ public partial class GuildWindowDriver : Node
                 await Shot($"{kind}-{page}");
                 await ClearOfRank($"{kind}-{page}");
                 await LabelsReadable($"{kind}-{page}");
+                if (page == "Member") await SeenOrder(kind);
                 if (page is not ("Join" or "House" or "Storage" or "Raid" or "ChampionShipHistroy") || kind == "member") continue;
                 await Click(GuildWindow.PageX + 175, GuildWindow.PageY + 28);
                 await Away();

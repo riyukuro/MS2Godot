@@ -89,6 +89,8 @@ public sealed class AchieveView : WindowView
     public Func<Achieve, Dictionary<string, object>> Read = static _ => new();
     public Func<int, bool> KindOn = static _ => true;
     public Func<int, bool> Claiming = static _ => false;
+    /// <summary>The controller's button over the list that takes many rewards; null in it: none.</summary>
+    public Func<AchieveMany> Many = static () => null;
     /// <summary>The tooltips: a trophy's grade, a colour a reward gives, an item; null where there is none.</summary>
     public Func<int, int, IDictionary<string, object>> GradeTip = static (_, _) => null;
     public Func<AchieveColor, IDictionary<string, object>> ColorTip = static _ => null;
@@ -162,6 +164,18 @@ public sealed class AchieveView : WindowView
     }
 
     public bool IsOpen(int row) => open.Contains(IdOf(row));
+
+    /// <summary>The button over the list: shown, with its text, and whether a press would take something.</summary>
+    public bool ManyShown => Many() != null && !OnSummary;
+    public string ManyText => Many()?.Text ?? "";
+    public bool CanMany => Many() is { } m && m.Ready();
+    public void PickMany()
+    {
+        if (CanMany) Many().Press();
+    }
+
+    /// <summary>The button came or went, or what it would take changed.</summary>
+    public void ManyChanged() => Moved(AchieveChange.Rows);
 
     /// <summary>A packet changed a trophy.</summary>
     public void RowChanged(int id)

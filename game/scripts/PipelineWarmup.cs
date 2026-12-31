@@ -139,11 +139,17 @@ public sealed partial class PipelineWarmup : Node
         tree.Root.AddChild(new PipelineWarmup(next, null, false) { settled = true, checkReady = ready });
 
     /// <summary>What a warm-up is for: the GPU, its driver, the engine build and the game's shader sources
-    /// with the list of their forms (msbuild/ShaderSources.cs, hashed at build), then the settings (<see cref="PipelineWarmupStamp.SettingsMark"/>).
+    /// with the list of their forms (msbuild/ShaderSources.cs, hashed at build), then the settings (<see cref="PipelineWarmupStamp.SettingsMark"/>):
+    /// with multisampling the character views, which have none, draw forms of their own ("views 8": into a buffer of 8 bits).
     /// A game update warms up again when it changes a shader source or a form (its pipelines are new to the cache) and not
     /// otherwise; a new engine build always does.</summary>
-    static string Key(bool tracing) => string.Join(" | ", Device, "shaders " + ShaderHash + (Ms2Bloom.NoPasses ? PipelineWarmupStamp.MobileMark : ""),
-        "msaa " + GameOptions.Current.GraphicOption.MultisamplingIndex, "pt " + (tracing ? 1 : 0));
+    static string Key(bool tracing)
+    {
+        int samples = GameOptions.Current.GraphicOption.MultisamplingIndex;
+        string views = samples > 0 && !Ms2Bloom.NoPasses ? " views 8" : "";
+        return string.Join(" | ", Device, "shaders " + ShaderHash + (Ms2Bloom.NoPasses ? PipelineWarmupStamp.MobileMark : ""),
+            "msaa " + samples + views, "pt " + (tracing ? 1 : 0));
+    }
 
     /// <summary>The build's shader source hash (the game project's Ms2ShaderSourceHash target); "unknown" without it.</summary>
     static string ShaderHash

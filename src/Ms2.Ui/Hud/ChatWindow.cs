@@ -435,7 +435,11 @@ public sealed class ChatWindow : IChatView, IDrawnWindow
         if (link.Equals(Link)) return;
         Link = link;
         Mark(ChatDirty.Link);
+        LinkHovered?.Invoke(link.Any ? LinkAt(mouseX, mouseY) : null, mouseX, mouseY);
     }
+
+    /// <summary>The mouse came onto a link of the log (its target, without "event:") or left it (null), and where it stands in the window.</summary>
+    public Action<string, double, double> LinkHovered;
 
     void SetHover(ChatHit h)
     {

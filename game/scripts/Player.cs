@@ -75,8 +75,17 @@ public partial class Player : CharacterBody3D
         battleTimer = inBattle ? durationSeconds : -1f;
         UpdateWeaponStance();
         Net.EquipApplier.SetBattleStance(Visual, inBattle);   // the equip models' stance effects (CEquipment::FUN_1411e89d0, pc.cpp:1251)
-        FaceEmotion?.SetBattle(inBattle, FaceMs);      // PC::vfunc_66: the rest face
+        FaceEmotion?.SetBattle(FaceFights, FaceMs);      // PC::vfunc_66: the rest face
     }
+
+    /// <summary>The face alone rests in the fighting pose (<paramref name="on"/>) or as the stance says; the body, the weapons and the stance stay.</summary>
+    public void FaceBattle(bool on)
+    {
+        faceBattle = on;
+        FaceEmotion?.SetBattle(FaceFights, FaceMs);
+    }
+    bool faceBattle;    // held, so a face put on or a stance that ends keeps it
+    bool FaceFights => InBattle || faceBattle;
 
     /// <summary>The client state id (gostate.h) of the current move state (<see cref="StateId(MoveState)"/>).</summary>
     public int MoveStateId => StateId(State);

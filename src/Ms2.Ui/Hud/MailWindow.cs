@@ -3,7 +3,7 @@ namespace Ms2.Ui.Hud;
 /// <summary>What the mouse can be on in the mailbox.</summary>
 public enum MailSpot
 {
-    None, Close, Write, ReadMarked, TakeMarked, DeleteMarked, PageBack, PageOn, MarkAll,
+    None, Close, Write, ReadMarked, TakeMarked, DeleteMarked, TakeAll, PageBack, PageOn, MarkAll,
     Body, DragBar, Tab, Row, Mark, Sender, Left, Paper, Link, Slot, TextUp, TextDown, TextThumb, TextTrack, Act, Remove,
 }
 
@@ -175,6 +175,7 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
         MailSpot.ReadMarked => (10, 626, 106, 42),
         MailSpot.TakeMarked => (117, 626, 106, 42),
         MailSpot.DeleteMarked => (224, 626, 106, 42),
+        MailSpot.TakeAll => (771, 626, 186, 42),        // ours, as far from the right edge as the first button is from the left one
         MailSpot.PageBack => (197, 583, 36, 36),
         MailSpot.PageOn => (259, 583, 36, 36),
         MailSpot.MarkAll => (AllX, AllY, MarkSize, MarkSize),
@@ -237,7 +238,7 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
     {
         MailSpot.PageBack or MailSpot.PageOn => MailDirty.Page,
         MailSpot.MarkAll or MailSpot.Row or MailSpot.Mark or MailSpot.Sender or MailSpot.Left => MailDirty.List,
-        >= MailSpot.Close and <= MailSpot.DeleteMarked => MailDirty.Buttons,
+        >= MailSpot.Close and <= MailSpot.TakeAll => MailDirty.Buttons,
         MailSpot.Tab => MailDirty.Tabs,
         MailSpot.Slot => MailDirty.Motion,
         >= MailSpot.TextUp and <= MailSpot.TextTrack => MailDirty.LetterPlace,
@@ -343,6 +344,7 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
     public bool Enabled(MailHit h) => h.Part switch
     {
         MailSpot.ReadMarked or MailSpot.TakeMarked or MailSpot.DeleteMarked => MarkedEnabled,
+        MailSpot.TakeAll => TakeAllEnabled,
         MailSpot.PageBack => CanGoBack,
         MailSpot.PageOn => CanGoOn,
         MailSpot.MarkAll => CanMarkAny,
@@ -394,6 +396,7 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
             case MailSpot.ReadMarked: PickReadMarked(); break;
             case MailSpot.TakeMarked: PickTakeMarked(); break;
             case MailSpot.DeleteMarked: PickDeleteMarked(); break;
+            case MailSpot.TakeAll: PickTakeAll(); break;
             case MailSpot.PageBack: PickPage(false); break;
             case MailSpot.PageOn: PickPage(true); break;
             case MailSpot.MarkAll: PickAll(); break;

@@ -96,7 +96,7 @@ public partial class MailWindowDriver
 
     void MailboxInk(Drawn d)
     {
-        var marked = new[] { MailSpot.ReadMarked, MailSpot.TakeMarked, MailSpot.DeleteMarked };
+        var marked = new[] { MailSpot.ReadMarked, MailSpot.TakeMarked, MailSpot.DeleteMarked, MailSpot.TakeAll };
         for (int i = 0; i < 2; i++) d.Label("tab " + i, (MailWindow.TabX + i * MailWindow.TabStep, MailWindow.TabY + 6, MailWindow.TabWidth, MailWindow.TabHeight - 6), 3);
         // the movie's text field keeps an edge behind the words: they stand a unit left of the button's middle there, and here
         d.Label("write", MailWindow.Box(MailSpot.Write), 7, -1);

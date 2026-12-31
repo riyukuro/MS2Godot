@@ -28,7 +28,8 @@ namespace Ms2Godot.Tests;
 ///   decoded ahead at its full length and its play takes that stream;
 /// - a field move: the dialog_close asked while the old field is freed (HudScene.SwapField: CloseClosableDialogs, then the
 ///   field scene's RemoveChild and QueueFree) keeps playing after the field is gone, and a sound between two fields plays,
-///   since the UI players live on the session's node (<see cref="UiAudio"/>; this check stands in for the flow).
+///   since the UI players live on the session's node (<see cref="UiAudio"/>; this check stands in for the flow);
+/// - a bank nothing was read from yet opens no file in the frame that binds it, and a click in that frame sounds.
 /// The option is set in memory only and put back. Needs MS2_DATA. Quits with 0 when it holds, else 1.
 /// </summary>
 public partial class UiSoundCheck : Node
@@ -217,6 +218,24 @@ public partial class UiSoundCheck : Node
         players.PredecodeHud(new[] { LongRow });
     }
 
+    /// <summary>A bank nothing was read from yet, bound as the first screens' is: none of its files is opened in the frame, and
+    /// a click in the same frame sounds.</summary>
+    void NewBank(UiAudio players)
+    {
+        var tables = FieldAudio.UiTables(PackSet.Shared(Settings.DataDir));
+        var bank = new Ms2.Audio.SoundLibrary(PackSet.ResolveDirectory(Settings.DataDir, "Sound"), GameOptions.Voice);
+        for (int i = 0; i < FieldAudio.UiPlayerCount; i++) players.Player(i).StopVoice();
+        int before = players.EventsReadInFrame;
+        players.Bind(bank, tables.Sounds, tables.Cooltimes);
+        int read = players.EventsReadInFrame - before, sounding = 0;
+        bool played = UiSound.Play(UiSound.ButtonClick);
+        players.LandPlays();
+        for (int i = 0; i < FieldAudio.UiPlayerCount; i++) if (players.Player(i) is { Playing: true }) sounding++;
+        GD.Print($"ui sound: a new bank: {read} events read in its frame, a click at once played {played}, {sounding} sounding");
+        if (read != 0) fails.Add($"a new bank: {read} events read on the main thread");
+        if (!played || sounding != 1) fails.Add("a new bank: a click before its events are read does not sound");
+    }
+
     public override void _Process(double delta)
     {
         // each play's engine playback (AudioStreamPlayer.play makes one) is freed by the audio server once it is replaced
@@ -246,6 +265,7 @@ public partial class UiSoundCheck : Node
         GD.Print($"ui sound: {LongRow} as a HUD key: kept {kept != null}, played {longPlayed} from the kept stream {tookKept}");
         if (kept == null) fails.Add($"{LongRow}: asked as a HUD key and not kept");
         if (!longPlayed || !tookKept) fails.Add($"{LongRow}: the play did not take the stream decoded ahead");
+        NewBank(UiAudio.Instance);
         foreach (var f in fails) GD.PrintErr("FAIL " + f);
         GD.Print(fails.Count == 0 ? "ui sound: PASS" : $"ui sound: FAIL ({fails.Count})");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);

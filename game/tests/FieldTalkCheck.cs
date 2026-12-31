@@ -350,6 +350,7 @@ public partial class FieldTalkDriver : Node
         Check(next.Size.Y >= 6.9f * mm, $"small: the buttons are only {next.Size.Y / mm:0.0} mm high");
         using (var all = await Shot()) Save(all, "small-phone");
         using (var alone = await Drawn(SmallDialog)) Save(alone.GetRegion(Ink(alone)), "small-phone-alone");
+        await HelpBeside("small", box);
         await Tap(SmallAt(PopupTalkSpot.Next));
         Check(c.LineIndex == 1, $"small: a tap on Next leaves it at line {c.LineIndex}");
         await Tap(SmallAt(PopupTalkSpot.End));

@@ -835,13 +835,30 @@ void main() {
         rd.ComputeListEnd();
     }
 
+    /// <summary>The effect draws one view that outlives it (a field's, the window): the wrapper of the view's buffers is kept
+    /// from frame to frame, and the engine hands the same one back while it is there. A new one each frame, disposed or not,
+    /// leaves the collector its dead weak references (the wrapper's and its class name's) to free inside a pause. Not for an
+    /// effect that views share: a freed view's buffers would live until the next callback. Set before the first frame.</summary>
+    public bool OneView;
+    RenderSceneBuffers keptBuffers;
+
+    /// <summary>Render thread: holds these buffers' wrapper and lets the one before go (another view drew with this effect).</summary>
+    void KeepBuffers(RenderSceneBuffers buffers)
+    {
+        if (ReferenceEquals(buffers, keptBuffers)) return;
+        keptBuffers?.Dispose();
+        keptBuffers = buffers;
+    }
+
     public override void _RenderCallback(int effectCallbackType, RenderData renderData)
     {
-        if (rd == null || effectCallbackType != (int)EffectCallbackTypeEnum.PostTransparent) return;
-        // disposed here, on the render thread: a wrapper left to the GC finalizer can hold the last reference to a freed
-        // viewport's buffers (the character list's capture), and their textures then fail to free off the render thread
         using var data = renderData;   // the callback's wrapper is new each frame; left alone it stays tracked until a GC
-        using var sceneBuffers = renderData.GetRenderSceneBuffers();
+        if (rd == null || effectCallbackType != (int)EffectCallbackTypeEnum.PostTransparent) return;
+        // disposed on the render thread, here or by KeepBuffers: a wrapper left to the GC finalizer can hold the last reference
+        // to a freed viewport's buffers (the character list's capture), and their textures then fail to free off the render thread
+        var sceneBuffers = renderData.GetRenderSceneBuffers();
+        using var perFrame = OneView ? null : sceneBuffers;
+        if (OneView) KeepBuffers(sceneBuffers);
         if (sceneBuffers is not RenderSceneBuffersRD buffers) return;
         var size = buffers.GetInternalSize();
         var window = buffers.GetTargetSize();   // the window; larger than size while FSR draws the world smaller
@@ -855,8 +872,8 @@ void main() {
         onDisplayColours = display;
         bool dof = Dof && size.X >= 4 && size.Y >= 4 && HasDof(display) && DofSetup(renderData);
         if (!dof && dofA.IsValid) FreeDofTargets();
-        // the outline's form for display colours: compiled behind the loading cover, not at the first outline
-        if (display && ConvertOnly) Has(Step.OutlineDisplay);
+        // the outline's form for display colours: compiled behind the loading cover, not at the first outline. A character view has no outline
+        if (display && ConvertOnly && Outline != null) Has(Step.OutlineDisplay);
         if (ConvertOnly || display && !Has(Step.BloomDisplay))
         {
             if (sceneCopy.IsValid) FreeShimmerTargets();   // HDR off: no bloom final, no shimmer (ShimmerPass is off too)
@@ -943,6 +960,7 @@ void main() {
     /// <summary>Render thread (or the predelete of an effect nobody released). Once: the callback returns while rd is null.</summary>
     void FreeRids()
     {
+        KeepBuffers(null);
         if (rd != null)
         {
             FreeTargets();

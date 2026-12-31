@@ -136,6 +136,12 @@ public sealed class PhoneChatHost : NativeWindowHost
     {
         if (page.Side == null) return;
         var (x, y) = (Player.MouseX, Player.MouseY);
+        if (browser.Names.SecondText is { } second && second.Matches(link))
+        {
+            // a tooltip's letters are too small here, and it would stand under the finger
+            Chat.ShowNote(second.Say(link));
+            return;
+        }
         if (ChatLinks.Follow(page.Side, link, x, y) is { } tip) PinTooltip(Host.ToAs(tip), x, y);
     }
 }
