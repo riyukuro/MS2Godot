@@ -112,6 +112,7 @@ public sealed partial class PipelineWarmup : Node
         if (PipelineWarmupGuard.Skipped(UserDir, key) is { } when)
         {
             GD.Print($"pipeline warm-up: skipped, an earlier one ended the game (found {when}); the pipelines compile as they are met");
+            ShaderCacheCleanup.AfterStep(); // no warm-up will run: the clean must not wait for one
             return false;
         }
         tree.Root.AddChild(new PipelineWarmup(next, key, tracing));
