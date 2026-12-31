@@ -114,6 +114,16 @@ android_lines() {
     fi
 }
 
+# the newest two versions of the players' notes, for the update banner of the clients that are out (UpdateCheck.NotesIn): in a
+# comment, which the release's page does not show. Notes that could end it are left out. About 8 KB at most, and no more than 100
+# commits above: the clients from before the Update button read ten releases at once and give up at 256 KB
+players_notes() {
+    local text
+    text=$(tr -d '\r' < "$root/docs/whats-new.txt" | awk '/^\[/ { n++ } n > 2 || /^(en: |\[)/ && size > 7000 { full = 1 } n > 0 && NF && !full { print; size += length + 1 }') || text=
+    case $text in ''|*--*|*'<'*) echo "publish.sh: no notes for the players in the release" >&2; return 0;; esac
+    printf '\n<!-- whats-new\n%s\n-->\n' "$text"
+}
+
 notes=$dist/notes.md
 {
     echo "Test build of the MS2Godot client at commit [$short](https://github.com/$repo/commit/$sha). Expect bugs."
@@ -134,8 +144,8 @@ notes=$dist/notes.md
         n=$(git -C "$root" rev-list --count --no-merges "$prev_sha..$sha")
         echo "## Changes since $prev ($n commits)"
         echo
-        git -C "$root" log --no-merges --max-count=150 --format='- %h %s' "$prev_sha..$sha"
-        [ "$n" -le 150 ] || echo "- ... and $((n - 150)) more: [full list](https://github.com/$repo/compare/$prev_sha...$sha)"
+        git -C "$root" log --no-merges --max-count=100 --format='- %h %s' "$prev_sha..$sha"
+        [ "$n" -le 100 ] || echo "- ... and $((n - 100)) more: [full list](https://github.com/$repo/compare/$prev_sha...$sha)"
     else
         echo "## Latest changes"
         echo
@@ -143,6 +153,7 @@ notes=$dist/notes.md
         echo
         git -C "$root" log --no-merges --format='- %h %s' -n 30 "$sha"
     fi
+    players_notes
 } > "$notes"
 echo "publish.sh: notes in $notes ($(wc -l < "$notes") lines)"
 

@@ -57,7 +57,7 @@ public class PinsViewTests
     }
 
     [Test]
-    public void PartsStandInRowsAndInsideTheFrame([Values(0, 1, 5, 12)] int count, [Values(0.22, 0.25, 0.375, 0.42, 0.45, 0.5, 1)] double k, [Values(1, 1.5)] double text, [Values] bool asks)
+    public void PartsStandInRowsAndInsideTheFrame([Values(0, 1, 5, 12)] int count, [Values(0.22, 0.29, 0.345, 0.375, 0.42, 0.45, 0.5, 1)] double k, [Values(1, 1.5)] double text, [Values] bool asks)
     {
         var host = With(count);
         var v = Open(host, count > 0 ? host.Pins[0] : null, null, k, text);

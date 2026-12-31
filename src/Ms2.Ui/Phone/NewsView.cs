@@ -23,7 +23,7 @@ public sealed class NewsView : SmallWindow
     public override int ReferenceHeight => TitleBar + Gap + Notes + Gap + Cell + Gap + Edge;
     /// <summary>On a desktop the notes are read like a page: about 47 % of the screen's width and 72 % of its height, 17 pixels a letter
     /// at 1920 x 1080.</summary>
-    public override DesktopSize Desktop => new(0.345, 0.29, 2620, 2270);
+    public override DesktopSize Desktop => base.Desktop with { Width = 2620, Height = 2270 };
     protected override string Title => korean ? KoreanHeading : Heading;
     protected override string FirstFocus => "ok";
     protected override int CellRows => 1;

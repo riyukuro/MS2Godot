@@ -20,6 +20,7 @@ sys.dont_write_bytecode = True
 _spec = importlib.util.spec_from_file_location("package_check", os.path.join(os.path.dirname(__file__), "package-check.py"))
 pc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(pc)
+up = pc.update_pack
 
 PE = b"MZ" + b"\0" * 62
 ELF = b"\x7fELF" + b"\0" * 60
@@ -69,6 +70,11 @@ def deps(names):
     return json.dumps({"targets": {".NETCoreApp,Version=v10.0/any": {"MS2Godot/1.0.0": lib}}}).encode()
 
 
+def listed(files, repository=None, time=5):
+    """The package's own list for {path: bytes}."""
+    return up.list_text("client-abc123456", [(n, len(b), hashlib.sha256(b).hexdigest(), False) for n, b in files.items() if n != up.LIST], repository, time).encode()
+
+
 def export(root, platform="linux", extra=None, pck_files=None, package=False):
     """Writes a minimal export of <platform> under root, plus {relative path: bytes} of extra. The deps.json names the
     .NET folder files of the base export, not those of extra."""
@@ -92,6 +98,9 @@ def export(root, platform="linux", extra=None, pck_files=None, package=False):
         files[pc.NIFXML_FILE] = REAL_NIFXML
         files[pc.NIFXML_LICENSE] = REAL_NIFXML_LICENSE
     files.update(extra or {})
+    if package:
+        files.setdefault(up.SWITCH, up.switch_pack())
+        files.setdefault(up.LIST, listed(files))
     for rel, data in files.items():
         full = os.path.join(root, rel)
         os.makedirs(os.path.dirname(full), exist_ok=True)
@@ -490,6 +499,46 @@ class PackageCheckTest(unittest.TestCase):
                 self.assertEqual(packed, b"webview" in readme)
                 self.assertIn(b"the web browser, notice and visitors book windows", readme)
                 self.assertNotRegex(readme, rb"@[A-Z]+@")
+
+    def test_the_list_names_every_file_as_it_is(self):
+        base = export(os.path.join(self.root, "good"), package=True)
+        self.assertEqual([], self.run_check(base, package=True))
+        with open(os.path.join(base, up.LIST), "rb") as f:
+            text = f.read()
+        lines = text.split(b"\n")
+        for i, (change, finding) in enumerate((
+                (text.replace(b" LICENSE.txt", b" LICENCE.txt"), "does not name LICENSE.txt"),
+                (b"\n".join(x for x in lines if not x.endswith(b" README.txt")), "does not name README.txt"),
+                (text + b"file " + b"0" * 64 + b" 1 - more.dll\n", "names more.dll, which is not in the package"),
+                (text.replace(b" 5 - LICENSE.txt", b" 6 - LICENSE.txt"), "another size or SHA-256 for LICENSE.txt"),
+                (listed({n: b"" for n in ("a",)}, "a/b", None), "without the time of its commit"),
+                (text + b"rubbish\n", "not a list of files"),
+                (text.replace(b"tag client-", b"tag engine-"), "not a list of files"))):
+            bad = self.run_check(export(os.path.join(self.root, str(i)), package=True, extra={up.LIST: change}), package=True)
+            self.assert_fails(bad, finding)
+        self.assert_fails(self.run_check(export(os.path.join(self.root, "s"), package=True, extra={up.SWITCH: b"GDPC"}), package=True), "not the pack")
+        self.assert_fails(self.run_check(export(os.path.join(self.root, "e"), extra={up.LIST: text})), "not on the allow-list")
+
+    def test_the_package_lists_itself(self):
+        here = os.path.dirname(os.path.abspath(__file__))
+        sha, made = subprocess.run(["git", "-C", here, "show", "-s", "--format=%h %ct", "--abbrev=9"], capture_output=True, text=True, check=True).stdout.split()
+        for platform in ("linux", "windows"):
+            exe = "MS2Godot.exe" if platform == "windows" else "MS2Godot.x86_64"
+            exp = os.path.join(self.root, platform)
+            os.mkdir(exp)
+            with open(os.path.join(exp, exe), "wb") as f:
+                f.write(PE if platform == "windows" else ELF)
+            for repository in ("a/b", None):
+                env = {k: v for k, v in os.environ.items() if k != "MS2_RELEASE_REPOSITORY"} | ({"MS2_RELEASE_REPOSITORY": repository} if repository else {})
+                r = subprocess.run([sys.executable, "-I", os.path.join(here, "package.py"), platform, exp, os.path.join(self.root, "out"), sha],
+                                   capture_output=True, text=True, env=env)
+                self.assertEqual(0, r.returncode, r.stderr)
+                es = {e.path: e for e in pc.entries(r.stdout.strip())}
+                text = es.pop(up.LIST).data()
+                self.assertEqual([], pc.list_findings(text, es))
+                tag, named, files, time = up.read_list(text.decode())
+                self.assertEqual((f"client-{sha}", repository, int(made)), (tag, named, time))
+                self.assertEqual(platform == "linux", files[exe][2])
 
     def test_package_needs_nifxml(self):
         root = export(self.root, package=True)
@@ -953,6 +1002,8 @@ class AndroidTest(unittest.TestCase):
                  "AndroidManifest.xml": axml({"package": pc.APK_NAME, CODE: self.VERSION[0], NAME: self.VERSION[1], **(root or {})},
                                              [("uses-sdk", {MIN_SDK: sdk}), ("application", app or {}), *[("uses-permission", {VALUE: p}) for p in sorted(permissions)]])}
         files.update(change or {})
+        if pc.APK_LIST not in files:
+            files[pc.APK_LIST] = listed({n[len("assets/"):]: files[n] for n in pc.APK_LICENCES if files[n] is not None}, "a/b") if package else None
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w") as z:
             for name, data in files.items():
@@ -1198,6 +1249,25 @@ class CopyScriptsTest(unittest.TestCase):
         r = subprocess.run([sys.executable, "-I", os.path.join(REPO, "tools", "release", "package-check.py"), "--platform", "android",
                             *[os.path.join(REPO, "tools", "android", n) for n in pc.COPY_SCRIPTS]], capture_output=True, text=True)
         self.assertEqual((0, 2), (r.returncode, r.stdout.count(" OK")), r.stdout + r.stderr)
+
+
+class SwitchPackTest(unittest.TestCase):
+    """The pack that starts an update's new version while the files of the game folder are replaced."""
+
+    def test_it_leaves_out_the_same_arguments_as_the_game(self):
+        with open(os.path.join(REPO, "src", "Ms2.Formats", "Update", "UpdateArguments.cs"), encoding="utf-8") as f:
+            game = re.search(r"Once = \[(.*?)\];", f.read())[1]
+        self.assertEqual(json.loads(f"[{game}]"), json.loads("[" + re.search(r"const ONCE := \[(.*?)\]", up.FILES["go.gd"])[1] + "]"))
+
+    def test_it_reads_the_engines_arguments_where_the_game_leaves_them(self):
+        with open(os.path.join(REPO, "src", "Ms2.Formats", "Update", "UpdatePlace.cs"), encoding="utf-8") as f:
+            name = re.search(r'Path.Combine\(Work, "([^"]+)"\), string.Join', f.read())[1]
+        self.assertIn(f'.path_join(".ms2-update/{name}")', up.FILES["go.gd"])
+
+    def test_it_tells_the_player_when_the_new_version_is_gone(self):
+        script = up.FILES["go.gd"]
+        self.assertIn("if not FileAccess.file_exists(next) or OS.create_process(next, kept) < 0:", script)
+        self.assertIn('OS.alert(LOST, "MS2Godot")', script)
 
 
 class WorkflowTest(unittest.TestCase):

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Ms2.Formats.Options;
@@ -70,7 +71,7 @@ public class UpdateCheckTests
             long t0 = new DateTimeOffset(2026, 12, 15, 20, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
             long buildTime = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
 
-            // Oversized > 256 KB body is silently ignored
+            // A body over the cap is silently ignored
             string huge = "[{\"tag_name\":\"client-fedcba987\",\"draft\":false,\"prerelease\":true,\"published_at\":\"2026-12-15T18:00:00Z\",\"html_url\":\"https://github.com/org/repo/releases/tag/client-fedcba987\",\"body\":\""
                 + new string('A', UpdateCheck.MaxResponseBytes + 4096) + "\"}]";
             var handler = new FakeHandler { Body = huge };
@@ -258,6 +259,92 @@ public class UpdateCheckTests
         Assert.That(await UpdateCheck.FetchAsync(url, client, "org/repo"), Is.EqualTo(((UpdateNotice?)null, true)));
         feed.StatusOf = page => page == 2 ? HttpStatusCode.BadGateway : null;
         Assert.That(await UpdateCheck.FetchAsync(url, client, "org/repo"), Is.EqualTo(((UpdateNotice?)null, false)));
+    }
+
+    /// <summary>A build of an older commit that is published after a newer one (GitHub's created_at is the commit's time).</summary>
+    [Test]
+    public void AnOlderCommitPublishedLaterIsNotNewer()
+    {
+        static string One(string sha, string commit, string published) => JsonSerializer.Serialize(new { tag_name = "client-" + sha, html_url = "https://github.com/o/r/releases/tag/client-" + sha, created_at = commit, published_at = published });
+        string old = One("aaaaaaaaa", "2026-12-10T00:00:00Z", "2026-12-20T00:00:00Z"), now = One("bbbbbbbbb", "2026-12-12T00:00:00Z", "2026-12-12T02:00:00Z");
+        long mine = new DateTimeOffset(2026, 12, 11, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        foreach (string feed in new[] { $"[{old},{now}]", $"[{now},{old}]" })
+            Assert.That(UpdateCheck.ParseLatestClientRelease(feed, "o/r")?.Tag, Is.EqualTo("client-bbbbbbbbb"));
+        var late = UpdateCheck.ParseLatestClientRelease($"[{old}]", "o/r")!.Value;
+        Assert.That(UpdateCheck.IsNewer(late, "1.0.0+ccccccccc", mine, "o/r"), Is.False);
+        Assert.That(UpdateCheck.IsNewer(late, "1.0.0+ccccccccc", mine - 3 * 86400, "o/r"), Is.True);
+
+        string path = Path.Combine(Path.GetTempPath(), "ms2-older-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            UpdateCheck.SaveCache(path, new UpdateCache(5, late.Tag, late.Url, late.PublishedAt, "", late.CommitUnix));
+            Assert.That(UpdateCheck.LoadCache(path)?.LatestCommitUnix, Is.EqualTo(late.CommitUnix));
+        }
+        finally { File.Delete(path); }
+    }
+
+    /// <summary>The game offers to fetch only a release that has the signed text; also when the answer comes from the day's cache.</summary>
+    [Test]
+    public void ASignedReleaseIsToldFromOneThatIsNot()
+    {
+        static string One(string assets) => $$"""[{"tag_name":"client-bbbbbbbbb","html_url":"https://github.com/o/r/releases/tag/client-bbbbbbbbb","created_at":"2026-12-12T00:00:00Z","assets":{{assets}}}]""";
+        foreach (string none in new[] { "[]", "null", "7", "[null,\"MS2Godot-update.txt\"]", """[{"name":"SHA256SUMS.txt","state":"uploaded"}]""", """[{"name":"MS2Godot-update.txt","state":"starter"}]""", """[{"name":"MS2Godot-update.txt"}]""", """[{"name":7}]""" })
+            Assert.That(UpdateCheck.ParseLatestClientRelease(One(none), "o/r"), Is.Not.Null.And.Property("Signed").False, none);
+        var signed = UpdateCheck.ParseLatestClientRelease(One("""[{"name":"SHA256SUMS.txt","state":"uploaded"},{"name":"MS2Godot-update.txt","state":"uploaded"}]"""), "o/r")!.Value;
+        Assert.That(signed.Signed, Is.True);
+
+        string path = Path.Combine(Path.GetTempPath(), "ms2-signed-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            foreach (bool yes in new[] { true, false })
+            {
+                UpdateCheck.SaveCache(path, new UpdateCache(5, signed.Tag, signed.Url, "", "", signed.CommitUnix, yes));
+                Assert.That(UpdateCheck.LoadCache(path)?.LatestSigned, Is.EqualTo(yes));
+            }
+            File.WriteAllText(path, """{"checked_unix":5,"tag":"client-bbbbbbbbb"}""");
+            Assert.That(UpdateCheck.LoadCache(path)?.LatestSigned, Is.False);
+        }
+        finally { File.Delete(path); }
+    }
+
+    /// <summary>The most a release has: 100 changes, the players' notes, seven files with GitHub's own words about each.</summary>
+    [Test]
+    public async Task APageOfTheLongestReleasesIsRead()
+    {
+        string One(int i) => JsonSerializer.Serialize(new
+        {
+            tag_name = $"client-{i:x9}", html_url = $"https://github.com/org/repo/releases/tag/client-{i:x9}", published_at = $"2026-12-{10 + i}T18:00:00Z",
+            body = new string('x', 15_000) + "\n<!-- whats-new\n" + new string('n', 7_000) + "\n-->", assets = new string('a', 13_000),
+        });
+        string page = "[" + string.Join(",", Enumerable.Range(0, UpdateCheck.ReleasesPerPage).Select(One)) + "]";
+        Assert.That(page.Length, Is.GreaterThan(340_000));
+        using var client = new HttpClient(new FakeHandler { Body = page });
+        var (latest, _) = await UpdateCheck.FetchAsync(UpdateCheck.ReleasesApiUrl("org/repo"), client, "org/repo");
+        Assert.That(latest?.Tag, Is.EqualTo("client-000000009"));
+        Assert.That(latest?.Notes, Has.Length.EqualTo(7_000));
+    }
+
+    [Test]
+    public void NotesComeHiddenInTheReleaseText()
+    {
+        const string notes = "[2026-03-01] 3 March\nen: third\nko: c";
+        Assert.That(UpdateCheck.NotesIn("Text\n\n<!-- whats-new\n" + notes + "\n-->\n"), Is.EqualTo(notes));
+        Assert.That(UpdateCheck.NotesIn("Text\r\n<!-- whats-new\r\n" + notes.Replace("\n", "\r\n") + "\r\n-->\r\n"), Is.EqualTo(notes));
+        foreach (string none in new[] { null, "", "Text", "<!-- whats-new\nno end", "<!-- whats-new\n" + new string('x', 13 * 1024) + "\n-->" })
+            Assert.That(UpdateCheck.NotesIn(none), Is.Empty);
+
+        string json = "[" + JsonSerializer.Serialize(new { tag_name = "client-abc1234", html_url = "https://github.com/o/r/releases/tag/client-abc1234", published_at = "2026-03-01T00:00:00Z",
+            body = "Text\n<!-- whats-new\n" + notes + "\n-->" }) + "]";
+        var found = UpdateCheck.ParseLatestClientRelease(json, "o/r");
+        Assert.That(found?.Notes, Is.EqualTo(notes));
+
+        string path = Path.Combine(Path.GetTempPath(), "ms2-notes-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            UpdateCheck.SaveCache(path, new UpdateCache(5, "client-abc1234", found!.Value.Url, "", notes));
+            Assert.That(UpdateCheck.LoadCache(path)?.LatestNotes, Is.EqualTo(notes));
+        }
+        finally { File.Delete(path); }
     }
 
     [Test]

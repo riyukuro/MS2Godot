@@ -13,6 +13,22 @@ public class WhatsNewTests
     static string[] Due(string seen, bool had = true) => WhatsNew.Due(Three, had, seen).Select(v => v.Id).ToArray();
 
     [Test]
+    public void NotesOfANewerReleaseAreThoseThisBuildHasNot()
+    {
+        var own = WhatsNew.Parse("[2026-03-02]\nen: Two.\nko: b\n\n[2026-02-11]\nen: One.\nko: a\n");
+        string news = "[2026-03-05]\nen: Four.\nko: d\n\n[2026-03-02]\nen: Three.\nko: c\nen: Two.\nko: b\n\n[2026-02-11]\nen: Old, reworded.\nko: a\n";
+        var ahead = WhatsNew.Ahead(news, own);
+        Assert.That(ahead.Select(v => v.Id + " " + string.Join("|", v.Notes.Select(n => n.English))), Is.EqualTo(new[] { "2026-03-05 Four.", "2026-03-02 Three." }));
+        Assert.That(WhatsNew.Ahead("nonsense", own), Is.Empty);
+        Assert.That(WhatsNew.Ahead(null, own), Is.Empty);
+        // a stranger's text: no control characters, no endless line or list
+        string bad = "[2026-03-05]\n" + string.Concat(Enumerable.Range(0, 500).Select(i => $"en: {i} \u0007{new string('x', 5000)}\nko: {i}\n"));
+        var held = WhatsNew.Ahead(bad, own);
+        Assert.That(held.Sum(v => v.Notes.Count), Is.LessThanOrEqualTo(60));
+        Assert.That(held.SelectMany(v => v.Notes).All(n => n.English.Length <= 400 && !n.English.Any(char.IsControl)), Is.True);
+    }
+
+    [Test]
     public void AStartShowsTheVersionsSinceTheLastOne()
     {
         Assert.Multiple(() =>

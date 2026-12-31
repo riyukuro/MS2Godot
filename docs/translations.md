@@ -27,9 +27,10 @@ language: a file for one is built in and never read, and the tests give a warnin
 
 ## Translating
 
-The files are made for [Weblate](https://weblate.org/), a web page for translators: it shows the English text, the note
-and the limits, and sends the translations as a pull request. A file can also be changed by hand in a pull request. Copy
-the `data` element of a key from `en.resx`, without its `comment` and `weblate-flags`, and change the `value`.
+Change the file of your language and send it as a pull request. If you do not work with git, open an issue instead, with the
+language, the English text or its key, and your translation. For a key your file lacks, copy its `data` element from
+`en.resx`, without its `comment` and `weblate-flags`, and change the `value`. The `weblate-flags` in `en.resx` are the limits
+of a text; the tests read them.
 
 - `{0}`, `{1}` stand for a number or a name. Keep every one; their order may change.
 - Keep the line breaks: as many as the English text has. They are real line breaks, not `\n`. A text with the flag
@@ -78,7 +79,7 @@ code, and each stands in the file once:
   fails when the code has a sentence without a key;
 - the status lines of the first start, `$s_ms2godot_setup_`.
 
-To change such an English text, change it in the code and in `en.resx` together. On Weblate the English file is not edited.
+To change such an English text, change it in the code and in `en.resx` together. A translation never needs a change in the English file.
 
 Keys without the `$` are common strings of the game (`stringcommon.xml`): the item name, price and refusals of the limit
 break. They are used where the data has no text for them in the player's language.

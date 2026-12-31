@@ -91,9 +91,9 @@ public static class Settings
         return !string.IsNullOrEmpty(res) && System.IO.Path.IsPathRooted(res) ? res : null;
     }
 
-    /// <summary>The folder that may hold the client's Data folder: the executable's, but not the editor's. Android has its own
+    /// <summary>The folder that may hold the client's Data folder: the one the player starts the game in, but not the editor's. Android has its own
     /// place for it (<see cref="AndroidFilesDir"/>).</summary>
-    static string DataExecutableDir() => OperatingSystem.IsAndroid() ? null : NifExecutableDir();
+    static string DataExecutableDir() => OperatingSystem.IsAndroid() ? null : Ms2.Formats.Update.UpdatePlace.GameFolderOf(NifExecutableDir());
 
     static string NifExecutableDir()
     {
@@ -2268,10 +2268,11 @@ public static class Settings
 
     // ---- [updates]: daily GitHub release check (Experimental options page) -----------------------------------------
 
-    /// <summary>Check GitHub releases at launcher/login start, at most once per day (opt-in, default off).</summary>
+    /// <summary>Check GitHub releases at launcher/login start, at most once per day. On in the builds of our releases until the player turns it
+    /// off, off in every other build.</summary>
     public static bool UpdateCheck
     {
-        get => updateCheck ??= CfgFlag("updates", "update_check", false);
+        get => updateCheck ??= CfgFlag("updates", "update_check", GameUpdate.OfARelease);
         set => updateCheck = value;
     }
     static bool? updateCheck;
