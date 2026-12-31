@@ -22,7 +22,7 @@ public static class LoadTrace
     static StreamWriter file;
     static int main;
     static Timer timer;
-    static readonly object gate = new();
+    static readonly object gate = new(), writing = new();   // the rows; the file, taken before the rows
 
     struct Row { public long At, Wall, Cpu, In, Out, Alloc; public int Thread; public string Step, Name; }
 
@@ -35,6 +35,19 @@ public static class LoadTrace
         main = Environment.CurrentManagedThreadId;
         rows = new List<Row>(1 << 16);
         timer = new Timer(static _ => Flush(), null, 1000, 1000);
+    }
+
+    /// <summary>No more rows; those since the last write are dropped.</summary>
+    internal static void Stop()
+    {
+        lock (writing)
+        {
+            timer?.Dispose();
+            lock (gate) rows = null;
+            try { file?.Dispose(); }
+            catch (IOException) { }
+            file = null;
+        }
     }
 
     /// <summary>A moment of the load, with no length. Its processor time is what the thread ran so far and its bytes in are the
@@ -76,19 +89,28 @@ public static class LoadTrace
         }
     }
 
-    static void Add(in Row r) { lock (gate) rows.Add(r); }
+    static void Add(in Row r) { lock (gate) rows?.Add(r); }
 
-    static void Flush()
+    internal static void Flush()
     {
-        Row[] take;
-        lock (gate) { take = rows.ToArray(); rows.Clear(); }
-        lock (file)
+        lock (writing)
         {
+            Row[] take;
+            lock (gate)
+            {
+                if (rows == null) return;
+                take = rows.ToArray();
+                rows.Clear();
+            }
             double us = 1e6 / Stopwatch.Frequency;
-            foreach (var r in take)
-                file.Write(string.Create(CultureInfo.InvariantCulture,
-                    $"{r.At * us:F0}\t{r.Wall * us:F0}\t{r.Cpu / 1000}\t{r.Thread}\t{(r.Thread == main ? 1 : 0)}\t{r.Step}\t{r.In}\t{r.Out}\t{r.Alloc}\t{r.Name}\n"));
-            file.Flush();
+            try
+            {
+                foreach (var r in take)
+                    file.Write(string.Create(CultureInfo.InvariantCulture,
+                        $"{r.At * us:F0}\t{r.Wall * us:F0}\t{r.Cpu / 1000}\t{r.Thread}\t{(r.Thread == main ? 1 : 0)}\t{r.Step}\t{r.In}\t{r.Out}\t{r.Alloc}\t{r.Name}\n"));
+                file.Flush();
+            }
+            catch (IOException) { Stop(); }   // a full disk: thrown on the timer's thread it would end the game
         }
     }
 
