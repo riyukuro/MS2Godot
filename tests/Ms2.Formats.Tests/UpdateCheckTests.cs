@@ -116,6 +116,8 @@ public class UpdateCheckTests
         // a source build behind the release of its number is told, one ahead of it is not
         Assert.That(UpdateCheck.IsNewer(At("version-0.826"), "0.826+000000000000", olderCommit), Is.True);
         Assert.That(UpdateCheck.IsNewer(At("version-0.826"), "0.826+999999999999", newerCommit), Is.False);
+        // the release a game was made as: its tag does not say the commit, the feed gives that commit's own time
+        Assert.That(UpdateCheck.IsNewer(At("version-0.826") with { CommitUnix = newerCommit }, "0.826+999999999999", newerCommit), Is.False);
         // the kept release by commit is older than any game with a number after it
         Assert.That(UpdateCheck.IsNewer(clientRel, "0.827+999999999999", newerCommit), Is.False);
         // a game without a known commit time goes by the number
