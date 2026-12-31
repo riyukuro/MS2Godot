@@ -76,6 +76,40 @@ public class AuthorToolTests
     }
 
     [Test]
+    public void Show_names_a_row_as_a_row_change_does()
+    {
+        using var game = Game();
+        string Shown(params string[] args) { var (code, text) = Run(["show", .. args, "--data", game.Dir]); Assert.That(code, Is.Zero, text); return text; }
+
+        string hood = Shown("string/en/itemname.xml", "--find", "hoo");
+        Assert.That(hood, Does.StartWith("string/en/itemname.xml: key[@id='2'][@feature='F']").And.Contains("<key id=\"2\" name=\"Hood\" feature=\"F\" />"));
+        Assert.That(hood, Does.Not.Contain("Cap"));
+        Assert.That(Shown("itemname", "--find", "Hat"), Does.Contain("string/de/itemname.xml: key").And.Contains("string/en/itemname.xml: key"));
+        Assert.That(Shown("Xml/string/en/itemname.xml"), Does.Contain("name=\"Cap\"").And.Contains("Hood"));
+        Assert.That(Shown("itemname"), Does.Contain("string/kr/itemname.xml").And.Not.Contains("<key"));
+        Assert.That(Shown("itemname", "--find", "Boot"), Does.Contain("no row has \"Boot\""));
+        Assert.That(Run("show", "nosuch", "--data", game.Dir).Code, Is.EqualTo(1));
+        Assert.That(Shown("Resource/Image/item"), Does.StartWith("item/icon/1.png"));
+
+        // the shown name works as it stands
+        using var a = new Author();
+        string row = hood.Split('\n')[0].Split(": ", 2)[1].Trim();
+        a.Rows($"{{`file`:`string/en/itemname.xml`,`set`:`{row}`,`to`:{{`name`:`Hood of mine`}}}}");
+        var (code, text) = Run("check", a.Folder, "--data", game.Dir);
+        Assert.That(code, Is.Zero, text);
+    }
+
+    [Test]
+    public void Show_puts_the_exact_value_first_and_says_what_it_leaves_out()
+    {
+        using var game = new SmallPack(("table/many.xml", "<ms2>" + string.Concat(Enumerable.Range(1, 90).Select(i => $"<v id=\"{i}5\" />")) + $"<v id=\"5\" text=\"{new string('a', 400)}\" /></ms2>"));
+        var (code, text) = Run("show", "table/many.xml", "--data", game.Dir, "--find", "5");
+        Assert.That(code, Is.Zero, text);
+        Assert.That(text, Does.StartWith("table/many.xml: v[@id='5']").And.Contains(new string('a', 400) + "\" />").And.Contains("warning: 71 more rows are not shown"));
+        Assert.That(Run("show", "table/many.xml", "--data", game.Dir, "--find", "5", "--all").Text, Does.Not.Contain("warning: "));
+    }
+
+    [Test]
     public void A_byte_order_mark_of_an_editor_does_no_harm()
     {
         using var game = Game();

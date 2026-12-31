@@ -179,26 +179,46 @@ sealed class RowDiff
     static string Step(Node row, Family f, int names, int nth) => row.Element
         + string.Concat(f.Names.Take(names).Select(n => row[n] is { } v ? $"[@{n}={RowPath.Quote(v)}]" : $"[not(@{n})]")) + (nth > 0 ? $"[{nth}]" : "");
 
-    // ------------------------------------------------------------------ comparing
-
-    void Rows(Node before, Node after, string parent, int depth)
+    /// <summary>The step of each row in one parent's name for it, and the rows that share a group.</summary>
+    static (Dictionary<string, Family> Families, string[] Steps, Dictionary<(string, int), List<int>> Members) Steps(Node parent)
     {
-        string At(string step) => parent == null ? step : parent + "/" + step;
         var families = new Dictionary<string, Family>();
-        foreach (var g in before.Children.GroupBy(r => r.Element)) families[g.Key] = new Family(g.ToList());
-
-        // each row of the first version: its name, and the rows that share its group
-        var steps = new string[before.Children.Count];
+        foreach (var g in parent.Children.GroupBy(r => r.Element)) families[g.Key] = new Family(g.ToList());
+        var steps = new string[parent.Children.Count];
         var members = new Dictionary<(string, int), List<int>>();
         for (int i = 0; i < steps.Length; i++)
         {
-            var row = before.Children[i];
+            var row = parent.Children[i];
             var f = families[row.Element];
             int g = f.Find(row, out int names);
             if (!members.TryGetValue((row.Element, g), out var same)) members[(row.Element, g)] = same = [];
             same.Add(i);
             steps[i] = Step(row, f, names, f.Count(g) > 1 ? same.Count : 0);
         }
+        return (families, steps, members);
+    }
+
+    /// <summary>The outermost rows that <paramref name="fits"/>, each with its name for a row change and its own text.</summary>
+    internal static IEnumerable<(string Name, Node Row)> Named(Node parent, Predicate<Node> fits, string at = null, int depth = 1)
+    {
+        if (depth > RowPath.MaxSteps || !Holds(parent, fits)) yield break;
+        var steps = Steps(parent).Steps;
+        for (int i = 0; i < steps.Length; i++)
+        {
+            string name = at == null ? steps[i] : at + "/" + steps[i];
+            if (fits(parent.Children[i])) yield return (name, parent.Children[i]);
+            else foreach (var inner in Named(parent.Children[i], fits, name, depth + 1)) yield return inner;
+        }
+    }
+
+    static bool Holds(Node parent, Predicate<Node> fits) => parent.Children.Exists(c => fits(c) || Holds(c, fits));
+
+    // ------------------------------------------------------------------ comparing
+
+    void Rows(Node before, Node after, string parent, int depth)
+    {
+        string At(string step) => parent == null ? step : parent + "/" + step;
+        var (families, steps, members) = Steps(before);
 
         // which row of the first version each row of the second one is: equal ones first, the others of a group in their order
         var from = Enumerable.Repeat(-1, after.Children.Count).ToArray();
@@ -297,7 +317,7 @@ sealed class RowDiff
         return tag.Length > 200 ? tag[..200] + "..." : tag;
     }
 
-    static string Written(Node row)
+    internal static string Written(Node row)
     {
         var s = new StringBuilder();
         Write(row);

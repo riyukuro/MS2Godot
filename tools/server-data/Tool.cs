@@ -8,11 +8,15 @@ namespace ServerData;
 static class Tool
 {
     const string Usage = """
+        server-data show <name> --data <game folder> [--find <text>] [--all]
         server-data check <folder> --data <game folder> [--all] [--nifxml <file>]
         server-data build <folder> --data <game folder> --out <folder> [--all] [--nifxml <file>]
         server-data compare <game folder> <changed folder> --out <folder> [--nifxml <file>]
 
         <game folder> is the game's Data folder. docs/server-data.md says what an author's folder holds.
+        show prints rows of the game's tables, each with the name that a row change gives it: "show string/en/npcname.xml --find Mushroom".
+        A part of a name stands for all files that have it in theirs. Without --find it lists the names, or the first rows of the one table.
+        Pictures, models and map parts are found with their archive before the name: "show Resource/Image/item/icon/132".
         Many files of a folder with the same fault take one line; --all has a line for each.
         nif.xml describes the model files; it is needed for a pack with models. Without --nifxml it is the file that
         MS2_NIFXML names, or the one beside the tool.
@@ -23,7 +27,7 @@ static class Tool
     {
         var folders = new List<string>();
         var report = new Report();
-        string data = null, output = null, nifXml = null;
+        string data = null, output = null, nifXml = null, find = null;
         for (int i = 1; i < args.Length; i++)
         {
             if (args[i] is "--data" or "--out")
@@ -36,6 +40,11 @@ static class Tool
                 if (++i == args.Length) return Wrong("--nifxml needs a file");
                 nifXml = args[i];
             }
+            else if (args[i] == "--find")
+            {
+                if (++i == args.Length || args[i].Length == 0) return Wrong("--find needs a text");
+                find = args[i];
+            }
             else if (args[i] == "--all") report.All = true;
             else if (args[i].StartsWith("--", StringComparison.Ordinal)) return Wrong($"{args[i]} is not known");
             else folders.Add(args[i]);
@@ -45,13 +54,16 @@ static class Tool
         {
             switch (args.FirstOrDefault())
             {
-                case "check" when folders.Count == 1 && data != null && output == null:
-                case "build" when folders.Count == 1 && data != null && output != null:
+                case "show" when folders.Count == 1 && data != null && output == null && nifXml == null:
+                    using (var plain = new PackSet(data)) TableRows.Show(plain, folders[0], find, report);
+                    break;
+                case "check" when find == null && folders.Count == 1 && data != null && output == null:
+                case "build" when find == null && folders.Count == 1 && data != null && output != null:
                     var pack = AuthorFolder.Read(folders[0], models, report);
                     using (var plain = new PackSet(data)) pack.Check(plain, report);
                     if (output != null && report.Errors.Count == 0) pack.Build(output, report);
                     break;
-                case "compare" when folders.Count == 2 && data == null && output != null && !report.All:
+                case "compare" when find == null && folders.Count == 2 && data == null && output != null && !report.All:
                     FolderCompare.Run(folders[0], folders[1], output, models, report);
                     break;
                 default:
