@@ -4,15 +4,15 @@ using Ms2.Ui.Phone;
 namespace Ms2.Ui.ServerWindows;
 
 /// <summary>
-/// A window a server described laid out for fingers: one column in the middle of the page, the tabs over it and the foot's buttons under
-/// it. What it shows and what a press does is <see cref="ServerWindowView"/>'s, and the places in the column are
+/// A window a server described laid out for fingers: one column, whose rows stand two by two on a wide page, the tabs over it and the
+/// foot's buttons under it. What it shows and what a press does is <see cref="ServerWindowView"/>'s, and the places in the column are
 /// <see cref="ServerWindowLayout"/>'s, as for the window with a mouse.
 /// </summary>
 public sealed class PhoneServerWindow : PhoneProgressWindow
 {
     public const int LayoutWidth = 2360;
-    /// <summary>The widest a line of text gets, and a button of the foot, in the page's own pixels.</summary>
-    const double Widest = 1700, FootButton = 560;
+    /// <summary>The widest a line of text gets, the least width of a row beside another, and a button of the foot, in the page's own pixels.</summary>
+    const double Widest = 1700, RowLeast = 1000, FootButton = 560;
     const double NormalText = 42, HeadingText = 48, SmallText = 38, GaugeText = 34;
     /// <summary>The colour of the client's own words about the window, which a server cannot write in.</summary>
     const uint OwnWords = 0x8fc8ff;
@@ -52,7 +52,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
 
     readonly PhoneArea main;
     readonly Letters letters;
-    readonly int wide;
+    int wide;       // the column's width: the page's for a window with rows that share it, else a text's
     public ServerWindowView View { get; } = new();
     public ServerWindowColumn Column { get; }
     public override WindowView Shown => View;
@@ -62,7 +62,6 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
     {
         main = AddArea("main", Inside.X, Inside.W, true);
         letters = new(kit);
-        wide = Math.Min(ContentOf(main).W, M.Text(Widest));
         Column = new(SizesOf(M), letters);
         View.Moved = Moved;
         View.Ticked = Ticked;
@@ -73,7 +72,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
     static ServerWindowSizes SizesOf(PhoneMetrics m) => new()
     {
         Gap = m.S(24), RowGap = m.S(12), Space = m.S(16), Apart = m.S(56), Pad = m.S(16), Inset = m.Gap + m.Rim, Line = m.S(6), Picture = m.S(110), BigPicture = m.S(200), Slot = Math.Max(m.S(110), m.Tap),
-        Bar = Math.Max(m.S(40), PhoneKit.LinePitch(m.Text(GaugeText))), Button = m.Tap, ButtonLeast = m.S(220), ButtonMost = m.S(520), ButtonPad = m.S(36), ButtonStep = 1, Entry = Math.Max(m.Tap, PhoneKit.LinePitch(m.Text(NormalText)) + m.Gap), Arrow = m.Tap, Value = m.Text(200), Track = m.Tap, TableRow = m.Tap, Columns = 3,
+        Bar = Math.Max(m.S(40), PhoneKit.LinePitch(m.Text(GaugeText))), Button = m.Tap, ButtonLeast = m.S(220), ButtonMost = m.S(520), ButtonPad = m.S(36), ButtonStep = 1, Entry = Math.Max(m.Tap, PhoneKit.LinePitch(m.Text(NormalText)) + m.Gap), Arrow = m.Tap, Value = m.Text(200), Track = m.Tap, TableRow = m.Tap, Columns = 3, RowLeast = m.Text(RowLeast), Read = m.Text(Widest),
     };
 
     public override void Start() { SetTitle(View.Title, null); MarkAll(); }
@@ -128,6 +127,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
         clocks.Clear();
         if (View.Held == null) { l.Content = 0; Barred(main); return; }
         var c = ContentOf(main);
+        wide = Column.Layout.Pairs(View.Held, c.W) ? c.W : Math.Min(c.W, M.Text(Widest));
         int g = M.Gap, x = c.X + (c.W - wide) / 2, y = c.Y, own = M.Text(56), bottom = FootTop + M.Foot;
         main.Parts.Add(Kit.Text("from", View.From, M.Text(SmallText), OwnWords, x + wide / 2, y + own / 2, PhoneAlign.Middle, width: wide));
         y += own;
@@ -164,7 +164,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
         {
             var b = Column.Blocks[i];
             BuildBlock(b, i, (int) Math.Round(top), ref field, ref last);
-            top += b.Height + b.Gap;
+            top += b.Step;
         }
         l.Content = (int) Math.Ceiling(Column.Height);
         Barred(main);
@@ -240,14 +240,14 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
         if (b.Ground)
         {
             string cut = string.Join("\n", b.Pieces.Where(p => p.Kind == ServerPieceKind.Text && !Column.Layout.Fits(p)).Select(p => p.Text));
-            parts.Add(Card("row " + of, new PhoneRect(0, top, wide, (int) Math.Round(b.Height)), cut.Length > 0 ? () => Say(cut) : null, b.Mark ? PhoneLook.CardOn : PhoneLook.Card));
+            parts.Add(Card("row " + of, new PhoneRect(Whole(b.X), top, Whole(b.W), (int) Math.Round(b.Height)), cut.Length > 0 ? () => Say(cut) : null, b.Mark ? PhoneLook.CardOn : PhoneLook.Card));
         }
         for (int i = 0; i < b.Pieces.Count; i++)
         {
             var p = b.Pieces[i];
             // the edges are rounded, not the size: a piece that ends at the column's edge stays inside it
-            int x = Whole(p.X), y = Whole(p.Y);
-            var box = new PhoneRect(x, top + y, Whole(p.X + p.W) - x, Whole(p.Y + p.H) - y);
+            int x = Whole(b.X + p.X), y = Whole(p.Y);
+            var box = new PhoneRect(x, top + y, Whole(b.X + p.X + p.W) - x, Whole(p.Y + p.H) - y);
             string name = of + " " + Id(i);
             switch (p.Kind)
             {

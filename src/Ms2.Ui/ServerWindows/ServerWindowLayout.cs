@@ -38,7 +38,18 @@ public sealed record ServerPiece(ServerPieceKind Kind, double X, double Y, doubl
 /// <param name="Gap">The room to the next block.</param>
 public sealed record ServerBlock(string Part, string Row, bool Ground, bool Mark, double Height, double Gap, IReadOnlyList<ServerPiece> Pieces)
 {
-    public bool Looks(ServerBlock other) => Part == other.Part && Row == other.Row && Ground == other.Ground && Mark == other.Mark && Height == other.Height &&
+    /// <summary>Where it begins in the column, and its width. Its pieces' places are from its own edge.</summary>
+    public double X { get; init; }
+    public double W { get; init; }
+    /// <summary>The next block stands right of it, not under it.</summary>
+    public bool Beside { get; init; }
+    /// <summary>From its top to the next block's.</summary>
+    public double Step => Beside ? 0 : Height + Gap;
+
+    /// <summary>Whether what stands after it keeps its place when this block takes the other's.</summary>
+    public bool Fills(ServerBlock other) => Height == other.Height && Gap == other.Gap && X == other.X && W == other.W && Beside == other.Beside;
+
+    public bool Looks(ServerBlock other) => Part == other.Part && Row == other.Row && Ground == other.Ground && Mark == other.Mark && Height == other.Height && W == other.W &&
         Pieces.SequenceEqual(other.Pieces);
 }
 
@@ -76,6 +87,10 @@ public sealed record ServerWindowSizes
     public double TableRow { get; init; }
     /// <summary>A table of more columns shows its rows as cards.</summary>
     public int Columns { get; init; } = WindowLimits.Columns;
+    /// <summary>Rows stand two by two where each has at least this width; 0: they never do.</summary>
+    public double RowLeast { get; init; }
+    /// <summary>The widest a text gets that is no row, and what is chosen or counted; 0: as wide as the column.</summary>
+    public double Read { get; init; }
 }
 
 /// <summary>What a surface knows of its letters.</summary>
@@ -183,10 +198,61 @@ public sealed class ServerWindowLayout(ServerWindowSizes sizes, IServerWindowInk
     {
         var all = pieces.ToArray();
         pieces.Clear();
-        return new(part, row, ground, mark, height, gap, all);
+        return new(part, row, ground, mark, height, gap, all) { W = width };
+    }
+
+    /// <summary>The width of a row that stands beside another one in a column, or 0 where they have no room for it.</summary>
+    double Half(double wide)
+    {
+        double each = Math.Floor((wide - sizes.RowGap) / 2);
+        return sizes.RowLeast > 0 && each >= sizes.RowLeast ? each : 0;
+    }
+
+    /// <summary>Whether a window has rows that share a column of this width by two, on any of its tabs.</summary>
+    public bool Pairs(HeldWindow window, double wide) => Half(wide) > 0 && window.Now.All.Any(p => p is ServerPart.List || p is ServerPart.Table t && Cards(t));
+    bool Cards(ServerPart.Table t) => t.Columns.Count > sizes.Columns;
+
+    /// <summary>Places the rows <paramref name="rows"/> adds: two by two in a column that is wide enough, left to right and then down.</summary>
+    void Rows(List<ServerBlock> into, Action rows)
+    {
+        double whole = width, half = Half(whole);
+        int first = into.Count;
+        if (half > 0) width = half;
+        rows();
+        width = whole;
+        if (half == 0) return;
+        for (int i = first; i + 1 < into.Count; i += 2)
+        {
+            double high = Math.Max(into[i].Height, into[i + 1].Height);
+            into[i] = Stretched(into[i], high) with { Beside = true };
+            into[i + 1] = Stretched(into[i + 1], high) with { X = whole - half };
+        }
+    }
+
+    // the texts stay where the row beside it has its own; the button stands in the middle of the row's height, or at its end under the texts
+    static ServerBlock Stretched(ServerBlock b, double high)
+    {
+        double more = high - b.Height;
+        if (more <= 0) return b;
+        var all = b.Pieces.ToArray();
+        int at = Array.FindIndex(all, p => p.Kind == ServerPieceKind.Button);
+        if (at >= 0)
+        {
+            bool under = all.Length > 1 && all.Where((_, i) => i != at).All(p => p.Y + p.H <= all[at].Y);
+            all[at] = all[at] with { Y = all[at].Y + (under ? more : more / 2) };
+        }
+        return b with { Height = high, Pieces = all };
     }
 
     void Add(List<ServerBlock> into, ServerPart part)
+    {
+        double whole = width;
+        if (sizes.Read > 0 && part is (ServerPart.Words or ServerPart.Bar or ServerPart.Countdown or ServerPart.Choice or ServerPart.Number)) width = Math.Min(width, sizes.Read);
+        AddPart(into, part);
+        width = whole;
+    }
+
+    void AddPart(List<ServerBlock> into, ServerPart part)
     {
         switch (part)
         {
@@ -202,8 +268,11 @@ public sealed class ServerWindowLayout(ServerWindowSizes sizes, IServerWindowInk
                 into.Add(Block(b.Id, "", sizes.Button, sizes.Gap));
                 break;
             case ServerPart.List l:
-                foreach (var r in l.Rows)
-                    Stack(into, l.Id, r.Id, r.Text, ServerInk.Normal, r.Title, r.Picture, r.Items, r.Value, r.Of, r.Seconds, null, r.Button, true, r.Mark);
+                Rows(into, () =>
+                {
+                    foreach (var r in l.Rows)
+                        Stack(into, l.Id, r.Id, r.Text, ServerInk.Normal, r.Title, r.Picture, r.Items, r.Value, r.Of, r.Seconds, null, r.Button, true, r.Mark);
+                });
                 if (l.Rows.Count == 0) Note(into, l.Id, l.Empty?.In(names));
                 else Last(into);
                 break;
@@ -334,7 +403,7 @@ public sealed class ServerWindowLayout(ServerWindowSizes sizes, IServerWindowInk
     void AddTable(List<ServerBlock> into, ServerPart.Table t)
     {
         double line = HeightOf("0", ServerInk.Normal, width), pad = sizes.Pad;
-        if (t.Columns.Count > sizes.Columns)
+        if (Cards(t)) Rows(into, () =>
         {
             foreach (var r in t.Rows)
             {
@@ -353,7 +422,7 @@ public sealed class ServerWindowLayout(ServerWindowSizes sizes, IServerWindowInk
                 }
                 into.Add(Block(t.Id, r.Id, y + pad, sizes.RowGap, true, r.Mark));
             }
-        }
+        });
         else
         {
             double small = HeightOf("0", ServerInk.Small, width), all = t.Columns.Sum(c => c.Wide), across = width - 2 * pad - Enumerable.Range(1, t.Columns.Count - 1).Sum(After);

@@ -171,7 +171,7 @@ public sealed class ServerWindowColumn(ServerWindowSizes sizes, IServerWindowInk
         bool moved = next.Count != Blocks.Count;
         for (int i = 0; i < next.Count && !moved; i++)
         {
-            moved = next[i].Height != Blocks[i].Height || next[i].Gap != Blocks[i].Gap;
+            moved = !next[i].Fills(Blocks[i]);
             if (!next[i].Looks(Blocks[i])) Changed.Add(i);
         }
         Blocks = next;
@@ -179,7 +179,7 @@ public sealed class ServerWindowColumn(ServerWindowSizes sizes, IServerWindowInk
         clocks.Clear();
         for (int i = 0; i < next.Count; i++)
         {
-            Height += next[i].Height + (i < next.Count - 1 ? next[i].Gap : 0);
+            Height += next[i].Beside ? 0 : next[i].Height + (i < next.Count - 1 ? next[i].Gap : 0);
             foreach (var p in next[i].Pieces)
                 if (p.Kind == ServerPieceKind.Time) clocks.Add((i, p, Left(view, i, p) > 0, Seconds(view, i, p)));
         }

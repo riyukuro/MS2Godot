@@ -109,12 +109,16 @@ A client that cannot show data packs yet draws the empty place and the plain tex
 
 The server says what belongs together and in which order. The client decides the rest:
 
-- Everything between the title and the foot is one column that scrolls. A part, or a row of a list or table, is never split over two columns.
+- Everything between the title and the foot is one column that scrolls, the parts under each other.
+- On a phone held sideways the rows of a list stand two by two, left to right and then down, where the player's text size leaves each enough
+  width; so do the rows of a table that does not fit as one (below). On PC, and with large text, they stand under each other. Do not write
+  "the row below" in a text.
 - Texts wrap, except table cells and button texts, which are cut with "..." and shown whole in a tooltip. A row grows with its texts.
 - In a list row the picture stands left, title, text, bar, countdown and items under each other, and the button right. Where the button would
   leave the texts less than half of the width (a phone held upright, large text), it moves under them.
 - A table shares its width by the columns' `wide`. On a phone a table of more than three columns shows its first column as the row's title and
   the others under it as "column title: cell".
+- On a phone what is read, a text as well as the words on a bar, follows the player's text size. Buttons keep their height.
 - On PC the window is as high as it needs to be, up to a fixed height. On a phone it is a page over the whole screen with buttons of thumb size.
 
 The same description gives both, at every text size the client offers. A server cannot ask which one it is, so it cannot depend on it.

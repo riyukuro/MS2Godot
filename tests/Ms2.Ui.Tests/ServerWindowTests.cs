@@ -422,6 +422,46 @@ public class ServerWindowTests
         Assert.That(Size(large, "Help"), Is.EqualTo(Size(plain, "Help")), "a button's text keeps its button");
     }
 
+    /// <summary>A page is wide and low: rows of a list share its width by two, and are as high as each other where they stand side by side.</summary>
+    [Test, GameData]
+    public void RowsShareTheWidthOfAPhonesPage([Values(0, 1, 2)] int screen, [Values(1, 2)] double text)
+    {
+        var r = new Rig(true, """
+            {"title":"T","parts":[{"part":"text","id":"t","text":"Before"},{"part":"list","id":"l","rows":[
+             {"id":"a","title":"A","text":"One\nTwo\nThree\nFour","button":{"id":"b","text":"Get"} },{"id":"b","title":"B","button":{"id":"b","text":"Get"} },{"id":"c","title":"C"}]}]}
+            """, screens[screen], text);
+        r.Hand.PartsFit("rows");
+        var list = ((PhoneServerWindow) r.Hand.Page).Main.List;
+        PhoneRect Row(string id) => list.Parts.First(p => p.Name == "row l/" + id).Box;
+        PhoneRect a = Row("a"), b = Row("b"), c = Row("c");
+        if (text > 1)
+        {
+            Assert.That((a.W, b.W, b.Y >= a.Bottom, c.Y >= b.Bottom), Is.EqualTo((list.View.W, list.View.W, true, true)), "large texts have the whole width");
+            return;
+        }
+        Assert.That((a.X, b.Y, b.H, b.Right), Is.EqualTo((0, a.Y, a.H, list.View.W)), "side by side, edge to edge");
+        Assert.That((a.W, c.X, c.W), Is.EqualTo((b.W, 0, a.W)));
+        Assert.That((b.X > a.Right, c.Y > a.Bottom), Is.EqualTo((true, true)));
+        PhoneRect Button(string id) => list.Parts.First(p => p.Name == "button l/" + id + "/b").Box;
+        Assert.That(Button("b").Y, Is.EqualTo(Button("a").Y).Within(1), "the buttons of a line stand in one line");
+        r.Press("l/b", "b");
+        Assert.That(r.Sent, Has.Count.EqualTo(1));
+        Assert.That(((ServerWindowPress) r.Sent[0]).Row, Is.EqualTo("b"));
+    }
+
+    /// <summary>The tabs of a window stand still, whichever is open.</summary>
+    [Test, GameData]
+    public void TheTabsOfAPhonesPageStandStill()
+    {
+        var r = new Rig(true, """
+            {"title":"T","tabs":[{"id":"x","title":"X","parts":[{"part":"text","id":"t","text":"Few"}]},{"id":"y","title":"Y","parts":[{"part":"list","id":"l","rows":[{"id":"a","title":"A"},{"id":"b","title":"B"}]}]}]}
+            """, screens[1]);
+        PhoneRect Tab(int i) => ((PhoneServerWindow) r.Hand.Page).Main.Parts.First(p => p.Name == "tab " + i).Box;
+        var before = (Tab(0), Tab(1));
+        r.Tab(1);
+        Assert.That((Tab(0), Tab(1)), Is.EqualTo(before));
+    }
+
     /// <summary>The page says that texts wrap, except cells and buttons: an option is neither.</summary>
     [Test, GameData]
     public void ALongOptionIsReadWholeOnAPhone([Values(1, 1.5)] double text)
