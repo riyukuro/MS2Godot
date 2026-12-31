@@ -48,11 +48,13 @@ public sealed class DamageCountDialogController : UiController
         }
     }
     DamageCountView native;
-    /// <summary>Our own words are in the windows' table; the game's names of the values are in its common one, where the meters take them from.</summary>
-    string Localize(string key)
+    /// <summary>A "$key" is one of the windows' table, where our own words are; any other is one of the game's common table, where the meters take the names of the values from.</summary>
+    string Localize(string key) => (key.StartsWith('$') ? Host?.Player?.Translate?.Invoke(key) : Model?.Tables?.Common(key)) ?? key;
+
+    /// <summary>The members' names as the mode shows them now.</summary>
+    public override void OnStreamerModeChanged()
     {
-        string own = Host?.Player?.Translate?.Invoke(key) ?? key;
-        return own == key && key.StartsWith('$') ? Model?.Tables?.Common(key[1..]) ?? key : own;
+        if (!IsClosed && Native is { } v && Host?.Entity != null) SetMembers(v, true);
     }
 
     /// <summary>The meter it is open for, and whether it is.</summary>
@@ -150,7 +152,7 @@ public sealed class DamageCountDialogController : UiController
             pieces.AddRange(s.Entries);
             pieces.Sort(static (x, y) => y.Amount.CompareTo(x.Amount));
             foreach (var p in pieces) lines.Add(new(false, NameOf(v, p), IconOf(p), p.Amount, RateOf(p.Amount, a.Total)));
-            if (s.Other != 0) lines.Add(new(false, v.Say("$s_dps_breakdown_other"), "", s.Other, RateOf(s.Other, a.Total)));
+            if (s.Other != 0) lines.Add(new(false, v.Say("s_dps_breakdown_other"), "", s.Other, RateOf(s.Other, a.Total)));
         }
         v.SetCount(a.Total, a.PerSecond, a.FightMs, lines);
     }
@@ -167,7 +169,7 @@ public sealed class DamageCountDialogController : UiController
             MeterSource.Skill => t?.SkillName((uint)p.Id),
             MeterSource.Buff => t?.AdditionalDescription((uint)p.Id, 1, "name"),
             MeterSource.Pet => PetItem(p.Id) != null ? t.ItemName(p.Id) : t?.NpcName(p.Id),
-            _ => v.Say("$s_dps_breakdown_onkill"),
+            _ => v.Say("s_dps_breakdown_onkill"),
         };
         return string.IsNullOrEmpty(name) ? p.Id.ToString(CultureInfo.InvariantCulture) : name;
     }

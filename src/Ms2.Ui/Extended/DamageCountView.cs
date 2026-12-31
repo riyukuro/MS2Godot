@@ -30,10 +30,10 @@ public sealed class DamageCountView : WindowView
     public static readonly IReadOnlyList<MeterTopic> Topics = [MeterTopic.Damage, MeterTopic.RaidDamage, MeterTopic.OwnDamage, MeterTopic.Healing];
     public const string BreakdownLabel = "$s_ms2godot_meter_breakdown", ColumnsLabel = "$s_ms2godot_meter_columns", BossOnlyLabel = "$s_ms2godot_meter_boss_only", ColourLabel = "$s_ms2godot_meter_colour",
         DarkLabel = "$s_ms2godot_meter_dark", YellowLabel = "$s_ms2godot_meter_yellow", FullLabel = "$s_ms2godot_meter_columns_most", PerSecondLabel = "$s_ms2godot_meter_per_second",
-        EmptyLabel = "$s_ms2godot_meter_empty", WaitLabel = "$s_ms2godot_shop_wait", ResetLabel = "$s_gameoption_input_reset_title";
+        EmptyLabel = "$s_ms2godot_meter_empty", WaitLabel = "$s_ms2godot_shop_wait", ResetLabel = "s_gameoption_input_reset_title";
 
     public Action<DamageCountMarks> Moved = static _ => { };
-    /// <summary>The text of a "$key" with its values.</summary>
+    /// <summary>The text of a key with its values: a "$key" of the windows' table, any other of the game's common one.</summary>
     public Func<string, object[], string> Words = static (k, _) => k;
     /// <summary>The server is to count anew.</summary>
     public Action ResetAsked = static () => { };
@@ -169,8 +169,8 @@ public sealed class DamageCountView : WindowView
 
     public string Say(string key, params object[] values) => Words(key, values);
     /// <summary>The meter's name: its title without a value behind it.</summary>
-    public string TitleText => Say(Dialog == MeterDialog.Party ? "$s_partydps_titlebar" : "$s_individualdps_titlebar", "").Trim();
-    public string NameOf(SnapshotFigure figure) => Say("$" + SnapshotMeterFigures.Key(figure, Side.BossOnly));
+    public string TitleText => Say(Dialog == MeterDialog.Party ? "s_partydps_titlebar" : "s_individualdps_titlebar", "").Trim();
+    public string NameOf(SnapshotFigure figure) => Say(SnapshotMeterFigures.Key(figure, Side.BossOnly));
     public string NameOf(MeterTopic topic) => NameOf(topic switch
     {
         MeterTopic.RaidDamage => SnapshotFigure.RaidDamage, MeterTopic.OwnDamage => SnapshotFigure.OwnDamage, MeterTopic.Healing => SnapshotFigure.Healing, _ => SnapshotFigure.Damage,
@@ -187,10 +187,10 @@ public sealed class DamageCountView : WindowView
     /// up and from the texts the data has for them.</summary>
     public static string HeadKey(MeterTopic topic, int section) => (topic, section) switch
     {
-        (MeterTopic.Healing, 0) => "$s_dps_breakdown_heal_self",
-        (MeterTopic.Healing, _) => "$s_dps_breakdown_heal_other",
-        (_, 0) => "$s_dps_breakdown_own",
-        (MeterTopic.RaidDamage, _) => "$s_dps_breakdown_given",
-        _ => "$s_dps_breakdown_received",
+        (MeterTopic.Healing, 0) => "s_dps_breakdown_heal_self",
+        (MeterTopic.Healing, _) => "s_dps_breakdown_heal_other",
+        (_, 0) => "s_dps_breakdown_own",
+        (MeterTopic.RaidDamage, _) => "s_dps_breakdown_given",
+        _ => "s_dps_breakdown_received",
     };
 }

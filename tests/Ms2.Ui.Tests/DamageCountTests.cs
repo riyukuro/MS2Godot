@@ -228,7 +228,7 @@ public class DamageCountTests
     [Test]
     public void EachSectionHasItsHead()
     {
-        Assert.That(DamageCountView.Topics.Select(static t => (DamageCountView.HeadKey(t, 0)[17..], DamageCountView.HeadKey(t, 1)[17..])),
+        Assert.That(DamageCountView.Topics.Select(static t => (DamageCountView.HeadKey(t, 0)[16..], DamageCountView.HeadKey(t, 1)[16..])),
             Is.EqualTo(new[] { ("own", "received"), ("own", "given"), ("own", "received"), ("heal_self", "heal_other") }));
     }
 
@@ -258,6 +258,27 @@ public class DamageCountTests
         r.Members(7, 8, 10);
         r.Tick();
         Assert.That((r.View.Members.Count, r.View.Member), Is.EqualTo((3, 7L)), "somebody new does not take the page away");
+    }
+
+    [Test, GameData]
+    public void TheNamesFollowStreamerModeWhileItIsOpen([Values] bool phone)
+    {
+        bool on = false;
+        var r = new Rig(phone, member: 9);
+        r.C.Host.Model.StreamerMode = () => on;
+        r.Answered();
+        int lines = r.View.Lines.Count;
+        string Names() => string.Join(" ", r.View.Members.Select(static m => m.Name));
+        Assert.That(Names(), Is.EqualTo("Name7 Name8 Name9"));
+        on = true;
+        r.Hand.Redraws("streamer mode on", r.C.OnStreamerModeChanged);
+        Assert.That(Names(), Does.Not.Contain("Name"));
+        Assert.That((r.View.Member, r.View.Lines.Count), Is.EqualTo((9L, lines)), "it stays at the same member's breakdown");
+        on = false;
+        r.Hand.Redraws("streamer mode off", r.C.OnStreamerModeChanged);
+        Assert.That(Names(), Is.EqualTo("Name7 Name8 Name9"));
+        r.Later(100);
+        Assert.That(r.Sent, Is.Empty, "nothing is asked for again");
     }
 
     // ---- the columns and the colour
