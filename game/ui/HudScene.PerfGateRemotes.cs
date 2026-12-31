@@ -59,7 +59,9 @@ public partial class HudScene
             GD.PushError("perf gate: no field or player for the remotes");
             return;
         }
-        var mb = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), field.Packs);
+        // the field's builder, as a live session hands it over (LiveSession: remote = new RemoteLayer(field, builder, ..)): with
+        // one of its own the texture names resolve in another order, and the preload's textures are not the ones drawn
+        var mb = field.EffectPreloader?.Builder ?? new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), field.Packs);
         var player = gatePlayer;
         gateRemotes = new Net.RemoteLayer(field, mb, -1) { Viewer = () => player.GlobalPosition };
         gateRemotes.PcShown += pc => minimapSide?.AddOtherPlayer(MinimapPc(pc));

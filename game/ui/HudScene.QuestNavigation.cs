@@ -47,7 +47,7 @@ public partial class HudScene
     // CQuestNavigator::m_10 (questnavigator.cpp:268): Eff_Quest_Navigation.nif attached to the field, culled until BeamShown
     Net.EffectInstance questNavigationBeam;
     Func<string, bool> questNavigationPropActive;
-    const string QuestBeamArchive = "Resource/Model/Effect", QuestBeamEntry = "etc/eff_quest_navigation.nif";
+    internal const string QuestBeamArchive = "Resource/Model/Effect", QuestBeamEntry = "etc/eff_quest_navigation.nif";
 
     // The client loads the markers into layer 0x1f (uiquestnavigation.cpp:502), over the windows (0x19), so the player's "38 m"
     // drew across an open inventory (GitHub issue #151). Ours sits in the action guide's layer (9): under every window, over
@@ -237,6 +237,11 @@ public partial class HudScene
         questNavigation.Tick(questNavigator.Result, questNavigator.Context);
     }
 
+    /// <summary>The builder of the beam: its textures are the effect archive's (the field's builder searches the map archive
+    /// first, whose detailmap_0000.dds is another picture). The field's preload makes them ready with one of these.</summary>
+    internal static ModelBuilder QuestBeamBuilder(Ms2.Formats.Pack.PackSet packs) =>
+        new(ModelBuilder.SharedSpec(Settings.NifXml), packs) { TextureArchives = [QuestBeamArchive, ModelBuilder.TextureArchive] };
+
     /// <summary>CQuestNavigator::OnCompleteMyPC (@0x140c9a1c0, questnavigator.cpp:262-282): load Eff_Quest_Navigation.nif onto the field, culled.</summary>
     void CreateQuestNavigationBeam()
     {
@@ -245,8 +250,7 @@ public partial class HudScene
         if (field == null) return;
         try
         {
-            var builder = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), assets.Packs);
-            builder.TextureArchives = new[] { QuestBeamArchive, ModelBuilder.TextureArchive };
+            var builder = QuestBeamBuilder(assets.Packs);
             var scene = EffectScene.Load(GlowWeights.Load(builder.Spec, assets.Packs, QuestBeamArchive, QuestBeamEntry), started: false);
             questNavigationBeam = new Net.EffectInstance(scene, builder, 1e7f, 1) { Name = "QuestNavigationBeam", FileSpace = Transform3D.Identity, Visible = false };
             field.AddChild(questNavigationBeam);
