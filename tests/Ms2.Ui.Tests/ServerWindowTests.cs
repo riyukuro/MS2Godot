@@ -411,6 +411,17 @@ public class ServerWindowTests
         Assert.That(r.Pc.Height, Is.LessThanOrEqualTo(ServerWindow.MostH));
     }
 
+    /// <summary>The same description gives a window at every text size of the client: what is read grows with it, what is pressed does not.</summary>
+    [Test, GameData]
+    public void TextsFollowTheTextSizeOnAPhone([Values(0, 1, 2)] int screen)
+    {
+        int Size(Rig r, string says) => r.Hand.Page.Areas.SelectMany(a => a.List == null ? a.Parts : a.Parts.Concat(a.List.Parts)).SelectMany(p => p.Texts).First(t => t.Text == says).Size;
+        Rig plain = new(true, Full, screens[screen]), large = new(true, Full, screens[screen], 1.5);
+        foreach (string says in new[] { "Goals of the day", "All goals", "Hunt", "Defeat ten", "Points", "First", plain.View.From })
+            Assert.That((double) Size(large, says) / Size(plain, says), Is.EqualTo(1.5).Within(.06), says);
+        Assert.That(Size(large, "Help"), Is.EqualTo(Size(plain, "Help")), "a button's text keeps its button");
+    }
+
     /// <summary>The page says that texts wrap, except cells and buttons: an option is neither.</summary>
     [Test, GameData]
     public void ALongOptionIsReadWholeOnAPhone([Values(1, 1.5)] double text)

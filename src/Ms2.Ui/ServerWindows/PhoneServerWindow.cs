@@ -13,7 +13,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
     public const int LayoutWidth = 2360;
     /// <summary>The widest a line of text gets, and a button of the foot, in the page's own pixels.</summary>
     const double Widest = 1700, FootButton = 560;
-    const double NormalText = 42, HeadingText = 48, SmallText = 38;
+    const double NormalText = 42, HeadingText = 48, SmallText = 38, GaugeText = 34;
     /// <summary>The colour of the client's own words about the window, which a server cannot write in.</summary>
     const uint OwnWords = 0x8fc8ff;
 
@@ -23,7 +23,8 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
         const int Most = 2000;
         readonly Dictionary<(string Text, ServerInk Ink, int Width), PhoneRun[][]> lines = new();
 
-        public int Size(ServerInk ink) => kit.M.S(ink switch { ServerInk.Heading => HeadingText, ServerInk.Small => SmallText, _ => NormalText });
+        /// <summary>What is read goes by the text size option; a button keeps its height, and so its text.</summary>
+        public int Size(ServerInk ink) => ink switch { ServerInk.Heading => kit.M.Text(HeadingText), ServerInk.Small => kit.M.Text(SmallText), ServerInk.Button => kit.M.S(NormalText), _ => kit.M.Text(NormalText) };
         public int Pitch(ServerInk ink) => PhoneKit.LinePitch(Size(ink));
         public static uint Color(ServerInk ink) => ink switch { ServerInk.Heading or ServerInk.Title => PhoneKit.Gold, ServerInk.Small => Soft, _ => PhoneKit.White };
         public double Width(string text, ServerInk ink) => Math.Ceiling(kit.Advance(text, Size(ink)));
@@ -61,7 +62,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
     {
         main = AddArea("main", Inside.X, Inside.W, true);
         letters = new(kit);
-        wide = Math.Min(ContentOf(main).W, M.S(Widest));
+        wide = Math.Min(ContentOf(main).W, M.Text(Widest));
         Column = new(SizesOf(M), letters);
         View.Moved = Moved;
         View.Ticked = Ticked;
@@ -72,7 +73,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
     static ServerWindowSizes SizesOf(PhoneMetrics m) => new()
     {
         Gap = m.S(24), RowGap = m.S(12), Space = m.S(16), Apart = m.S(56), Pad = m.S(16), Inset = m.Gap + m.Rim, Line = m.S(6), Picture = m.S(110), BigPicture = m.S(200), Slot = Math.Max(m.S(110), m.Tap),
-        Bar = m.S(40), Button = m.Tap, ButtonLeast = m.S(220), ButtonMost = m.S(520), ButtonPad = m.S(36), ButtonStep = 1, Entry = m.Tap, Arrow = m.Tap, Value = m.S(200), Track = m.Tap, TableRow = m.Tap, Columns = 3,
+        Bar = Math.Max(m.S(40), PhoneKit.LinePitch(m.Text(GaugeText))), Button = m.Tap, ButtonLeast = m.S(220), ButtonMost = m.S(520), ButtonPad = m.S(36), ButtonStep = 1, Entry = Math.Max(m.Tap, PhoneKit.LinePitch(m.Text(NormalText)) + m.Gap), Arrow = m.Tap, Value = m.Text(200), Track = m.Tap, TableRow = m.Tap, Columns = 3,
     };
 
     public override void Start() { SetTitle(View.Title, null); MarkAll(); }
@@ -127,8 +128,8 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
         clocks.Clear();
         if (View.Held == null) { l.Content = 0; Barred(main); return; }
         var c = ContentOf(main);
-        int g = M.Gap, x = c.X + (c.W - wide) / 2, y = c.Y, own = M.S(56), bottom = FootTop + M.Foot;
-        main.Parts.Add(Kit.Text("from", View.From, M.S(SmallText), OwnWords, x + wide / 2, y + own / 2, PhoneAlign.Middle, width: wide));
+        int g = M.Gap, x = c.X + (c.W - wide) / 2, y = c.Y, own = M.Text(56), bottom = FootTop + M.Foot;
+        main.Parts.Add(Kit.Text("from", View.From, M.Text(SmallText), OwnWords, x + wide / 2, y + own / 2, PhoneAlign.Middle, width: wide));
         y += own;
         if (View.Tabs > 0)
         {
@@ -151,7 +152,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
         if (View.Warning is { Length: > 0 } warning)
         {
             bottom -= own;
-            main.Parts.Add(Kit.Text("warning", warning, M.S(SmallText), OwnWords, x + wide / 2, bottom + own / 2, PhoneAlign.Middle, width: wide));
+            main.Parts.Add(Kit.Text("warning", warning, M.Text(SmallText), OwnWords, x + wide / 2, bottom + own / 2, PhoneAlign.Middle, width: wide));
         }
         if (View.Line is { Length: > 0 } line) bottom = BuildLine(line, x, bottom) - g;
         l.View = new PhoneRect(x, y, wide, bottom - y);
@@ -229,6 +230,9 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
 
     static PhoneRun[] Tinted(PhoneRun[] runs, uint color) => [.. runs.Select(r => r with { Color = color })];
 
+    // a half always goes up: Math.Round takes the even number, which makes a button between two halves a pixel smaller than a finger needs
+    static int Whole(double at) => (int) Math.Floor(at + .5);
+
     void BuildBlock(ServerBlock b, int block, int top, ref PhonePart field, ref PhonePart last)
     {
         var parts = main.List.Parts;
@@ -242,8 +246,8 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
         {
             var p = b.Pieces[i];
             // the edges are rounded, not the size: a piece that ends at the column's edge stays inside it
-            int x = (int) Math.Round(p.X), y = (int) Math.Round(p.Y);
-            var box = new PhoneRect(x, top + y, (int) Math.Round(p.X + p.W) - x, (int) Math.Round(p.Y + p.H) - y);
+            int x = Whole(p.X), y = Whole(p.Y);
+            var box = new PhoneRect(x, top + y, Whole(p.X + p.W) - x, Whole(p.Y + p.H) - y);
             string name = of + " " + Id(i);
             switch (p.Kind)
             {
@@ -255,7 +259,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
                 case ServerPieceKind.Slot:
                     if (View.SlotOf(p.Item) is { } slot) parts.Add(ItemAt("item " + of + " " + Id(p.Index), box, slot, main));
                     break;
-                case ServerPieceKind.Bar: Gauge(parts, name, box, p.Share, p.Text); break;
+                case ServerPieceKind.Bar: Gauge(parts, name, box, p.Share, p.Text, M.Text(GaugeText)); break;
                 case ServerPieceKind.Time:
                     var clock = new PhonePart { Name = "time " + name, Kind = PhoneKind.Text, Look = PhoneLook.None, Box = box };
                     WriteClock(block, p, clock);
