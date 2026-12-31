@@ -190,6 +190,17 @@ public class SnapshotMeterFeedTests
     }
 
     [GameData]
+    public void AfterAResetTheSmallerNumbersShowAndRankAnew()
+    {
+        var r = new Rig();
+        r.Snap(M(8, 1_234_567), M(7, 2_000));
+        r.Snap(M(8, 30), M(7, 500));
+        Assert.That(r.Rows, Is.EqualTo("7=500 8=30 9=0"));
+        r.Snap();
+        Assert.That(r.Rows.Split(' '), Is.EquivalentTo(new[] { "7=0", "8=0", "9=0" }), "nobody has a count yet");
+    }
+
+    [GameData]
     public void AMeterWhoseCountStopsGoesBackToItsOwn()
     {
         var r = new Rig();

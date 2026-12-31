@@ -139,6 +139,28 @@ public class SnapshotMeterTests
     }
 
     [Test]
+    public void AResetInTheMiddleOfAFightStartsBothAnew()
+    {
+        var b = new Book();
+        b.B.Want(MeterDialog.Party, true);
+        b.Snap(MeterDialog.Party, 40);
+        b.B.Look(Q(7)); b.B.Tick();
+        b.B.Read(Answer(Q(7)));
+        b.Run(1000);
+        var (fight, damage, version) = (b.B.Of(MeterDialog.Party).FightMs, b.B.Of(MeterDialog.Party).Rows[0].All.Damage, b.B.Version(MeterDialog.Party));
+        b.B.Reset(MeterDialog.Party);
+        b.Snap(MeterDialog.Party, 0);
+        var after = b.B.Of(MeterDialog.Party);
+        Assert.That(after.FightMs, Is.LessThan(fight));
+        Assert.That(after.Rows[0].All.Damage, Is.LessThan(damage), "smaller numbers are taken as they are");
+        Assert.That(b.B.Version(MeterDialog.Party), Is.GreaterThan(version));
+        b.Run(3000);
+        Assert.That(b.Count("3 7 Damage"), Is.EqualTo(2), "a fight that went backwards is another fight");
+        b.B.Read(Answer(Q(7), 1000));
+        Assert.That(b.B.Answer.FightMs, Is.EqualTo(1000));
+    }
+
+    [Test]
     public void AnUnansweredBreakdownIsGivenUp()
     {
         var b = new Book();
