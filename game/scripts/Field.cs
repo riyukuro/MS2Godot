@@ -465,14 +465,17 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         LoadStep.Set($"{LoadName}: camera and sounds");
         Restore();
         abandon = null;
-        contents.FinishStart(map, fieldName, player, offlineContents);
+        using (LoadTrace.In("finish start")) contents.FinishStart(map, fieldName, player, offlineContents);
         fb.DropPrep();   // the prepped pixels the field's effects and props did not take either
         dropPrep = null;
-        BindFieldObjects(fb, map, assets, flats, contents, builder);
+        using (LoadTrace.In("bind objects")) BindFieldObjects(fb, map, assets, flats, contents, builder);
         SetUpFieldCamera(fd, map, builder, hdrOn);
-        OnFieldBuilt(builder, map, fieldName);
-        Built?.Invoke(this, builder);
-        StartFieldAudio(map, data, fieldName);
+        using (LoadTrace.In("field built"))
+        {
+            OnFieldBuilt(builder, map, fieldName);
+            Built?.Invoke(this, builder);
+        }
+        using (LoadTrace.In("field audio")) StartFieldAudio(map, data, fieldName);
         // the own PC's idle bore effects, listed for the own preload before the own sounds are queued
         await ListOwnBodyEffects();
         BuildOwnBoreClips();

@@ -3323,7 +3323,7 @@ public sealed partial class ModelBuilder
         {
             var img = pixels.Make(entry);
             if (img != null && texture)
-                using (LoadTrace.In("upload")) uploaded.AddOrUpdate(img, ImageTexture.CreateFromImage(img));
+                using (LoadTrace.In("upload", entry, LoadTrace.On ? img.GetDataSize() : 0)) uploaded.AddOrUpdate(img, ImageTexture.CreateFromImage(img));
             return img;
         }
         finally { EngineCalls.Leave(); }
@@ -3336,7 +3336,7 @@ public sealed partial class ModelBuilder
     static ImageTexture TextureOf(Image img)
     {
         using (img)
-        using (LoadTrace.In("upload"))
+        using (LoadTrace.In("upload", null, LoadTrace.On ? img.GetDataSize() : 0))
             return uploaded.TryGetValue(img, out var made) && uploaded.Remove(img) ? made : ImageTexture.CreateFromImage(img);
     }
 

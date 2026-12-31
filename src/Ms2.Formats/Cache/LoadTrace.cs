@@ -37,11 +37,13 @@ public static class LoadTrace
         timer = new Timer(static _ => Flush(), null, 1000, 1000);
     }
 
-    /// <summary>A moment of the load, with no length.</summary>
+    /// <summary>A moment of the load, with no length. Its processor time is what the thread ran so far and its bytes in are the
+    /// microseconds the thread stood ready but had no processor so far: between two marks, the time in neither is time the
+    /// thread waited for something else.</summary>
     public static void Mark(string name)
     {
         if (rows == null) return;
-        Add(new Row { At = Stopwatch.GetTimestamp(), Step = "mark", Name = name, Thread = Environment.CurrentManagedThreadId });
+        Add(new Row { At = Stopwatch.GetTimestamp(), Cpu = ThreadCpu(), In = Queued(), Step = "mark", Name = name, Thread = Environment.CurrentManagedThreadId });
     }
 
     public static Span In(string step, string name = null, long bytesIn = 0) => rows == null ? default : new Span(step, name, bytesIn);
@@ -101,5 +103,17 @@ public static class LoadTrace
     {
         if (!OperatingSystem.IsLinux() && !OperatingSystem.IsAndroid()) return 0;
         return ClockGetTime(3, out var t) == 0 ? t.Seconds * 1000000000L + t.Nanoseconds : 0;   // CLOCK_THREAD_CPUTIME_ID
+    }
+
+    /// <summary>How long this thread stood ready without a processor so far, in microseconds (0 where the system does not say).</summary>
+    static long Queued()
+    {
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsAndroid()) return 0;
+        try
+        {
+            var f = File.ReadAllText("/proc/thread-self/schedstat").Split(' ');   // ran ns, stood ready ns, times it ran
+            return f.Length > 1 && long.TryParse(f[1], NumberStyles.None, CultureInfo.InvariantCulture, out long ns) ? ns / 1000 : 0;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return 0; }
     }
 }
