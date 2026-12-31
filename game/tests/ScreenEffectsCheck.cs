@@ -9,9 +9,9 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// The screen effects of <see cref="Ms2Bloom"/> pixel by pixel, the same on both renderers (res://tests/screen_effects.tscn,
 /// needs a display; run it once as is and once with <c>--rendering-method mobile</c>). A wall of eight-pixel columns with a white
-/// block in the middle, one pixel a unit, is drawn once per case: nothing on, the bloom, the glow target, and the outline without and
-/// with the bloom. Each case's probes must have the colours below, taken
-/// from the compute passes, to <see cref="Slack"/> levels. With --dir the pictures are
+/// block in the middle, one pixel a unit, is drawn once per case: nothing on, the bloom, the glow target, the outline without and
+/// with the bloom, a heat haze that bends and brightens, and all at once. Each case's probes must have the colours below, taken
+/// from the compute passes, to <see cref="Slack"/> levels; the haze must also show the wall it moved. With --dir the pictures are
 /// saved, --print lists the probes. Quits with 0 when every case holds, else 1.
 /// </summary>
 public partial class ScreenEffectsCheck : Node
@@ -23,7 +23,7 @@ public partial class ScreenEffectsCheck : Node
     /// the red mask, inside it, the haze and its edge, inside the glow, beside it and above it.</summary>
     static readonly Vector2I[] Probes = { new(218, 64), new(256, 64), new(300, 20), new(20, 10), new(368, 47), new(368, 46), new(400, 47), new(400, 80), new(368, 64), new(130, 64), new(150, 50), new(194, 64), new(314, 64), new(340, 64), new(306, 28) };
 
-    record Case(string Name, bool Bloom = false, bool Glow = false, bool Outline = false);
+    record Case(string Name, bool Bloom = false, bool Glow = false, bool Outline = false, bool Haze = false);
     static readonly Case[] Cases =
     {
         new("plain"),
@@ -31,6 +31,8 @@ public partial class ScreenEffectsCheck : Node
         new("glow", Bloom: true, Glow: true),
         new("outline", Outline: true),
         new("outline and bloom", Bloom: true, Outline: true),
+        new("haze", Bloom: true, Haze: true),
+        new("everything", Bloom: true, Glow: true, Outline: true, Haze: true),
     };
 
     /// <summary>The probes' colours by case, from the compute passes.</summary>
@@ -41,6 +43,8 @@ public partial class ScreenEffectsCheck : Node
         ["glow"] = "177,147,119 255,255,255 169,140,111 63,72,80 63,72,80 63,72,80 63,72,80 63,72,80 63,72,80 63,72,80 63,72,80 63,72,80 255,240,203 93,100,104 89,97,105",
         ["outline"] = "153,127,102 255,255,255 153,127,102 51,64,76 182,241,138 51,64,76 232,191,138 145,130,108 51,64,76 51,64,76 51,64,76 51,64,76 153,127,102 51,64,76 51,64,76",
         ["outline and bloom"] = "177,147,119 255,255,255 169,140,111 63,72,80 190,247,141 63,72,80 241,197,141 156,137,112 63,72,80 63,72,80 63,72,80 63,72,80 165,135,106 63,72,80 63,72,83",
+        ["haze"] = "177,147,119 255,255,255 169,140,111 63,72,80 63,72,80 63,72,80 63,72,80 63,72,80 63,72,80 76,86,96 198,162,127 63,72,80 165,135,106 63,72,80 63,72,83",
+        ["everything"] = "177,147,119 255,255,255 169,140,111 63,72,80 190,247,141 63,72,80 241,197,141 156,137,112 63,72,80 76,86,96 198,162,127 63,72,80 255,240,203 93,100,104 89,97,105",
     };
 
     static ShaderMaterial Raw(string body) => new() { Shader = new Shader { Code = "shader_type spatial;\nrender_mode unshaded, cull_disabled, fog_disabled, depth_test_disabled;\nvoid fragment() {\n" + body + "\n}" } };
@@ -79,6 +83,15 @@ public partial class ScreenEffectsCheck : Node
             vp.AddChild(Quad(368, 64, 32, 32, -400, Raw("ALBEDO = vec3(0.0, 1.0, 0.0);"), OutlinePass.Bit));
             vp.AddChild(Quad(400, 64, 32, 32, -400, Raw("ALBEDO = vec3(1.0, 0.0, 0.0);"), OutlinePass.Bit));
             bloom.Outline.SetActive(true);
+        }
+        if (c.Haze)
+        {
+            bloom.Shimmer = ShimmerPass.Attach(vp, camera);
+            // 0.8 x 0.01 x 512 = 4 pixels to the right, a fifth brighter
+            var haze = Quad(128, 64, 128, 64, -400, Raw("ALBEDO = vec3(0.9, 0.5, 0.2);"), Field.ShimmerLayer);
+            vp.AddChild(haze);
+            ShimmerPass.Watch(haze, haze.Mesh.GetAabb());
+            bloom.Shimmer.Enabled = true;
         }
         views.Add((c, vp, bloom));
     }

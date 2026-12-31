@@ -871,7 +871,7 @@ void main() {
         if (window.X < size.X || window.Y < size.Y) window = size;
         if (NoPasses)
         {
-            DrawPasses(buffers, size, window);
+            DrawPasses(buffers, renderData, size, window);
             return;
         }
         var mask = size.X > 0 && size.Y > 0 ? OutlineMask(size) : default;

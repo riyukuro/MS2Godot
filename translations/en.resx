@@ -3627,7 +3627,7 @@ Close it and start it again: it then goes on to "{0}".</value>
     <comment>Options, page Performance: name of an option with a list of choices, on phones only. What it does: picks how the graphics chip draws the game.</comment>
   </data>
   <data name="$s_ms2godot_opt_how_the_phones_graphics_chip_draws" xml:space="preserve">
-    <value>How the phone's graphics chip draws the game. Mobile is for phones that show errors or close with Forward+. It has no glow and no other screen effects.</value>
+    <value>How the phone's graphics chip draws the game. Mobile is for phones that show errors or close with Forward+.</value>
     <comment>Options, page Performance: hover text of "Renderer". Mobile and Forward+ are names of the choices.</comment>
   </data>
   <data name="$s_ms2godot_opt_default_auto_forward_wherever_it_works" xml:space="preserve">

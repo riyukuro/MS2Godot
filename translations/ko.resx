@@ -2674,7 +2674,7 @@
     <value>그래픽 방식</value>
   </data>
   <data name="$s_ms2godot_opt_how_the_phones_graphics_chip_draws" xml:space="preserve">
-    <value>휴대폰의 그래픽 칩이 게임을 그리는 방식입니다. Mobile은 Forward+에서 화면이 깨지거나 게임이 꺼지는 휴대폰을 위한 것입니다. 빛 번짐과 다른 화면 효과가 없습니다.</value>
+    <value>휴대폰의 그래픽 칩이 게임을 그리는 방식입니다. Mobile은 Forward+에서 화면이 깨지거나 게임이 꺼지는 휴대폰을 위한 것입니다.</value>
   </data>
   <data name="$s_ms2godot_opt_default_auto_forward_wherever_it_works" xml:space="preserve">
     <value>기본값: 자동(가능하면 Forward+). 다시 시작하면 적용됩니다.</value>

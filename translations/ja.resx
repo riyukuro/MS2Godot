@@ -2675,7 +2675,7 @@
     <value>描画方式</value>
   </data>
   <data name="$s_ms2godot_opt_how_the_phones_graphics_chip_draws" xml:space="preserve">
-    <value>スマホのグラフィックチップでの描き方です。MobileはForward+で表示がおかしくなる、またはゲームが落ちるスマホ用です。グローなどの画面効果はありません。</value>
+    <value>スマホのグラフィックチップでの描き方です。MobileはForward+で表示がおかしくなる、またはゲームが落ちるスマホ用です。</value>
   </data>
   <data name="$s_ms2godot_opt_default_auto_forward_wherever_it_works" xml:space="preserve">
     <value>初期値：自動（使えるスマホではForward+）。再起動後に有効になります。</value>

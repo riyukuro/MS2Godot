@@ -8,15 +8,16 @@ namespace Ms2Godot;
 /// <summary>
 /// The passes on the Mobile renderer, as draws. Its colour buffer is no storage image (10 bits a channel that hold half the
 /// value, so 0 to 2), so what the compute passes write in place is blended over the picture here, with the client's numbers:
-/// the bloom is added (s + g_fBloomScale b) and the outline is mixed in by its own alpha. Nothing is converted: the camera's environment does that after the
+/// the bloom is added (s + g_fBloomScale b), the outline is mixed in by its own alpha, and a heat haze replaces the pixels it
+/// moves or brightens, read from a copy of the scene. Nothing is converted: the camera's environment does that after the
 /// tonemapper's encode (<see cref="GammaGuard"/>), and there a value above 1 ends at 1, as in the client's 8-bit scene.
 /// Draws and no compute, because this renderer is also the one for phones whose driver fails in the other's compute passes.
-/// STILL-OPEN: the heat haze and the depth of field (advancedEffect, which no option dialog sets) have no draws here.
+/// STILL-OPEN: the depth of field (advancedEffect, which no option dialog sets) has no draws here.
 /// </summary>
 public partial class Ms2Bloom
 {
     /// <summary>The draws; the ones from <see cref="Add"/> on go to the scene.</summary>
-    enum Draw { Bright, Blur, Add, Limit, Outline }
+    enum Draw { Bright, Blur, Copy, Depth, DepthSamples, Add, Bend, Limit, Outline }
     static readonly Draw[] AllDraws = System.Enum.GetValues<Draw>();
     const int DrawKey = 1000;   // a draw's SetKey.Mode, past the compute modes
 
@@ -37,7 +38,7 @@ void main() { gl_Position = vec4(vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex 
     // holds: a scene texel times it is the value (the engine's luminance multiplier of this renderer)
     const string DrawCode = @"
 layout(push_constant, std430) uniform Params { vec2 step_uv; vec2 px; float threshold; float offset; float scale; float glow_scale;
-	float holds; float _pad0; float _pad1; float _pad2; } pc;
+	float holds; float z_near; float z_far; float _pad; } pc;
 layout(location = 0) out vec4 color;
 vec3 q8(vec3 x) { return floor(clamp(x, 0.0, 1.0) * 255.0 + 0.5) / 255.0; }
 #if DRAW == BRIGHT
@@ -66,10 +67,49 @@ void main() {
 	for (int i = 0; i < 15; i++) s += w[i] * textureLod(src, uv + float(i - 7) * pc.step_uv, 0.0).rgb;
 	color = vec4(s, 1.0);
 }
+#elif DRAW == COPY
+layout(set = 0, binding = 0) uniform sampler2D scene;
+void main() { color = textureLod(scene, gl_FragCoord.xy * pc.px, 0.0); }
+#elif DRAW == DEPTH
+// as compute mode 18
+layout(set = 0, binding = 0) uniform sampler2D depth;
+void main() {
+	float raw = textureLod(depth, gl_FragCoord.xy * pc.px, 0.0).r;
+	color = vec4(raw > 0.0 ? pc.z_near * pc.z_far / (raw * (pc.z_far - pc.z_near) + pc.z_near) : 1e30, 0.0, 0.0, 1.0);
+}
+#elif DRAW == DEPTHSAMPLES
+// the same with multisampling: this renderer resolves no depth for a compositor effect, so the samples are averaged here,
+// as the other renderer's resolve does
+layout(set = 0, binding = 0) uniform sampler2DMS depth;
+void main() {
+	ivec2 p = ivec2(gl_FragCoord.xy * pc.px * vec2(textureSize(depth)));
+	float raw = 0.0;
+	int n = textureSamples(depth);
+	for (int i = 0; i < n; i++) raw += texelFetch(depth, p, i).r;
+	raw /= float(n);
+	color = vec4(raw > 0.0 ? pc.z_near * pc.z_far / (raw * (pc.z_far - pc.z_near) + pc.z_near) : 1e30, 0.0, 0.0, 1.0);
+}
 #elif DRAW == ADD
 // the bloom of mode 2, added by the blend
 layout(set = 0, binding = 0) uniform sampler2D bloom;
 void main() { color = vec4(pc.scale * textureLod(bloom, gl_FragCoord.xy * pc.px, 0.0).rgb / pc.holds, 0.0); }
+#elif DRAW == BEND
+// mode 2's shimmer: only the pixels the haze moves or brightens, the others keep the scene and the bloom added to it
+layout(set = 0, binding = 0) uniform sampler2D bloom;
+layout(set = 0, binding = 1) uniform sampler2D scopy;
+layout(set = 0, binding = 2) uniform sampler2D shimmer;
+bool moved(vec3 s) { return abs(s.r - 0.5) > 0.03 || abs(s.g - 0.5) > 0.03; }
+void main() {
+	vec2 uv = gl_FragCoord.xy * pc.px;
+	vec3 s = q8(textureLod(shimmer, uv, 0.0).rgb);
+	vec2 uv2 = uv + (2.0 * s.rg - 1.0) * 0.01;
+	bool bent = moved(s) && moved(q8(textureLod(shimmer, uv2, 0.0).rgb));
+	if (!bent && s.b == 0.0) discard;
+	vec2 bu = bent ? uv2 : uv;
+	ivec2 size = textureSize(scopy, 0);
+	vec3 base = min(texelFetch(scopy, clamp(ivec2(floor(bu * vec2(size))), ivec2(0), size - 1), 0).rgb * pc.holds, vec3(1.0));
+	color = vec4(min((base + pc.scale * textureLod(bloom, bu, 0.0).rgb) * (1.0 + s.b), vec3(1.0)) / pc.holds, 1.0);
+}
 #elif DRAW == LIMIT
 // the 8-bit scene the outline is mixed into: at most 1 (the blend keeps the smaller)
 void main() { color = vec4(vec3(1.0 / pc.holds), 1.0); }
@@ -206,14 +246,14 @@ void main() {
             RenderingDevice.RenderPrimitive.Triangles, raster, samples, depth, blend);
     }
 
-    void DrawOne(long list, Draw draw, long format, Vector2I size, Vector2 step, float holds, Uniform a = default, Uniform b = default)
+    void DrawOne(long list, Draw draw, long format, Vector2I size, Vector2 step, float holds, Uniform a = default, Uniform b = default, Uniform c = default)
     {
         var pc = drawValues;   // render thread only
         pc[0] = step.X; pc[1] = step.Y; pc[2] = 1f / size.X; pc[3] = 1f / size.Y; pc[4] = Threshold; pc[5] = Offset;
-        pc[6] = BloomScale; pc[7] = GlowScale; pc[8] = holds;
+        pc[6] = BloomScale; pc[7] = GlowScale; pc[8] = holds; pc[9] = zNear; pc[10] = zFar; pc[11] = 0f;
         System.Buffer.BlockCopy(pc, 0, drawBytes, 0, drawBytes.Length);
         rd.DrawListBindRenderPipeline(list, PipeOf(draw, format));
-        if (a.Tex.IsValid) rd.DrawListBindUniformSet(list, UniformSet(new SetKey(DrawKey + (int)draw, a, b, default, default, default, default, default)), 0);
+        if (a.Tex.IsValid) rd.DrawListBindUniformSet(list, UniformSet(new SetKey(DrawKey + (int)draw, a, b, c, default, default, default, default)), 0);
         rd.DrawListSetPushConstant(list, drawBytes, (uint)drawBytes.Length);
         rd.DrawListDraw(list, false, 1, 3);
     }
@@ -227,9 +267,32 @@ void main() {
         rd.DrawListEnd();
     }
 
+    /// <summary>The shimmer target when a haze is drawn this frame, else an invalid id, as <see cref="ShimmerTarget"/>; the scene
+    /// copy has the scene's own format.</summary>
+    Rid HazeTarget(Vector2I size, RenderData renderData, Rid color)
+    {
+        var pass = Shimmer;   // read once: the main thread owns the field
+        var tex = pass != null && pass.Drawn && IsInstanceValid(pass) ? pass.Texture() : default;
+        if (!tex.IsValid)
+        {
+            if (sceneCopy.IsValid && !(pass != null && pass.Kept && IsInstanceValid(pass))) FreeShimmerTargets();
+            return default;
+        }
+        if (size != copySize || !sceneCopy.IsValid)
+        {
+            FreeShimmerTargets();
+            copySize = size;
+            using var format = rd.TextureGetFormat(color);
+            sceneCopy = Target(size, format.Format);
+        }
+        occludeDepth = pass.Occlude ? ShimmerPass.DepthTarget(out occludeSize) : default;
+        if (occludeDepth.IsValid && (occludeSize.X < 2 || !Planes(renderData) || ortho > 0.5f)) occludeDepth = default;
+        return tex;
+    }
+
     /// <summary>The frame's draws (Mobile renderer): with the bloom on, its bright pass and blur at quarter size, then one list on the
-    /// scene with the bloom and the outline. Nothing at all with HDR off and nothing outlined.</summary>
-    void DrawPasses(RenderSceneBuffersRD buffers, Vector2I size, Vector2I window)
+    /// scene with the bloom, the haze and the outline. Nothing at all with HDR off and nothing outlined.</summary>
+    void DrawPasses(RenderSceneBuffersRD buffers, RenderData renderData, Vector2I size, Vector2I window)
     {
         var outline = Outline;   // read once: the main thread owns the field
         var mask = outline != null && outline.Drawn && IsInstanceValid(outline) ? outline.Texture() : default;
@@ -237,11 +300,13 @@ void main() {
         if (!bloom)
         {
             if (bright.IsValid) FreeTargets();
+            if (sceneCopy.IsValid) FreeShimmerTargets();
             if (!mask.IsValid || size.X < 1 || size.Y < 1) return;
         }
         if (!HasDraws()) return;
         var color = buffers.GetColorLayer(0, false);
         var scene = BufferOf(color);
+        var shimmer = bloom ? HazeTarget(size, renderData, color) : default;
         if (bloom)
         {
             var q = size / 4;
@@ -261,9 +326,19 @@ void main() {
             Fill(Draw.Bright, bright, q, default, scene.Holds, Sampled(0, color, true), Sampled(1, glowTex.IsValid ? glowTex : black));
             Fill(Draw.Blur, blurH, q, new Vector2(texel, 0), 1f, Sampled(0, bright, true));
             Fill(Draw.Blur, blurV, q, new Vector2(0, texel), 1f, Sampled(0, blurH, true));
+            if (shimmer.IsValid)
+            {
+                if (occludeDepth.IsValid)
+                {
+                    bool samples = buffers.GetMsaa3D() != RenderingServer.ViewportMsaa.Disabled;
+                    Fill(samples ? Draw.DepthSamples : Draw.Depth, occludeDepth, occludeSize, default, 1f, Sampled(0, buffers.GetDepthLayer(0, samples), true));
+                }
+                Fill(Draw.Copy, sceneCopy, size, default, 1f, Sampled(0, color, true));
+            }
         }
         long list = rd.DrawListBegin(scene.Buffer, RenderingDevice.DrawFlags.DefaultAll);
         if (bloom) DrawOne(list, Draw.Add, scene.Format, size, default, scene.Holds, Sampled(0, blurV));
+        if (shimmer.IsValid) DrawOne(list, Draw.Bend, scene.Format, size, default, scene.Holds, Sampled(0, blurV), Sampled(1, sceneCopy, true), Sampled(2, shimmer, true));
         if (mask.IsValid)
         {
             DrawOne(list, Draw.Limit, scene.Format, size, default, scene.Holds);
