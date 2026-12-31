@@ -74,6 +74,7 @@ public partial class FirstSignCheck : Node3D
         await Frames(120);
         Is(!marks.Unread && given == 0, "a layer that is gone still waits, or got its signs");
         Untaken("ends");
+        NotBesideTheWorker(new UiAssets(packs));
         await LaidAhead(new UiAssets(packs));      // not the fields' own, whose gauges were shown
     }
 
@@ -90,6 +91,34 @@ public partial class FirstSignCheck : Node3D
             GD.Print($"first sign: the gauge {name} is there in {ms:0.000} ms, {bytes} B");
             Is(usable && art.LaidOutAhead, $"the gauge {name} is laid out in the frame of the first one");
             Is(bytes < 8 << 10, $"the first gauge {name} allocates {bytes} B before it is drawn");
+        }
+    }
+
+    // the frame of the first sign leaves the pictures alone while the worker still works out their places
+    void NotBesideTheWorker(UiAssets ui)
+    {
+        var art = new SlowSignArt(ui);
+        for (int i = 0; i < 6000 && !art.Begun; i++) System.Threading.Thread.Sleep(1);
+        var usable = art.Usable;
+        Is(art.Begun && !usable, "the slow sign's art is usable, or its worker did not begin (the check sees nothing)");
+        Is(art.BrokenBeside == null, $"the frame of the first sign wrote to the pictures beside the worker: {art.BrokenBeside}");
+    }
+
+    // a gauge whose places take a while, and one of whose atlases the packs lack
+    sealed class SlowSignArt : Ui.Native.HeadSignArt
+    {
+        const string Movie = "uitamingbar";
+        public volatile bool Begun;
+        public string BrokenBeside;
+        public SlowSignArt(UiAssets ui) : base(ui, Movie, "slow signs", Ui.Native.TamingSignArt.Ask, Ui.Native.NativeWindowArt.StartPart(ui, Movie, Ui.Native.TamingSignArt.Ask)) => LayOutAhead();
+        protected override string LayOut(Ui.Native.NativePictures pics)
+        {
+            if (Begun) return null;     // asked twice
+            ((List<string>)Files).Add("no_such_atlas.dds");
+            Begun = true;
+            System.Threading.Thread.Sleep(300);
+            BrokenBeside = pics.Broken;
+            return null;
         }
     }
 

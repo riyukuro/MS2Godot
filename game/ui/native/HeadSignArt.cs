@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using Godot;
+using Ms2.Ui;
 
 namespace Ms2Godot.Ui.Native;
 
@@ -67,8 +68,13 @@ public abstract class HeadSignArt
         string what;
         try
         {
+            string lacks = null;
+            if (layout != null)
+            {
+                AheadTask.Take(started);
+                lacks = layout.GetAwaiter().GetResult();    // the worker is done with the pictures before anything here touches them
+            }
             Art = NativeWindowArt.Finish(started, Assets, movie, ask);
-            string lacks = layout?.GetAwaiter().GetResult();    // the worker is done with the pictures
             LaidOutAhead = layout != null && !Art.Pictures.AnyWhole;
             Art.Pictures.DrawFromSheet();
             Art.Text.FromSheet = true;
