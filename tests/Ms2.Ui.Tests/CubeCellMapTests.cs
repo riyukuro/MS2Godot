@@ -44,6 +44,46 @@ public class CubeCellMapTests
     }
 
     [Test]
+    public void EqualCubesShareTheirTraitsAndAChangeTouchesOneCube()
+    {
+        // 12,000 map cubes of two kinds: a row is a number beside its key, not all its fields (with a value per cube: 12.1 MB)
+        const int Side = 100, High = 120;
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        var m = new CubeCellMap();
+        for (int x = 0; x < Side; x++)
+            for (int z = 0; z < High; z++)
+                m.AddMapCube((x, 0, z), new Vector3(x, 0, z), new CubeTraits { Kind = 1, Floor = z % 2, ObjCode = 7 });
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(m.TryTraits(CubeCell.Key(3, 0, 4), out var t) && t is { Kind: 1, Floor: 0, ObjCode: 7 }, Is.True);
+        m.Rotate(CubeCell.Key(3, 0, 4), 90);
+        Assert.That(m.TryTraits(CubeCell.Key(3, 0, 4), out t) ? t.Rotation : -1, Is.EqualTo(90));
+        Assert.That(m.TryTraits(CubeCell.Key(3, 0, 6), out t) ? t.Rotation : -1, Is.Zero, "its equal keeps its own");
+        // 5.7 MB with what the tables leave behind as they grow
+        Assert.That(bytes, Is.LessThan(8_000_000));
+    }
+
+    [Test]
+    public void AMapCubePastTheKeysByteLeavesAndReturnsAtItsOwnCell()
+    {
+        // a cube at x 200 has key 0xc8, which unpacks to -56: removed and restored by its key, it is the entity at 200
+        var m = new CubeCellMap();
+        int key = CubeCell.Key(200, -3, 2);
+        var own = new KeyValuePair<(int, int, int), Vector3>((200, -3, 2), new Vector3(30010, -460, 300));
+        m.AddMapCube((200, -3, 2), own.Value, new CubeTraits { Kind = 1, Group = 5, Floor = 2, ObjCode = 9 });
+        m.RemoveCube(key);
+        Assert.That(m.EntityCount, Is.Zero);
+        Assert.That(m.HasCubeAtKey(key), Is.False);
+
+        m = new CubeCellMap();
+        m.AddMapCube((200, -3, 2), own.Value, new CubeTraits { Kind = 1, Group = 5, Floor = 2, ObjCode = 9 });
+        Assert.That(m.Replace(key, Item(Known), Exists), Is.True);
+        Assert.That(m.EntityCount, Is.EqualTo(1));
+        Assert.That(m.RemoveCube(key, keep: false), Is.True, "the map's own cube comes back");
+        Assert.That(m.Entities, Is.EqualTo(new[] { own }));
+        Assert.That(m.TryTraits(key, out var t) && t is { Kind: 1, Group: 5, Floor: 2, ObjCode: 9, Placed: false }, Is.True);
+    }
+
+    [Test]
     public void APlacedCubeIsInItsCellWithItsItem()
     {
         var m = new CubeCellMap();
