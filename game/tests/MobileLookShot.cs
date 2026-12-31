@@ -126,6 +126,7 @@ public partial class MobileLookShot : Node
             if (i > 60 * 300) { GD.PrintErr("mobile look: FAIL the field did not load"); return 2; }
             await Frames(1);
         }
+        RendererSettings.ApplyAtStartup();   // the start screen does it in the game: the option file's multisampling, the 3D resolution
         await Frames(200);
         var f = (Field)tree.CurrentScene;
         var cam = tree.Root.GetCamera3D();
@@ -161,6 +162,12 @@ public partial class MobileLookShot : Node
             using var img = tex.GetImage();
             img.Convert(Image.Format.Rgb8);
             img.SavePng($"{dir}/{name}.png");
+            ulong Info(RenderingServer.RenderingInfo i) => RenderingServer.GetRenderingInfo(i);
+            var rd = RenderingServer.GetRenderingDevice();
+            GD.Print($"mobile look work {name}: draws {Info(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)}, triangles {Info(RenderingServer.RenderingInfo.TotalPrimitivesInFrame)}, " +
+                     $"textures {Info(RenderingServer.RenderingInfo.TextureMemUsed) / 1024} KB, buffers {Info(RenderingServer.RenderingInfo.BufferMemUsed) / 1024} KB, all device textures {rd.GetMemoryUsage(RenderingDevice.MemoryType.Textures) / 1024} KB, buffers {rd.GetMemoryUsage(RenderingDevice.MemoryType.Buffers) / 1024} KB, " +
+                     $"msaa {tree.Root.Msaa3D}, scaling {tree.Root.Scaling3DMode} {tree.Root.Scaling3DScale}, " +
+                     $"glow {First<GlowPass>(tree.Root)?.Size}, haze {First<ShimmerPass>(tree.Root)?.Size}, outline {First<OutlinePass>(tree.Root)?.Size}");
             GD.Print($"mobile look {name}: {RenderingServer.GetCurrentRenderingMethod()}, window {tree.Root.Size}, camera {cam.GlobalPosition} {-cam.GlobalBasis.Z} fov {cam.Fov}, player {player?.GlobalPosition}");
         }
         return 0;
