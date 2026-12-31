@@ -1,19 +1,49 @@
 # Client test builds
 
-Test builds of the client for Linux, Windows and Android are GitHub releases named `client-<short commit>`. They are made
+Test builds of the client for Linux, Windows and Android are GitHub releases with a number: "MS2Godot 0.827 (January 2, 2027)". They are made
 by `.github/workflows/client.yml`. The newest one is marked Latest, so
 [releases/latest](https://github.com/riyukuro/MS2Godot/releases/latest) always leads to it; the engine releases
-(`engine/release.txt`) never have the mark. Only the newest 5 are kept.
+(`engine/release.txt`) never have the mark. Only the newest 5 are kept, and one more ("The number of a release", below).
 
 Each release holds one archive per platform, two small scripts for the Android app, and `SHA256SUMS.txt`:
 
-- `MS2Godot-<commit>-linux-x86_64.tar.xz`
-- `MS2Godot-<commit>-windows-x86_64.zip`
-- `MS2Godot-<commit>-android-arm64.apk`, when it could be made ([android.md](android.md); the notes say when there is none)
+- `MS2Godot-<number>-linux-x86_64.tar.xz`
+- `MS2Godot-<number>-windows-x86_64.zip`
+- `MS2Godot-<number>-android-arm64.apk`, when it could be made ([android.md](android.md); the notes say when there is none)
 - `copy-game-files.bat` and `copy-game-files.sh` beside the APK: they copy your own game files onto the phone over a USB cable
   ([android.md](android.md#put-it-on-the-phone-with-your-own-game-data))
 
 The rest of this page is about Linux and Windows unless it names Android.
+
+## The number of a release
+
+Each client release has the number of the one before it plus one: 0.826, 0.827, and 0.1000 after 0.999. A number that is
+meant to stand out can be named by hand (1.0; then 1.1 and so on). The notes name the commit too. The game shows its number in the
+options (Backup & Support), in the update banner, in the log and in the bug report; a game that is no release says "source build" behind
+it. Numbers are for reading: which release is newer is decided by the time of its commit, which the signature covers ("The signature").
+
+`tools/release/version.txt` holds the number of the tree. Raise it once for each push, in its last commit:
+
+```
+git fetch origin
+python3 tools/release/release_name.py raise         # or: raise 1.0
+python3 tools/release/release_name.py before-push   # exit code 1: main on GitHub has this number already
+```
+
+The workflow asks `publish.sh check` before it builds. It fails when a release of another commit has the same number or a higher one, so two
+releases never share one. Only releases that are out count: when a build failed, its number is still free, and the next push passes
+with the same number or the next one. A second run of the same commit makes the same names. How the tag, the title and the files are named
+is in one place, `tools/release/release_name.py`; `ReleaseName.cs` reads the same names for the game.
+
+**The way over for older games.** Games from before the numbers know only releases named `client-<commit>`, and pass over a tag such as
+`version-0.827`. So `version.txt` has a second line. With `tag client` a release still has the old form of tag and files, though its game knows its number;
+with `tag version` it has the new one. The newest release with the old form is never deleted: an older game updates to that one first, and that
+one finds the rest. `publish.sh` makes no release of the new form before that one is there, knows the numbers and is signed.
+
+- The headings in `docs/whats-new.txt` stay dates while the line says `tag client`. An older game that finds another heading in a release's
+  notes shows no notes and no "Update" button. `publish.sh` refuses it.
+- An older game reads the newest 100 releases of the page, the engine's among them. `publish.sh` warns when 80 stand before the kept one.
+- The tag has no `v` in front. An older game would take `v0.827` for a version, compare it with its own 1.0.0 and look no further.
 
 The archives hold no game files. You need your own KMS2, GMS2 or CMS2 (Chinese) client. Put its `Data` folder beside the game's
 executable, or unpack the build into the client's own folder beside `Data`, and the game finds it: the setup screen of the first run
@@ -149,7 +179,7 @@ change the releases on GitHub, but has neither key, cannot get a file onto a pla
 ```
 MS2Godot update 1
 repository riyukuro/MS2Godot
-tag client-<short commit>
+tag version-<number>                  or client-<short commit>
 commit <the full commit>
 time <the commit's time, seconds since 1970>
 file <SHA-256> <size> <name>          one line for each archive, and for the APK if there is one
@@ -157,8 +187,8 @@ signature <base64>                    the last line: ECDSA P-256 with SHA-256 ov
 ```
 
 `SignedUpdate` checks the signature first and reads the text only then. It refuses a text of another repository, of another tag than the
-release has (so an old signed text cannot be put under a new tag), a tag that is not of the named commit, and a commit that is not newer
-than the game's own (so no downgrade). The two public keys are in `src/Ms2.Formats/Update/UpdateKeys.cs`; either one counts. No setting,
+release has (so an old signed text cannot be put under a new tag), a tag `client-<commit>` that is not of the named commit, and a commit that is not newer
+than the game's own (so no downgrade, whatever number the tag has). The two public keys are in `src/Ms2.Formats/Update/UpdateKeys.cs`; either one counts. No setting,
 environment variable or file beside the game changes them. Test builds take a key from `MS2_UPDATE_TEST_KEY`; the code that reads it is
 not in a release: CI (`tools/hooks/scan-assembly.py`) and `sign-update.sh` both refuse a game that names it.
 
@@ -171,12 +201,13 @@ not in a release: CI (`tools/hooks/scan-assembly.py`) and `sign-update.sh` both 
 To sign a release, on the PC that keeps the key, after the release is out:
 
 ```
-DRY_RUN=1 MS2_UPDATE_KEY=<private key file> tools/release/sign-update.sh client-<short commit> <full commit>    # shows the text, uploads nothing
-MS2_UPDATE_KEY=<private key file> tools/release/sign-update.sh client-<short commit> <full commit>
+DRY_RUN=1 MS2_UPDATE_KEY=<private key file> tools/release/sign-update.sh version-<number> <full commit>    # shows the text, uploads nothing
+MS2_UPDATE_KEY=<private key file> tools/release/sign-update.sh version-<number> <full commit>
 ```
 
 The full commit is the one that was pushed, from the checkout the push came from (`git rev-parse HEAD`). A release of any other commit is then refused, also one that
-somebody else put on `main`. It can be left out; then any commit on `main` is signed.
+somebody else put on `main`. With a number in the tag it is needed, and `version.txt` of that commit must have the number. A tag `client-<short commit>` names its commit
+itself: there it can be left out, and then any commit on `main` is signed.
 
 It needs `gh`, `openssl`, Python 3 and a checkout whose `origin` is the repository on GitHub. It downloads the release and signs only when the tag's commit is on
 `main`, `SHA256SUMS.txt` and the files agree, the packages name the same tag, repository and time, they pass
@@ -228,6 +259,8 @@ clients of a fork never get our releases or the other way round.
 
 One build runs at a time. A newer push replaces an older one that is still waiting; a running build finishes. A run that is started
 again after a newer commit's release is out publishes nothing: Android would refuse its APK over the newer one.
+Before anything is built, the job `version` prints the release's title and, in a run that publishes, asks whether its number is free
+("The number of a release", above).
 
 ## How a build is made
 
@@ -254,14 +287,14 @@ For Linux and Windows (for Android see below):
    (`engine/godotsharp.targets`), and `tools/release/godotsharp-check.py` compares the module id of the shipped file with
    it; the export fails when they differ. A build without `MS2_GODOTSHARP` (a plain `dotnet build`, a stock editor) takes
    the stock package and runs too.
-4. `tools/release/package.py <platform> <export dir> <dist dir> <short commit>` makes the archive. It adds
+4. `tools/release/package.py <platform> <export dir> <dist dir> <full commit>` makes the archive, with the release's name. It adds
    `LICENSE.txt`, `THIRD-PARTY-NOTICES.txt`, `README.txt`, `nifxml/` (niftools `nif.xml` and its GPL-3.0 `LICENSE`),
    `denoiser-setup/`, and on Linux `webview/` when built. `README.txt` names the web pages setup script only when
    `webview/` is in the archive. Last come the switch pack and the list of all files (above).
 5. `tools/release/package-check.py` checks the export folder and the archive (below). If the check fails, nothing
    is published.
 6. `tools/release/publish.sh <dist dir>` creates the release, marked Latest, and writes the notes, which list the commits
-   since the previous client release. It deletes client releases older than the newest 5, with their tags. It never changes `engine-*` or `satori-*`
+   since the previous client release. It deletes client releases older than the newest 5, with their tags, but not the newest `client-<commit>`. It never changes `engine-*` or `satori-*`
    releases. With `DRY_RUN=1` it writes the notes and prints the `gh` commands that would change anything.
 7. By hand, after that: `tools/release/sign-update.sh` signs the release for the "Update" button ("The signature", above).
 
@@ -275,7 +308,7 @@ The same steps run locally on Linux:
 engine/fetch.sh ../engine linux
 engine/satori/fetch.sh ../satori linux-x64
 MS2_SATORI_DIR=../satori tools/release/export.sh linux ../engine ../export
-python3 tools/release/package.py linux ../export ../dist "$(git rev-parse --short=9 HEAD)"
+python3 tools/release/package.py linux ../export ../dist "$(git rev-parse HEAD)"
 python3 tools/release/package-check.py --platform linux --repo . ../export
 python3 tools/release/package-check.py --platform linux --package --repo . ../dist/MS2Godot-*
 ```
@@ -289,7 +322,7 @@ notes say so. "Re-run failed jobs" cannot add an APK to a release that is out al
 1. `engine/fetch.sh <dir> linux` and `android` get the editor and the template, `engine/android-sdk.sh` the JDK and SDK at
    the versions and hashes in `engine/android-sdk.txt`.
 2. `MS2_ANDROID_MODE=release tools/release/export.sh android` makes an APK without a signature. This job knows no secret.
-   The version name is the short commit, the version code the number of commits in its history
+   The version name is the release's number, the version code the number of commits in its history
    (`tools/release/version-code.sh`): the same for the same commit, and higher for each later commit of `main`.
 3. `package.py android` adds `assets/licences/` with the two licence files and `assets/MS2Godot-files.txt`, which says whose build it
    is, `package-check.py --platform android` checks it.

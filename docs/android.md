@@ -7,7 +7,7 @@ own to the phone.
 ## Get it
 
 The client releases on [Releases](https://github.com/riyukuro/MS2Godot/releases) carry
-`MS2Godot-<commit>-android-arm64.apk`, from the first engine release with an Android template on. A release whose APK could
+`MS2Godot-<number>-android-arm64.apk`, from the first engine release with an Android template on. A release whose APK could
 not be made says so in its notes; take an older one then. Download the file on the phone and open it, or use
 `adb install -r <file>` from a PC. Then copy the game data:
 [Put it on the phone with your own game data](#put-it-on-the-phone-with-your-own-game-data).
@@ -63,7 +63,7 @@ MS2_ANDROID_MODE=release tools/release/export.sh android ../engine ../export
 - Without it you get a debug build with the test hooks, signed with a debug key the editor makes. It needs a debug template
   (`android_debug.apk`), which only your own engine build has.
 
-The version name is the short commit, the version code the number of commits in its history
+The version name is the number in `tools/release/version.txt`, the version code the number of commits in its history
 (`tools/release/version-code.sh`). Your own builds follow the same rule as the releases, so a build of a branch can have a
 higher code than the next release; `MS2_ANDROID_VERSION_CODE` sets another.
 
