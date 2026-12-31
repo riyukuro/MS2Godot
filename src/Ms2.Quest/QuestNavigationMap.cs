@@ -32,7 +32,8 @@ public sealed class QuestNavigationMap
     readonly QuestTable table;
     readonly FieldMeta meta;
     readonly QuestMapGraph graph;
-    /// <summary>m_98: quest id -> condition index -> target.</summary>
+    /// <summary>m_98: quest id -> condition index -> target. The client fills it for every quest at once; here a quest's row is made when
+    /// it is first asked for, and only the few quests of the player's log ever are.</summary>
     readonly Dictionary<int, Dictionary<int, Target>> traceTable = new();
     static readonly List<int> NoFields = new();
 
@@ -41,14 +42,13 @@ public sealed class QuestNavigationMap
         this.table = table;
         this.meta = meta;
         this.graph = graph;
-        InitTraceTable();
     }
 
     public QuestMapGraph Graph => graph;
 
     /// <summary>The targets of a quest's condition, null when it has none.</summary>
     public Target TargetOf(int questId, int condition) =>
-        traceTable.TryGetValue(questId, out var t) && t.TryGetValue(condition, out var c) ? c : null;
+        RowOf(questId)?.GetValueOrDefault(condition);
 
     /// <summary>ClassifyCondition (@0x140c92620): 0 npc, 1 interact object, 2 liftable, 3 none.</summary>
     public static int ClassifyCondition(int type) => type switch
@@ -74,39 +74,44 @@ public sealed class QuestNavigationMap
         return from.TryGetValue(id, out var l) ? l : NoFields;
     }
 
-    void InitTraceTable()
+    /// <summary>A quest's row of the trace table, null for a quest that is not in the quest table.</summary>
+    Dictionary<int, Target> RowOf(int questId)
     {
-        foreach (var q in table.Quests)
+        if (traceTable.TryGetValue(questId, out var row)) return row;
+        return table.Quest(questId) is { } q ? traceTable[questId] = TargetsOf(q) : null;
+    }
+
+    /// <summary>InitTraceTable's work for one quest.</summary>
+    Dictionary<int, Target> TargetsOf(QuestData q)
+    {
+        var conditions = new Dictionary<int, Target>();
+        for (int c = 0; c < q.Conditions.Count; c++)
         {
-            var conditions = new Dictionary<int, Target>();
-            traceTable[q.Id] = conditions;
-            for (int c = 0; c < q.Conditions.Count; c++)
+            var target = new Target();
+            if (q.Navigation.TryGetValue(c, out var navi))
             {
-                var target = new Target();
-                if (q.Navigation.TryGetValue(c, out var navi))
+                foreach (var n in navi)
                 {
-                    foreach (var n in navi)
+                    if (n.Kind > 2) continue;
+                    foreach (uint id in n.Ids)
                     {
-                        if (n.Kind > 2) continue;
-                        foreach (uint id in n.Ids)
-                        {
-                            if (n.Maps.Length != 0)
-                                foreach (uint map in n.Maps) target.AddMaps(n.Kind, (int)id, new[] { (int)map });
-                            else target.AddMaps(n.Kind, (int)id, Fields(n.Kind, (int)id));
-                        }
+                        if (n.Maps.Length != 0)
+                            foreach (uint map in n.Maps) target.AddMaps(n.Kind, (int)id, new[] { (int)map });
+                        else target.AddMaps(n.Kind, (int)id, Fields(n.Kind, (int)id));
                     }
                 }
-                else
-                {
-                    var cond = q.Conditions[c];
-                    int kind = ClassifyCondition(cond.Type);
-                    if (kind <= 2)
-                        foreach (long id in cond.Code.Ids)
-                            target.AddMaps(kind, (int)id, FindConditionMaps(cond) ?? Fields(kind, (int)id));
-                }
-                if (target.HasTargets) conditions[c] = target;
             }
+            else
+            {
+                var cond = q.Conditions[c];
+                int kind = ClassifyCondition(cond.Type);
+                if (kind <= 2)
+                    foreach (long id in cond.Code.Ids)
+                        target.AddMaps(kind, (int)id, FindConditionMaps(cond) ?? Fields(kind, (int)id));
+            }
+            if (target.HasTargets) conditions[c] = target;
         }
+        return conditions;
     }
 
     /// <summary>CQuest::IsConditionComplete: an active quest whose count for the condition reached its goal.</summary>
@@ -130,7 +135,7 @@ public sealed class QuestNavigationMap
             done.MapId = graph.NearestMap(currentField, Fields(0, data.CompleteNpc));
             return done;
         }
-        if (!traceTable.TryGetValue(record.Id, out var conditions)) return null;
+        var conditions = RowOf(record.Id);
         var maps = new List<int>();
         var contexts = new Dictionary<int, TraceContext>();
         for (int c = 0; c < data.Conditions.Count; c++)
@@ -155,7 +160,8 @@ public sealed class QuestNavigationMap
     {
         if (record == null || !record.IsActive) return;
         var data = table.Quest(record.Id);
-        if (data == null || !traceTable.TryGetValue(record.Id, out var conditions)) return;
+        if (data == null) return;
+        var conditions = RowOf(record.Id);
         for (int c = 0; c < data.Conditions.Count; c++)
         {
             if (ConditionComplete(record, data, c) || !conditions.TryGetValue(c, out var target)) continue;

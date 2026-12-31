@@ -376,7 +376,8 @@ public partial class ShimmerPass : SubViewport
             Format = RenderingDevice.DataFormat.R32Sfloat,
             Width = (uint)size.X,
             Height = (uint)size.Y,
-            UsageBits = RenderingDevice.TextureUsageBits.SamplingBit | RenderingDevice.TextureUsageBits.StorageBit,
+            // written by a compute pass, on the Mobile renderer by a draw (Ms2Bloom)
+            UsageBits = RenderingDevice.TextureUsageBits.SamplingBit | (Ms2Bloom.NoPasses ? RenderingDevice.TextureUsageBits.ColorAttachmentBit : RenderingDevice.TextureUsageBits.StorageBit),
         }, new RDTextureView());
         depthSize = size;
         depthTex.TextureRdRid = depthRd;   // the global's texture now views the new one

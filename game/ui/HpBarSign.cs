@@ -49,6 +49,37 @@ public sealed class HpBarSigns : HeadSigns
     protected override void OpenArt() => art.Opened();
     protected override void CloseArt() => art.Closed();
 
+    // the pictures are read from when the layer comes into the tree, behind the loading picture: the first bar comes with an npc in play,
+    // and never waits
+    SceneTree tree;
+    /// <summary>The pictures are being read for a bar that may come.</summary>
+    internal bool Reading => tree != null;
+
+    protected override void Hold(bool inTree)
+    {
+        if (!inTree) EndLook();
+        else if (tree == null && Reads)
+        {
+            tree = (SceneTree)Engine.GetMainLoop();
+            tree.ProcessFrame += Look;
+        }
+    }
+
+    /// <summary>The pictures are wanted and not all read yet; begins to read them (<see cref="HeadSignArt.Read"/>).</summary>
+    bool Reads => art != null && Wanted && !art.Read;
+
+    void Look()
+    {
+        if (!GodotObject.IsInstanceValid(Layer) || !Reads) EndLook();
+    }
+
+    void EndLook()
+    {
+        if (tree == null) return;
+        tree.ProcessFrame -= Look;
+        tree = null;
+    }
+
     /// <summary>A bar, hidden until it is drawn. Null when the packs have none.</summary>
     public HpBarSign Add(Vector2 stretch)
     {

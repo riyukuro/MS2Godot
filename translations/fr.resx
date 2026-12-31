@@ -645,8 +645,8 @@ Enchante un équipement au-delà de sa limite.</value>
   <data name="$s_ms2godot_setup_done" xml:space="preserve">
     <value>Terminé</value>
   </data>
-  <data name="$s_ms2godot_setup_graphics" xml:space="preserve">
-    <value>Préparation des graphismes pour cet appareil (une seule fois)...</value>
+  <data name="$s_ms2godot_setup_prepare" xml:space="preserve">
+    <value>Préparation des graphismes (au premier lancement et après certaines mises à jour)...</value>
   </data>
   <data name="$s_ms2godot_setup_opening" xml:space="preserve">
     <value>Ouverture des fenêtres du jeu</value>
@@ -2676,7 +2676,7 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
     <value>Mode graphique</value>
   </data>
   <data name="$s_ms2godot_opt_how_the_phones_graphics_chip_draws" xml:space="preserve">
-    <value>Comment la puce graphique du téléphone dessine le jeu. Mobile est pour les téléphones qui affichent des erreurs ou se ferment avec Forward+. Sans lueur ni autres effets d'écran.</value>
+    <value>Comment la puce graphique du téléphone dessine le jeu. Mobile est pour les téléphones qui affichent des erreurs ou se ferment avec Forward+.</value>
   </data>
   <data name="$s_ms2godot_opt_default_auto_forward_wherever_it_works" xml:space="preserve">
     <value>Par défaut : Auto (Forward+ partout où il marche). Prend effet après un redémarrage.</value>
@@ -3127,6 +3127,42 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_originals_straight" xml:space="preserve">
     <value>Par défaut : désactivé. Désactivé = la ligne droite de l'original.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_again_gone" xml:space="preserve">
+    <value>Ignoré : l'élément n'est plus dans ta réserve de meubles, et annuler ou rétablir n'achète jamais rien.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_again_paid" xml:space="preserve">
+    <value>Ignoré : le rétablir serait payé avec le budget de la maison.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_bought" xml:space="preserve">
+    <value>L'élément acheté est maintenant dans ta réserve de meubles. L'argent n'est pas remboursé.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_final" xml:space="preserve">
+    <value>Ce changement est définitif : le contenu ou les réglages du meuble seraient perdus.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_no_answer" xml:space="preserve">
+    <value>Le serveur n'a pas répondu. La liste des étapes de construction repart de zéro.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_other_now" xml:space="preserve">
+    <value>Ignoré : cet endroit a changé entre-temps.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_key" xml:space="preserve">
+    <value>Rétablir (construction)</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_none" xml:space="preserve">
+    <value>Il n'y a aucune étape de construction annulée à rétablir.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_tip" xml:space="preserve">
+    <value>Rétablir l'étape de construction</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_key" xml:space="preserve">
+    <value>Annuler (construction)</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_none" xml:space="preserve">
+    <value>Il n'y a aucune étape de construction à annuler.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_tip" xml:space="preserve">
+    <value>Annuler la dernière étape de construction</value>
   </data>
   <data name="$s_ms2godot_say_check_the_trade_before_you_confirm" xml:space="preserve">
     <value>Vérifie l'échange avant de confirmer.</value>

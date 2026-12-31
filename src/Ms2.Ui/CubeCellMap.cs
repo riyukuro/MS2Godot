@@ -21,13 +21,17 @@ public sealed class CubeCellMap : ICubeCells
     readonly Dictionary<int, CubeItemInfo> cubes = new();
 
     // f2b8: the map cubes FUN_1410c1330 took, by key, with their entity's cell and position (the client keeps the entity's
-    // model name, colour and rotation, FUN_1410be0c0's rebuild input; ours rebuilds the same static draw)
-    readonly Dictionary<int, ((int X, int Y, int Z) Cell, Vector3 Position)> mapCells = new();
+    // model name, colour and rotation, FUN_1410be0c0's rebuild input; ours rebuilds the same static draw) and its own traits
+    readonly Dictionary<int, int> mapCells = new();
+    MapCube[] mapCubes = new MapCube[16];                       // by mapCells' numbers; none is ever taken out
+    readonly record struct MapCube((int X, int Y, int Z) Cell, Vector3 Position, int Traits);
     // a placed cube's rotation about z in degrees (Cube fieldD4 and its entity's 0x68c7c29d z)
     readonly Dictionary<int, float> rotations = new();
-    // every f98 cube's fields the build rules read (CubeTraits), and the f2b8 map cube's own, for its rebuild
-    readonly Dictionary<int, CubeTraits> traits = new();
-    readonly Dictionary<int, CubeTraits> mapTraits = new();
+    // every f98 cube's fields the build rules read (CubeTraits), as an index into the distinct ones: the 13,293 cubes of the
+    // largest town have 34
+    readonly Dictionary<int, int> traits = new();
+    CubeTraits[] distinctTraits = new CubeTraits[8];
+    int distinctCount;
     // fd8: a map cube group (field50) -> the keys of its map cubes (FUN_1410c1330, :4012-4016); never emptied by a removal
     readonly Dictionary<int, HashSet<int>> groupKeys = new();
     // fc8: a cube's key -> the cubes attached to it (fieldD8 that key) by side (VectorToDirection of the rotation), :5096-5104
@@ -59,10 +63,6 @@ public sealed class CubeCellMap : ICubeCells
     // entities in the client, so a created cube never replaces a map prop's entity at its cell, and removing it leaves the prop's
     readonly Dictionary<(int X, int Y, int Z), Vector3> mapEntities = new();
     readonly Dictionary<(int X, int Y, int Z), Vector3> cubeEntities = new();
-    // key -> its entity's cell and table, beside f98: a map cube's cell can lie past the key's signed byte (a cube at x 200
-    // has key 0xc8, which unpacks to -56), so the cube leaves with the entity it was added with, not one found from the key.
-    // A map prop whose key f98 already holds has no row: it keeps its entity
-    readonly Dictionary<int, ((int X, int Y, int Z) Cell, bool Map)> entityCells = new();
 
     /// <summary>The plot tables LoadCubes modes 1-3 fill, kept with the field's cubes.</summary>
     public readonly CubePlots Plots = new();
@@ -94,7 +94,7 @@ public sealed class CubeCellMap : ICubeCells
         if (!cubes.TryAdd(key, MapCubeItem)) return false;
         revision++;
         t.Placed = false;
-        traits[key] = t;
+        SetTraits(key, t);
         if (!groupKeys.TryGetValue(t.Group, out var set)) groupKeys[t.Group] = set = new HashSet<int>();
         set.Add(key);
         return true;
@@ -122,9 +122,14 @@ public sealed class CubeCellMap : ICubeCells
         int key = CubeCell.Key(cell.X, cell.Y, cell.Z);
         if (AddMapCube(key, t))
         {
-            entityCells[key] = (cell, true);
-            mapCells[key] = (cell, position);
-            mapTraits[key] = traits[key];
+            if (!mapCells.TryGetValue(key, out int at)) mapCells.Add(key, at = mapCells.Count);     // there already when its cell was emptied
+            if (at == mapCubes.Length)
+            {
+                var more = new MapCube[2 * at];
+                Array.Copy(mapCubes, more, at);
+                mapCubes = more;
+            }
+            mapCubes[at] = new(cell, position, traits[key]);
             if (t.Weapon) weaponKeys.Add(key);
         }
         return true;
@@ -181,13 +186,43 @@ public sealed class CubeCellMap : ICubeCells
     /// entity's GeneratePhysX (FUN_1408a1640); a placed cube's are its item's install cubeProp and generatePhysX
     /// (FUN_1408a0480, ugcmapdata_1.cpp:136-137).</summary>
     public bool RaisesColumn(int key) =>
-        traits.TryGetValue(key, out var t) && t.GeneratePhysX != 0 && (!t.Placed || t.CubeProp != 0);
+        TryTraits(key, out var t) && t.GeneratePhysX != 0 && (!t.Placed || t.CubeProp != 0);
 
     /// <summary>The traits of the cube at the key (GetCubeByKey's fields); false without a cube.</summary>
-    public bool TryTraits(int key, out CubeTraits t) => traits.TryGetValue(key, out t);
+    public bool TryTraits(int key, out CubeTraits t)
+    {
+        bool found = traits.TryGetValue(key, out int i);
+        t = found ? distinctTraits[i] : default;
+        return found;
+    }
+
+    /// <summary>The traits the map's own cube at the key came with (f2b8), whatever is there now; false for no map cube.</summary>
+    bool TryMapTraits(int key, out CubeTraits t)
+    {
+        bool found = mapCells.TryGetValue(key, out var c);
+        t = found ? distinctTraits[mapCubes[c].Traits] : default;
+        return found;
+    }
+
+    void SetTraits(int key, in CubeTraits t)
+    {
+        int i = 0;
+        while (i < distinctCount && !distinctTraits[i].Equals(t)) i++;
+        if (i == distinctCount)
+        {
+            if (i == distinctTraits.Length)
+            {
+                var more = new CubeTraits[2 * i];
+                Array.Copy(distinctTraits, more, i);
+                distinctTraits = more;
+            }
+            distinctTraits[distinctCount++] = t;
+        }
+        traits[key] = i;
+    }
 
     /// <summary>GetCubeAtCell (@0x1410b8a60, :603-606): the traits of the cube at the cell.</summary>
-    public bool TryCubeAtCell((int X, int Y, int Z) cell, out CubeTraits t) => traits.TryGetValue(CubeCell.Key(cell.X, cell.Y, cell.Z), out t);
+    public bool TryCubeAtCell((int X, int Y, int Z) cell, out CubeTraits t) => TryTraits(CubeCell.Key(cell.X, cell.Y, cell.Z), out t);
 
     /// <summary>The f330 plot mode (FUN_1410c3630 from LoadUgcMap's nF, scenestategame.cpp:2207, :2258 / :2304);
     /// FUN_1410c3600 (@0x1410c3600, :1537) compares it.</summary>
@@ -269,7 +304,7 @@ public sealed class CubeCellMap : ICubeCells
         while (drop++ <= maxDrop)
         {
             int key = CubeCell.Key(pt.X, pt.Y, pt.Z);
-            if (mapCells.ContainsKey(key) && HasCubeAtKey(key) && traits.TryGetValue(key, out var c) && (massive || c.Group != 0))
+            if (mapCells.ContainsKey(key) && HasCubeAtKey(key) && TryTraits(key, out var c) && (massive || c.Group != 0))
                 return pt;
             pt.Z--;
         }
@@ -412,7 +447,7 @@ public sealed class CubeCellMap : ICubeCells
                 for (int z = b.Z - dz; z <= b.Z + dz; z++)
                 {
                     int key = CubeCell.Key(x, y, z);
-                    if (!HasCubeAtKey(key) || !traits.TryGetValue(key, out var t) || t.Group == 0) continue;
+                    if (!HasCubeAtKey(key) || !TryTraits(key, out var t) || t.Group == 0) continue;
                     var cell = (x, y, z);
                     if (into.TryGetValue(t.Group, out var near)
                         && Vector3.Distance(pawn, CellPoint(cell)) >= Vector3.Distance(pawn, CellPoint(near))) continue;
@@ -488,9 +523,9 @@ public sealed class CubeCellMap : ICubeCells
             foreach (int key in keys)
             {
                 var cell = CubeCell.Unpack(key);
-                if (!traits.TryGetValue(key, out var t)) continue;
+                if (!TryTraits(key, out var t)) continue;
                 if (indoor && Bounds is { } b && !(cell.X >= b.MinX && cell.Y >= b.MinY && cell.Z >= b.MinZ)) continue;
-                if (mapCells.TryGetValue(key, out var mc)) cell = mc.Cell;   // pCube->position
+                if (mapCells.TryGetValue(key, out int mc)) cell = mapCubes[mc].Cell;   // pCube->position
                 if (t.Kind != 1) cell.Z--;
                 for (int dz = -1; dz < top; dz++)
                     for (int dx = -1; dx <= 1; dx++)
@@ -590,7 +625,7 @@ public sealed class CubeCellMap : ICubeCells
     public bool TryMapCell(int key, out (int X, int Y, int Z) cell, out Vector3 position)
     {
         bool found = mapCells.TryGetValue(key, out var c);
-        (cell, position) = c;
+        (cell, position) = found ? (mapCubes[c].Cell, mapCubes[c].Position) : default;
         return found;
     }
 
@@ -605,9 +640,9 @@ public sealed class CubeCellMap : ICubeCells
     {
         position = default;
         range = 0f;
-        if (!IsMapCubeAt(key) || away.ContainsKey(key) || !mapTraits.TryGetValue(key, out var t) || t.Placed || t.Group != 0) return false;
-        if (!t.Weapon || !IsVisible(key, t) || !mapCells.TryGetValue(key, out var c)) return false;
-        position = new Vector3(c.Cell.X * CubeCell.Size, c.Cell.Y * CubeCell.Size, c.Cell.Z * CubeCell.Size);
+        if (!IsMapCubeAt(key) || away.ContainsKey(key) || !TryMapTraits(key, out var t) || t.Placed || t.Group != 0) return false;
+        if (!t.Weapon || !IsVisible(key, t) || !TryMapCell(key, out var cell, out _)) return false;
+        position = new Vector3(cell.X * CubeCell.Size, cell.Y * CubeCell.Size, cell.Z * CubeCell.Size);
         range = t.ActiveDistance;
         return true;
     }
@@ -615,11 +650,11 @@ public sealed class CubeCellMap : ICubeCells
     /// <summary>PullObjectWeaponAction::vfunc_2's send gate (@0x14095a730, actionkeyobject.cpp:1936-1949): the cube's
     /// ObjectWeaponItemCode (0xe52a2848) is found (PropertyResult_OK) or not empty, which with the flat default means the
     /// entity's model has the property at all.</summary>
-    public bool PullSends(int key) => mapTraits.TryGetValue(key, out var t) && t.WeaponItemCode;
+    public bool PullSends(int key) => TryMapTraits(key, out var t) && t.WeaponItemCode;
 
     /// <summary>GetCubeByKey's cube has a weapon (OnResponseCube 0x11, scenestategame.cpp:10149-10165): the map's own cube at the
     /// key is an object weapon, visible or not, and not away (GetCubeByKey misses an away cube, :621-622).</summary>
-    public bool IsWeaponCube(int key) => IsMapCubeAt(key) && !away.ContainsKey(key) && mapTraits.TryGetValue(key, out var t) && t.Weapon;
+    public bool IsWeaponCube(int key) => IsMapCubeAt(key) && !away.ContainsKey(key) && TryMapTraits(key, out var t) && t.Weapon;
 
     /// <summary>The cube entity's IsVisible (0xa0b6b179): the one the away or the return set, else the entity's own.</summary>
     public bool IsVisible(int key, CubeTraits t) => visibleSet.TryGetValue(key, out var v) ? v : t.Pullable;
@@ -760,7 +795,7 @@ public sealed class CubeCellMap : ICubeCells
     /// <summary>A placed cube answers the entity, neighbour and ray lookups only with its item's install cubeProp (the cube's field70,
     /// <see cref="CubeTraits.CubeProp"/>).</summary>
     bool IsProp((int X, int Y, int Z) cell)
-        => traits.TryGetValue(CubeCell.Key(cell.X, cell.Y, cell.Z), out var t) && t.CubeProp != 0;
+        => TryTraits(CubeCell.Key(cell.X, cell.Y, cell.Z), out var t) && t.CubeProp != 0;
 
     /// <summary>The cube's entity position (MS2 axes). STILL-OPEN: a cell with both a map prop and a created cube gives the
     /// map prop's (the client's ray hits one entity; the lookups here go by cell).</summary>
@@ -855,7 +890,7 @@ public sealed class CubeCellMap : ICubeCells
             Restore(staticSet, key, was.Static);
             visibleSet[key] = true;
             if (!cubes.TryGetValue(key, out var item)) continue;
-            if (traits.TryGetValue(key, out var t) && t.Kind == 1) Changed?.Invoke(new CubeChange(CubeChangeKind.Regenerate, key, item, 0f));
+            if (TryTraits(key, out var t) && t.Kind == 1) Changed?.Invoke(new CubeChange(CubeChangeKind.Regenerate, key, item, 0f));
             Changed?.Invoke(new CubeChange(CubeChangeKind.Back, key, item, 0f));
         }
         return back.Count;
@@ -896,7 +931,7 @@ public sealed class CubeCellMap : ICubeCells
     /// for an IsObjectWeapon entity, cubemapinformationservice_3.cpp:4000-4003).</summary>
     public int? WeaponRespawnTick(int key)
     {
-        if (!IsMapCubeAt(key) || !mapTraits.TryGetValue(key, out var t) || !t.Weapon) return null;
+        if (!IsMapCubeAt(key) || !TryMapTraits(key, out var t) || !t.Weapon) return null;
         return weaponTicks.TryGetValue(key, out int tick) ? tick : 0;
     }
 
@@ -914,7 +949,7 @@ public sealed class CubeCellMap : ICubeCells
     }
 
     /// <summary>The cube keeps its collision while away: its field44 is ground (1), FUN_1410caf20 :3154 / FUN_1410c9db0 :3666.</summary>
-    public bool AwayCollides(int key) => traits.TryGetValue(key, out var t) && t.Kind == 1;
+    public bool AwayCollides(int key) => TryTraits(key, out var t) && t.Kind == 1;
 
     /// <summary>
     /// CSceneStateGame::OnResponseCube 0xa and 0xf with error 0 (scenestategame.cpp:9984-10011, :10102-10121): the answer's
@@ -954,7 +989,7 @@ public sealed class CubeCellMap : ICubeCells
     public bool Replace(int key, CubeItemInfo item, Func<int, bool> itemExists, float rotation = 0, int house = 0, bool lift = false)
     {
         if (item == null) return false;
-        if (!traits.TryGetValue(key, out var old) || away.ContainsKey(key)) return false;
+        if (!TryTraits(key, out var old) || away.ContainsKey(key)) return false;
         Remove(key);
         if (!itemExists(item.ItemId)) return false;
         return Create(key, item, itemExists, rotation, old.Group, old.Floor, house, lift: lift);
@@ -976,7 +1011,7 @@ public sealed class CubeCellMap : ICubeCells
         int key = CubeCell.Key(x, y, z);
         if (m.Mode == ResponseCubePlace.ModePlace) return (PlotMode == 1 || PlotMode == 3) && itemExists(m.Item.ItemId);
         if (m.Mode != ResponseCubePlace.ModeReplace || PlotMode != 1) return false;
-        if (!traits.TryGetValue(key, out var old) || away.ContainsKey(key)) return false;
+        if (!TryTraits(key, out var old) || away.ContainsKey(key)) return false;
         return old.Placed || itemExists(m.Item.ItemId);
     }
 
@@ -989,7 +1024,7 @@ public sealed class CubeCellMap : ICubeCells
     {
         if (m == null || m.Error != 0 || PlotMode != 1 || !timerEnabled) return false;
         var (x, y, z) = CubeCell.Unpack(m.Cell);
-        return traits.TryGetValue(CubeCell.Key(x, y, z), out var t) && t.Placed;
+        return TryTraits(CubeCell.Key(x, y, z), out var t) && t.Placed;
     }
 
     /// <summary>FUN_1410b8c90 (fa8, the cubes by entity) for a placed cube's entity: the traits of the player-placed cube whose
@@ -999,7 +1034,7 @@ public sealed class CubeCellMap : ICubeCells
     public bool TryPlacedCubeOf(long uid, out CubeTraits t)
     {
         foreach (var (key, c) in cubes)
-            if (!ReferenceEquals(c, MapCubeItem) && c.InstanceId == uid && traits.TryGetValue(key, out t) && t.Placed) return true;
+            if (!ReferenceEquals(c, MapCubeItem) && c.InstanceId == uid && TryTraits(key, out t) && t.Placed) return true;
         t = default;
         return false;
     }
@@ -1031,7 +1066,7 @@ public sealed class CubeCellMap : ICubeCells
     /// </summary>
     public bool RemoveCube(int key, bool keep = true)
     {
-        if (!traits.TryGetValue(key, out var gone)) return false;
+        if (!TryTraits(key, out var gone)) return false;
         // FUN_1410c2610 (:1731-1735) reads the group and floor through GetCubeAtCell, which is GetCubeByKey (:607-610,
         // :617-624): an away cube (f1f8) is not found, so its rebuilt map cube takes group 0 and floor 0
         bool wasAway = away.ContainsKey(key);
@@ -1040,12 +1075,11 @@ public sealed class CubeCellMap : ICubeCells
         {
             cubes[key] = MapCubeItem;
             revision++;
-            var t = mapTraits[key];
+            var t = distinctTraits[mapCubes[c].Traits];
             t.Group = wasAway ? 0 : gone.Group;
             t.Floor = wasAway ? 0 : gone.Floor;
-            traits[key] = t;
-            mapEntities[c.Cell] = c.Position;
-            entityCells[key] = (c.Cell, true);
+            SetTraits(key, t);
+            mapEntities[mapCubes[c].Cell] = mapCubes[c].Position;
             Changed?.Invoke(new CubeChange(CubeChangeKind.MapRestored, key, MapCubeItem, 0));
         }
         return true;
@@ -1064,7 +1098,7 @@ public sealed class CubeCellMap : ICubeCells
     {
         if (hasPost?.Invoke(group) != true) return 0;
         var keys = new List<int>();
-        foreach (var kv in traits) if (kv.Value.Placed && kv.Value.Group == group) keys.Add(kv.Key);
+        foreach (var (key, i) in traits) if (distinctTraits[i].Placed && distinctTraits[i].Group == group) keys.Add(key);
         keys.Sort();
         foreach (int key in keys) RemoveCube(key, keep: false);
         return keys.Count;
@@ -1092,7 +1126,7 @@ public sealed class CubeCellMap : ICubeCells
     {
         if (!cubes.TryGetValue(key, out var item)) return false;
         if (!ReferenceEquals(item, MapCubeItem)) rotations[key] = degrees;
-        if (traits.TryGetValue(key, out var t)) { t.Rotation = degrees; traits[key] = t; }
+        if (TryTraits(key, out var t)) { t.Rotation = degrees; SetTraits(key, t); }
         // :1598: the function cube service's FUN_141232330(key, fDist): a nest's pet turns with it
         Functions.Turn(key, degrees);
         Changed?.Invoke(new CubeChange(CubeChangeKind.Rotated, key, item, degrees));
@@ -1160,7 +1194,7 @@ public sealed class CubeCellMap : ICubeCells
         revision++;
         notices.Remove(key);
         // :5203-5212: a cube attached to another leaves that cube's side map
-        if (traits.Remove(key, out var t) && t.House != 0 && attached.TryGetValue(t.House, out var sides))
+        if (traits.Remove(key, out int i) && distinctTraits[i].House is var house and not 0 && attached.TryGetValue(house, out var sides))
         {
             int side = -1;
             foreach (var kv in sides) if (kv.Value == key) { side = kv.Key; break; }
@@ -1168,14 +1202,17 @@ public sealed class CubeCellMap : ICubeCells
         }
         if (item.ItemId != 0 && InstallObjectOf?.Invoke(item.ItemId) is { Object.Cube.Enabled: true } o)
             Functions.Remove(o.Subtype, key);
-        if (entityCells.Remove(key, out var e)) (e.Map ? mapEntities : cubeEntities).Remove(e.Cell);
+        // a map cube's cell can lie past the key's signed byte (a cube at x 200 has key 0xc8, which unpacks to -56), so its entity
+        // is the one of its f2b8 cell. A map prop whose key f98 already held has no f2b8 row: it keeps its entity
+        bool map = ReferenceEquals(item, MapCubeItem);
+        if (!map) cubeEntities.Remove(CubeCell.Unpack(key));
+        else if (mapCells.TryGetValue(key, out int own)) mapEntities.Remove(mapCubes[own].Cell);
         // the entity goes, and with it the props set on it. The client keeps the cube's f1f8 timer (FUN_1410c1910 does not
         // touch it): at its end FUN_1410c9db0 reads f98[key] (:3646), a null cube or the next cube made at the key, and until
         // then GetCubeByKey and HasCubeAtKey miss that next cube. Ours drops the timer with the cube (a client fault, not kept)
         away.Remove(key);
         weaponTicks.Remove(key);
         visibleSet.Remove(key); staticSet.Remove(key); transparencySet.Remove(key);
-        bool map = ReferenceEquals(item, MapCubeItem);
         if (!map) rotations.Remove(key);
         Changed?.Invoke(new CubeChange(map ? CubeChangeKind.MapRemoved : CubeChangeKind.Removed, key, item, 0));
     }
@@ -1206,7 +1243,7 @@ public sealed class CubeCellMap : ICubeCells
             t.CubeProp = d.InstallCubeProp;
             t.GeneratePhysX = d.InstallGeneratePhysX;
         }
-        traits[key] = t;
+        SetTraits(key, t);
         if (house != 0)
         {
             if (!attached.TryGetValue(house, out var sides)) attached[house] = sides = new Dictionary<int, int>();
@@ -1215,7 +1252,6 @@ public sealed class CubeCellMap : ICubeCells
         var cell = CubeCell.Unpack(key);
         var at = new Vector3(cell.X * CubeCell.Size, cell.Y * CubeCell.Size, cell.Z * CubeCell.Size);
         cubeEntities[cell] = at;
-        entityCells[key] = (cell, false);
         rotations[key] = rotation;
         // CreateCube's spNotice (:2697): the answer's notice when its flag was set, else none (a replace passes none, :2767)
         if (noticeText != null) notices[key] = new CubeNotice(noticeText, noticeType);
@@ -1263,7 +1299,7 @@ public readonly record struct CubeChange(CubeChangeKind Kind, int Key, CubeItemI
 /// field54 floor, field58 placeable, field5c stackable, field60 attachable, field64 unchangeable, field68 wall, field74
 /// cannotStackAttach, fieldB4 install objCode, fieldD4 rotation about z in degrees, fieldD8 the key of the cube it is attached to.
 /// </summary>
-public struct CubeTraits
+public record struct CubeTraits
 {
     public int Kind;
     public bool Placed;

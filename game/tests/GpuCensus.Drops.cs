@@ -14,7 +14,7 @@ public sealed partial class GpuCensus
     World.RegionSkills dropEffects;
     string[] hidden = Array.Empty<string>();
 
-    void SpawnDrops(ModelBuilder builder, Vector3 at)
+    void SpawnDrops(ModelBuilder builder, Vector3 at, Vector3 fwd, Vector3 right)
     {
         var ask = Env("MS2_CENSUS_DROPS").Split(':');
         int count = int.Parse(ask[0]), grade = ask.Length > 1 ? int.Parse(ask[1]) : 0, item = ask.Length > 2 ? int.Parse(ask[2]) : 20000001;
@@ -26,14 +26,20 @@ public sealed partial class GpuCensus
         drops = new DropLayer(field, builder, 1, static _ => true, static _ => false, d => icons[d.ObjectId % icons.Length]) { Effects = () => fx, EffectPerItem = Env("MS2_CENSUS_DROPS_OWN") != "" };
         DropLayer.MeshByMesh = Env("MS2_CENSUS_DROPS_MESHES") != "";
         drops.ReadyEffects();
-        // the places the drop command of a server gives: thrown from one point
+        // the places the drop command of a server gives: thrown from one point; or from the points of a grid, as killed monsters leave them
+        int spots = Math.Max(1, EnvI("MS2_CENSUS_DROPS_SPOTS", 1)), cols = (int)Math.Ceiling(Math.Sqrt(spots));
+        float step = EnvI("MS2_CENSUS_STEP", 220);
         for (int i = 0; i < count; i++)
+        {
+            int spot = i * spots / count;
+            var from = at + right * ((spot % cols - (cols - 1) * 0.5f) * step) + fwd * (spot / cols * step);
             drops.Add(new FieldAddItem
             {
                 ObjectId = 5000 + i, ItemId = item, Amount = 1, Rarity = (short)(grade > 0 ? grade : 1 + i % 6), OwnerType = 2,
-                Position = new System.Numerics.Vector3(at.X, -at.Z, at.Y + 20),
+                Position = new System.Numerics.Vector3(from.X, -from.Z, from.Y + 20),
             });
-        GD.Print($"census {name}: {drops.Count} drops ({drops.Skipped} skipped, {drops.NoModel} without a model) at {at}");
+        }
+        GD.Print($"census {name}: {drops.Count} drops ({drops.Skipped} skipped, {drops.NoModel} without a model) from {spots} points at {at}");
     }
 
     void ReadyDropEffects() => drops.ReadyEffects();

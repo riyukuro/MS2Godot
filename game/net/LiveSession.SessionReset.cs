@@ -195,6 +195,7 @@ public partial class LiveSession
         r.Register(nameof(ownGearForced), () => ownGearForced.Clear());
         r.Register(nameof(ownSetName), () => ownSetName.Reset());
         r.Register(nameof(CubeSelection), () => CubeSelection.Reset());
+        r.Register(nameof(buildHistory), DropBuildSteps);
         r.Register(nameof(HeldItem), () => HeldItem.Release());
         r.Register(nameof(pvpManager), () =>
         {

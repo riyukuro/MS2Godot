@@ -11,17 +11,41 @@ public sealed partial class ItemOptionTables
 {
     /// <summary>A stat (or, with -1, a special) of a static row: the least value (or rate, in thousandths) and what a roll adds to it, and the row's hidden additions
     /// (OptionStatStatic::LoadHidden, GMS2_64 @0x14037d240): <paramref name="HiddenAdd"/> and <paramref name="HiddenFactor"/>, a whole number.</summary>
-    sealed record StaticRow(int Stat, int Value, int ValueSpread, int Rate, int RateSpread, int HiddenAdd, int HiddenFactor, int Special = 0);
+    readonly record struct StaticRow(int Stat, int Value, int ValueSpread, int Rate, int RateSpread, int HiddenAdd, int HiddenFactor, int Special = 0);
 
-    Dictionary<int, List<StaticRow>> staticRows;
-    Dictionary<int, List<StaticRow>> StaticRows()
+    /// <summary>The static rows, all in one array, and where those of each code and grade (<see cref="StaticKey"/>, in order) start.</summary>
+    sealed class StaticTable
+    {
+        readonly int[] keys, first;
+        readonly StaticRow[] rows;
+
+        public StaticTable(Dictionary<int, List<StaticRow>> lists)
+        {
+            keys = lists.Keys.Order().ToArray();
+            first = new int[keys.Length + 1];
+            rows = new StaticRow[lists.Values.Sum(l => l.Count)];
+            for (int i = 0; i < keys.Length; i++)
+            {
+                var list = lists[keys[i]];
+                list.CopyTo(rows, first[i]);
+                first[i + 1] = first[i] + list.Count;
+            }
+        }
+
+        /// <summary>The rows of a key, none without it: a key never has an empty list.</summary>
+        public ReadOnlySpan<StaticRow> Of(int key) =>
+            Array.BinarySearch(keys, key) is >= 0 and var i ? rows.AsSpan(first[i]..first[i + 1]) : default;
+    }
+
+    StaticTable staticRows;
+    StaticTable StaticRows()
     {
         if (Volatile.Read(ref staticRows) is { } rows) return rows;
         rows = ParseStaticRows();
         return Interlocked.CompareExchange(ref staticRows, rows, null) ?? rows;
     }
 
-    Dictionary<int, List<StaticRow>> ParseStaticRows()
+    StaticTable ParseStaticRows()
     {
         var rows = new Dictionary<int, List<StaticRow>>();
         foreach (var e in Gms2Rows("itemoption/option/static/"))
@@ -43,7 +67,7 @@ public sealed partial class ItemOptionTables
             }
             if (list.Count > 0) rows.TryAdd(StaticKey(code, Int(e, "grade")), list);
         }
-        return rows;
+        return new StaticTable(rows);
     }
 
     /// <summary>The value is a rate (in thousandths): what its attribute says, not the option's usual kind.</summary>
@@ -147,6 +171,11 @@ public sealed partial class ItemOptionTables
         return Thousandths(amount) >= Thousandths(AddHidden(row, top));
     }
 
-    StaticRow StaticRowOf(ItemData d, int rank, int stat) =>
-        d.StaticId != 0 && StaticRows().TryGetValue(StaticKey(d.StaticId, rank), out var rows) ? rows.Find(r => r.Stat == stat) : null;
+    StaticRow? StaticRowOf(ItemData d, int rank, int stat)
+    {
+        if (d.StaticId == 0) return null;
+        foreach (var row in StaticRows().Of(StaticKey(d.StaticId, rank)))
+            if (row.Stat == stat) return row;
+        return null;
+    }
 }
