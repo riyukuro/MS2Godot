@@ -58,12 +58,14 @@ public sealed class FieldBackdrop
     /// <summary>The picture of <paramref name="archive"/>'s <paramref name="entry"/>, as <see cref="LoadImage(PackSet, string)"/>.</summary>
     internal static Image LoadImage(PackSet packs, string archive, string entry)
     {
+        if (DeviceTextures.Find(packs, archive, entry, false, out var origin) is { } kept)
+            using (kept) return DeviceTextures.Make(kept);
         var bytes = packs.ReadRented(archive, entry, out int length, out bool rented);
         try
         {
             var img = new Image();
             // an image that loads empty comes back as FileCorrupt (PackedBytes.LoadTexture)
-            var err = PackedBytes.LoadTexture(img, bytes.AsSpan(0, length));
+            var err = PackedBytes.LoadTexture(img, bytes.AsSpan(0, length), origin);
             if (err == Error.Ok) return img;
             EngineCalls.WarnOnce($"{archive}/{entry}", $"image {archive}/{entry}: {err}");
             img.Dispose();

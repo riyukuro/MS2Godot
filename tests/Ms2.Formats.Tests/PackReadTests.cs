@@ -217,9 +217,18 @@ public class PackReadTests
 
     /// <summary>The platform-AES route (and <see cref="PackSet.OpenRead"/>'s streamed inflate) against the package reader over
     /// 4000+ entries of every archive under the data folder.</summary>
-    [Test]
+    [TestCase(4096)]
+    [TestCase(256 << 10)]   // Android's
     [GameData]
-    public void PlatformAesMatchesThePackageReaderOverEveryArchive()
+    public void PlatformAesMatchesThePackageReaderOverEveryArchive(int piece)
+    {
+        int was = PackSet.KeystreamPiece;
+        PackSet.KeystreamPiece = piece;
+        try { MatchesThePackageReader(); }
+        finally { PackSet.KeystreamPiece = was; }
+    }
+
+    static void MatchesThePackageReader()
     {
         var data = DataSets.Dir();
         var packs = new PackSet(data);
@@ -274,6 +283,39 @@ public class PackReadTests
         // every route off the fast path is counted (a null from the AES route for any reason, any read that ends in GetBytes)
         Assert.That(misses, Is.EqualTo(0));
         Assert.That(fallbacks, Is.EqualTo(0));
+    }
+
+    /// <summary>What an entry's stamp rests on (<see cref="PackSet.StampOf"/>): the picture entries are deflated, and the last four
+    /// bytes a deflated entry stores, decoded, are the Adler-32 of its own bytes. A sample of every archive's textures.</summary>
+    [Test]
+    [GameData]
+    public void AStoredTextureEndsInItsOwnChecksum()
+    {
+        var root = DataSets.Dir();
+        using var packs = new PackSet(root);
+        var sample = new List<(string Archive, string Name)>();
+        int all = 0, none = 0;
+        foreach (var archive in PackIndex.Archives(Path.GetFullPath(root)))
+        {
+            var dds = packs.List(archive).Where(n => n.EndsWith(".dds", StringComparison.OrdinalIgnoreCase)).ToList();
+            all += dds.Count;
+            for (int i = 0; i < dds.Count; i += Math.Max(1, dds.Count / 60)) sample.Add((archive, dds[i]));
+        }
+        Assert.That(sample, Has.Count.GreaterThan(200));
+        var bad = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.ForEach(sample, at =>
+        {
+            if (packs.StampOf(at.Archive, at.Name) is not { } stamp) { Interlocked.Increment(ref none); return; }
+            var plain = packs.Read(at.Archive, at.Name);
+            var stored = packs.PackedEnd(at.Archive, at.Name);
+            uint a = 1, b = 0;
+            foreach (byte x in plain) { a = (a + x) % 65521; b = (b + a) % 65521; }
+            if (stored != (b << 16 | a)) bad.Add($"{at.Archive}/{at.Name}: {stored:x8}, its bytes {b << 16 | a:x8}");
+            if (stamp.Size != plain.Length) bad.Add($"{at.Archive}/{at.Name}: size {stamp.Size} of {plain.Length}");
+        });
+        TestContext.Out.WriteLine($"{all} textures, {sample.Count} read, {none} without a stamp");
+        Assert.That(bad, Is.Empty);
+        Assert.That(none, Is.LessThan(sample.Count / 20));
     }
 
     /// <summary>An entry the platform-AES route turns down before its in-place decode (not an AES flag, no key) still holds

@@ -410,7 +410,7 @@ public sealed partial class NpcLayer
         if (row == null) return null;
         if (models.TryGetValue(row.Id, out var m)) return m;
         // a field row spawned before its prep's turn: the prep's model and pixels (the spawn's build takes them)
-        if (prepByRow.TryGetValue(row.Id, out var p)) { PrepTakenBySpawn++; return TakePrep(p, false); }
+        if (prepByRow.TryGetValue(row.Id, out var p)) { PrepTakenBySpawn++; if (p.Stage == 0) PrepBegunBySpawn++; return TakePrep(p, false); }
         MainThreadModelReads++;
         return models[row.Id] = LoadModel(row, row.Kfm);
     }

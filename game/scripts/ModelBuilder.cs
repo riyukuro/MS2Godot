@@ -4,6 +4,7 @@ using Godot;
 using Ms2.Formats.Model;
 using Ms2.Formats.Nif;
 using Ms2.Formats.Pack;
+using LoadTrace = Ms2.Formats.Cache.LoadTrace;
 
 namespace Ms2Godot;
 
@@ -3326,26 +3327,50 @@ public sealed partial class ModelBuilder
     internal Image DecodeQuiet(string fileName) =>
         FindQuiet(fileName) is { Entry: not null } at ? DecodeOffThread(at.Archive, at.Entry) : null;
 
+    /// <summary>A texture entry's pixels before the engine has them: the kept texture a device without BC formats shows
+    /// (<see cref="DeviceTextures.Find"/>), or the entry's own bytes. Got off the gate, made an image under it.</summary>
+    readonly struct Pixels : IDisposable
+    {
+        readonly Ms2.Formats.Cache.TextureStore.Loan? kept;
+        readonly DeviceTextures.Origin origin;
+        readonly byte[] bytes;
+        readonly int length;
+        readonly bool rented, half;
+
+        public Pixels(PackSet packs, string archive, string entry, bool half)
+        {
+            this.half = half;
+            kept = DeviceTextures.Find(packs, archive, entry, half, out origin);
+            if (kept == null) bytes = packs.ReadRented(archive, entry, out length, out rented);
+        }
+
+        public Image Make(string entry) => kept is { } k ? DeviceTextures.Make(k) : Decode(bytes.AsSpan(0, length), entry, half, origin);
+
+        public void Dispose()
+        {
+            kept?.Dispose();
+            if (rented) PackSet.Return(bytes);
+        }
+    }
+
     /// <summary>A texture entry's pixels decoded on a worker, as <see cref="Dds"/> decodes them: the read off the gate, the
     /// Image built under <see cref="EngineCalls.Gate"/> while the quit has not closed it (null then, or when it fails).
     /// <paramref name="texture"/>: the pixels are drawn as a texture of their own (not a flipbook's frame); with
     /// <see cref="NativeMeshes.On"/> the worker then makes that texture too and <see cref="Dds"/> finds it made.</summary>
     internal Image DecodeOffThread(string archive, string entry, bool texture = false)
     {
-        var bytes = packs.ReadRented(archive, entry, out int length, out bool rented);
+        using var pixels = new Pixels(packs, archive, entry, Halves(archive, entry));
+        if (!NativeMeshes.On) { lock (EngineCalls.Gate) return EngineCalls.Closed ? null : pixels.Make(entry); }
+        if (!EngineCalls.Enter()) return null;
         try
         {
-            if (!NativeMeshes.On) { lock (EngineCalls.Gate) return EngineCalls.Closed ? null : Decode(bytes.AsSpan(0, length), archive, entry); }
-            if (!EngineCalls.Enter()) return null;
-            try
-            {
-                var img = Decode(bytes.AsSpan(0, length), archive, entry);
-                if (img != null && texture) uploaded.AddOrUpdate(img, InTurn(img, static img => ImageTexture.CreateFromImage(img)));
-                return img;
-            }
-            finally { EngineCalls.Leave(); }
+            var img = pixels.Make(entry);
+            if (img != null && texture)
+                using (LoadTrace.In("upload", entry, LoadTrace.On ? img.GetDataSize() : 0))
+                    uploaded.AddOrUpdate(img, InTurn(img, static img => ImageTexture.CreateFromImage(img)));
+            return img;
         }
-        finally { if (rented) PackSet.Return(bytes); }
+        finally { EngineCalls.Leave(); }
     }
 
     /// <summary>Held by the worker that hands a texture or a mesh to the renderer (<see cref="InTurn"/>).</summary>
@@ -3378,26 +3403,29 @@ public sealed partial class ModelBuilder
     static ImageTexture TextureOf(Image img)
     {
         using (img)
+        using (LoadTrace.In("upload", null, LoadTrace.On ? img.GetDataSize() : 0))
             return uploaded.TryGetValue(img, out var made) && uploaded.Remove(img) ? made : ImageTexture.CreateFromImage(img);
     }
 
-    Image Decode(string archive, string entry)
+    Image Decode(string archive, string entry) => DecodeEntry(packs, archive, entry, Halves(archive, entry));
+
+    internal static Image DecodeEntry(PackSet packs, string archive, string entry, bool half)
     {
-        var bytes = packs.ReadRented(archive, entry, out int length, out bool rented);
-        try { return Decode(bytes.AsSpan(0, length), archive, entry); }
-        finally { if (rented) PackSet.Return(bytes); }
+        using var pixels = new Pixels(packs, archive, entry, half);
+        return pixels.Make(entry);
     }
 
     /// <summary>The texture file's pixels; the bytes are a read buffer the caller drops after (the DDS header fix is made in it).</summary>
-    Image Decode(Span<byte> bytes, string archive, string entry)
+    static Image Decode(Span<byte> bytes, string entry, bool half, in DeviceTextures.Origin origin)
     {
-        if (Halves(archive, entry)) bytes = TextureDetail.Halve(bytes);
+        int whole = bytes.Length;
+        if (half) bytes = TextureDetail.Halve(bytes);
         var img = new Image();
         // a header Godot's reader refuses yet the client's takes (an unflagged linear size: textures/effect/none002.dds)
         // goes over with that field cleared (PackedBytes.LoadTexture)
         // an image that loads empty comes back as FileCorrupt (PackedBytes.LoadTexture): null here, so no empty image reaches
         // ImageTexture.CreateFromImage
-        var err = PackedBytes.LoadTexture(img, bytes);
+        var err = PackedBytes.LoadTexture(img, bytes, origin, whole - bytes.Length);
         if (err == Error.Ok) return img;
         bool first;
         lock (warnedTextures) first = warnedTextures.Add(entry);

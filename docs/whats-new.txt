@@ -7,6 +7,8 @@
 [2027-01-06]
 en: Building at home: Ctrl+Z takes your last change back, Ctrl+Y does it again. Two buttons in the furnishing window do the same. It never buys anything.
 ko: \uC9D1 \uAFB8\uBBF8\uAE30: Ctrl+Z\uB85C \uB9C8\uC9C0\uB9C9 \uBCC0\uACBD\uC744 \uB418\uB3CC\uB9AC\uACE0 Ctrl+Y\uB85C \uB2E4\uC2DC \uC2E4\uD589\uD569\uB2C8\uB2E4. \uAC00\uAD6C \uCC3D\uC758 \uB450 \uBC84\uD2BC\uC73C\uB85C\uB3C4 \uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uC544\uBB34\uAC83\uB3C4 \uAD6C\uB9E4\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
+en: Phones: maps you enter for the first time load faster.
+ko: \uD734\uB300\uD3F0: \uCC98\uC74C \uAC00\uB294 \uB9F5\uC744 \uB354 \uBE68\uB9AC \uBD88\uB7EC\uC635\uB2C8\uB2E4.
 
 [2027-01-05]
 en: Windows: the Update button works from this version on. This one still has to be downloaded by hand.

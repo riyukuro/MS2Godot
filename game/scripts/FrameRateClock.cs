@@ -27,6 +27,7 @@ public partial class FrameRateClock : Node
             AddChild(screens);
         }
         GcRecorder.Start();                                             // diagnostic, off unless MS2_GCLOG is set
+        if (TestHooks.Env(Hook.LOADTRACE) is { Length: > 0 } trace) Ms2.Formats.Cache.LoadTrace.Start(trace);   // diagnostic, off unless MS2_LOADTRACE is set
         if (SpeedProbe.Enabled) AddChild(new SpeedProbe());             // diagnostic, off unless MS2_SPEEDPROBE is set
         if (MemProbe.Enabled) AddChild(new MemProbe());                 // diagnostic, off unless MS2_MEMPROBE is set
     }
