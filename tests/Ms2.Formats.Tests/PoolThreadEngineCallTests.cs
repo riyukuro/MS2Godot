@@ -245,6 +245,10 @@ public class PoolThreadEngineCallTests
             "and loads the Image under EngineCalls.Gate while the quit has not closed it (its warning goes through EngineCalls); a " +
             "preload that left the tree has the worker dispose its images under the same gate; the textures are made on the main " +
             "thread (ModelBuilder.Dds)"),
+        new("net/EffectPreload.cs", "Task.Run(() => ReadChain(packs, skills, row))", null,
+            "the skill and buff rows of an npc that comes in play: SkillTable and the additional table's Ahead and row reads " +
+            "(PackSet, Ms2.Formats and Ms2.Ui under the tables' own locks), the string language a plain option value, no engine; the " +
+            "effect files they name are listed on the main thread the frame after (ListRead)"),
         new("net/EffectInstance.Glow.cs", "GlowTexels.Emitted(packs.Read(archive, entry), alpha, 1f)", null,
             "a glowing effect part's texture emission under the path tracer (the effect glow option): ModelBuilder.FindTexture " +
             "with no warning (PackSet lookups), the archive read (PackSet) and GlowTexels.Emitted (Ms2.Formats pixels): no " +
@@ -569,6 +573,13 @@ public class PoolThreadEngineCallTests
         new("tests/NativeMeshCheck.cs", "ModelData.Load(NifFile.Load(spec, packs.Read(archive, batch.Span[i])))", null,
             "the mesh reader's check: 64 models at a time read by both readers (PackSet, NifFile, ModelData and the mesh module's " +
             "own geometry, no scene object); the main thread waits for them and makes the meshes itself"),
+        new("tests/TextureUploadTurnsCheck.cs", "ModelBuilder.InTurn(0, _ => { began.Set()", null,
+            "the upload turns' check: a worker that holds the turn on purpose (two events, no engine) while the main thread takes " +
+            "its own; the scene joins it"),
+        new("tests/TextureUploadTurnsCheck.cs", "each(i)", null,
+            "the upload turns' check: threads that decode textures (ModelBuilder.DecodeOffThread, its Image and texture under " +
+            "EngineCalls' gate as the effect preload's worker) and make meshes ahead (NativeMeshes.Ahead, as the npc preparation's " +
+            "worker); the scene joins them all before it goes on, so none is left at the quit"),
         new("tests/UiAssetsShareCheck.cs", "new Ui.Native.NativeArt(new UiAssets(packs))).Symbol(movie", null,
             "the shared layout check: four readers on purpose at once, as NativeWindowArt's worker reads (UiAssets.ReadLayout under " +
             "its lock, LayoutSymbols; pack reads and JSON, no engine); the check waits for all four"),
