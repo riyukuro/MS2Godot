@@ -975,6 +975,21 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
   <data name="$s_ms2godot_trophy_no_reward" xml:space="preserve">
     <value>Hier wartet noch keine Belohnung.</value>
   </data>
+  <data name="$s_ms2godot_achieve_claim_all" xml:space="preserve">
+    <value>Alle abholen</value>
+  </data>
+  <data name="$s_ms2godot_guild_sort_seen" xml:space="preserve">
+    <value>Zuletzt online</value>
+  </data>
+  <data name="$s_ms2godot_name_channel" xml:space="preserve">
+    <value>Kanal</value>
+  </data>
+  <data name="$s_ms2godot_beauty_find" xml:space="preserve">
+    <value>Looks suchen</value>
+  </data>
+  <data name="$s_ms2godot_beauty_fight" xml:space="preserve">
+    <value>Kampfgesicht</value>
+  </data>
   <data name="$s_ms2godot_shop_wait" xml:space="preserve">
     <value>Einen Moment bitte.</value>
   </data>
@@ -2425,6 +2440,12 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   </data>
   <data name="$s_ms2godot_opt_web_addresses_in_chat_can_be_clicked" xml:space="preserve">
     <value>Webadressen im Chat lassen sich anklicken. Ein Fenster zeigt die Adresse und fragt nach, bevor dein Browser sich öffnet.</value>
+  </data>
+  <data name="$s_ms2godot_opt_receive_translations" xml:space="preserve">
+    <value>Übersetzungen empfangen</value>
+  </data>
+  <data name="$s_ms2godot_opt_lines_of_other_players_come_translated" xml:space="preserve">
+    <value>Zeilen anderer Spieler kommen vom Server übersetzt; mit der Maus darüber oder durch Antippen siehst du das Original. Aus zeigt stattdessen das Original. Der Server übersetzt, was du tippst, egal was hier steht. Nur auf einem Server sichtbar, der übersetzt.</value>
   </data>
   <data name="$s_ms2godot_opt_default_on" xml:space="preserve">
     <value>Standard: An.</value>

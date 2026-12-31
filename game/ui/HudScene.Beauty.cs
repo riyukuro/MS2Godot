@@ -292,6 +292,7 @@ public partial class HudScene
                 tables.ColorPalettes, (uint)pal, (uint)sn, achieveLock),
         };
         c.ShowNotice += SystemNoticeText;
+        ExtendedHost.AttachSalon(c, on => OwnPlayer()?.FaceBattle(on));
         return c;
     }
 

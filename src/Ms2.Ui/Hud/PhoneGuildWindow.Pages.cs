@@ -227,7 +227,7 @@ public sealed partial class PhoneGuildWindow
         });
         var foot = FootOf(list);
         int half = foot.W / 2;
-        list.Parts.Add(Kit.Button("sort", foot with { X = foot.Right - half, W = half }, T(GuildWindowState.SortLabels[sort]), ShowSorts, size: M.Big, icon: PhoneKit.Next, iconHeight: M.S(40), row: "foot"));
+        list.Parts.Add(Kit.Button("sort", foot with { X = foot.Right - half, W = half }, T(GuildWindowState.LabelOf(sort)), ShowSorts, size: M.Big, icon: PhoneKit.Next, iconHeight: M.S(40), row: "foot"));
         FootText("count", Plain(Said("$s_guild_member_guild_count", Guild.Online, Guild.MemberTotal)), foot.X + M.Gap, foot.W - half - 3 * M.Gap);
     }
 
@@ -236,8 +236,8 @@ public sealed partial class PhoneGuildWindow
         var cells = new PhoneKit.Cell[Guild.SortCount];
         for (int i = 0; i < cells.Length; i++)
         {
-            int n = i;
-            cells[i] = new("sort " + i, T(GuildWindowState.SortLabels[i]), () => { Guild.SetSort(n); list.List.Scroll.Jump(0); }, Look: i == Guild.Sort ? PhoneLook.Yellow : PhoneLook.Grey);
+            int n = Guild.SortAt(i);
+            cells[i] = new("sort " + i, T(GuildWindowState.LabelOf(n)), () => { Guild.SetSort(n); list.List.Scroll.Jump(0); }, Look: n == Guild.Sort ? PhoneLook.Yellow : PhoneLook.Grey);
         }
         var foot = FootOf(list);
         ShowMenu(SortMenu, list, cells, foot.W / 2);
@@ -263,8 +263,8 @@ public sealed partial class PhoneGuildWindow
     void Facts(ref Reading t, GuildMemberRow m)
     {
         t.Pair(T("$s_guild_member_sort_grade"), GradeOf(m)?.Name, m.Master ? CrownSign : null);
-        for (var s = GuildSort.Contribution; (int)s < Guild.SortCount; s++)
-            if (GuildWindowState.SortNumber(m, s) is { } n) t.Pair(T(GuildWindowState.SortLabels[(int)s]), Number(n), SortSign((int)s));
+        for (var s = GuildSort.Contribution; s <= GuildSort.Raid; s++)
+            if (Guild.RowOf((int)s) >= 0 && GuildWindowState.SortNumber(m, s) is { } n) t.Pair(T(GuildWindowState.SortLabels[(int)s]), Number(n), SortSign((int)s));
     }
 
     void ListManaged(int top)

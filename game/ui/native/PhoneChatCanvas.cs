@@ -36,6 +36,7 @@ public sealed partial class PhoneChatCanvas : NativeWindowCanvas
 
     static readonly StringName NodeName = "PhoneChatCanvas";
     static readonly Color LabelOff = Color.Color8(0xb4, 0xb4, 0xb4), HintColor = Color.Color8(0xaa, 0xaa, 0xaa), ChosenColor = Color.Color8(0xff, 0xbf, 0x13);
+    static readonly Color NoteGround = new(0, 0, 0, 0.85f);
     static readonly Func<string, string, bool> NoStrike = (name, _) => name != "m_strike";     // a line without a picture of its own
     static readonly Func<string, string, bool> Unnamed = (name, _) => string.IsNullOrEmpty(name);
 
@@ -58,7 +59,7 @@ public sealed partial class PhoneChatCanvas : NativeWindowCanvas
     readonly DrawLayer[] feed = new DrawLayer[PhoneChat.FeedLines];
 
     DrawLayer strip, line, panel, log, thumb, tabs, news, plus, labels, marks, counts, input, arrow, fields, target, buttons;
-    DrawLayer preview, previewImage, listGround, rows, button, bubble, badge, number;
+    DrawLayer preview, previewImage, noteGround, note, listGround, rows, button, bubble, badge, number;
     PageField[] pageFields = [];
     PaintStyle lineStyle, feedStyle, logStyle, tabStyle, fieldStyle, rowStyle, numberStyle;
     PictureText tabText, logText, inputText, rowText;
@@ -169,6 +170,8 @@ public sealed partial class PhoneChatCanvas : NativeWindowCanvas
         buttons = NewLayer();
         preview = NewLayer();
         previewImage = NewLayer();
+        noteGround = NewLayer();
+        note = NewLayer();
         listGround = NewLayer();
         rows = NewLayer();
         button = NewLayer();
@@ -201,7 +204,7 @@ public sealed partial class PhoneChatCanvas : NativeWindowCanvas
         var own = StyleOf(logText);
         logStyle = own.Scaled(chat.TextSize / 16f);
 
-        foreach (var l in (DrawLayer[])[panel, tabs, news, plus, arrow, buttons, preview, listGround]) ScaleLayer(l, k);
+        foreach (var l in (DrawLayer[])[panel, tabs, news, plus, arrow, buttons, preview, noteGround, listGround]) ScaleLayer(l, k);
         ScaleLayer(input, (float)PhoneChatSizes.Input / InputHeight * s);
         ScaleLayer(thumb, ThumbK * s);
         foreach (var l in (DrawLayer[])[strip, button]) ScaleLayer(l, ClosedK * s);
@@ -292,7 +295,8 @@ public sealed partial class PhoneChatCanvas : NativeWindowCanvas
             capitals.Clear();
             chat.MeasureTabs();
             for (int i = 0; i < chat.PageCount; i++) chat.Page(i).Log.Again();
-            chat.TakeDirty();       // the two above only ask for what is drawn now
+            chat.PlaceNote();
+            chat.TakeDirty();       // those above only ask for what is drawn now
         }
         if ((dirty & PhoneChatDirty.Closed) != 0) { DrawStrip(); DrawButton(); }
         if ((dirty & PhoneChatDirty.Feed) != 0) DrawFeed();
@@ -302,6 +306,7 @@ public sealed partial class PhoneChatCanvas : NativeWindowCanvas
         if ((dirty & PhoneChatDirty.Log) != 0) DrawLog();
         if ((dirty & PhoneChatDirty.Input) != 0) { DrawInput(); DrawTarget(); DrawButtons(); }
         if ((dirty & PhoneChatDirty.Preview) != 0) DrawPreview();
+        if ((dirty & PhoneChatDirty.Note) != 0) DrawNote();
         if ((dirty & PhoneChatDirty.List) != 0) DrawList();
         SyncFields(dirty == PhoneChatDirty.All);
         if (!groupDrawn) { groupDrawn = true; groupArt.Drawn(); }
@@ -579,6 +584,21 @@ public sealed partial class PhoneChatCanvas : NativeWindowCanvas
         if (image(path) is not { } icon) { late = true; lateTime = 0; return; }
         RenderingServer.CanvasItemAddTextureRect(previewImage.Id, new Rect2((at + new Vector2(44, 18)) * k, new Vector2(55, 55) * k), icon.GetRid());
         previewImage.Pages.Add(icon);
+    }
+
+    // ---- what a tapped link has to say
+
+    void DrawNote()
+    {
+        noteGround.Clear();
+        note.Clear();
+        if (chat.Note is not RichText block) return;
+        var r = chat.NoteRect;
+        RenderingServer.CanvasItemAddRect(noteGround.Id, Over(R(r), k), NoteGround);     // the list's ground lets the lines through
+        Ground(noteGround, k, ListSymbol, r, 0);
+        float pad = (float)PhoneChatSizes.NotePad * s;
+        var words = new Rect2((float)chat.LogRect.X, (float)r.Y + pad, (float)chat.LogRect.W, (float)r.H - 2 * pad + 4);
+        text.Draw(note.Cut(words), logStyle, block, new Rect2(words.Position, new Vector2(words.Size.X, block.Height + 4)), Vector2.Zero, Colors.White, note.Pages);
     }
 
     // ---- the input lines

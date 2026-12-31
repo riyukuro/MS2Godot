@@ -8,7 +8,7 @@ namespace Ms2.Ui.Tests;
 /// <summary>The salon as the engine draws it for a mouse and as the page of a phone, over the real controller with a player's own
 /// equipment (needs MS2_DATA). What is tried on must never stay without being paid for.</summary>
 [DataFixture]
-public class SalonWindowTests
+public partial class SalonWindowTests
 {
     static readonly PhoneScreen[] Screens = [PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60), new(1280, 720, 320)];
     static readonly BeautyPayment Price = new(3, 0, 1200, ""), Colour = new(3, 0, 170, "");

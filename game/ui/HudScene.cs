@@ -3373,6 +3373,7 @@ public partial class HudScene : Node, IUiStageHost
         ChatLog.CopyEnabled = Settings.ChatCopy;
         ChatLog.SetWebLinks(Settings.ChatWebLinks);
         ChatLog.SetNameMark(Settings.ChatNameMark);
+        ExtendedHost.AttachChatText(ChatLog);
         EnsureChatFileLogger();
         ChatLog.OpenCopyMenu = (x, y, line) => EnsurePopupMenu().OpenForCopyLine(x, y, line);
         Settings.ChatOptionsChanged -= ApplyChatOptions;

@@ -16,6 +16,14 @@ public enum ExtendedFeature
     SkillCharges,
     /// <summary>The wanted board: a talk to its npc opens the board's window.</summary>
     WantedBoard,
+    /// <summary>The trophy window's button that takes every waiting reward in one send.</summary>
+    ClaimAll,
+    /// <summary>The guild member list's order by when a member was last in the game.</summary>
+    GuildLastSeen,
+    /// <summary>The salon's search of the looks by name, and the box that lets the figure's face rest in the fighting pose.</summary>
+    SalonExtras,
+    /// <summary>The chat lines that come translated, with the original in a link: shown on hover, or in place of the words.</summary>
+    TranslatedChat,
 }
 
 /// <summary>
@@ -59,6 +67,10 @@ public static class ExtendedData
         has[(int)ExtendedFeature.BagTabs] = LobbyFeatures.LocaleOf(packs) == "NA";     // the item files that carry the global tab rule
         has[(int)ExtendedFeature.SkillCharges] = true;
         has[(int)ExtendedFeature.WantedBoard] = packs.Exists("Xml", WantedBoardTable.File) && packs.Exists("Resource/Gfx", WantedBoardDialogController.MovieName + ".gfx");
+        has[(int)ExtendedFeature.ClaimAll] = true;
+        has[(int)ExtendedFeature.GuildLastSeen] = true;
+        has[(int)ExtendedFeature.SalonExtras] = true;
+        has[(int)ExtendedFeature.TranslatedChat] = true;
         return has;
     }
 }
