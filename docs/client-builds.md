@@ -112,8 +112,8 @@ downloaded or installed until the player presses "Update". The Android app shows
 What happens then (`src/Ms2.Formats/Update`, `game/scripts/GameUpdate.cs`):
 
 1. The archive for the system is downloaded from the release, over HTTPS, from `github.com`, `release-assets.githubusercontent.com` and
-   `objects.githubusercontent.com` only, 1 GB at most. Its SHA-256 must be the one in that release's `SHA256SUMS.txt` before anything
-   is unpacked.
+   `objects.githubusercontent.com` only, 1 GB at most. Before that the client gets the release's signed text and checks it, and the
+   archive must have the size and SHA-256 that text names before anything is unpacked ("The signature", below).
 2. It is unpacked into `.ms2-update/new` in the game folder. A name that leads out of the folder, a link, a name Windows keeps for
    itself, too many files or too many bytes stop it. Every file must be as the package's own list (below) says. Linux needs the
    program `xz`.
@@ -131,7 +131,7 @@ settings, screenshots, a denoiser built there) stays. When a file of the player'
 the restart and nothing is installed. If such a file comes only after that, the new version keeps running from `.ms2-update/new`, and the log
 names the file.
 
-There is no "Update" button, or pressing it says why it cannot: a build that is not of a release, a folder that cannot be written to or holds
+There is no "Update" button, or pressing it says why it cannot: a release that is not signed (yet), a build that is not of a release, a folder that cannot be written to or holds
 links, too little room, the game running twice. "Open release" is there in each case.
 
 `tools/release/update_pack.py` makes the two files every package holds for this:
@@ -141,10 +141,70 @@ links, too little room, the game running twice. "Open release" is there in each 
 - `MS2Godot.update.pck`: the switch pack, the same bytes in every package. The engine of the old and of the new version must both read it, so a change
   of the pack format in a new engine needs a look here.
 
-What the checksum is good for: a damaged or cut download, or another file in the way of it, is never installed. What it is not good for:
-`SHA256SUMS.txt` comes from the same release as the archive. Someone who can publish releases in the repository can publish both, and
-the clients that are out would offer that build. A signature would close this. The proposal, not built: the release job signs `SHA256SUMS.txt` with a key that only a
-protected environment holds, as for the APK, and the client has the public key and refuses a release without a good signature.
+### The signature
+
+An update is installed only when the release holds `MS2Godot-update.txt`, signed with one of two keys the game knows. Someone who can
+change the releases on GitHub, but has neither key, cannot get a file onto a player's PC through the "Update" button.
+
+```
+MS2Godot update 1
+repository riyukuro/MS2Godot
+tag client-<short commit>
+commit <the full commit>
+time <the commit's time, seconds since 1970>
+file <SHA-256> <size> <name>          one line for each archive, and for the APK if there is one
+signature <base64>                    the last line: ECDSA P-256 with SHA-256 over every byte before it, in the DER form openssl writes
+```
+
+`SignedUpdate` checks the signature first and reads the text only then. It refuses a text of another repository, of another tag than the
+release has (so an old signed text cannot be put under a new tag), a tag that is not of the named commit, and a commit that is not newer
+than the game's own (so no downgrade). The two public keys are in `src/Ms2.Formats/Update/UpdateKeys.cs`; either one counts. No setting,
+environment variable or file beside the game changes them. Test builds take a key from `MS2_UPDATE_TEST_KEY`; the code that reads it is
+not in a release: CI (`tools/hooks/scan-assembly.py`) and `sign-update.sh` both refuse a game that names it.
+
+- No signed text: the banner says that there is a new version and has "Open release" only. That is so for each release until it is signed. A client
+  that looked before that shows the button after its next look, a day later.
+- A signature that does not fit, or a damaged text: nothing is downloaded, the banner says so in one sentence, and the log has the reason.
+
+To sign a release, on the PC that keeps the key, after the release is out:
+
+```
+DRY_RUN=1 MS2_UPDATE_KEY=<private key file> tools/release/sign-update.sh client-<short commit>    # shows the text, uploads nothing
+MS2_UPDATE_KEY=<private key file> tools/release/sign-update.sh client-<short commit>
+```
+
+It needs `gh`, `openssl`, Python 3 and a checkout whose `origin` is the repository on GitHub. It downloads the release and signs only when the tag's commit is on
+`main`, `SHA256SUMS.txt` and the files agree, the packages name the same tag, repository and time, they pass
+`package-check.py`, and the game's own public keys accept the result. Only `openssl` opens the private key. The script never replaces
+a signature, and neither does `publish.sh`, which leaves a release that is out alone and needs no signature itself.
+
+What it does not do:
+
+- It signs what GitHub's machines built. It does not prove that they built it from that commit: who can change the build, the
+  workflow or `main` before the signing gets a signed build. Look at the commits and the run before signing.
+- It cannot make a client see the newest release. Who controls the releases can hide a new one, or offer a signed release between the client's version and the newest one.
+- The APK is not installed by the game; its line is there for the record. Android checks its own signature.
+- `.ms2-update` in the game folder is not checked against the signature again at the next start. The new version is marked ready only
+  after the signature, the archive and every unpacked file were checked, and who can write to that folder later can replace the
+  game's own program as well.
+
+The keys. One is for daily use, the other is a spare that lies somewhere else. Make one with
+
+```
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -aes256 -out update-key.pem
+openssl pkey -in update-key.pem -pubout -out update-key.pub.pem
+```
+
+- A key is lost: sign with the other one. Put a new public key in the place of the lost one in `UpdateKeys.cs`.
+- A key is stolen: do the same at once. Clients that are out trust the stolen key until they have updated. Until then only the
+  access to the repository's releases protects them, so make that access safe as well, and tell the players to update.
+- In both cases sign the release that brings the new key with the key that stays: the clients that are out know no other. Later ones can
+  be signed with either.
+- Both are lost: no client that is out can be updated by its button any more. Players take the next release from the page once.
+
+A fork of the project that makes releases of its own puts its own two public keys in `UpdateKeys.cs` and signs with them. With ours still there, its
+releases show "Open release" only, or the button refuses them. The repository a client asks is the one that built it, so
+clients of a fork never get our releases or the other way round.
 
 ## When builds are made
 
@@ -198,6 +258,7 @@ For Linux and Windows (for Android see below):
 6. `tools/release/publish.sh <dist dir>` creates the release, marked Latest, and writes the notes, which list the commits
    since the previous client release. It deletes client releases older than the newest 5, with their tags. It never changes `engine-*` or `satori-*`
    releases. With `DRY_RUN=1` it writes the notes and prints the `gh` commands that would change anything.
+7. By hand, after that: `tools/release/sign-update.sh` signs the release for the "Update" button ("The signature", above).
 
 The Windows archives are unpacked by `engine/unpack-zip.sh` with whatever the computer has: `unzip`, 7-Zip, the `tar.exe`
 or the PowerShell of Windows 10 and 11, or Python. A build on Windows needs Git for Windows (its Git Bash runs the scripts),
