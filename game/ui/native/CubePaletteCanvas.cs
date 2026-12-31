@@ -113,8 +113,8 @@ public sealed partial class CubePaletteCanvas : PlacedCanvas
                 int at = win.ChosenOf(spot);
                 return new(DropDown, (uint)at < (uint)choices.Count ? choices[at].Label : "") { Wide = DropDownWide, Selected = win.Dropped == spot };
             case CubePaletteSpot.Choice: return Choice(p, win.ChoicesOf(win.Dropped)[i].Label, i == win.ChosenOf(win.Dropped));
-            case CubePaletteSpot.Usable: return new(Check, "$s_ugc_cube_palette_dialog_useable") { Wide = CheckWide, Selected = view.UsableOnly, Room = CheckRoom(CubePaletteWindow.UndoX - CubePaletteWindow.UsableX) };
-            case CubePaletteSpot.Owned: return new(Check, "$s_ugc_cube_palette_dialog_ownership") { Wide = CheckWide, Selected = view.CanAskOwned && view.OwnedOnly, Room = CheckRoom(CubePaletteWindow.SearchX - CubePaletteWindow.OwnedX) };
+            case CubePaletteSpot.Usable: return CheckFace("$s_ugc_cube_palette_dialog_useable", view.UsableOnly, CubePaletteWindow.UndoX - CubePaletteWindow.UsableX);
+            case CubePaletteSpot.Owned: return CheckFace("$s_ugc_cube_palette_dialog_ownership", view.CanAskOwned && view.OwnedOnly, CubePaletteWindow.SearchX - CubePaletteWindow.OwnedX);
             case CubePaletteSpot.Undo: return new(BlankKey) { Sign = StepSign.Undo };
             case CubePaletteSpot.Redo: return new(BlankKey) { Sign = StepSign.Redo };
             case CubePaletteSpot.Magnifier: return new(Magnifier);
@@ -123,11 +123,20 @@ public sealed partial class CubePaletteCanvas : PlacedCanvas
         }
     }
 
-    /// <summary>The words of a check may run on up to what follows it, <paramref name="next"/> from its left edge.</summary>
-    Rect2 CheckRoom(double next)
+    /// <summary>A check whose words may run on up to what follows it, <paramref name="next"/> from its left edge. Words of another size,
+    /// smaller for that room or larger by the text option, keep the middle of the movie's line beside their box; its field is higher than
+    /// the line.</summary>
+    Face CheckFace(string label, bool on, double next)
     {
-        var words = Named(pics.Get(Check), TextField).Rect;
-        return words with { Size = new Vector2((float)next - 6 - words.Position.X, words.Size.Y) };
+        var words = Named(pics.Get(Check), TextField);
+        var room = words.Rect with { Size = new Vector2((float)next - 6 - words.Rect.Position.X, words.Rect.Size.Y) };
+        bool middle = LargeText || TextWidth(words, Words(label)) > room.Size.X - 4;
+        if (middle)
+        {
+            float line = assets.LineRatios(words.Style.FontClass).Height * words.Style.Size * words.Scale.Y;
+            room.Position -= new Vector2(0, (TextPainter.TextRect(room, words.Scale).Size.Y - line) / 2);
+        }
+        return new(Check, label) { Wide = CheckWide, Selected = on, Room = room, Middle = middle };
     }
 
     protected override void DrawBox(DrawLayer back, DrawLayer front)
