@@ -356,7 +356,8 @@ esac
 
     def setUp(self):
         super().setUp()
-        for name in ("sign-update.sh", "update_text.py", "update_pack.py"):
+        write(self.path("repo/tools/release/version.txt"), "number 0.826\ntag client\n")
+        for name in ("sign-update.sh", "release_name.py", "update_text.py", "update_pack.py"):
             os.makedirs(self.path("repo/tools/release"), exist_ok=True)
             shutil.copy(os.path.join(HERE, name), self.path("repo/tools/release"))
         os.makedirs(self.path("repo/tools/hooks"))
@@ -443,6 +444,24 @@ sys.exit(open(sys.argv[-1], 'rb').read().endswith(b'BAD'))
             self.assertTrue(text.startswith(f"MS2Godot update 1\nrepository o/r\ntag {self.tag}\ncommit {self.sha}\ntime {self.time}\nfile ".encode()))
             for platform in names:
                 self.assertIn(f"checked --platform {platform} --package {names[platform]} against {self.sha}\n", r.stdout)
+
+    def test_a_release_named_by_its_number(self):
+        """Such a tag does not say which commit it is of: the one that was pushed is asked for, and has to have the number."""
+        write(self.path("repo/tools/release/version.txt"), "number 0.827\ntag version\n")
+        self.git("commit", "-qam", "0.827")
+        self.git("push", "-q", "origin", "main")
+        self.release("version-0.827")
+        self.refused("usage: ", rc=2)
+        r = self.sign(commit=self.sha)
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        with open(self.path("uploaded"), "rb") as f:
+            text = f.read()
+        self.assertIn(f"\ntag version-0.827\ncommit {self.sha}\n".encode(), text)
+        names = ["MS2Godot-0.827-linux-x86_64.tar.xz", "MS2Godot-0.827-windows-x86_64.zip", "MS2Godot-0.827-android-arm64.apk"]
+        self.assertEqual(sorted(names), sorted(update_text.check(text, "o/r", self.tag, [self.key("right", "pub")])))
+        self.refused("not on the commit that was named", commit=self.git("rev-parse", "HEAD~1"))
+        self.release("version-0.828")
+        self.refused(f"the client of {self.sha} is not version-0.828", commit=self.sha)
 
     def test_a_key_that_is_not_the_games_uploads_nothing(self):
         self.refused("the game would refuse this signature", key="foreign")
@@ -616,11 +635,12 @@ class PublishTest(Case):
     SCRIPTS = ("copy-game-files.bat", "copy-game-files.sh")
     GH = r"""#!/bin/bash
 case "$1 $2" in
-  "release view") cat "$LISTS/out" 2> /dev/null ;;
-  "release list") [[ " $* " = *" --exclude-drafts "* ]] || cat "$LISTS/drafts" 2> /dev/null; cat "$LISTS/$([ -e "$LISTS/calls" ] && echo after || echo all)" ;;
+  "release view") cat "$LISTS/$([[ " $* " = *" --json assets "* ]] && echo "assets-$3" || echo out)" 2> /dev/null ;;
+  "release list") [[ " $* " = *" --exclude-drafts "* ]] || cat "$LISTS/drafts" 2> /dev/null
+    sed 's/^[^ ]*$/2026-01-01 &/' "$LISTS/$([ -e "$LISTS/calls" ] && echo after || echo all)" ;;
   "api repos/o/r/commits/"*) echo x >> "$LISTS/asked"
     if [ "$(wc -l < "$LISTS/asked")" -le "$(cat "$LISTS/offline" 2> /dev/null || echo 0)" ]; then echo "error connecting to api.github.com" >&2; exit 1; fi
-    grep -h "^${2##*/commits/client-}" "$LISTS/commits" || { echo "gh: No commit found for SHA (HTTP 422)" >&2; exit 1; } ;;
+    t=${2##*/commits/}; case $t in client-*) grep "^${t#client-}" "$LISTS/commits" ;; *) awk -v t="$t" '$1 == t { print $2; n = 1 } END { exit !n }' "$LISTS/tags" ;; esac || { echo "gh: No commit found for SHA (HTTP 422)" >&2; exit 1; } ;;
   "api "*) exit 1 ;;
   *) echo "gh $*" >> "$LISTS/calls" ;;
 esac
@@ -630,16 +650,18 @@ esac
         super().setUp()
         os.makedirs(self.path("repo/tools/release"))
         os.makedirs(self.path("repo/tools/android"))
-        for name in ("publish.sh", "package.py", "package-check.py", "update_pack.py"):
+        for name in ("publish.sh", "package.py", "package-check.py", "release_name.py", "update_pack.py"):
             shutil.copy(os.path.join(HERE, name), self.path("repo/tools/release"))
         for name in self.SCRIPTS:
             shutil.copy(os.path.join(REPO, "tools", "android", name), self.path("repo/tools/android"))
         write(self.path("repo/engine/release.txt"), "tag engine-4.8-stable-ms1\n")
+        self.version("0.826", "client")
         self.git("init", "-q")
         self.git("add", "-A")
         self.git("commit", "-qm", "first")
         self.sha = self.git("rev-parse", "HEAD")
         self.name = f"MS2Godot-{self.sha[:9]}-"
+        write(self.path("tags"), "")
         write(self.path("bin/gh"), self.GH, 0o755)
         write(self.path("bin/sleep"), "#!/bin/bash\n", 0o755)
         write(self.path("all"), "")
@@ -647,6 +669,9 @@ esac
         write(self.path("after"), "".join(f"client-{i}00000000\n" for i in range(1, 8)))
         for a in ("linux-x86_64.tar.xz", "windows-x86_64.zip"):
             write(self.path("dist", self.name + a), a)
+
+    def version(self, number, form):
+        write(self.path("repo/tools/release/version.txt"), f"number {number}\ntag {form}\n")
 
     def publish(self):
         r = self.run_script(self.path("repo/tools/release/publish.sh"), self.path("dist"), PATH=self.path("bin") + ":" + os.environ["PATH"],
@@ -678,10 +703,10 @@ esac
 
     def test_the_notes_of_the_newest_two_versions_go_out_hidden(self):
         """The banner of the clients that are out reads them (UpdateCheck.NotesIn)."""
-        write(self.path("repo/docs/whats-new.txt"), "# how to write\n[2026-03-01] 3 March\nen: third\nko: \\uc138\n\n[2026-02-01] 2\nen: second\nko: b\n[2026-01-01] 1\nen: first\nko: a\n")
+        write(self.path("repo/docs/whats-new.txt"), "# how to write\n[2026-03-01]\nen: third\nko: \\uc138\n\n[2026-02-01]\nen: second\nko: b\n[2026-01-01]\nen: first\nko: a\n")
         _, notes, _ = self.publish()
-        self.assertTrue(notes.endswith("\n<!-- whats-new\n[2026-03-01] 3 March\nen: third\nko: \\uc138\n[2026-02-01] 2\nen: second\nko: b\n-->\n"), notes)
-        long = "".join(f"[2026-03-01] 3\n" if i == 0 else f"en: {i} {'x' * 150}\nko: {i} {'y' * 150}\n" for i in range(60))
+        self.assertTrue(notes.endswith("\n<!-- whats-new\n[2026-03-01]\nen: third\nko: \\uc138\n[2026-02-01]\nen: second\nko: b\n-->\n"), notes)
+        long = "".join(f"[2026-03-01]\n" if i == 0 else f"en: {i} {'x' * 150}\nko: {i} {'y' * 150}\n" for i in range(60))
         write(self.path("repo/docs/whats-new.txt"), long)
         _, notes, _ = self.publish()
         hidden = notes[notes.index("<!-- whats-new\n"):]
@@ -689,7 +714,7 @@ esac
         self.assertGreater(len(hidden), 6500)
         self.assertTrue(hidden.endswith("y\n-->\n"))    # whole pairs
         for bad in ("en: a --> b", "en: <b>"):
-            write(self.path("repo/docs/whats-new.txt"), f"[2026-03-01] 3\n{bad}\nko: a\n")
+            write(self.path("repo/docs/whats-new.txt"), f"[2026-03-01]\n{bad}\nko: a\n")
             self.assertNotIn("whats-new", self.publish()[1])
 
     def test_copy_scripts_that_do_not_pass_stop_no_release(self):
@@ -788,11 +813,185 @@ esac
 
     def test_the_next_commit_is_published_with_the_changes_since_the_last_one(self):
         old = self.sha
-        self.next_commit()
+        self.numbered("0.827", "client")
         self.out_already(old)
         calls, notes, _ = self.publish()
         self.assertIn(f"gh release create client-{self.sha[:9]} ", calls[0])
-        self.assertIn(f"## Changes since client-{old[:9]} (1 commits)", notes)
+        self.assertIn("## Changes since 0.826 (1 commits)", notes)
+
+    # --- releases with numbers
+
+    def numbered(self, number, form="version", name=None):
+        """The build is one of a new commit, which has this number."""
+        self.version(number, form)
+        self.git("commit", "-qam", number)
+        self.sha = self.git("rev-parse", "HEAD")
+        for a in ("linux-x86_64.tar.xz", "windows-x86_64.zip"):
+            write(self.path("dist", f"MS2Godot-{name or (number if form == 'version' else self.sha[:9])}-{a}"), a)
+        return self.sha
+
+    def is_out(self, *releases):
+        """(tag, commit) of the releases that are out, the newest first; those named by their commit are signed."""
+        write(self.path("all"), "".join(t + "\n" for t, _ in releases))
+        write(self.path("commits"), "".join(c + "\n" for t, c in releases if t.startswith("client-")))
+        write(self.path("tags"), "".join(f"{t} {c}\n" for t, c in releases))
+        for t, _ in releases:
+            write(self.path("assets-" + t), "MS2Godot-update.txt\nSHA256SUMS.txt\n")
+
+    def by_commit(self, sha):
+        return ("client-" + sha[:9], sha)
+
+    def test_the_title_and_the_notes_name_the_number_and_the_commit(self):
+        calls, notes, _ = self.publish()
+        self.assertRegex(calls[0], r" --title MS2Godot 0\.826 \([A-Z][a-z]+ [0-9]+, 20[0-9]{2}\) ")
+        self.assertIn(f"MS2Godot 0.826, a test build of the client at commit [{self.sha[:9]}]", notes)
+
+    def test_a_release_named_by_its_number(self):
+        first = self.sha
+        sha = self.numbered("0.827")
+        write(self.path("dist", f"MS2Godot-{sha[:9]}-android-arm64.apk"), "apk")     # as the signing job names it
+        self.is_out(self.by_commit(first))
+        write(self.path("after"), f"version-0.827\nclient-{first[:9]}\n")
+        calls, notes, sums = self.publish()
+        self.assertEqual(1, len(calls))
+        self.assertIn(f"gh release create version-0.827 --repo o/r --target {sha} ", calls[0])
+        self.assertIn(" --title MS2Godot 0.827 (", calls[0])
+        for a in ("linux-x86_64.tar.xz", "windows-x86_64.zip", "android-arm64.apk"):
+            self.assertIn(f"  MS2Godot-0.827-{a}\n", sums)
+            self.assertIn(f"/MS2Godot-0.827-{a} ", calls[0])
+        self.assertIn("`MS2Godot-0.827-android-arm64.apk`", notes)
+        self.assertIn("## Changes since 0.826 (1 commits)", notes)
+
+    def test_two_commits_never_get_one_number(self):
+        """Two pushes shortly after one another, the second without raising it."""
+        first = self.sha
+        second = self.numbered("0.827")
+        self.is_out(("version-0.827", second), self.by_commit(first))
+        self.git("commit", "-q", "--allow-empty", "-m", "pushed right after")
+        self.sha = self.git("rev-parse", "HEAD")
+        self.assertIn("version-0.827 is on another commit", self.publishes_nothing(1))
+        self.numbered("0.826")
+        self.assertIn("version-0.827 is out as 0.827, and this client is 0.826: raise the number", self.publishes_nothing(1))
+
+    def test_two_commits_never_get_one_number_when_the_tag_is_the_commit(self):
+        self.is_out(self.by_commit(self.sha))
+        self.next_commit()
+        self.assertIn("is out as 0.826, and this client is 0.826: raise the number", self.publishes_nothing(1))
+
+    def test_a_build_that_was_never_published_took_no_number(self):
+        """Its workflow failed: the next one passes with a raised number and with the same one."""
+        first = self.sha
+        self.numbered("0.827")
+        self.is_out(self.by_commit(first))
+        self.next_commit()
+        for a in ("linux-x86_64.tar.xz", "windows-x86_64.zip"):
+            write(self.path("dist", f"MS2Godot-0.827-{a}"), a)
+        calls, notes, _ = self.publish()
+        self.assertIn(f"gh release create version-0.827 --repo o/r --target {self.sha} ", calls[0])
+        self.assertIn("## Changes since 0.826 (2 commits)", notes)
+        os.remove(self.path("calls"))
+        self.numbered("0.828")
+        calls, notes, _ = self.publish()
+        self.assertIn("gh release create version-0.828 ", calls[0])
+        self.assertIn("## Changes since 0.826 (3 commits)", notes)
+
+    def test_a_second_run_of_a_number_publishes_nothing(self):
+        first = self.sha
+        self.is_out(("version-0.827", self.numbered("0.827")), self.by_commit(first))
+        write(self.path("out"), "false\n")
+        self.assertIn("version-0.827 is already published", self.publishes_nothing(0))
+
+    def test_a_tag_that_leads_to_another_commit_is_not_taken(self):
+        """GitHub would put the release on it."""
+        first = self.sha
+        self.numbered("0.827")
+        self.is_out(self.by_commit(first))
+        write(self.path("tags"), f"version-0.827 {first}\n")
+        self.assertIn("The tag version-0.827 is on another commit", self.publishes_nothing(1))
+
+    def test_the_way_over_for_the_games_from_before_the_numbers_stays(self):
+        """They see only client-<commit>: the newest one of these is never deleted, however many come after it."""
+        bridge = self.sha
+        sha = self.numbered("0.840")
+        self.is_out(self.by_commit(bridge))
+        write(self.path("after"), "".join(f"version-0.{n}\n" for n in range(840, 832, -1)) + f"client-{bridge[:9]}\nclient-100000000\nengine-4.8-stable-ms19\n")
+        calls, _, _ = self.publish()
+        self.assertIn(f" --target {sha} ", calls[0])
+        self.assertEqual(["version-0.835", "version-0.834", "version-0.833", "client-100000000"], [c.split()[3] for c in calls[1:]])
+
+    def test_the_way_over_is_there_before_a_number_is_a_tag(self):
+        """The newest release those games see must know the numbers, and be one they install."""
+        self.git("rm", "-q", "--cached", "tools/release/version.txt")
+        self.git("commit", "-qm", "as before the numbers")
+        before = self.git("rev-parse", "HEAD")
+        self.git("add", "tools/release/version.txt")
+        bridge = self.numbered("0.828", "client")
+        self.numbered("0.829")
+        self.is_out(self.by_commit(before))
+        self.assertIn("does not know the numbers", self.publishes_nothing(1))
+        self.is_out(self.by_commit(bridge), self.by_commit(before))
+        write(self.path("assets-client-" + bridge[:9]), "SHA256SUMS.txt\n")
+        self.assertIn("is not signed", self.publishes_nothing(1))
+        os.remove(self.path("assets-client-" + bridge[:9]))
+        self.assertIn("cannot be read", self.publishes_nothing(1))
+        self.is_out(self.by_commit(bridge), self.by_commit(before))
+        self.assertIn("gh release create version-0.829 ", self.publish()[0][0])
+
+    def test_a_repository_without_older_releases_starts_with_numbers(self):
+        self.numbered("0.829")
+        self.assertIn("gh release create version-0.829 ", self.publish()[0][0])
+
+    def test_the_games_from_before_the_numbers_get_notes_they_can_read(self):
+        """They stop at a heading that is no date, and then show no Update button."""
+        notes = "[2026-03-01]\nen: a\nko: b\n[{}]\nen: a\nko: b\n[0.1]\nen: a\nko: b\n"
+        for bad in ("0.827", "2026-02-01.1", "2026-02-01 2"):
+            write(self.path("repo/docs/whats-new.txt"), notes.format(bad))
+            self.assertIn("read only dates", self.publishes_nothing(1))
+        write(self.path("repo/docs/whats-new.txt"), notes.format("2026-02-01.2"))
+        self.assertIn("[2026-02-01.2]\n", self.publish()[1])
+        os.remove(self.path("calls"))
+        write(self.path("repo/docs/whats-new.txt"), notes.format("0.827"))
+        self.numbered("0.827")
+        self.assertIn("[0.827]\n", self.publish()[1])     # they do not look at this release
+
+    def warned(self, others, day="2026-01-02"):
+        if os.path.exists(self.path("calls")):
+            os.remove(self.path("calls"))
+        write(self.path("after"), "2026-02-01 version-0.827\n" + "".join(f"{day} engine-4.8-stable-ms{n}\n" for n in range(others)) +
+              f"2026-01-02 client-{self.bridge[:9]}\n2026-01-01 satori-1\n")
+        r = self.run_script(self.path("repo/tools/release/publish.sh"), self.path("dist"), PATH=self.path("bin") + ":" + os.environ["PATH"],
+                            LISTS=self.tmp, SHA=self.sha, GITHUB_REPOSITORY="o/r")
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        return "::warning title=Client::" in r.stdout
+
+    def test_the_way_over_stays_within_what_those_games_read(self):
+        """They read 100 releases. The page orders those of one day by their names, so all of its day count."""
+        self.bridge = self.sha
+        self.numbered("0.827")
+        self.is_out(self.by_commit(self.bridge))
+        self.assertFalse(self.warned(78))
+        self.assertTrue(self.warned(79))      # the new one is the 80th
+        self.assertFalse(self.warned(90, day="2026-01-01"))
+
+    def test_the_workflow_asks_before_it_builds(self):
+        first = self.sha
+
+        def ask(rc):
+            r = self.run_script(self.path("repo/tools/release/publish.sh"), "check", PATH=self.path("bin") + ":" + os.environ["PATH"],
+                                LISTS=self.tmp, SHA=self.sha, GITHUB_REPOSITORY="o/r", TMPDIR=self.path("dist"))
+            self.assertEqual(rc, r.returncode, r.stdout + r.stderr)
+            self.assertFalse(os.path.exists(self.path("calls")))
+            self.assertEqual(before, sorted(os.listdir(self.path("dist"))))
+            return r.stdout
+        before = sorted(os.listdir(self.path("dist")))
+        self.assertIn(f"client-{first[:9]} (MS2Godot 0.826 (", ask(0))
+        self.is_out(self.by_commit(first))
+        self.next_commit()
+        before = sorted(os.listdir(self.path("dist")))
+        self.assertIn("raise the number", ask(1))
+        self.numbered("0.827")
+        before = sorted(os.listdir(self.path("dist")))
+        self.assertIn("version-0.827 (MS2Godot 0.827 (", ask(0))
 
     def test_the_client_is_the_latest_release_and_no_engine_release_is(self):
         """.../releases/latest is the page players are given; GitHub never leads it to a pre-release."""
