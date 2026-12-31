@@ -551,8 +551,11 @@ public sealed class BuildHistory
         if (phase == Phase.Hold) { late = null; Stop(); return; }
         if (phase == Phase.Answer)
         {
-            // a step turned half way is neither here nor there
-            if (turns > 1) (undoing ? done : undone).Remove(step);
+            // turned part of the way: the step goes on from where the piece stands now
+            if (turns > 1 && PieceAt(step.Key) is var here && here.SameItem(Source))
+            {
+                if (undoing) step.After = here; else step.Before = here;
+            }
             Stop();
             return;
         }

@@ -48,6 +48,8 @@ public class BuildHistoryTests
         public Action AtHold;
         /// <summary>Runs before a place is answered.</summary>
         public Action AtPlace;
+        /// <summary>Runs before a turn is answered.</summary>
+        public Action AtRotate;
         public readonly List<(long At, string What)> Times = new();
         readonly Queue<IOutPacket> inbox = new();
         long nextUid = 1000;
@@ -205,6 +207,7 @@ public class BuildHistoryTests
                     RemoveAnswer(Self, c.CellKey);
                     break;
                 case CubeRotateRequest c:
+                    AtRotate?.Invoke();
                     if (Refused(ResponseCubeRotate.Mode)) break;
                     Map.TryRotation(c.CellKey, out float was);
                     RotateAnswer(Self, c.CellKey, (was + 90f) % 360f);
@@ -632,6 +635,30 @@ public class BuildHistoryTests
         w.Refuse = 0;
         w.Undo();
         Assert.That(w.History.UndoCount, Is.EqualTo(2));
+    }
+
+    /// <summary>A turn back takes up to three requests. Where the server refuses one of them the piece stands turned part of the way: the step
+    /// stays, and the next press turns the rest.</summary>
+    [Test]
+    public void ATurnRefusedPartOfTheWayGoesOnWithTheNextPress([Values(1, 2, 3)] int refused)
+    {
+        var w = Stored();
+        w.Place(Key(0), 90);
+        w.Turn(Key(0));
+        int turns = 0;
+        w.AtRotate = () => w.Refuse = (byte)(++turns == refused ? 4 : 0);
+        w.Undo();
+        Assert.That(w.Cells(), Does.EndWith("@" + (180 + 90 * (refused - 1)) % 360), "it stays as it stands");
+        Assert.That((w.History.UndoCount, w.History.RedoCount, w.History.Busy), Is.EqualTo((2, 0, false)));
+        w.AtRotate = null;
+        w.Refuse = 0;
+        int at = w.Sent.Count;
+        w.Undo();
+        Assert.That(w.All(at), Is.EqualTo(Enumerable.Repeat(Hex(new CubeRotateRequest(Key(0), true)), 4 - refused)), "only what is left of the way");
+        Assert.That(w.Cells(), Does.EndWith("@90"));
+        Assert.That(w.Notes, Is.Empty);
+        w.Undo();
+        Assert.That(w.Cells(), Is.Empty, "and the steps before it are still there");
     }
 
     [Test]
