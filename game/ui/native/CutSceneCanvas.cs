@@ -30,8 +30,6 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
     static readonly NoticeFilm.Rules GroundRules = new() { Without = new[] { Title, Scenario, Content, "@7", "@3" } };
     static readonly NoticeFilm.Rules StoryRules = new() { Without = new[] { "@1" }, Cuts = true };
     static readonly NoticeFilm.Rules ScriptRules = new() { Without = new[] { "dummyTextField" }, Looks = new[] { "npc" } };
-    const string Exit = "m_exit", KeyCap = Exit + "/keyCap", KeyText = Exit + "/keyCapText", KeyWords = Exit + "/keyDesc";
-    static readonly NoticeFilm.Rules PromptRules = new() { Holes = new[] { KeyCap }, Moved = new[] { KeyWords } };
     const string Instance = "instance", Light = "eff";
     static readonly NoticeFilm.Rules CaptionRules = new() { Holes = new[] { Instance }, Moved = new[] { Light } };
 
@@ -60,8 +58,7 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
         }
         NoticeFilm.Ask(pics, Script, ScriptRules);
         NoticeFilm.Ask(pics, Direct);
-        NoticeFilm.Ask(pics, Prompt, PromptRules);
-        pics.Get(Prompt + "/" + Exit);
+        SkipPrompt.Ask(pics, Prompt);
         NoticeFilm.Ask(pics, CaptionClip, CaptionRules);
         foreach (string type in CaptionTypes) pics.Get(CaptionBody + type);
         pics.Stretch(CaptionBody + "NameCaption/bg", 340, 80);
@@ -69,7 +66,8 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
 
     DrawLayer speaker, behind, story, script, direct, captions, prompt;
     LayerTrack speakerTrack;
-    NoticeFilm scriptFilm, directFilm, promptFilm;
+    NoticeFilm scriptFilm, directFilm;
+    SkipPrompt skip;
     readonly Dictionary<Ground, (DrawLayer Layer, NoticeFilm Film, DrawLayer Words, NoticeFilm Story)> grounds = new();
     Ground shownGround;
     string picture;
@@ -392,54 +390,20 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
 
     // ---- the skip prompt
 
-    const float PromptEdge = 20, KeyRoom = 20, KeyHigh = 45, WordsGap = 7, WordsRim = 2;
+    const float PromptEdge = 20;
 
     void FillPrompt(bool anew)
     {
-        if (part.PromptOn) promptFilm ??= new NoticeFilm(this, pics, prompt, Prompt, PromptRules);
-        if (promptFilm == null) return;
+        if (part.PromptOn) skip ??= new SkipPrompt(this, prompt, Prompt);
+        if (skip == null) return;
         See(prompt, part.PromptVisible);
-        if (!part.PromptVisible) return;
-        promptFilm.Show(part.PromptFrame);
-        string key = assets.Str(part.Key), label = assets.Str(part.Label);
-        // for a finger the plate of the key is a button with the words on it
-        if (!part.KeyShown) (key, label) = (label, "");
-        if (!anew && key == shownKey && label == shownLabel) return;
-        (shownKey, shownLabel) = (key, label);
-        var cap = promptFilm.Text(KeyText);
-        var says = promptFilm.Text(KeyWords);
-        if (cap == null || says == null) return;
-        var style = (Key: cap.Field, Says: says.Field);
-        float keyWide = Words(style.Key, key) - FieldRim + KeyRoom, wordsAt = keyWide + WordsGap, wide = label == "" ? keyWide : wordsAt + Words(style.Says, label) - FieldRim + WordsRim;
-        var hole = promptFilm.Hole(KeyCap);
-        hole.Clear();
-        Put(hole, Transform2D.Identity);     // the layout has it stretched to the size it has with one key
-        DrawPicture(hole, pics.Stretch(Prompt + "/" + KeyCap, keyWide, KeyHigh), Vector2.Zero);
-        cap.Say(key);
-        says.Say(label);
-        promptFilm.Renew();
-        promptFilm.Write((w, _) =>
-        {
-            float room = w == cap ? keyWide : wide - wordsAt - WordsRim + 2 * FieldRim;
-            DrawRich(w.Layer, w.Field with { Rect = new Rect2(w.Field.Rect.Position, room, w.Field.Rect.Size.Y) }, Plain(w.Text), Vector2.Zero, shrinks: true);
-        });
-        Put(promptFilm.Hole(KeyWords), new Transform2D(0, new Vector2(wordsAt - HomeOf(KeyWords), 0)));
+        if (!part.PromptVisible || !skip.Show(part.PromptFrame, assets.Str(part.Key), assets.Str(part.Label), part.KeyShown, anew)) return;
         // its right edge keeps its distance from the window's, whatever the words are
         var window = part.Room;
-        double right = window.X + window.W - PromptEdge, top = PlaceIn("m_skip").Origin.Y, size = part.PhoneRoom == null ? 1 : part.PhoneSize;
-        double bottom = top + KeyHigh;
-        if (part.PhoneRoom is { } safe) (right, bottom) = (Math.Min(right, safe.X + safe.W), Math.Min(bottom, safe.Y + safe.H));
-        var at = new Vector2((float)(right - wide * size), (float)(bottom - KeyHigh * size));
-        Put(prompt, new Transform2D(new Vector2((float)size, 0), new Vector2(0, (float)size), at));
-        PromptLetters = (float)size * (part.KeyShown ? Math.Min(style.Key.Style.Size * style.Key.Scale.Y, style.Says.Style.Size * style.Says.Scale.Y) : style.Key.Style.Size * style.Key.Scale.Y);
-        PromptPlate = new Rect2(at, new Vector2((float)(wide * size), (float)(KeyHigh * size)));
-        // a finger needs more than the letters' height, and as much where the window's edge cuts it
-        double more = part.PhoneRoom == null ? 0 : KeyHigh * size, cut = more == 0 ? 0 : Math.Max(0, at.Y + KeyHigh * size + more - (window.Y + window.H));
-        part.PromptBox = new RectD(at.X - more, at.Y - more - cut, wide * size + 2 * more, KeyHigh * size + 2 * more);
+        double size = part.PhoneRoom == null ? 1 : part.PhoneSize;
+        (PromptPlate, part.PromptBox) = skip.Stand(window.X + window.W - PromptEdge, PlaceIn("m_skip").Origin.Y + SkipPrompt.High, window.Y + window.H, part.PhoneRoom, size);
+        PromptLetters = (float)size * skip.Letters;
     }
-    string shownKey, shownLabel;
-
-    float HomeOf(string child) => pics.TransformOf(Prompt + "/" + Exit, child[(Exit.Length + 1)..])?.Origin.X ?? 0;
 
     /// <summary>A speaker's text (or the lower line) in its field, as it is written.</summary>
     (RichText Block, float Size, PictureText Field) Written(ref string html, bool lower = false)

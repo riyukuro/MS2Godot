@@ -31,6 +31,8 @@ en: Defeating many monsters at once again and again stutters less.
 ko: \uB9CE\uC740 \uBAAC\uC2A4\uD130\uB97C \uD55C\uAEBC\uBC88\uC5D0 \uBC18\uBCF5\uD574\uC11C \uCC98\uCE58\uD560 \uB54C \uD654\uBA74\uC774 \uB354 \uBD80\uB4DC\uB7FD\uAC8C \uC6C0\uC9C1\uC785\uB2C8\uB2E4.
 en: Players who put on or change gear, and effects worn on the body, cause fewer slow frames.
 ko: \uB2E4\uB978 \uD50C\uB808\uC774\uC5B4\uAC00 \uC7A5\uBE44\uB97C \uBC14\uAFB8\uAC70\uB098 \uBAB8\uC5D0 \uB2E4\uB294 \uD6A8\uACFC\uB97C \uCF24 \uB54C \uB04A\uAE40\uC774 \uC904\uC5C8\uC2B5\uB2C8\uB2E4.
+en: Phones: the films of cut scenes are as high as the screen, and the words that skip one are a button large enough for a finger, clear of the camera cut-out.
+ko: \uD734\uB300\uD3F0: \uCEF7\uC2E0 \uC601\uC0C1\uC774 \uD654\uBA74 \uB192\uC774\uC5D0 \uB9DE\uAC8C \uCEE4\uC9C0\uACE0, \uAC74\uB108\uB6F0\uAE30 \uBC84\uD2BC\uC774 \uC190\uAC00\uB77D\uC73C\uB85C \uB204\uB974\uAE30 \uC27D\uAC8C \uCEE4\uC84C\uACE0, \uCE74\uBA54\uB77C \uAD6C\uBA4D\uACFC \uACB9\uCE58\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 
 [2027-01-04]
 en: Windows and Linux: a new version has an Update button. It downloads and checks the version and starts it; your files and settings stay.

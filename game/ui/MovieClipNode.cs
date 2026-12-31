@@ -212,11 +212,15 @@ public partial class MovieClipNode : Node2D
 
     static CanvasItemMaterial addMat, subMat;
 
-    /// <summary>SWF blend modes on a placed child: add / screen / lighten draw additively, multiply as <see cref="MultiplyBlend"/>, subtract as Godot's; the rest normally (null).</summary>
+    /// <summary>
+    /// SWF blend modes on a placed child, by the client's table (HAL::applyBlendMode @0x142736ac0): add draws additively,
+    /// multiply as <see cref="MultiplyBlend"/>, subtract as Godot's. Screen (4) is ordinary blending there, as normal is.
+    /// Lighten, which no movie places, is drawn additively; the rest normally (null).
+    /// </summary>
     static Material BlendMaterial(int mode) => mode switch
     {
         3 => MultiplyBlend.Material,
-        4 or 5 or 8 => addMat ??= new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add },
+        5 or 8 => addMat ??= new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add },
         9 => subMat ??= new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Sub },
         _ => null,
     };

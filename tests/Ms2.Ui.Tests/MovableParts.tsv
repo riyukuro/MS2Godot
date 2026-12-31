@@ -64,7 +64,7 @@ CoupleDanceEventDialog	movie	bar
 CubeBillDialog	CubeBillWindowHost	kept
 CubeUgcHead	movie	fixed
 CutSceneCinematic	NativeCutScene	fixed
-CutSceneMovie	movie	fixed
+CutSceneMovie	NativeCutSceneFilm	fixed
 DailyMission	DailyMissionWindowHost	bar
 DarkStreamResultDialog	movie	fixed
 DarkStreamScoreDialog	movie	fixed
