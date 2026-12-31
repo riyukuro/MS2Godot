@@ -204,7 +204,7 @@ public static unsafe class NativeMeshes
     public static void Ahead(ModelMesh m)
     {
         if (m.Geometry is not Held { Made: null } h || m.Shimmer || m.Lines || !EngineCalls.Enter()) return;
-        try { h.Made = Make(m, m.Skinned ? JointMapOf(m, null) : null, ModelBuilder.DetailOnUv2(m), shared: !m.Skinned); System.Threading.Interlocked.Increment(ref MadeAhead); }
+        try { h.Made = ModelBuilder.InTurn(m, static m => Make(m, m.Skinned ? JointMapOf(m, null) : null, ModelBuilder.DetailOnUv2(m), shared: !m.Skinned)); System.Threading.Interlocked.Increment(ref MadeAhead); }
         finally { EngineCalls.Leave(); }
     }
 

@@ -3048,7 +3048,7 @@ public sealed partial class ModelBuilder
             if (DecodeOffThread(archive, entry) is { } img) list.Add(img); else break;
         Texture2DArray Make()
         {
-            var arr = list.Count == frames.Count ? ArrayOf(list) : null;
+            var arr = list.Count == frames.Count ? InTurn(list, static list => ArrayOf(list)) : null;
             for (int i = 0; i < list.Count; i++)
                 if (arr != null) list[i].Dispose(); else left.Add((frames[i].Key, list[i]));
             return arr;
@@ -3319,12 +3319,35 @@ public sealed partial class ModelBuilder
             try
             {
                 var img = Decode(bytes.AsSpan(0, length), archive, entry);
-                if (img != null && texture) uploaded.AddOrUpdate(img, ImageTexture.CreateFromImage(img));
+                if (img != null && texture) uploaded.AddOrUpdate(img, InTurn(img, static img => ImageTexture.CreateFromImage(img)));
                 return img;
             }
             finally { EngineCalls.Leave(); }
         }
         finally { if (rented) PackSet.Return(bytes); }
+    }
+
+    /// <summary>Held by the worker that hands a texture or a mesh to the renderer (<see cref="InTurn"/>).</summary>
+    static readonly object uploadTurn = new();
+    static int uploading;
+    /// <summary>The most workers seen handing something to the renderer at the same time, and a call inside each hand-over (checks).</summary>
+    internal static int UploadsAtOnce;
+    internal static Action Uploading;
+
+    /// <summary>A worker's hand-over of a texture or a mesh to the renderer, one worker at a time. The renderer gives each thread that uploads
+    /// while others do a staging buffer of its own and never lets it go; one more of them in play makes the driver allocate a
+    /// block of memory, and a frame's submit waits for the driver's lock as long (15 ms on an RTX 3060). The decode before it
+    /// stays side by side. The main thread never waits for a turn.</summary>
+    internal static T InTurn<TIn, T>(TIn from, Func<TIn, T> make)
+    {
+        if (EngineCalls.OnMainThread) return make(from);
+        lock (uploadTurn)
+        {
+            int now = System.Threading.Interlocked.Increment(ref uploading);
+            if (now > UploadsAtOnce) UploadsAtOnce = now;
+            try { Uploading?.Invoke(); return make(from); }
+            finally { System.Threading.Interlocked.Decrement(ref uploading); }
+        }
     }
 
     /// <summary>The textures workers made of the pixels they decoded (<see cref="DecodeOffThread"/>), for as long as the pixels wait.</summary>
