@@ -14,7 +14,7 @@ namespace Ms2Godot.Net;
 
 /// <summary>
 /// Live harness for undo and redo while building (<see cref="Ms2.Ui.BuildHistory"/>):
-/// buildundo:item:other[:count[:old+old]]  the build mode with the item; places count (10) of them by hand, turns the last, replaces the first
+/// buildundo:item:other[:count[:old+old]]  the build mode with the item; places count (10) of them by hand, moves the third to a free cell (taken away, placed there), turns it, replaces the first
 ///            with the other item and takes the second away; one press of undo by mistake after each kind of change, which one press of
 ///            redo makes good; then everything back with fast presses of the undo key, everything again
 ///            with the redo key, back with the window's button (a phone: the strip's) and again with it. After each round the cubes,
@@ -72,11 +72,11 @@ public partial class LiveSession
                 await NoTalk(60);
                 guide = CubeCraft.Guide;
             }
-            var free = cells == null || guide == null || OwnPlayer == null ? [] : FreeCells(cells, count);
-            check($"{step}: {count} free cells ({free.Count})", free.Count == count);
+            var free = cells == null || guide == null || OwnPlayer == null ? [] : FreeCells(cells, count + 1);
+            check($"{step}: {count + 1} free cells ({free.Count})", free.Count == count + 1);
             check($"{step}: the list of steps starts empty", !BuildSteps.CanUndo && !BuildSteps.CanRedo);
             shot("buildundo_0_empty.png");
-            if (free.Count < count) { SendCraftModeOff(); return; }
+            if (free.Count <= count) { SendCraftModeOff(); return; }
 
             Dictionary<int, (int Item, float Yaw)> Cubes()
             {
@@ -132,25 +132,28 @@ public partial class LiveSession
             var startWallet = hud.HomeInfoWallet;
             Log("the start");
 
-            // ---- by hand: the pieces, a turn, a replacement, a removal
+            // ---- by hand: the pieces, a move, a turn, a removal, a replacement
             int built = 0;
-            foreach (var c in free) if (await Place(c, itemId)) built++;
+            foreach (var c in free.Take(count)) if (await Place(c, itemId)) built++;
             check($"{step}: {count} pieces placed ({built})", built == count);
             check($"{step}: each is a step ({BuildSteps.UndoCount})", BuildSteps.UndoCount == built);
             if (built < count) { SendCraftModeOff(); return; }
             int last = CubeCell.Key(free[^1].X, free[^1].Y, free[^1].Z), first = CubeCell.Key(free[0].X, free[0].Y, free[0].Z), second = CubeCell.Key(free[1].X, free[1].Y, free[1].Z);
+            int third = CubeCell.Key(free[2].X, free[2].Y, free[2].Z);
+            await TakeAway(free[2], third);
+            check($"{step}: the third is moved to a free cell", !cells.HasCubeAtKey(third) && await Place(free[^1], itemId));
             cells.TryRotation(last, out float was);
             CubeRotate();
             await until(() => cells.TryRotation(last, out float now) && now != was, 60 * 5);
             await frames(30);
-            check($"{step}: the last is turned", cells.TryRotation(last, out float turned) && turned != was);
+            check($"{step}: the moved one is turned", cells.TryRotation(last, out float turned) && turned != was);
             await TakeAway(free[1], second);
             check($"{step}: the second is taken away", !cells.HasCubeAtKey(second));
             bool picked = hud.CubePaletteSelectItemScripted(other);
             await until(() => CubeCraft.Current is { RequestPending: false, Item: { } held } && held.ItemId == other, 60 * 10);
             await frames(30);
             check($"{step}: the first is replaced (picked {picked})", await Place(free[0], other));
-            int steps = count + 3;
+            int steps = count + 5;      // a move is two: taken away, placed
             var builtCubes = Cubes();
             var builtStored = Stored();
             var paid = hud.HomeInfoWallet;
@@ -225,7 +228,7 @@ public partial class LiveSession
             int before = notices.Count;
 
             // ---- a press by mistake: one press of the other button brings the change back, at the same place and turned the same way
-            foreach (string change in new[] { "replaced", "removed", "turned", "placed" })
+            foreach (string change in new[] { "replaced", "removed", "turned", "placed", "taken" })
             {
                 var (had, stored) = (Cubes(), Stored());
                 int undone = BuildSteps.UndoCount;
