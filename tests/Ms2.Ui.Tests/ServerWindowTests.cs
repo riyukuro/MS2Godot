@@ -40,7 +40,7 @@ public class ServerWindowTests
             var data = ProgressData.Of;
             C = new()
             {
-                State = State, Names = new ServerWindowNames(data.Tables), ShowBox = Boxes.Add, QuestionStands = _ => BoxStands, Npcs = data.Npcs, Prefetch = prefetch,
+                State = State, Names = new ServerWindowNames(data.Tables), ShowBox = Boxes.Add, QuestionStands = _ => BoxStands, Npcs = data.Npcs, Reads = prefetch == null ? null : new(data.Tables, prefetch),
             };
             Hand = new(C, data.Model(60), phone, () => { var h = new ServerWindowHost(C); ((ServerWindow) h.Window).Measure(new ServerWindowLayoutTests.Ink()); return (h, h.Window); },
                 kit => { var page = new PhoneServerWindow(letters == null ? kit : new PhoneKit(kit.M, letters)); C.Native = page.View; return (page, new PhoneProgressHost(C, page, () => { if (C.Native == page.View) C.Native = null; })); }, screen, text);
@@ -48,7 +48,7 @@ public class ServerWindowTests
             Tick();
         }
 
-        public void Tick() { State.Tick(); C.Tick(); }
+        public void Tick() { State.Tick(); C.Reads?.Follow(State.Shown, State.Notice); C.Tick(); }
         public void Later(double seconds) { Now += seconds; Tick(); Hand.Page?.Settle(); }
         public void Change(uint revision, string json) { State.Take(new ServerWindowMessage.Change(1, revision, Encoding.UTF8.GetBytes(json))); Tick(); }
         public void Answer(uint act, bool done, string json) { State.Take(new ServerWindowMessage.Answer(1, act, done, Encoding.UTF8.GetBytes(json))); Tick(); }
@@ -311,6 +311,37 @@ public class ServerWindowTests
         var cell = r.Column.Blocks.SelectMany(b => b.Pieces).First(p => p.Kind == ServerPieceKind.Slot);
         Assert.DoesNotThrow(() => r.View.SlotOf(cell.Item));
         Assert.That(asked, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>The items of a window that opens by itself are read while its notice stands, and not once more when it opens.</summary>
+    [Test, GameData]
+    public void TheItemsOfANoticeAreReadBeforeTheWindowOpens()
+    {
+        const int none = 1888800001, other = 1777700001;       // no such item, and in files no other test reads: never there
+        double now = 100;
+        var state = new ServerWindowState(_ => { }, () => "en", () => now) { Covered = () => false, Engaged = () => false };
+        ServerWindowFixture.Connect(state);
+        void Open(uint window, int item) => state.Take(new ServerWindowMessage.Open(window, 1, ServerWindowCause.None, 0,
+            Encoding.UTF8.GetBytes($$"""{"title":"T","notice":"N","parts":[{"part":"list","id":"l","rows":[{"id":"a","title":"A","picture":{"item":{{item}} },"items":[{"item":{{item}} }]}]}]}""")));
+        var asked = new List<int[]>();
+        var reading = new TaskCompletionSource();
+        var reads = new ServerItemReads(ProgressData.Of.Tables, ids => { asked.Add([.. ids]); return reading.Task; });
+        void Frame() { now += .1; state.Tick(); reads.Follow(state.Shown, state.Notice); }
+        Open(1, none);
+        Assert.That((state.Notice != null, state.Shown), Is.EqualTo((true, (HeldWindow) null)), state.TakeTrouble());
+        Frame(); Frame();
+        Assert.That(asked, Is.EqualTo(new[] { new[] { none } }), "while the notice stands, once");
+        Assert.That((reads.Has(none), reads.Ended()), Is.EqualTo((false, false)));
+        reading.SetResult();
+        state.TakeNotice();
+        Frame();
+        Assert.That((reads.Has(none), asked.Count), Is.EqualTo((true, 1)), "the window opens with it");
+        Assert.That((reads.Ended(), reads.Ended()), Is.EqualTo((true, false)), "said once");
+        reading = new();
+        Open(2, other);
+        Frame(); Frame();
+        Assert.That(asked[^1], Is.EqualTo(new[] { other }), "a notice over an open window too");
+        Assert.That((asked.Count, state.Shown?.Number, reads.Has(other)), Is.EqualTo((2, 1u, false)));
     }
 
     [Test, GameData]

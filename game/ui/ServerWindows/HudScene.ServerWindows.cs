@@ -58,6 +58,7 @@ public partial class HudScene
         var state = ServerWindowsNow;
         state.Tick();
         FollowServerMenu(state);
+        if (state.Shown != null || state.Notice != null) ServerItems.Follow(state.Shown, state.Notice);
         if (ServerWindowOpen) serverWindow.Tick();
         else if (state.Shown != null) OpenServerWindow(state);
         TickServerNotice(state);
@@ -69,7 +70,7 @@ public partial class HudScene
         if (!ServerWindowDrawn || GuideRefusesOpen(ServerWindowDialogController.Name)) { state.Close(); return; }
         var c = new ServerWindowDialogController
         {
-            State = state, Names = ServerNames, Npcs = World.FieldContents.Npcs(assets.Packs), Prefetch = ids => hudModel.Tables.PrefetchItems(ids),
+            State = state, Names = ServerNames, Npcs = World.FieldContents.Npcs(assets.Packs), Reads = ServerItems,
         };
         c.Unloaded += CloseServerWindowMovie;
         serverWindow = c;
@@ -79,6 +80,10 @@ public partial class HudScene
 
     /// <summary>The names of the game's own things in a server's texts.</summary>
     ServerWindowNames ServerNames => serverWindowNames ??= new(hudModel.Tables);
+
+    /// <summary>The item data the server's windows need.</summary>
+    ServerItemReads ServerItems => serverItemReads ??= new(hudModel.Tables, ids => hudModel.Tables.PrefetchItems(ids));
+    ServerItemReads serverItemReads;
 
     ProgressLook serverWindowLook;
     ProgressLook ServerWindowLook() => serverWindowLook ??= new(Native.ServerWindowCanvas.Movie, Native.ServerWindowCanvas.Ask)

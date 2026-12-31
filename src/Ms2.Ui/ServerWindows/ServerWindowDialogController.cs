@@ -28,8 +28,8 @@ public sealed class ServerWindowDialogController : UiController
     public IServerWindowNames Names;
     /// <summary>Shows a message box.</summary>
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
-    /// <summary>Reads the data of items on a worker, which never fails.</summary>
-    public Func<IReadOnlyList<int>, Task> Prefetch;
+    /// <summary>The item data that is read beside the frame; without it an item is read when it is drawn.</summary>
+    public ServerItemReads Reads;
 
     /// <summary>The field's npcs, for their portraits.</summary>
     public Ms2.Formats.World.NpcTable Npcs;
@@ -104,11 +104,7 @@ public sealed class ServerWindowDialogController : UiController
             Close();
             return;
         }
-        if (reading is { IsCompleted: true })
-        {
-            reading = null;
-            v.Again();
-        }
+        if (Reads?.Ended() == true) v.Again();
         if (held != v.Held)
         {
             question.Drop();
@@ -177,19 +173,9 @@ public sealed class ServerWindowDialogController : UiController
     // ---- the items
 
     readonly Dictionary<ServerItem, ItemInfoSlot> slots = new();
-    Task reading;
-    readonly HashSet<int> read = new();
 
-    /// <summary>Whether an item's data can be asked for. Its file is read beside the frame; its cell is empty until then.</summary>
-    bool Ready(GameTables tables, int id)
-    {
-        if (Prefetch == null || tables.Items.HasLoaded(id)) return true;
-        if (reading != null) return false;
-        // what was read and is not there does not exist: asked once
-        if (read.Contains(id)) return true;
-        reading = Prefetch(Missing(tables));
-        return false;
-    }
+    /// <summary>Whether an item's data can be asked for; its cell is empty until then.</summary>
+    bool Ready(int id) => Reads?.Has(id) != false;
 
     /// <summary>Where the pictures a server pack brings lie among the data's pictures.</summary>
     public const string PackFolder = "Resource/Image/server/";
@@ -201,13 +187,13 @@ public sealed class ServerWindowDialogController : UiController
         if (p.Pack is { Length: > 0 } name) return PackFolder + name;
         if (p.Npc > 0) return Npcs?.Find(p.Npc)?.Portrait;
         if (Model?.Tables is not { } tables) return null;
-        return p.Item > 0 && Ready(tables, p.Item) ? tables.Items.Get(p.Item)?.IconPath : null;
+        return p.Item > 0 && Ready(p.Item) ? tables.Items.Get(p.Item)?.IconPath : null;
     }
 
     ItemInfoSlot SlotOf(ServerItem item)
     {
         if (slots.TryGetValue(item, out var slot)) return slot;
-        if (Model?.Tables is not { } tables || slots.Count >= MostSlots || !Ready(tables, item.Id)) return null;
+        if (Model?.Tables is not { } tables || slots.Count >= MostSlots || !Ready(item.Id)) return null;
         if (Item.Create(tables.Items, item.Id, Math.Max(1, item.Rank)) is { } made)
         {
             made.SetCountClamped(item.Count);
@@ -218,31 +204,11 @@ public sealed class ServerWindowDialogController : UiController
         return slots[item] = slot;
     }
 
-    /// <summary>Every item of the window whose data is not there: one read for all of them.</summary>
-    int[] Missing(GameTables tables)
-    {
-        var ids = new HashSet<int>();
-        void Add(IReadOnlyList<ServerItem> items) { foreach (var i in items) if (!tables.Items.HasLoaded(i.Id)) ids.Add(i.Id); }
-        foreach (var part in Native.Held.Now.All)
-            if (part is ServerPart.Items items) Add(items.Cells);
-            else if (part is ServerPart.Image { Picture.Item: > 0 and var one }) { if (!tables.Items.HasLoaded(one)) ids.Add(one); }
-            else if (part is ServerPart.List list)
-                foreach (var row in list.Rows)
-                {
-                    Add(row.Items);
-                    if (row.Picture is { Item: > 0 and var its } && !tables.Items.HasLoaded(its)) ids.Add(its);
-                }
-        read.UnionWith(ids);
-        return ids.ToArray();
-    }
-
     void FreeSlots()
     {
         foreach (var slot in slots.Values)
             if (slot != null) Model?.UnregisterItemSlot(slot.Name);
         slots.Clear();
-        read.Clear();
-        reading = null;
     }
 
     // ---- closing
