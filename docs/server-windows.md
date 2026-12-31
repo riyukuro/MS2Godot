@@ -193,7 +193,7 @@ decided from the server's own state alone. The numbers in it are wishes.
 Every other window comes as a **notice**: a small line with the window's title that the player presses, or leaves. A notice waits while the
 player fights, trades, buys, talks or watches a scene, stands for 60 seconds, and there is one at a time: a newer one takes its place. A
 server may send 3 a minute; the client answers the others with Closed. A window that would open at once while a trade, a purchase or a scene is
-on the screen comes as a notice too. A key the player binds to a menu entry is an ask like any other.
+on the screen comes as a notice too.
 
 There is one server window on the screen. When another one takes its place, or a notice is left or replaced, the client answers Closed for
 the window that went, so a server has at most two open: the one shown and the one that waits as a notice. Esc, Back, the pad's B and the close button always close it, whatever it shows.

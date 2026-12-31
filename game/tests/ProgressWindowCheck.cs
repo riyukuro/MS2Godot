@@ -198,6 +198,7 @@ public partial class ProgressDriver : Node
         "preview" => new PreviewCase(),
         "wanted" => new WantedBoardCase(),
         "damagecount" => new DamageCountCase(),
+        "serverwindow" => new ServerWindowCase(),
         _ => throw new ArgumentException("no such window: " + name),
     };
 

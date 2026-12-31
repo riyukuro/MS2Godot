@@ -74,6 +74,7 @@ public partial class LiveSession
         r.Register("serverDialect", () => Ms2.Net.ServerDialects.Current = Ms2.Net.ServerDialect.Stock);
         // the server's balance numbers: a single player game started after the session has the data files' ones
         r.Register(nameof(balance), () => { ResetBalance(); balancePacks = null; });
+        r.Register(nameof(serverWindows), () => serverWindows?.Reset());
         r.Register(nameof(ChannelLoads), () => { ChannelLoads.Clear(); lastChannelLoadAsk = long.MinValue / 2; });
         r.Register(nameof(LastLoginRefusal), () =>
         {

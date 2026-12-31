@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Ms2.Avm2;
 using Ms2.Quest;
 using Ms2.Ui.Hud;
@@ -27,8 +26,6 @@ public sealed class ServerWindowDialogController : UiController
 
     public ServerWindowState State;
     public IServerWindowNames Names;
-    /// <summary>The state's clock, in seconds.</summary>
-    public Func<double> Clock = static () => Stopwatch.GetTimestamp() / (double) Stopwatch.Frequency;
     /// <summary>Shows a message box.</summary>
     public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
     /// <summary>Reads the data of items on a worker, which never fails.</summary>
@@ -46,7 +43,7 @@ public sealed class ServerWindowDialogController : UiController
             native = value;
             if (value == null) return;
             value.Words = Localize;
-            value.Clock = () => Clock();
+            value.Clock = () => State?.Now ?? 0;
             value.Pressed = (part, row, button) => State?.Press(part, row, button);
             value.SlotOf = SlotOf;
             value.PictureOf = PictureOf;

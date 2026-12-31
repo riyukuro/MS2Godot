@@ -50,6 +50,7 @@ static class PhoneUi
         (PhoneCharacterListWindow.LayoutWidth, PhoneCharacterListWindow.Pictures), (PhoneLoginNoticeWindow.LayoutWidth, PhoneLoginNoticeWindow.Pictures),
         (PhoneGuideMovieWindow.LayoutWidth, PhoneGuideMovieWindow.Pictures), (PhoneJobChoiceWindow.LayoutWidth, PhoneJobChoiceWindow.Pictures), (PhoneCreateWindow.LayoutWidth, PhoneCreateWindow.Pictures),
         (PhoneVipWindow.LayoutWidth, PhoneVipWindow.Pictures),
+        (Ms2.Ui.ServerWindows.PhoneServerWindow.LayoutWidth, Ms2.Ui.ServerWindows.PhoneServerWindow.Pictures),
         (PhoneSalonsWindow.LayoutWidth, PhoneSalonsWindow.Pictures),
         (PhoneBeautyWindow.LayoutWidth, PhoneBeautyWindow.Pictures),
         (PhoneClosetWindow.LayoutWidth, PhoneClosetWindow.Pictures),

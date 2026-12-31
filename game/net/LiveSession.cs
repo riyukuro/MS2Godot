@@ -2319,6 +2319,7 @@ public partial class LiveSession : Node
             (host, int port) = LoginAddress(args);
             if (string.IsNullOrEmpty(host) || port <= 0) { GD.PushWarning("live: no login server"); return null; }
             ResetBalance();
+            serverWindows?.Reset();
             NoteServer(host);
             Ms2.Net.ServerDialects.Current = Ms2.Net.ServerDialects.Select(host, args.Dialect);   // the login, game and reconnect hellos read in it
             if (Ms2.Net.ServerDialects.Current != Ms2.Net.ServerDialect.Stock) GD.Print($"live: server dialect {Ms2.Net.ServerDialects.Current}");
@@ -2430,6 +2431,7 @@ public partial class LiveSession : Node
             AdBanners.Clear();
             gameRanking?.Clear();
             ResetBalance();
+            serverWindows?.Reset();
             WebLoginOnFile();
             var word = Ms2.Ui.Launch.PasswordConsent.Last(ref consent, AskPlainPassword);
             // the same server under both names: the list may tell an address of its own
@@ -3744,6 +3746,7 @@ public partial class LiveSession : Node
         // a trigger that moves the player with the cinematic key group on leaves it there
         Cinematic.FieldUnloaded();
         Movie.FieldLeft();      // the trigger that would answer the movie's skip or end stays behind
+        serverWindows?.FieldLeft();
         FishingFieldLeft();     // FUN_141bbc580 (worldservice_1.cpp:10132) → FUN_140cdac20: fishing ends with the old field
         ClearUgcBanners();      // FUN_141bbc580 empties the banner map m_708 (worldservice_1.cpp:10084)
         ClearQuestUserFind();   // drop polled user_find target, candidates, and caption on field leave / migration
@@ -3891,6 +3894,7 @@ public partial class LiveSession : Node
     {
         var g = game;
         if (g == null) return;
+        NoteWindowCause(pk);
 #if MS2_TESTHOOKS
         SendTap?.Invoke(pk);
 #endif

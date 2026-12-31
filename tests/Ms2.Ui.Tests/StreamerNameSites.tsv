@@ -608,6 +608,7 @@ src/Ms2.Ui/QuestNotices.cs	table.ChapterText(d.Chapter)?.Name ?? ""	-	game data
 src/Ms2.Ui/QuestUserFindAction.cs	targetName	2	masked where it is drawn: the caller passes the shown name
 src/Ms2.Ui/ServerListDialogController.cs	s.Name	-	game data
 src/Ms2.Ui/ServerListDialogController.cs	server.Name	-	game data
+src/Ms2.Ui/ServerWindows/PhoneServerWindow.cs	"text " + name + " " + Id(i)	1	the name of a part of the page
 src/Ms2.Ui/Shop/BannerImages.cs	name	-	game data
 src/Ms2.Ui/Shop/MarketBillDialogController.cs	name	3	the name the user typed: the recipient of a gift, in the question and the request
 src/Ms2.Ui/Shop/MarketBillDialogController.cs	r.Name	-	game data

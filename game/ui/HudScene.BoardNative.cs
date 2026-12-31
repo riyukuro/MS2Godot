@@ -18,6 +18,8 @@ public partial class HudScene
         public bool Broken, PhoneBroken;
         /// <summary>The window whose pictures this one draws with, null for its own: they are made and kept once.</summary>
         public DrawnLook PicturesOf;
+        /// <summary>A window of ours that borrows the movie only for its pictures: there is no original one to show instead.</summary>
+        public bool NoMovie;
     }
     sealed class BoardLook(BoardKind kind) : DrawnLook(Native.BoardCanvas.MovieOf(kind),
         kind == BoardKind.LimitBreak ? Native.BoardCanvas.AskLimitBreak : Native.BoardCanvas.AskTransfer)
@@ -52,7 +54,7 @@ public partial class HudScene
     Native.NativeWindowArt BoardArt(DrawnLook look)
     {
         look = look.PicturesOf ?? look;
-        if (Settings.OriginalInventory || look.Broken) return null;
+        if ((Settings.OriginalInventory && !look.NoMovie) || look.Broken) return null;
         try { look.Art ??= Native.NativeWindowArt.Finish(look.Started, assets, look.Movie, look.Ask); }
         catch (Exception e) { RefuseBoardArt(look, e.Message); }
         look.Started = null;

@@ -39,7 +39,7 @@ public class ServerWindowTests
             var data = ProgressData.Of;
             C = new()
             {
-                State = State, Names = new ServerWindowNames(data.Tables), Clock = () => Now, ShowBox = Boxes.Add, QuestionStands = _ => BoxStands, Npcs = data.Npcs, Prefetch = prefetch,
+                State = State, Names = new ServerWindowNames(data.Tables), ShowBox = Boxes.Add, QuestionStands = _ => BoxStands, Npcs = data.Npcs, Prefetch = prefetch,
             };
             Hand = new(C, data.Model(60), phone, () => { var h = new ServerWindowHost(C); ((ServerWindow) h.Window).Measure(new ServerWindowLayoutTests.Ink()); return (h, h.Window); },
                 kit => { var page = new PhoneServerWindow(kit); C.Native = page.View; return (page, new PhoneProgressHost(C, page, () => { if (C.Native == page.View) C.Native = null; })); }, screen, text);

@@ -39,6 +39,9 @@ public sealed class ServerWindowState
         this.clock = clock;
     }
 
+    /// <summary>The seconds every time of these windows is counted in, by whoever shows them.</summary>
+    public double Now => clock();
+
     /// <summary>A trade, a purchase or a scene is on the screen: nothing of a server comes over it.</summary>
     public Func<bool> Covered { get; set; } = () => false;
     /// <summary>The player fights or talks: a notice waits.</summary>
