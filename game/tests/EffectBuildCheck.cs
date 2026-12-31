@@ -21,6 +21,8 @@ namespace Ms2Godot.Tests;
 public partial class EffectBuildCheck : Node
 {
     const string Archive = "Resource/Model/Effect";
+    /// <summary>What one part (mesh or system) of a later copy of an effect may allocate, its share of the effect's own included.</summary>
+    const int PartBytes = 3100;
     const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     static Type Nested(string n) => typeof(EffectInstance).GetNestedType(n, BindingFlags.NonPublic);
     static readonly FieldInfo meshes = typeof(EffectInstance).GetField("meshes", Any), systems = typeof(EffectInstance).GetField("systems", Any),
@@ -54,7 +56,7 @@ public partial class EffectBuildCheck : Node
     {
         var fails = new List<string>();
         int files = 0, unread = 0, atDefault = 0, set = 0, all = 0, steps = 0, compared = 0, shared = 0, own = 0;
-        long bytes = 0, bytesAll = 0, warmBytes = 0;
+        long bytes = 0, bytesAll = 0, warmBytes = 0, parts = 0;
         try
         {
             var packs = PackSet.Shared(Settings.DataDir);
@@ -88,6 +90,7 @@ public partial class EffectBuildCheck : Node
                 bytesAll -= warmBytes;
                 var pair = new[] { Make(true), Make(false) };
 
+                parts += Parts(pair[1]).Count;
                 foreach (var ms in Parts(pair[1]))
                     foreach (var (of, mat) in Materials(ms))
                         foreach (var (n, d) in ShaderDefault.Of(mat.Shader))
@@ -141,12 +144,13 @@ public partial class EffectBuildCheck : Node
                 foreach (var fx in pair) if (IsInstanceValid(fx) && !fx.IsQueuedForDeletion()) { RemoveChild(fx); fx.QueueFree(); }
             }
             if (own > 0) fails.Add($"{own} flipbooks have frames of their own in a second effect of the scene");
+            if (bytes / Math.Max(parts, 1) > PartBytes) fails.Add($"{bytes / Math.Max(parts, 1)} B allocated for each part of a new effect, at most {PartBytes}");
             if (compared < 1000 || shared < 10) fails.Add("too little for the check");
         }
         catch (Exception e) { fails.Add(e.ToString()); }
         EffectInstance.WriteDefaults = false;
         GD.Print($"effect build: {files} files ({unread} not read): {set} values set on new materials, {atDefault} of them the shader's default (all written: {all}); "
-            + $"{bytes / Math.Max(files, 1)} B an effect ({bytesAll / Math.Max(files, 1)} B); {shared} flipbooks share their frames; {steps} steps, {compared} materials compared");
+            + $"{bytes / Math.Max(files, 1)} B an effect ({bytesAll / Math.Max(files, 1)} B), {bytes / Math.Max(parts, 1)} B a part; {shared} flipbooks share their frames; {steps} steps, {compared} materials compared");
         foreach (var f in fails.Take(20)) GD.PrintErr("effect build: FAIL " + f);
         GD.Print(fails.Count == 0 ? "effect build: PASS" : $"effect build: FAIL ({fails.Count})");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);

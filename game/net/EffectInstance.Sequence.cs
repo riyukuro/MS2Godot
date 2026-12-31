@@ -303,20 +303,20 @@ public sealed partial class EffectInstance
             if (op.ShaderMap || op.Map < 0 || op.Map >= SeqMapKeys.Length) continue;
             string slot = SeqMapKeys[op.Map];
             TexTransform w;
-            if (slot == ms.BaseKey && ms.BaseMap != null) { if (!baseOn) { ms.BaseT.CopyFrom(ms.BaseMap.Transform ?? NoTransform); baseOn = true; } w = ms.BaseT; }
-            else if (slot == "glow" && ms.GlowMap != null) { if (!glowOn) { ms.GlowT.CopyFrom(ms.GlowMap.Transform ?? NoTransform); glowOn = true; } w = ms.GlowT; }
-            else if (slot == "detail" && ms.DetailMap != null) { if (!detailOn) { ms.DetailT.CopyFrom(ms.DetailMap.Transform ?? NoTransform); detailOn = true; } w = ms.DetailT; }
-            else if (slot == "normal" && ms.NormalMap != null) { if (!normalOn) { ms.NormalT.CopyFrom(ms.NormalMap.Transform ?? NoTransform); normalOn = true; } w = ms.NormalT; }
-            else if (slot == "dark" && ms.DarkMap != null) { if (!darkOn) { ms.DarkT.CopyFrom(ms.DarkMap.Transform ?? NoTransform); darkOn = true; } w = ms.DarkT; }
-            else if (slot == "decal0" && ms.DecalMap != null) { if (!decalOn) { ms.DecalT.CopyFrom(ms.DecalMap.Transform ?? NoTransform); decalOn = true; } w = ms.DecalT; }
+            if (slot == ms.BaseKey && ms.BaseMap != null) { if (!baseOn) { MeshState.BaseT.CopyFrom(ms.BaseMap.Transform ?? NoTransform); baseOn = true; } w = MeshState.BaseT; }
+            else if (slot == "glow" && ms.GlowMap != null) { if (!glowOn) { MeshState.GlowT.CopyFrom(ms.GlowMap.Transform ?? NoTransform); glowOn = true; } w = MeshState.GlowT; }
+            else if (slot == "detail" && ms.DetailMap != null) { if (!detailOn) { MeshState.DetailT.CopyFrom(ms.DetailMap.Transform ?? NoTransform); detailOn = true; } w = MeshState.DetailT; }
+            else if (slot == "normal" && ms.NormalMap != null) { if (!normalOn) { MeshState.NormalT.CopyFrom(ms.NormalMap.Transform ?? NoTransform); normalOn = true; } w = MeshState.NormalT; }
+            else if (slot == "dark" && ms.DarkMap != null) { if (!darkOn) { MeshState.DarkT.CopyFrom(ms.DarkMap.Transform ?? NoTransform); darkOn = true; } w = MeshState.DarkT; }
+            else if (slot == "decal0" && ms.DecalMap != null) { if (!decalOn) { MeshState.DecalT.CopyFrom(ms.DecalMap.Transform ?? NoTransform); decalOn = true; } w = MeshState.DecalT; }
             else continue;
             w.Set(op.Operation, (float)op.Curve(seqTime));
         }
-        if (baseOn) SetRows(ms, ms.BaseT, 0, false);
-        if (glowOn) SetRows(ms, ms.GlowT, 1, false);
-        if (detailOn) SetRows(ms, ms.DetailT, 2, false);
-        if (normalOn) SetRows(ms, ms.NormalT, 3, false);
-        if (darkOn) SetRows(ms, ms.DarkT, 4, false);
-        if (decalOn) SetRows(ms, ms.DecalT, 5, false);
+        if (baseOn) SetRows(ms, MeshState.BaseT, 0, false);
+        if (glowOn) SetRows(ms, MeshState.GlowT, 1, false);
+        if (detailOn) SetRows(ms, MeshState.DetailT, 2, false);
+        if (normalOn) SetRows(ms, MeshState.NormalT, 3, false);
+        if (darkOn) SetRows(ms, MeshState.DarkT, 4, false);
+        if (decalOn) SetRows(ms, MeshState.DecalT, 5, false);
     }
 }

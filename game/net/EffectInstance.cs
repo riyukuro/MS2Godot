@@ -47,10 +47,12 @@ public sealed partial class EffectInstance : Node3D
         public bool Shown;                                       // the effect shows it (Show)
         public bool ClearAtZero, Drawn;                          // it shows nothing at alpha 0 (ClearsAtZero); Node.Visible as last set (Draw)
         public string BaseKey; public TexMap BaseMap, GlowMap, DetailMap, NormalMap, DarkMap, DecalMap, GlossMap;   // the base map's ModelMesh.Maps key ("base" or "shader0") and the drawn maps
-        public TexTransform BaseT, GlowT, DetailT, NormalT, DarkT, DecalT, GlossT;   // working transforms the uv controllers write each frame
-        public readonly float[] Rows = new float[6];             // their matrix rows, reused every frame (no per-frame allocation)
+        // working storage of one mesh's step, one for all of them: written whole before each use, and effects are built and stepped
+        // on the main thread. The transforms the uv controllers write, their matrix rows, and EffectMesh.Shade's output (Lit the emissive)
+        public static readonly TexTransform BaseT = new(), GlowT = new(), DetailT = new(), NormalT = new(), DarkT = new(), DecalT = new(), GlossT = new();
+        public static readonly float[] Rows = new float[6];
+        public static readonly double[] Lit = new double[3], Dif = new double[3], Amb = new double[3];
         public HoTechnique Ho;                                    // drawn through that _HO technique (EffectMesh.Ho: HoCode), else the standard shader
-        public readonly double[] Lit = new double[3], Dif = new double[3], Amb = new double[3];   // EffectMesh.Shade's output (Lit the emissive), reused every frame
         public bool HasSkinFrame; public Transform3D SkinFrame;   // a skinned mesh's frame below its node (EffectMesh.SkinFrame)
         // a skinned mesh whose bones move (FollowBones): the skeleton it is drawn on, one bone per skin bind, and which of
         // those bones' nodes animate or face the camera (set again every frame; the others once)
@@ -81,16 +83,23 @@ public sealed partial class EffectInstance : Node3D
         public CloneShare Each; public Rid At3D, TwinAt3D;
         public Vector4 LastTint = Vector4.One; public Vector3 LastAmb, LastDif = Vector3.One, LastSpec; public float LastAlpha = 1f;   // the shader's defaults until set (Start)
         public double[] Spec;                                     // a lit surface's specular colour (Specular), or null for none
-        // base r0 r1, glow r0 r1, detail r0 r1, normal r0 r1, dark r0 r1, decal r0 r1, gloss r0 r1 (the shader defaults)
-        public Vector3[] LastRows = { new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0),
+        // base r0 r1, glow r0 r1, detail r0 r1, normal r0 r1, dark r0 r1, decal r0 r1, gloss r0 r1 (the shader defaults); LastRows is
+        // that one read-only list until a row is set (SetRow)
+        static readonly Vector3[] DefaultRows = { new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0),
             new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0) };
+        public Vector3[] LastRows = DefaultRows;
+        public Vector3 SetRow(int k, Vector3 v)
+        {
+            if (v == LastRows[k]) return v;
+            if (LastRows == DefaultRows) LastRows = (Vector3[])DefaultRows.Clone();
+            return LastRows[k] = v;
+        }
 
-        /// <summary>Another mesh in this state: its own last values and flipbook frames; the working arrays and transforms,
-        /// written whole before each use, are the same ones.</summary>
+        /// <summary>Another mesh in this state: its own last values and flipbook frames.</summary>
         public MeshState Another()
         {
             var c = (MeshState)MemberwiseClone();
-            c.LastRows = (Vector3[])LastRows.Clone();
+            if (LastRows != DefaultRows) c.LastRows = (Vector3[])LastRows.Clone();
             if (Flips != null) { c.Flips = new FlipState[Flips.Length]; for (int i = 0; i < Flips.Length; i++) c.Flips[i] = Flips[i].Another(); }
             return c;
         }
@@ -1514,8 +1523,21 @@ LAMPSCHAR
 }");
     }
 
+    /// <summary>What decides a mesh's shader, or with <paramref name="Mask"/> its glow twin's. The shaders found so far by it: their
+    /// store's key is a text put together for each lookup, which was a tenth of what building an effect allocated.</summary>
+    readonly record struct MeshForm(HoTechnique Ho, FaceCull Cull, bool ZWrite, bool ZTest, bool Shimmer, int Alpha, bool Add, int Morphs, SurfaceForm Surface, bool Each, bool Mask);
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<MeshForm, Shader> formShaders = new();
+    static MeshForm FormOf(ModelMesh m, bool mirrored, int morphTargets, bool each) =>
+        new(null, m.Cull.UnderWorld(mirrored), m.ZWrite, m.ZTest, m.Shimmer, m.AlphaFlags, false, morphTargets, SurfaceForm.None, each, false);
+
     // an effect mesh's shader: its _HO technique's (EffectMesh.Ho), else the standard one
-    static Shader ShaderOf(EffectMesh em, bool add, bool mirrored, int morphTargets, bool each = false) => em.Ho is { } h
+    static Shader ShaderOf(EffectMesh em, bool add, bool mirrored, int morphTargets, bool each = false)
+    {
+        var f = FormOf(em.Mesh, mirrored, morphTargets, each) with { Ho = em.Ho, Add = add, Surface = SurfaceFormOf(em) };
+        return formShaders.TryGetValue(f, out var s) ? s : formShaders[f] = MakeShaderOf(em, add, mirrored, morphTargets, each);
+    }
+
+    static Shader MakeShaderOf(EffectMesh em, bool add, bool mirrored, int morphTargets, bool each) => em.Ho is { } h
         ? HoShader(h, RenderModes(em.Mesh, mirrored), false, BlendOn(em.Mesh.AlphaFlags), add, Unweighted(em.Mesh.AlphaFlags), morphTargets, each)
         : MeshShader(em.Mesh, add, mirrored, morphTargets, SurfaceFormOf(em), each);
 
@@ -1673,7 +1695,11 @@ void fragment() {
     static readonly ShaderStore maskShaders = new();
 
     // the mask shader for a mesh's render modes: blend_mix with the opacity for a SRCALPHA / INVSRCALPHA mesh, no blend for an opaque one
-    static Shader MaskShader(ModelMesh m, bool mirrored, int morphTargets, bool each = false) => MaskShader(RenderModes(m, mirrored), BlendOn(m.AlphaFlags), morphTargets, each);
+    static Shader MaskShader(ModelMesh m, bool mirrored, int morphTargets, bool each = false)
+    {
+        var f = FormOf(m, mirrored, morphTargets, each) with { Mask = true };
+        return formShaders.TryGetValue(f, out var s) ? s : formShaders[f] = MaskShader(RenderModes(m, mirrored), BlendOn(m.AlphaFlags), morphTargets, each);
+    }
 
     static Shader MaskShader(string state, bool blend, int morphTargets, bool each)
     {
@@ -2000,8 +2026,6 @@ void fragment() {
             // property's map or shader map at its slot, NiTextureTransformController.inl:37-62, whatever geometry owns the
             // property) and its flipbooks run as a mesh's (AnimateUv, StepFlips; Advance)
             var sh = ps.Shading;
-            sh.BaseT = new TexTransform(); sh.GlowT = new TexTransform(); sh.DetailT = new TexTransform(); sh.NormalT = new TexTransform();
-            sh.DarkT = new TexTransform(); sh.DecalT = new TexTransform();
             SetupFlips(sh);
             // The quad's corners sit at +-(right +- up) times the particle size (initial size times the size multiplier):
             // NiPSFacingQuadGeneratorKernel.cpp:127-131, NiPSAlignedQuadGeneratorKernelFF.cpp:145-169. So the quad is 2 x 2
@@ -2222,8 +2246,6 @@ void fragment() {
         ms.BaseMap = m.Maps.GetValueOrDefault(ms.BaseKey);
         ms.Mat = mat; ms.Add = add;
         if (leads) SetupCopy(scene, ms);
-        ms.BaseT = new TexTransform(); ms.GlowT = new TexTransform(); ms.DetailT = new TexTransform(); ms.NormalT = new TexTransform();
-        ms.DarkT = new TexTransform(); ms.DecalT = new TexTransform();
         if (ms.Ho != null) HoSetup(ms, m);
         else
         {
@@ -2348,7 +2370,6 @@ void fragment() {
             Put(FxParam.HasGloss, FxParam.GlossTex, gl);
             ms.GlossMap = m.Maps.GetValueOrDefault("gloss");
             if (ms.GlossMap != null) MapModes(mat, ms.GlossMap, FxParam.GlossClamp, FxParam.GlossFilter);
-            ms.GlossT = new TexTransform();
             SetRows(ms, ms.GlossMap?.Transform, 6, WriteDefaults);
         }
         if (em.CharacterMaterial)
@@ -2537,12 +2558,12 @@ void fragment() {
     /// (LightDecl, EffectMesh.LightForm).</summary>
     static void Shade(MeshState ms, double t, bool started, bool force)
     {
-        ms.Def.Shade(t, started, ms.Lit, ms.Dif, ms.Amb);
+        ms.Def.Shade(t, started, MeshState.Lit, MeshState.Dif, MeshState.Amb);
         // a Vector4, not a Color: Godot converts a Color set on a vec4 uniform from sRGB to linear, which took 0.5 to 0.21;
         // the colour buffer holds gamma values (field_lit, ModelBuilder's Vector3 colours), so the coefficient goes in as it is
-        var c = new Vector4((float)ms.Lit[0], (float)ms.Lit[1], (float)ms.Lit[2], 1f);
-        var d = new Vector3((float)ms.Dif[0], (float)ms.Dif[1], (float)ms.Dif[2]);
-        var a = new Vector3((float)ms.Amb[0], (float)ms.Amb[1], (float)ms.Amb[2]);
+        var c = new Vector4((float)MeshState.Lit[0], (float)MeshState.Lit[1], (float)MeshState.Lit[2], 1f);
+        var d = new Vector3((float)MeshState.Dif[0], (float)MeshState.Dif[1], (float)MeshState.Dif[2]);
+        var a = new Vector3((float)MeshState.Amb[0], (float)MeshState.Amb[1], (float)MeshState.Amb[2]);
         if (force || c != ms.LastTint) Put(ms, FxParam.Tint, ms.LastTint = c);
         if (force || d != ms.LastDif) Put(ms, FxParam.MatDiffuse, ms.LastDif = d);
         if (force || a != ms.LastAmb) Put(ms, FxParam.Ambient, ms.LastAmb = a);
@@ -2581,12 +2602,12 @@ void fragment() {
     static void HoShade(MeshState ms, double t, bool started, bool force, float alphaScale = 1f)
     {
         ms.HoBehind = false;
-        ms.Def.HoColors(t, started, ms.Lit, ms.Amb);
-        var c = new Vector4((float)ms.Lit[0], (float)ms.Lit[1], (float)ms.Lit[2], (float)ms.Def.Opacity(t, started) * alphaScale);
+        ms.Def.HoColors(t, started, MeshState.Lit, MeshState.Amb);
+        var c = new Vector4((float)MeshState.Lit[0], (float)MeshState.Lit[1], (float)MeshState.Lit[2], (float)ms.Def.Opacity(t, started) * alphaScale);
         if (force || c != ms.LastTint) Put(ms, FxParam.HoEmi, ms.LastTint = c);
         CastByAlpha(ms, c.W);
         if (!ms.Ho.Glow) return;
-        var s = new Vector3((float)ms.Amb[0], (float)ms.Amb[1], (float)ms.Amb[2]);
+        var s = new Vector3((float)MeshState.Amb[0], (float)MeshState.Amb[1], (float)MeshState.Amb[2]);
         if (force || s != ms.LastAmb) Put(ms, FxParam.HoSpec, ms.LastAmb = s);
     }
 
@@ -3486,23 +3507,23 @@ void fragment() {
         {
             if (!op.Ctl.Active && !started) continue;
             TexTransform w;
-            if (op.Slot == ms.BaseKey && ms.BaseMap != null) { if (!baseOn) { ms.BaseT.CopyFrom(ms.BaseMap.Transform ?? NoTransform); baseOn = true; } w = ms.BaseT; }
-            else if (op.Slot == "glow" && ms.GlowMap != null) { if (!glowOn) { ms.GlowT.CopyFrom(ms.GlowMap.Transform ?? NoTransform); glowOn = true; } w = ms.GlowT; }
-            else if (op.Slot == "detail" && ms.DetailMap != null) { if (!detailOn) { ms.DetailT.CopyFrom(ms.DetailMap.Transform ?? NoTransform); detailOn = true; } w = ms.DetailT; }
-            else if (op.Slot == "normal" && ms.NormalMap != null) { if (!normalOn) { ms.NormalT.CopyFrom(ms.NormalMap.Transform ?? NoTransform); normalOn = true; } w = ms.NormalT; }
-            else if (op.Slot == "dark" && ms.DarkMap != null) { if (!darkOn) { ms.DarkT.CopyFrom(ms.DarkMap.Transform ?? NoTransform); darkOn = true; } w = ms.DarkT; }
-            else if (op.Slot == "decal0" && ms.DecalMap != null) { if (!decalOn) { ms.DecalT.CopyFrom(ms.DecalMap.Transform ?? NoTransform); decalOn = true; } w = ms.DecalT; }
-            else if (op.Slot == "gloss" && ms.GlossMap != null) { if (!glossOn) { ms.GlossT.CopyFrom(ms.GlossMap.Transform ?? NoTransform); glossOn = true; } w = ms.GlossT; }
+            if (op.Slot == ms.BaseKey && ms.BaseMap != null) { if (!baseOn) { MeshState.BaseT.CopyFrom(ms.BaseMap.Transform ?? NoTransform); baseOn = true; } w = MeshState.BaseT; }
+            else if (op.Slot == "glow" && ms.GlowMap != null) { if (!glowOn) { MeshState.GlowT.CopyFrom(ms.GlowMap.Transform ?? NoTransform); glowOn = true; } w = MeshState.GlowT; }
+            else if (op.Slot == "detail" && ms.DetailMap != null) { if (!detailOn) { MeshState.DetailT.CopyFrom(ms.DetailMap.Transform ?? NoTransform); detailOn = true; } w = MeshState.DetailT; }
+            else if (op.Slot == "normal" && ms.NormalMap != null) { if (!normalOn) { MeshState.NormalT.CopyFrom(ms.NormalMap.Transform ?? NoTransform); normalOn = true; } w = MeshState.NormalT; }
+            else if (op.Slot == "dark" && ms.DarkMap != null) { if (!darkOn) { MeshState.DarkT.CopyFrom(ms.DarkMap.Transform ?? NoTransform); darkOn = true; } w = MeshState.DarkT; }
+            else if (op.Slot == "decal0" && ms.DecalMap != null) { if (!decalOn) { MeshState.DecalT.CopyFrom(ms.DecalMap.Transform ?? NoTransform); decalOn = true; } w = MeshState.DecalT; }
+            else if (op.Slot == "gloss" && ms.GlossMap != null) { if (!glossOn) { MeshState.GlossT.CopyFrom(ms.GlossMap.Transform ?? NoTransform); glossOn = true; } w = MeshState.GlossT; }
             else continue;
             w.Set(op.Operation, (float)op.Curve(op.Ctl.Local(t)));
         }
-        if (baseOn) SetRows(ms, ms.BaseT, 0, false);
-        if (glowOn) SetRows(ms, ms.GlowT, 1, false);
-        if (detailOn) SetRows(ms, ms.DetailT, 2, false);
-        if (normalOn) SetRows(ms, ms.NormalT, 3, false);
-        if (darkOn) SetRows(ms, ms.DarkT, 4, false);
-        if (decalOn) SetRows(ms, ms.DecalT, 5, false);
-        if (glossOn) SetRows(ms, ms.GlossT, 6, false);
+        if (baseOn) SetRows(ms, MeshState.BaseT, 0, false);
+        if (glowOn) SetRows(ms, MeshState.GlowT, 1, false);
+        if (detailOn) SetRows(ms, MeshState.DetailT, 2, false);
+        if (normalOn) SetRows(ms, MeshState.NormalT, 3, false);
+        if (darkOn) SetRows(ms, MeshState.DarkT, 4, false);
+        if (decalOn) SetRows(ms, MeshState.DecalT, 5, false);
+        if (glossOn) SetRows(ms, MeshState.GlossT, 6, false);
     }
 
     // the morph's weights at effect time t as morph_w, set only when they differ from the last ones set (always when force)
@@ -3520,10 +3541,10 @@ void fragment() {
     static void SetRows(MeshState ms, TexTransform tt, int map, bool force)
     {
         Vector3 a = new(1, 0, 0), b = new(0, 1, 0);
-        if (tt != null) { var r = ms.Rows; tt.Rows(r); a = new(r[0], r[1], r[2]); b = new(r[3], r[4], r[5]); }
+        if (tt != null) { var r = MeshState.Rows; tt.Rows(r); a = new(r[0], r[1], r[2]); b = new(r[3], r[4], r[5]); }
         int k = map * 2;
-        if (force || a != ms.LastRows[k]) Put(ms, RowParam(k), ms.LastRows[k] = a, true, map == 0);
-        if (force || b != ms.LastRows[k + 1]) Put(ms, RowParam(k + 1), ms.LastRows[k + 1] = b, true, map == 0);
+        if (force || a != ms.LastRows[k]) Put(ms, RowParam(k), ms.SetRow(k, a), true, map == 0);
+        if (force || b != ms.LastRows[k + 1]) Put(ms, RowParam(k + 1), ms.SetRow(k + 1, b), true, map == 0);
     }
 
     // a map's uv set and clamp mode. The map reads its own uv set (TEXCOORD_MASK; NiStandardMaterialDescriptor.cpp:1006,
