@@ -366,6 +366,10 @@ public class PoolThreadEngineCallTests
             "for; the device lets any thread translate a shader and make it and its pipeline, the ids are freed on the render thread"),
         new("scripts/Ms2Bloom.cs", "MakeOnce(rd, own, System.Linq.Enumerable.SelectMany", null,
             "the passes of a field's steps, after those every effect makes at its start: the same way"),
+        new("scripts/Ms2Bloom.cs", "TranslateDraws(rd, own)", null,
+            "the Mobile renderer's draws translated ahead of the render thread (DrawVertexCode, DrawFragmentCode: the device lets any " +
+            "thread translate a shader): each draw between EngineCalls.Enter and Leave, which the quit waits for; " +
+            "their code goes into files, and no id is made"),
         new("scripts/PipelineWarmup.cs", "f.Make(rd, seed)", null,
             "the six small pipelines that have the engine save its cache: each between EngineCalls.Enter and Leave, which the quit waits " +
             "for; the device lets any thread make them, the ids are freed on the render thread"),

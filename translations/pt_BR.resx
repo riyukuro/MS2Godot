@@ -2676,7 +2676,7 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
     <value>Modo gráfico</value>
   </data>
   <data name="$s_ms2godot_opt_how_the_phones_graphics_chip_draws" xml:space="preserve">
-    <value>Como o chip gráfico do celular desenha o jogo. Mobile é para celulares que mostram erros ou fecham com Forward+. Não tem brilho nem outros efeitos de tela.</value>
+    <value>Como o chip gráfico do celular desenha o jogo. Mobile é para celulares que mostram erros ou fecham com Forward+.</value>
   </data>
   <data name="$s_ms2godot_opt_default_auto_forward_wherever_it_works" xml:space="preserve">
     <value>Padrão: Automático (Forward+ onde funcionar). Vale depois de reiniciar.</value>

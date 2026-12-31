@@ -625,6 +625,7 @@ public sealed partial class FieldCubes : Node
                 ShimmerPass.Watch(shim, sm.GetAabb(), new[] { local.Origin });
                 if (built.Glow != null)
                 {
+                    GlowPass.Stir();
                     var sg = new MultiMeshInstance3D { Multimesh = sm, Layers = GlowPass.Bit, MaterialOverride = built.Glow, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
                     node.AddChild(sg);
                     SortDraw(sg, mesh, built.Mesh, local, e);
@@ -649,6 +650,7 @@ public sealed partial class FieldCubes : Node
             if (mesh.AlphaBlendOn) SortDraw(colour, mesh, built.Mesh, local, e);
             if (built.Glow != null)
             {
+                GlowPass.Stir();
                 var gn = new MultiMeshInstance3D { Multimesh = mm, Layers = GlowPass.Bit, MaterialOverride = built.Glow, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
                 node.AddChild(gn);
                 if (mesh.AlphaBlendOn) SortDraw(gn, mesh, built.Mesh, local, e);

@@ -2676,7 +2676,7 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
     <value>Grafikmodus</value>
   </data>
   <data name="$s_ms2godot_opt_how_the_phones_graphics_chip_draws" xml:space="preserve">
-    <value>Wie der Grafikchip des Handys das Spiel zeichnet. Mobile ist für Handys, die mit Forward+ Fehler zeigen oder das Spiel beenden. Ohne Leuchten und andere Bildeffekte.</value>
+    <value>Wie der Grafikchip des Handys das Spiel zeichnet. Mobile ist für Handys, die mit Forward+ Fehler zeigen oder das Spiel beenden.</value>
   </data>
   <data name="$s_ms2godot_opt_default_auto_forward_wherever_it_works" xml:space="preserve">
     <value>Standard: Automatisch (Forward+, wo es läuft). Gilt nach einem Neustart.</value>

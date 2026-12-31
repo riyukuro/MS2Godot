@@ -1271,6 +1271,7 @@ public sealed partial class ModelBuilder
         if (child) mi.AddChild(g);
         else mi.GetParent().AddChild(g);
         if (skin != null) { g.Skin = skin; g.Skeleton = child ? "../.." : ".."; }
+        GlowPass.Stir();
         return g;
     }
 
