@@ -45,6 +45,28 @@ public class ServerPackTests
         Assert.That(folder.Log, Is.Empty);
     }
 
+    /// <summary>What is kept of a picture is found again by the stamp of the game's entry (<see cref="PackSet.StampOf"/>), in every later run.</summary>
+    [Test]
+    public void An_entry_of_the_pack_has_no_stamp_of_the_games()
+    {
+        using var game = Game();
+        byte[] own = PackFolder.Png(8, 8, 10), other = PackFolder.Png(8, 8, 200);
+        game.Write("Resource/Image", ("a.png", own), ("b.png", own));
+        using var folder = new PackFolder();
+        folder.Add("Resource/Image", "a.png", other);
+        folder.Rows("{ `file`: `table/a.xml`, `remove`: `v[@id='1']` }");
+        using var plain = game.Open();
+        using var laid = game.Open(folder.Open());
+        Assert.Multiple(() =>
+        {
+            Assert.That(plain.StampOf("Resource/Image", "a.png"), Is.Not.Null);
+            Assert.That(laid.Read("Resource/Image", "a.png"), Is.EqualTo(other));
+            Assert.That(laid.StampOf("Resource/Image", "a.png"), Is.Null, "another picture");
+            Assert.That(laid.StampOf("Xml", "table/a.xml"), Is.Null, "a changed table");
+            Assert.That(laid.StampOf("Resource/Image", "b.png"), Is.EqualTo(plain.StampOf("Resource/Image", "b.png")), "the game's own");
+        });
+    }
+
     [Test]
     public void A_named_language_counts_over_the_star_and_a_later_change_over_an_earlier()
     {

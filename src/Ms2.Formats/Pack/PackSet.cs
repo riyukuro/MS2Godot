@@ -380,7 +380,8 @@ public sealed class PackSet : IDisposable
     public readonly record struct EntryStamp(ulong Name, long Offset, uint Encoded, uint Packed, uint Size, long FileLength, long FileTime, UInt128 End);
 
     /// <summary>The entry's stamp (two questions about the open archive file and one read of 16 bytes); null for one that is not
-    /// deflated, whose end says nothing of the rest, or that is not there or does not fit its archive: its read says so.</summary>
+    /// deflated, whose end says nothing of the rest, that a data pack has a say in, or that is not there or does not fit its
+    /// archive: its read says so.</summary>
     public EntryStamp? StampOf(string archive, string entry)
     {
         const int End = 16;
@@ -389,6 +390,7 @@ public sealed class PackSet : IDisposable
             var a = Get(archive);
             var name = entry.Replace('\\', '/');
             if (a.Names.Find(name) is not (>= 0 and var row)) return null;
+            if (a.Over?.Of(row) != null) return null;       // a data pack's own bytes: what is kept for the game's is not for them
             var e = a.Names[row];
             if (((uint)e.BufferFlag & ZlibFlag) != ZlibFlag || e.EncodedFileSize < End || e.Offset > long.MaxValue) return null;
             var file = HandleOf(a, e);

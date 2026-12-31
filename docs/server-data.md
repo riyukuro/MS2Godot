@@ -162,7 +162,7 @@ what it really counts with.
 | Kept | Made from | With a pack |
 |---|---|---|
 | UI code, layouts, font and picture sheets | The `Gfx` archive | Same for all servers: a pack cannot change `Gfx` |
-| Converted textures (phones) | Named by the hash of the texture's own bytes | A changed picture has another name, so the old one cannot be shown |
+| Converted textures (phones) | Named by the hash of the texture's own bytes; the game's own are found again by their place in the archive | A changed picture has another name, so the old one cannot be shown. A picture of the pack is never looked up by its place |
 | Compiled shaders | Shader text | Same for all servers: no shaders in a pack |
 | Balance tables | Their hash | Unchanged |
 | Packs | The hash of the list, each file by its own hash | Two servers with the same file keep it once |
