@@ -669,6 +669,23 @@ public partial class UgcCubePaletteDialogTests
         Assert.That(steps.Presses, Is.EqualTo(new[] { name, name }), "a new tap");
     }
 
+    /// <summary>A thumb that lands on undo or redo and moves, as beside the stick, takes no step, also when it comes back.</summary>
+    [Test, GameData]
+    public void OnAPhoneAThumbThatMovesOnUndoIsNoStep([ValueSource(nameof(FurnitureScreens))] PhoneScreen s, [Values("undo", "redo")] string name, [Values] bool back)
+    {
+        var steps = new FakeSteps { Undo = true, Redo = true };
+        var r = new PhoneRig(s, before: steps.Wire);
+        var b = r.Find(r.W.Strip, name).Box;
+        double x = b.X + b.W / 2.0, y = b.Y + b.H / 2.0, way = r.W.M.Swipe + 2;
+        r.W.MouseDown(x, y);
+        r.W.MouseMove(x - way, y);
+        if (back) r.W.MouseMove(x, y);
+        r.Lift((back ? x : x - way, y));
+        Assert.That(steps.Presses, Is.Empty);
+        r.Tap(r.W.Strip, name);
+        Assert.That(steps.Presses, Is.EqualTo(new[] { name }), "a tap still is one");
+    }
+
     /// <summary>Where the list's button "use" was stand undo and redo a moment later: one more tap there is none of them.</summary>
     [Test, GameData]
     public void OnAPhoneTheTapThatClosesTheListIsNoUndo([Values("undo", "redo")] string name, [Values(0.4, 0.75)] double after, [Values] bool question)
