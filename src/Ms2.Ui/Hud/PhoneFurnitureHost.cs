@@ -34,6 +34,7 @@ public sealed class PhoneFurnitureHost : PhoneWindowHost, INativeCubePalette
     void INativeCubePalette.RowSelected() => Window.RowSelected();
     void INativeCubePalette.PreviewChanged() => Window.PreviewChanged();
     void INativeCubePalette.RecentChanged() => Window.RecentChanged();
+    void INativeCubePalette.StepsChanged() => Window.StepsChanged();
     int INativeCubePalette.FirstRow => Window.FirstRow;
     string INativeCubePalette.SearchText => Search?.text ?? Window.SearchText;
     bool INativeCubePalette.SearchFocused

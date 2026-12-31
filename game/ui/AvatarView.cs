@@ -107,7 +107,7 @@ public sealed partial class AvatarView : Node
 
     static bool scriptsRegistered;
 
-    /// <summary>Makes and frees one of each model preview view once per session, on the main thread behind the field's
+    /// <summary>Makes and frees one of each model preview view once per session and keeps its script (ScriptKeep), on the main thread behind the field's
     /// loading screen. The first instance of a C# node type pays the engine's script registration for that type
     /// (ScriptManagerBridge.GetOrLoadOrCreateScriptForType reads its methods, properties and signals by reflection); the
     /// first window with a model preview (the character window) paid it in its open.</summary>
@@ -115,10 +115,10 @@ public sealed partial class AvatarView : Node
     {
         if (scriptsRegistered) return;
         scriptsRegistered = true;
-        new AvatarView().Free();
-        new PetAvatarView().Free();
-        new RideeAvatarView().Free();
-        new CubeAvatarView().Free();
+        ScriptKeep.Hold(new AvatarView()).Free();
+        ScriptKeep.Hold(new PetAvatarView()).Free();
+        ScriptKeep.Hold(new RideeAvatarView()).Free();
+        ScriptKeep.Hold(new CubeAvatarView()).Free();
     }
 
     /// <summary>The "avatar/&lt;w&gt;/&lt;h&gt;" size of a render target url, or null.</summary>

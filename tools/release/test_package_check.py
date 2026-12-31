@@ -528,7 +528,7 @@ class PackageCheckTest(unittest.TestCase):
             os.mkdir(exp)
             with open(os.path.join(exp, exe), "wb") as f:
                 f.write(PE if platform == "windows" else ELF)
-            dll = os.path.join(exp, f"data_MS2Godot_{platform}_x86_64", "MS2Godot.dll")
+            dll = os.path.join(exp, {"linux": "data_MS2Godot_linuxbsd_x86_64", "windows": "data_MS2Godot_windows_x86_64"}[platform], "MS2Godot.dll")
             os.mkdir(os.path.dirname(dll))
             for repository, stamp in (("a/b", b""), ("a/b", up.stamp(made)), (None, b"")):
                 with open(dll, "wb") as f:

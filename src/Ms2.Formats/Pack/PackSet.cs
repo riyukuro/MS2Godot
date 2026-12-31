@@ -339,6 +339,22 @@ public sealed class PackSet : IDisposable
     /// <summary>The bytes <see cref="Read(string, string)"/> gives for an entry, from the archive's index alone.</summary>
     public long SizeOf(string archive, string entry) => (long)Find(archive, entry, out _).FileSize;
 
+    /// <summary>Reads the entry as it lies in the archive through <paramref name="buffer"/> and keeps nothing: the file's pages are then in
+    /// the system's cache. Nothing is decrypted or inflated, and <see cref="Watch"/> is not told. The bytes read.</summary>
+    public long ReadThrough(string archive, string entry, byte[] buffer)
+    {
+        var e = Find(archive, entry, out var a);
+        var h = HandleOf(a, e);
+        long done = 0;
+        while (done < e.EncodedFileSize)
+        {
+            int n = RandomAccess.Read(h, buffer.AsSpan(0, (int)Math.Min(buffer.Length, e.EncodedFileSize - done)), (long)e.Offset + done);
+            if (n == 0) break;
+            done += n;
+        }
+        return done;
+    }
+
     /// <summary>The entry's bytes as <see cref="Read(string, string)"/> gives them, in the caller's own array: the first bytes of
     /// <paramref name="buffer"/>, which is made larger (another array) when they do not fit. Their count.</summary>
     public int Read(string archive, string entry, ref byte[] buffer)

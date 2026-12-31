@@ -750,6 +750,32 @@ public static class Settings
         if (err != Error.Ok) GD.PushWarning($"options: {UserConfig} photo_mode keys not saved ({err})");
     }
 
+    const string BuildKeys = Ms2.Formats.Options.ProfileParts.BuildKeysSection;
+    static string BuildKeyName(long action) => action == Ms2.Ui.KeyTable.BuildUndoAction ? "undo" : "redo";
+
+    /// <summary>The saved keys of undo and redo while building, given to the key table; one that was never saved keeps its default.</summary>
+    public static void ReadBuildKeys(Ms2.Ui.KeyTable keys)
+    {
+        var cfg = new ConfigFile();
+        if (!SettingsFile.Read(cfg, UserConfig)) return;
+        foreach (long action in stackalloc[] { Ms2.Ui.KeyTable.BuildUndoAction, Ms2.Ui.KeyTable.BuildRedoAction })
+        {
+            string name = BuildKeyName(action);
+            if (cfg.HasSectionKey(BuildKeys, name + "_primary"))
+                keys.SetLocalKeys(action, cfg.GetValue(BuildKeys, name + "_primary", 0).AsInt32(), cfg.GetValue(BuildKeys, name + "_secondary", 0).AsInt32());
+        }
+    }
+
+    /// <summary>Saves the keys of undo or redo while building to user://settings.cfg (never sent to the server).</summary>
+    public static void SaveBuildKeys(long action, int primary, int secondary)
+    {
+        var file = SettingsFile.Open();
+        file.Config.SetValue(BuildKeys, BuildKeyName(action) + "_primary", primary);
+        file.Config.SetValue(BuildKeys, BuildKeyName(action) + "_secondary", secondary);
+        var err = file.Save();
+        if (err != Error.Ok) GD.PushWarning($"options: {UserConfig} building keys not saved ({err})");
+    }
+
     /// <summary>
     /// The day and night cycle (Field.DayNight): on an outdoor town or field the lights, fog, sky and sun direction follow
     /// the UTC time of day over a 2 hour cycle, and the lamps rise at night. Off by default (the fields keep their own
