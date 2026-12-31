@@ -407,7 +407,13 @@ public sealed class NpcTable
         if (!grouped) return PerFileTable.Entries(packs, "npc/").Keys.Select(id => (int)id);
         return packs.List("Xml").Where(n => n.StartsWith(Folder, StringComparison.Ordinal) && n.EndsWith(".xml", StringComparison.Ordinal))
             .Select(n => int.TryParse(n.AsSpan(Folder.Length, n.Length - Folder.Length - 4), NumberStyles.None, CultureInfo.InvariantCulture, out int f) ? f : -1)
-            .Where(f => f >= 0).SelectMany(f => File(f).Ids).Select(id => (int)id).Where(id => Find(id) != null);
+            .Where(f => f >= 0).SelectMany(f => IdsOf(File(f)));
+    }
+
+    IEnumerable<int> IdsOf(RowFiles file)
+    {
+        using var sweep = file.Sweep();
+        foreach (uint id in file.Ids) if (Find((int)id) != null) yield return (int)id;
     }
 
     /// <summary>Every row, in no set order. Reads every npc of the data: for the checks and whole-list tools, not the game.</summary>

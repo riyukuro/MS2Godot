@@ -99,6 +99,37 @@ public class RowFilesTests
         Assert.That(e == null || e.Name == "npc");
     }
 
+    /// <summary>A file of 400 rows of 4 KB, its bytes collected: a row makes its own text and list, not the 1.6 MB of the file; rows asked
+    /// for together take one pass, and each reads as it does alone.</summary>
+    [Test, NonParallelizable]
+    public void ARowOfACollectedFileMakesOnlyItself()
+    {
+        var text = new System.Text.StringBuilder("<ms2>");
+        var random = new Random(5);
+        for (int i = 1; i <= 400; i++) text.Append($"<npc id=\"{i}\"><b v=\"{Convert.ToHexString(Bytes(random, 2000))}\"/></npc>");
+        using var small = new SmallPack(("npcdata/110.xml", text.Append("</ms2>").ToString()));
+        var rows = Found(small);
+        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+        rows.First(399, n => n.Name);                    // the pooled arrays
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.That(rows.First(400, n => n.Name), Is.EqualTo("npc"));
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(64 << 10));
+
+        uint[] asked = { 300, 7, 300, 12, 9999, 1 };
+        var alone = asked.Select(id => rows.Element(id)).ToArray();
+        int passes = RowFiles.Passes;
+        rows.Ahead(asked);
+        Assert.That(RowFiles.Passes, Is.EqualTo(passes + 1));
+        for (int i = 0; i < asked.Length; i++)
+            if (i != 2) Assert.That(rows.Element(asked[i])?.ToString(), Is.EqualTo(alone[i]?.ToString()));
+        Assert.That(RowFiles.Passes, Is.EqualTo(passes + 1));
+        Assert.That(alone[4], Is.Null);
+        rows.Element(7);                                 // what was read ahead is not kept
+        Assert.That(RowFiles.Passes, Is.EqualTo(passes + 2));
+    }
+
+    static byte[] Bytes(Random random, int n) { var b = new byte[n]; random.NextBytes(b); return b; }
+
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     static RowFiles Found(SmallPack small) => new(small.Open(), new[] { "npcdata/110.xml" }, "npc");
 }

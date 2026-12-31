@@ -603,6 +603,7 @@ public sealed class AdditionalTable
         Open();
         var ids = rows != null ? rows.Ids : gms2Files.Keys.Where(k => uint.TryParse(k, NumberStyles.None, CultureInfo.InvariantCulture, out _))
             .Select(k => uint.Parse(k, CultureInfo.InvariantCulture)).ToList();
+        using var sweep = rows?.Sweep();
         lock (data) return ids.Select(Get).Where(d => d != null).ToList();
     }
 

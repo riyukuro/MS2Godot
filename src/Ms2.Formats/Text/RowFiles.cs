@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
@@ -8,7 +9,9 @@ namespace Ms2.Formats.Text;
 /// <summary>
 /// The rows of a table that is spread over several files, each &lt;ms2&gt; with its rows under it, by number. The files are read side
 /// by side once, which finds where each row stands; a row's element is made from its part of its file when it is asked for. The bytes
-/// of a file are kept while the collector leaves them and read from the pack again after that.
+/// of a file are used while the collector leaves them. After that a row is inflated from the pack up to its own end through a small
+/// buffer, and nothing but its own text is made: the files are up to 3 MB each, and one row of them in play cost an array of all of it.
+/// Rows that are asked for together are read in one pass (<see cref="Ahead"/>), and a sweep over the rows reads the files whole (<see cref="Sweep"/>).
 /// </summary>
 public sealed class RowFiles
 {
@@ -16,19 +19,57 @@ public sealed class RowFiles
 
     // a row's text in its file; the listed row itself from a file whose text can not be cut (none in the client's data);
     // Before: the row of the same number that this one follows
-    sealed record Row(OneFile File, int Start, int Length, TableXml.Node Listed) { public Row Before; }
+    // Text: what Ahead has read, for the next reader of the row
+    sealed record Row(OneFile File, int Start, int Length, TableXml.Node Listed) { public Row Before; public byte[] Text; }
 
-    sealed class OneFile(PackSet packs, string entry)
+    sealed class OneFile(RowFiles owner, PackSet packs, string entry)
     {
         readonly WeakReference<byte[]> held = new(null);
 
-        public byte[] Bytes()
+        /// <summary>The whole file, for the pass that finds its rows.</summary>
+        public byte[] Whole()
         {
-            if (held.TryGetTarget(out var bytes)) return bytes;
-            held.SetTarget(bytes = packs.Read("Xml", entry));
+            var bytes = packs.Read("Xml", entry);
+            held.SetTarget(bytes);
             return bytes;
         }
+
+        /// <summary>The texts of <paramref name="rows"/>, which stand in the file's order, in one pass that ends with the last of them.</summary>
+        public void Read(ReadOnlySpan<Row> rows, Span<byte[]> texts)
+        {
+            if (!held.TryGetTarget(out var bytes) && Volatile.Read(ref owner.sweeps) > 0) bytes = Whole();
+            if (bytes != null)
+            {
+                for (int i = 0; i < rows.Length; i++) texts[i] = bytes.AsSpan(rows[i].Start, rows[i].Length).ToArray();
+                return;
+            }
+            Interlocked.Increment(ref passes);
+            var skipped = ArrayPool<byte>.Shared.Rent(SkipBytes);
+            try
+            {
+                using var file = packs.OpenRead("Xml", entry);
+                int at = 0;
+                for (int i = 0; i < rows.Length; i++)
+                {
+                    while (at < rows[i].Start)
+                    {
+                        int n = Math.Min(skipped.Length, rows[i].Start - at);
+                        file.ReadExactly(skipped, 0, n);
+                        at += n;
+                    }
+                    file.ReadExactly(texts[i] = new byte[rows[i].Length]);
+                    at += rows[i].Length;
+                }
+            }
+            finally { ArrayPool<byte>.Shared.Return(skipped); }
+        }
     }
+
+    const int SkipBytes = 32 << 10;
+
+    /// <summary>How many passes over a file's packed bytes the rows took (the tests).</summary>
+    internal static int Passes => Volatile.Read(ref passes);
+    static int passes;
 
     /// <param name="files">The Xml archive's entries, in the order the client takes them: a later row of a number replaces an earlier one.
     /// A file that does not parse is passed over.</param>
@@ -37,7 +78,7 @@ public sealed class RowFiles
         var tables = new List<(uint Id, Row Row)>[files.Count];
         Parallel.For(0, tables.Length, i =>
         {
-            try { tables[i] = Rows(new OneFile(packs, files[i]), element, id); }
+            try { tables[i] = Rows(new OneFile(this, packs, files[i]), element, id); }
             catch (Exception bad) when (TableXml.Unreadable(bad)) { }
         });
         foreach (var table in tables)
@@ -56,7 +97,7 @@ public sealed class RowFiles
     List<(uint Id, Row Row)> Rows(OneFile file, string element, string id)
     {
         var list = new List<(uint, Row)>();
-        var bytes = file.Bytes();
+        var bytes = file.Whole();
         if (Cut(bytes, element, id, list, file)) return list;
         list.Clear();
         Interlocked.Increment(ref listedFiles);
@@ -128,6 +169,48 @@ public sealed class RowFiles
 
     public bool Has(uint id) => rows.ContainsKey(id);
 
+    /// <summary>
+    /// Reads the texts of the last rows of <paramref name="ids"/> in one pass over each of their files; each is kept until the row is next
+    /// read. For a reader that is about to make many rows, which would inflate the same file from its start for each. Ids without a
+    /// row are passed over.
+    /// </summary>
+    public void Ahead(IEnumerable<uint> ids)
+    {
+        var wanted = new List<Row>();
+        foreach (uint id in ids)
+            if (rows.TryGetValue(id, out var row) && row.File != null && Volatile.Read(ref row.Text) == null) wanted.Add(row);
+        foreach (var file in wanted.Distinct().GroupBy(r => r.File))
+        {
+            var list = file.OrderBy(r => r.Start).ToArray();
+            var texts = new byte[list.Length][];
+            try { file.Key.Read(list, texts); }
+            catch (Exception bad) when (Unread(bad)) { }       // the rows that were not reached are read, or fail, on their own
+            for (int i = 0; i < list.Length; i++) if (texts[i] != null) Volatile.Write(ref list[i].Text, texts[i]);
+        }
+    }
+
+    int sweeps;
+
+    /// <summary>Until it is disposed a file whose bytes were collected is read whole again at its next row: for a reader that goes through
+    /// the rows of the files, not for one in a frame of play.</summary>
+    public Sweeping Sweep()
+    {
+        Interlocked.Increment(ref sweeps);
+        return new Sweeping(this);
+    }
+
+    public sealed class Sweeping : IDisposable
+    {
+        RowFiles rows;
+        internal Sweeping(RowFiles rows) => this.rows = rows;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref rows, null) is { } r) Interlocked.Decrement(ref r.sweeps);
+        }
+    }
+
+    static bool Unread(Exception bad) => TableXml.Unreadable(bad) || bad is ArgumentOutOfRangeException;
+
     /// <summary>The element of row <paramref name="id"/>, made anew; null without the row, or when it can not be read (the archive
     /// changed under the running game).</summary>
     public XElement Element(uint id) => rows.TryGetValue(id, out var row) ? Element(row) : null;
@@ -163,10 +246,12 @@ public sealed class RowFiles
         if (row.File == null) return null;
         try
         {
-            var x = TableXml.Read(row.File.Bytes().AsSpan(row.Start, row.Length).ToArray());
+            byte[] text = Interlocked.Exchange(ref row.Text, null);
+            if (text == null) row.File.Read(new ReadOnlySpan<Row>(ref row), new Span<byte[]>(ref text));
+            var x = TableXml.Read(text);
             node = x.Root;
             return x;
         }
-        catch (Exception bad) when (TableXml.Unreadable(bad) || bad is ArgumentOutOfRangeException) { return null; }
+        catch (Exception bad) when (Unread(bad)) { return null; }
     }
 }

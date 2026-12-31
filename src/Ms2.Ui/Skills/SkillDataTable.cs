@@ -1169,6 +1169,7 @@ public sealed class SkillDataTable : Ms2.Formats.World.ISkillRowSource
         if (!Volatile.Read(ref one.Whole))
             lock (loadLock)
             {
+                using var sweep = one.Elements.Sweep();
                 foreach (uint id in one.Elements.Ids) ReadOne(one, id);
                 Volatile.Write(ref one.Whole, true);
             }
