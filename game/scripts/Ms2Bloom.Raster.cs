@@ -322,7 +322,7 @@ void main() {
             }
             var texel = 1f / (window.X / 4);   // the client steps both blur passes by 1 / width
             var glowPass = Glow;
-            var glowTex = glowPass != null && IsInstanceValid(glowPass) ? glowPass.Texture() : default;
+            var glowTex = glowPass != null && IsInstanceValid(glowPass) && glowPass.Drawn ? glowPass.Texture() : default;   // not drawn: nothing glows
             Fill(Draw.Bright, bright, q, default, scene.Holds, Sampled(0, color, true), Sampled(1, glowTex.IsValid ? glowTex : black));
             Fill(Draw.Blur, blurH, q, new Vector2(texel, 0), 1f, Sampled(0, bright, true));
             Fill(Draw.Blur, blurV, q, new Vector2(0, texel), 1f, Sampled(0, blurH, true));

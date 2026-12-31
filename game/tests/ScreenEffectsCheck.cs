@@ -12,7 +12,8 @@ namespace Ms2Godot.Tests;
 /// block in the middle, one pixel a unit, is drawn once per case: nothing on, the bloom, the glow target, the outline without and
 /// with the bloom, a heat haze that bends and brightens, a see-through map mesh brighter than the screen, and all at once. Each case's probes must have the colours below, taken
 /// from the compute passes, to <see cref="Slack"/> levels; the haze must also show the wall it moved. With --dir the pictures are
-/// saved, --print lists the probes. Quits with 0 when every case holds, else 1.
+/// saved, --print lists the probes. A last view has the bloom and a glow target with nothing in it (<see cref="GlowOnlyWhenNeeded"/>).
+/// Quits with 0 when every case holds, else 1.
 /// </summary>
 public partial class ScreenEffectsCheck : Node
 {
@@ -62,7 +63,7 @@ public partial class ScreenEffectsCheck : Node
 
     async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
 
-    void Add(Case c)
+    (SubViewport View, Ms2Bloom Bloom, Camera3D Camera) Add(Case c)
     {
         var vp = new SubViewport { Size = new Vector2I(W, H), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
         AddChild(vp);
@@ -107,6 +108,84 @@ public partial class ScreenEffectsCheck : Node
             bloom.Shimmer.Enabled = true;
         }
         views.Add((c, vp, bloom));
+        return (vp, bloom, camera);
+    }
+
+    /// <summary>The glow target is drawn only while something glows, and gives its buffers back after the hold; the picture is
+    /// that of the bloom without it, and the glow is there again: at once for a new object, a few frames after a hidden one is shown
+    /// or one beside the view comes in.</summary>
+    async Task GlowOnlyWhenNeeded(List<string> fails)
+    {
+        var (vp, bloom, camera) = Add(new Case("glow on demand", Bloom: true));
+        views.RemoveAt(views.Count - 1);   // its pictures are checked here
+        var pass = bloom.Glow = GlowPass.Attach(vp, camera);
+        bool Drawn() => pass.RenderTargetUpdateMode != SubViewport.UpdateMode.Disabled;
+        async Task Until(bool drawn, int frames, string what)
+        {
+            ulong end = Time.GetTicksMsec() + 5000;
+            int n = 0;
+            while (Drawn() != drawn && (frames > 0 ? n < frames : Time.GetTicksMsec() < end)) { await Frames(1); n++; }
+            GD.Print($"screen effects glow target: {what}: {(Drawn() ? "drawn" : "not drawn")} after {n} frames, {pass.Size}");
+            if (Drawn() != drawn) fails.Add($"glow target {what}: {(drawn ? "not drawn" : "still drawn")}");
+        }
+        void Picture(string like, string what)
+        {
+            using var img = vp.GetTexture().GetImage();
+            img.Convert(Image.Format.Rgb8);
+            var want = Want[like].Split(' ').Select(t => t.Split(',').Select(int.Parse).ToArray()).ToArray();
+            for (int i = 0; i < want.Length; i++)
+            {
+                var p = img.GetPixel(Probes[i].X, Probes[i].Y);
+                if (new[] { p.R8, p.G8, p.B8 }.Zip(want[i], (a, b) => Math.Abs(a - b)).Max() > Slack) fails.Add($"glow target {what} at {Probes[i]}: {p.R8},{p.G8},{p.B8}, want {like} {string.Join(",", want[i])}");
+            }
+        }
+        async Task Shown(string what)   // the picture of the frame being made, not of a later one
+        {
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            Picture("glow", what);
+        }
+        for (int i = 0; i < 600 && !bloom.Ready; i++) await Frames(1);
+
+        await Until(false, 0, "with nothing in view");
+        await Frames(3);
+        Picture("bloom", "with nothing in view");
+        Engine.TimeScale = 20;   // the hold is counted in the frames' time
+        for (ulong end = Time.GetTicksMsec() + 5000; pass.Size.X > 8 && Time.GetTicksMsec() < end;) await Frames(1);
+        Engine.TimeScale = 1;
+        if (pass.Size.X > 8) fails.Add($"glow target after the hold: still holds {pass.Size}");
+
+        var quad = Quad(300, 64, 64, 64, -400, Raw("ALBEDO = vec3(1.5, 0.0, 0.0);"), GlowPass.Bit);
+        var inView = quad.Position;
+        vp.AddChild(quad);
+        GlowPass.Stir();
+        await Shown("in the frame a glowing object is made");
+        if (!Drawn()) fails.Add("glow target with a glowing object: not drawn");
+        await Frames(120);
+        if (!Drawn()) fails.Add("glow target after two seconds of a glowing object: not drawn");
+        Picture("glow", "after two seconds of a glowing object");
+
+        quad.Visible = false;
+        await Until(false, 0, "with the object hidden");
+        quad.Visible = true;
+        await Until(true, 4, "with the object shown again");
+        await Frames(1);
+        await Shown("with the object shown again");
+
+        // beside the view: 30 past the right edge, inside what the watcher sees
+        quad.Position = inView + new Vector3(W + 30 + 32 - 300, 0, 0);
+        await Frames(10);
+        if (!Drawn()) fails.Add("glow target with an object just beside the view: not drawn");
+        quad.Position = inView + new Vector3(3 * W, 0, 0);
+        await Until(false, 0, "with the object far beside the view");
+
+        pass.SetActive(false);
+        await Frames(2);
+        if (Drawn()) fails.Add("glow target switched off: drawn");
+        quad.Position = inView;
+        pass.SetActive(true);
+        await Shown("switched on with an object in view");
+        bloom.Release();
+        vp.QueueFree();
     }
 
     async void Run()
@@ -114,6 +193,8 @@ public partial class ScreenEffectsCheck : Node
         var args = OS.GetCmdlineUserArgs();
         string dir = null;
         for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--dir") dir = args[i + 1];
+        DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);   // a display without vertical sync holds every frame for a second
+        Engine.MaxFps = 60;
         foreach (var c in Cases) Add(c);
         for (int i = 0; i < 600 && views.Any(v => !v.Bloom.Ready); i++) await Frames(1);
         await Frames(30);
@@ -136,6 +217,7 @@ public partial class ScreenEffectsCheck : Node
             }
             GD.Print($"screen effects {c.Name}: at most {most} levels off");
         }
+        await GlowOnlyWhenNeeded(fails);
         GD.Print($"screen effects: {RenderingServer.GetCurrentRenderingMethod()}: {(fails.Count == 0 ? "PASS" : $"FAIL ({fails.Count})\n  " + string.Join("\n  ", fails))}");
         foreach (var v in views) v.Bloom.Release();
         await Frames(2);

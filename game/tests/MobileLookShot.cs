@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Godot;
 using Ms2.Formats.Model;
@@ -74,9 +75,9 @@ public partial class MobileLookShot : Node
             ?? First<WorldEnvironment>(tree.Root)?.Compositor?.CompositorEffects.OfType<Ms2Bloom>().FirstOrDefault();
         if (bloom == null) { GD.PrintErr("mobile look: FAIL no screen effects at the camera"); return; }
         var (glow, outline, shimmer) = (bloom.Glow, bloom.Outline, bloom.Shimmer);
-        var views = new[] { ("scene", tree.Root.GetViewportRid()), ("glow", glow?.GetViewportRid() ?? default), ("mask", outline?.GetViewportRid() ?? default), ("haze", shimmer?.GetViewportRid() ?? default) }
+        var views = new[] { ("scene", tree.Root.GetViewportRid(), null), ("glow", glow?.GetViewportRid() ?? default, glow), ("watcher", glow?.Watcher.GetViewportRid() ?? default, glow?.Watcher), ("mask", outline?.GetViewportRid() ?? default, outline), ("haze", shimmer?.GetViewportRid() ?? default, (SubViewport)shimmer) }
             .Where(v => v.Item2.IsValid).ToArray();
-        foreach (var (_, v) in views) RenderingServer.ViewportSetMeasureRenderTime(v, true);
+        foreach (var (_, v, _) in views) RenderingServer.ViewportSetMeasureRenderTime(v, true);
         DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);   // a display without vertical sync holds every frame for a second
         Engine.MaxFps = 0;
         // off: as before the effects were drawn (nothing, but the glow target still made); none: the HDR option off
@@ -90,14 +91,16 @@ public partial class MobileLookShot : Node
                 bloom.Outline = m == "on" ? outline : null;
                 glow?.SetActive(m != "none");
                 // read on the render thread: from the main thread each read waits for the renderer
+                var drawn = new bool[views.Length];   // a view that is not drawn keeps its last time
                 var read = Callable.From(() =>
                 {
-                    for (int v = 0; v < views.Length; v++) gpu[m][v].Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(views[v].Item2));
+                    for (int v = 0; v < views.Length; v++) gpu[m][v].Add(Volatile.Read(ref drawn[v]) ? RenderingServer.ViewportGetMeasuredRenderTimeGpu(views[v].Item2) : 0);
                     cpu[m].Add(RenderingServer.ViewportGetMeasuredRenderTimeCpu(views[0].Item2));
                 });
                 for (int i = 0; i < 60; i++)
                 {
                     await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+                    for (int v = 0; v < views.Length; v++) Volatile.Write(ref drawn[v], views[v].Item3 is not { RenderTargetUpdateMode: SubViewport.UpdateMode.Disabled });
                     if (i >= 10) RenderingServer.CallOnRenderThread(read);
                 }
                 RenderingServer.ForceSync();
@@ -150,6 +153,7 @@ public partial class MobileLookShot : Node
             if (set.TryGetValue("eye", out var eye))
             {
                 f.ProcessMode = ProcessModeEnum.Disabled;
+                foreach (var c in f.GetChildren()) if (c is SubViewport) c.ProcessMode = ProcessModeEnum.Always;   // the glow, outline and haze views follow the camera
                 if (set.TryGetValue("fov", out var fov)) cam.Fov = Number(fov);
                 cam.LookAtFromPosition(Point(eye), Point(eye) + Point(set["look"]).Normalized() * 100, Vector3.Up);
             }
