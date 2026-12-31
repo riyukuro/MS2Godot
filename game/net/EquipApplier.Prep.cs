@@ -135,6 +135,8 @@ public sealed partial class EquipApplier
         /// <summary>How many of <see cref="Models"/> the texture stage or the effects' nif listing has looked at.</summary>
         internal int FxListed;
         long started = Stopwatch.GetTimestamp();
+        /// <summary>The frame it began in, for a gate run, whose holds are counted in frames.</summary>
+        public readonly ulong Began = Godot.Engine.GetProcessFrames();
         /// <summary>It takes the place of <paramref name="before"/>, a change not worn yet: the player has waited since that one, so
         /// change upon change cannot hold a body in its old gear for longer than one may.</summary>
         internal void WaitsSince(GearPrep before) => started = before.started;
