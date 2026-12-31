@@ -118,13 +118,15 @@ public partial class HudScene
     void GateRemotesSpawnEnd(int t)
     {
         gateSpawnDone = true;
-        var o = GateDelta(gateSpawn, GateMark.Now());
+        var end = GateMark.Now();
+        var o = GateDelta(gateSpawn, end);
         o["remotes"] = GateRemoteCount;
         o["shown"] = gateRemotes?.UserCount ?? 0;
         o["frames"] = t - GateRemotesAt;
         if ((gateRemotes?.UserCount ?? 0) < GateRemoteCount)
             GD.PushWarning($"perf gate: {gateRemotes?.UserCount ?? 0} of {GateRemoteCount} other players shown in {GateRemoteSpawnCap} frames");
         GateDumpOpened(o, "remotes_spawn");
+        GateMainReads("remotes_spawn", gateSpawn, end);
         gateOut["remotes_spawn"] = o;
     }
 

@@ -2916,7 +2916,7 @@ public sealed partial class ModelBuilder
         if (entry == null) return null;
         // pixels a worker decoded for the frame (Stage) go to the array as they are
         if (staged.Remove(TextureKey(archive, entry), out var img)) return img;
-        Decodes++;
+        CountDecode(archive, entry);
         return Decode(archive, entry);
     }
 
@@ -2979,7 +2979,7 @@ public sealed partial class ModelBuilder
         {
             // the decoded pixels let go once the texture has them (the texture keeps no reference to its image); pixels a
             // worker decoded for it (Stage) are taken in place of a read and decode here
-            if (!staged.Remove(key, out var img)) { img = Decode(archive, entry); Decodes++; DecodedKeys?.Add(key); }
+            if (!staged.Remove(key, out var img)) { img = Decode(archive, entry); CountDecode(archive, entry); DecodedKeys?.Add(key); }
             SpawnCost.Enter(SpawnCost.Part.Texture);
             Texture2D made = img == null ? null : TextureOf(img);
             SpawnCost.Leave();
@@ -2999,6 +2999,17 @@ public sealed partial class ModelBuilder
 
     /// <summary>The texture files this builder read and decoded on the main thread (a texture or flipbook frame with no staged pixels).</summary>
     internal int Decodes;
+    /// <summary>The same of every builder, and the last of them: the perf gate's texture_main_decodes and the line that names it.</summary>
+    internal static int MainDecodes;
+    internal static string MainDecodedLast = "";
+
+    void CountDecode(string archive, string entry)
+    {
+        Decodes++;
+        MainDecodes++;
+        MainDecodedLast = entry;
+    }
+
     /// <summary>When set (tests), the keys of those main-thread decodes.</summary>
     internal List<string> DecodedKeys;
 

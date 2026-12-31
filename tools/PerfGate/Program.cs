@@ -177,6 +177,9 @@ static JsonObject Summarize(List<JsonObject> sessions)
             Add(idle + ".finalized_other_per_frame", Math.Round(o["finalized_other"].GetValue<double>() / frames, 2));
             Add(idle + ".fx_bytes_per_effect_frame", fx == 0 ? 0 : Math.Round(o["fx_bytes"].GetValue<double>() / fx, 2));
             foreach (var k in new[] { "gc0", "gc1", "gc2", "objects", "nodes", "jit_methods", "jit_all_methods", "jit_ms" }) Add(idle + "." + k, o[k]);
+            // what the main thread read itself while the window ran; absent from sessions recorded before the texture count
+            if (o["texture_main_decodes"] != null)
+                foreach (var k in new[] { "atlas_main_reads", "atlas_main_unnamed", "texture_main_decodes", "cache_parses" }) Add(idle + "." + k, o[k]);
             Add(idle + ".frame_median_ms", o["frame_ms_median"]);   // times: their names end in ms
             Add(idle + ".frame_worst_ms", o["frame_ms_worst"]);
             if (o["frame_ms_p99"] is { } p99) Add(idle + ".frame_p99_ms", p99);   // absent in runs made before it
@@ -287,6 +290,7 @@ static (double Rel, double Abs) CountTolerance(string name) =>
     : name.EndsWith("_mem_mb") ? (0.02, 4)
     : name.EndsWith(".cache_parses") ? (0, 0)
     : name.EndsWith(".atlas_main_unnamed") ? (0, 0)   // an atlas nobody named to read ahead: no chance in it
+    : name.EndsWith(".texture_main_decodes") ? (0, 0)   // the same in every run: 0, and the tooltips' 17
     : (0, 2);   // collections, and the atlases the main thread read before a reader came to them (InEveryOpen)
 
 // The main thread reads a named atlas itself when no reader had begun it: by chance in one open on a busy machine, which the
@@ -496,7 +500,7 @@ static int Compare(JsonObject baseline, JsonObject runFile)
     else Console.WriteLine($"perfgate: {times.Count} metrics recorded only, not checked (times and the rest IsTime lists; PERFGATE_TIMES=1 prints them)");
     Console.WriteLine(fails == 0 ? $"perfgate: OK, {checkedN} count metrics within their limits" : $"perfgate: FAIL, {fails} of {checkedN} count metrics past their limits");
     if (fails > 0)
-        Console.WriteLine("perfgate: what a row counts is in tools/perfgate/README.md; a run with MS2_PERF_GATE_DUMP=1 prints what each window allocated by type. "
+        Console.WriteLine("perfgate: what a row counts is in tools/perfgate/README.md; a run with MS2_PERF_GATE_DUMP=1 prints what each window allocated by type. The game log names the last file a window read on the main thread itself (\"the main thread\"). "
             + "If the change cannot have done it, run the gate on origin/main too: red there as well means the baseline is out of date");
     return fails == 0 ? 0 : 1;
 }

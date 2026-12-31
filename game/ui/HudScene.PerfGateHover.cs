@@ -32,8 +32,10 @@ public partial class HudScene
         else if (t == 0) { GateDumpOpen(); gateHoverMark = GateMark.Now(); GateHover(); }
         else if (t == GateOpenFrames)
         {
-            var o = GateDelta(gateHoverMark, GateMark.Now());
+            var end = GateMark.Now();
+            var o = GateDelta(gateHoverMark, end);
             GateDumpOpened(o, "hover_first");
+            GateMainReads("hover_first", gateHoverMark, end);
             gateOut["hover_first"] = o;
         }
         // one of each first: the window is a player's later hovers, not the first use of each picture

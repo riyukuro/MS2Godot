@@ -81,7 +81,7 @@ public partial class HudScene
 
     /// <summary>The counters a measured window starts from.</summary>
     readonly record struct GateMark(long Main, long Total, int Gc0, int Gc1, int Gc2, double Objects, double Nodes, long Ticks,
-        long FxBytes, long FxInstances, long FxTicks, long Jit, long JitTicks, long JitAll, long WrapGodot, long WrapOther, int AtlasMainReads, int AtlasMainUnnamed, long AtlasMainBytes, int CacheParses)
+        long FxBytes, long FxInstances, long FxTicks, long Jit, long JitTicks, long JitAll, long WrapGodot, long WrapOther, int AtlasMainReads, int AtlasMainUnnamed, long AtlasMainBytes, int CacheParses, int TextureDecodes)
     {
         public static GateMark Now() => new(GC.GetAllocatedBytesForCurrentThread(), GC.GetTotalAllocatedBytes(true),
             GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2),
@@ -89,7 +89,7 @@ public partial class HudScene
             System.Diagnostics.Stopwatch.GetTimestamp(), EffectInstance.CountBytes, EffectInstance.CountInstances, EffectInstance.CountTicks,
             System.Runtime.JitInfo.GetCompiledMethodCount(true), System.Runtime.JitInfo.GetCompilationTime(true).Ticks,
             System.Runtime.JitInfo.GetCompiledMethodCount(false), GateWrap(0), GateWrap(1), UiAssets.AtlasMainReads, UiAssets.AtlasMainUnnamed, UiAssets.AtlasMainBytes,
-            Ms2.Formats.Cache.CacheStore.FirstUseBuilds);
+            Ms2.Formats.Cache.CacheStore.FirstUseBuilds, ModelBuilder.MainDecodes);
 
         public static double Ms(long from, long to) => (to - from) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
     }
@@ -97,6 +97,14 @@ public partial class HudScene
     /// <summary>The names of the tables parsed on first use since a mark (<see cref="Ms2.Formats.Cache.CacheStore.FirstUsePieces"/>), "" for none.</summary>
     static string FirstUseNames(GateMark from) =>
         Ms2.Formats.Cache.CacheStore.FirstUsePieces(from.CacheParses) is { Length: > 0 } p ? ": " + string.Join(", ", p) : "";
+
+    /// <summary>Names the last file the main thread read itself in a window, for a row that fails on it.</summary>
+    static void GateMainReads(string window, GateMark from, GateMark to)
+    {
+        int atlases = to.AtlasMainReads - from.AtlasMainReads, textures = to.TextureDecodes - from.TextureDecodes;
+        if (atlases > 0) GD.Print($"perf gate: {window}: the main thread read {atlases} atlases itself, the last {UiAssets.AtlasMainLast}");
+        if (textures > 0) GD.Print($"perf gate: {window}: the main thread decoded {textures} textures itself, the last {ModelBuilder.MainDecodedLast}");
+    }
 
     static JsonObject GateDelta(GateMark a, GateMark b) => new()
     {
@@ -108,6 +116,8 @@ public partial class HudScene
         ["atlas_main_bytes"] = b.AtlasMainBytes - a.AtlasMainBytes,
         // the files made on first use, on any thread: the setup step makes them all, so the gate allows none
         ["cache_parses"] = b.CacheParses - a.CacheParses,
+        // the models' and effects' textures the main thread read and decoded itself: no worker had made their pixels ready
+        ["texture_main_decodes"] = b.TextureDecodes - a.TextureDecodes,
         ["total_bytes"] = b.Total - a.Total,
         ["gc0"] = b.Gc0 - a.Gc0, ["gc1"] = b.Gc1 - a.Gc1, ["gc2"] = b.Gc2 - a.Gc2,
         ["objects"] = (long)(b.Objects - a.Objects),
@@ -266,6 +276,7 @@ public partial class HudScene
                 var end = GateMark.Now();
                 var o = GateDelta(gateOpen, end);
                 GateDumpOpened(o, d);
+                GateMainReads(d, gateOpen, end);
                 if (FirstUseNames(gateOpen) is { Length: > 0 } parsed) GD.Print($"perf gate: {d}: tables parsed on first use{parsed}");
                 // the engine objects the open left alive: counted after a collection, so the wrappers a collection in
                 // the window happened to finalize (or not) do not move the count
@@ -511,6 +522,7 @@ public partial class HudScene
         o["objects"] = (long)(Performance.GetMonitor(Performance.Monitor.ObjectCount) - gateIdle.Objects);
         o["nodes"] = (long)(Performance.GetMonitor(Performance.Monitor.ObjectNodeCount) - gateIdle.Nodes);
         GateDumpEnd(o, gateIdleName, dumpTo);
+        GateMainReads(gateIdleName, gateIdle, m);
         o["frames"] = GateIdle;
         long fxInst = m.FxInstances - gateIdle.FxInstances;
         o["fx_effect_frames"] = fxInst;

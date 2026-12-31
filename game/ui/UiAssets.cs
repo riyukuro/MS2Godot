@@ -768,7 +768,7 @@ public sealed class UiAssets
                 var entry = ahead?.Entry ?? Packs.FindByFileName("Resource/Gfx", file);
                 bool self = ahead == null && entry != null;
                 long before = self ? GC.GetAllocatedBytesForCurrentThread() : 0;
-                if (self) { AtlasMainReads++; if (!named) { AtlasMainUnnamed++; AtlasMainUnnamedLast = file; } }
+                if (self) { AtlasMainReads++; AtlasMainLast = file; if (!named) { AtlasMainUnnamed++; AtlasMainUnnamedLast = file; } }
                 // the texture holds its own copy: the image's pixels are let go now, not at a later collection
                 if (entry != null && AtlasCache.Load(Packs, entry, ahead, waited) is { } img)
                     using (img) { bytes = img.GetDataSize(); tex = ImageTexture.CreateFromImage(img); }
@@ -954,8 +954,8 @@ public sealed class UiAssets
     internal static long AtlasMainBytes;
     /// <summary>The atlases a frame waited for, because a reader was not done with them (the checks).</summary>
     internal static int AtlasWaits;
-    /// <summary>The last of <see cref="AtlasMainUnnamed"/>, for the check's message.</summary>
-    public static string AtlasMainUnnamedLast = "";
+    /// <summary>The last of <see cref="AtlasMainReads"/> and of <see cref="AtlasMainUnnamed"/>, for the checks' messages.</summary>
+    public static string AtlasMainLast = "", AtlasMainUnnamedLast = "";
 
     /// <summary>The atlases named to read ahead, the ones of them read and no frame took (let go, their read wasted), and the
     /// most read at once: the read-ahead check counts them.</summary>

@@ -197,6 +197,8 @@ public class PerfGateToolTests
     [TestCase("field.session.nodes", 3865, 5)]                // a node more for each of a few monsters; 3 % were 116
     [TestCase("open.quest.repeat.nodes", 8, 5)]               // the search field's five
     [TestCase("open.shop.session.atlas_main_unnamed", 0, 1)]  // an atlas nobody named to read ahead
+    [TestCase("move.session.texture_main_decodes", 0, 1)]     // a texture read on the main thread while running
+    [TestCase("hover.session.texture_main_decodes", 17, 1)]
     public void ACountThatNeverMovesHasALowLimit(string row, double count, double more)
     {
         var (exit, said) = Tool("baseline", At("base.json"), GateRun("r1.json", row, count), GateRun("r2.json", row, count));
@@ -265,5 +267,31 @@ public class PerfGateToolTests
             Assert.That(exit, Is.EqualTo(2), said);
             Assert.That(said, Does.Contain(why));
         }
+    }
+
+    // a session as the game writes it, with one idle kind of window four times and no open
+    string Session(string name, params (string Key, int Value)[] counts)
+    {
+        var window = new JsonObject { ["frames"] = 300, ["fx_effect_frames"] = 0 };
+        foreach (var k in new[] { "main_bytes", "total_bytes", "wrappers", "finalized_godot", "finalized_other", "fx_bytes", "gc0", "gc1", "gc2",
+            "objects", "nodes", "jit_methods", "jit_all_methods", "jit_ms", "frame_ms_median", "frame_ms_worst", "fx_us_per_effect" }) window[k] = 0;
+        foreach (var (k, v) in counts) window[k] = v;
+        var s = new JsonObject { ["case"] = "session", ["inputs"] = new JsonObject { ["a"] = "b" }, ["field"] = new JsonObject(), ["opens"] = new JsonArray() };
+        foreach (var k in new[] { "idle", "idle_3_open", "idle_live", "move" }) s[k] = window.DeepClone();
+        File.WriteAllText(At(name), s.ToJsonString());
+        return At(name);
+    }
+
+    [Test]
+    public void ARunningWindowsReadsOnTheMainThreadHaveTheirRows()
+    {
+        var (exit, said) = Tool("summarize", At("run.json"), Session("s.json", ("atlas_main_reads", 1), ("atlas_main_unnamed", 0), ("texture_main_decodes", 2), ("cache_parses", 1)));
+        Assert.That(exit, Is.Zero, said);
+        var rows = JsonNode.Parse(File.ReadAllText(At("run.json")))["metrics"];
+        Assert.That(new[] { "atlas_main_reads", "atlas_main_unnamed", "texture_main_decodes", "cache_parses" }.Select(k => (int?)rows["move.session." + k]?[0]),
+            Is.EqualTo(new int?[] { 1, 0, 2, 1 }));
+        // a session recorded before the count has none of them, and no error
+        Assert.That(Tool("summarize", At("old.json"), Session("o.json")).Exit, Is.Zero);
+        Assert.That(JsonNode.Parse(File.ReadAllText(At("old.json")))["metrics"]["move.session.cache_parses"], Is.Null);
     }
 }
