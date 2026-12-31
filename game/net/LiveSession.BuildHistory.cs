@@ -21,6 +21,14 @@ public partial class LiveSession
         Changed = () => BuildStepsChanged?.Invoke(),
     };
 
+    /// <summary>The character or the session ends: the list goes, with a request still on its way and the piece it held.</summary>
+    void DropBuildSteps()
+    {
+        var old = buildHistory;
+        buildHistory = null;
+        old?.Reset();
+    }
+
     /// <summary>Raised when the undo or redo button would change.</summary>
     public event Action BuildStepsChanged;
 

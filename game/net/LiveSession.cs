@@ -3620,7 +3620,7 @@ public partial class LiveSession : Node
         ReleasePc.Clear();      // and a new ReleasePCAction with m_n18 0 (actionkeyobject.cpp:2383)
         EndOwnStateRecords();
         DropTreeWatering();     // the watering facts are the field's
-        buildHistory?.Reset();
+        DropBuildSteps();
         CubeNotices.DropOwnPc();   // a new MyPC starts with m_n15e4 0 (mypc.cpp:879)
         if (player != null && IsInstanceValid(player))
         {
