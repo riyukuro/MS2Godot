@@ -144,7 +144,7 @@ public sealed class ServerWindow : PlacedWindow
     public static PlaceHit HitOf(ServerSpot spot, int row, int piece) => new((int) spot, row * Pieces + piece);
 
     // a press is for the button it began on, also when a change of the server put another one at its place
-    static long ThingOf(string part, string row, string what) => HashCode.Combine(part, row, what) | 1L << 40;
+    static long ThingOf(string part, string row, string what) => (uint) HashCode.Combine(part, row, what) | 1L << 40;
 
     static ServerSpot SpotOf(ServerPieceKind kind) => kind switch
     {
