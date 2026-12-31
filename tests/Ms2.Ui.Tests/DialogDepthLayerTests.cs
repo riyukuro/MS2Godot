@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Pack;
+using Ms2.Ui.Extended;
 using Ms2.Ui.Hud;
 using NUnit.Framework;
 
@@ -141,8 +142,9 @@ public class DialogDepthLayerTests
         [typeof(SmartRecommendBillingDialogController)] = 0x1a, // uismartrecommendbillingdialog.cpp:104
     };
 
-    /// <summary>The movie's ItemGetOptionDialog constructor calls setTopMostEnable(false): a click on it sends nothing.</summary>
-    static readonly HashSet<Type> TopMostOff = new() { typeof(ItemGetOptionDialogController) };
+    /// <summary>The movie's ItemGetOptionDialog constructor calls setTopMostEnable(false): a click on it sends nothing. The breakdown of the
+    /// damage meters names that movie too, for its symbols alone: it is drawn by its own window only, which sends it.</summary>
+    static readonly HashSet<Type> TopMostOff = new() { typeof(ItemGetOptionDialogController), typeof(DamageCountDialogController) };
 
     /// <summary>
     /// The movie's BirthdayCardDialog.configUI overrides Window.configUI without calling base.configUI(), so the window never

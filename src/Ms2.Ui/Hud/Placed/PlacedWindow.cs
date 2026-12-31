@@ -204,6 +204,7 @@ public abstract class PlacedWindow : IDrawnWindow
 
     void SetHover(PlaceHit to)
     {
+        to = Lights.Of(to, pressed, default);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -229,14 +230,16 @@ public abstract class PlacedWindow : IDrawnWindow
 
     public virtual string PressSound(double x, double y) => HitTest(x, y) is var h && Enabled(h) ? Sounds[h.Part] : null;
 
+    public LitParts Lights { get; set; }
+
     public void MouseMove(double x, double y)
     {
         var (byX, byY) = (x - mouseX, y - mouseY);
         (mouseX, mouseY, lit) = (x, y, default);
         if (pressed.Any && (byX != 0 || byY != 0)) Dragged(pressed, byX, byY);
-        if (figureButton >= 0) { FigureDragged(figureButton, x - figureX, y - figureY); return; }
+        if (figureButton >= 0) FigureDragged(figureButton, x - figureX, y - figureY);
         if (pressed.Part > WindowPart.Track && (Math.Abs(x - pressX) >= DragStart || Math.Abs(y - pressY) >= DragStart) && PulledAway(pressed)) { var from = pressed; SetPressed(default); Freed(from); return; }
-        if (held is { Dragging: true } f) { f.Drag(x - FieldStart(pressed.Part)); return; }
+        if (held is { Dragging: true } f) f.Drag(x - FieldStart(pressed.Part));       // the rest lights up under it all the same
         if (pressed.Part == WindowPart.Thumb) Lists[pressed.Index].Bar.Drag(y);
         SetHover(HitTest(x, y));
     }

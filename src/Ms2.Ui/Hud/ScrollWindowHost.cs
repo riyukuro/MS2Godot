@@ -17,7 +17,7 @@ public sealed partial class ScrollWindowHost : NativeWindowHost
         this.controller = controller;
         Window = window;
         Window.Opening = Build;
-        Window.Grown = () => Fit(Sizes.Height);
+        Window.Grown = was => FitMiddle(window.Plan.Height + was, Sizes.Height);
         Window.StageHigh = () => Player.StageH;
         Wire(window, controller);
         Window.SlotMembers = controller.SlotMembers;
@@ -58,6 +58,8 @@ public sealed partial class ScrollWindowHost : NativeWindowHost
     protected override (double Width, double Height, double BarWidth, double BarHeight) Sizes =>
         (Window.Plan.Width, Window.Plan.Height + Window.Taller, Window.Plan.Width, ScrollPlan.BarHeight);
     protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == ItemScrollPart.Bar;
+    protected override uint CursorAt(double x, double y) =>
+        Window.CanCount && Window.HitTest(x, y).Part == ItemScrollPart.Count ? CursorDelegate.Text : base.CursorAt(x, y);
 
     protected override string SlotAt(double x, double y) => Window.BindingOf(Window.HitTest(x, y));
     protected override long ItemIn(string binding) => controller.ItemAt(binding);

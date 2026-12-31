@@ -59,6 +59,8 @@ public sealed partial class BlackMarketWindowHost : NativeWindowHost
         (BlackMarketWindow.Width, BlackMarketWindow.Height, BlackMarketWindow.Width, BlackMarketWindow.BarHeight);
 
     protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == MarketSpot.DragBar;
+    protected override uint CursorAt(double x, double y) =>
+        Window.HitTest(x, y) is { Part: MarketSpot.Field } h && Window.Enabled(h) ? CursorDelegate.Text : base.CursorAt(x, y);
 
     /// <summary>What costs something is pressed only when it is hit itself.</summary>
     protected override WindowLook? Finds(double x, double y)

@@ -166,7 +166,7 @@ KeyboardGuideDialog	KeyboardGuideWindowHost	kept
 KillCount	NativeKillCount	fixed
 LapenshardShieldBar	NativeShieldBar	fixed
 LapenshardSystem	LapenshardWindowHost	bar
-LearningQuest	LearningQuestWindowHost	forgets
+LearningQuest	LearningQuestWindowHost	kept
 LevelUpGuide	LevelUpGuideWindowHost	bar
 LevelUpPackage	LevelUpPackageWindowHost	bar
 LevelUpPackageWidget	NativeEventWidget	part
@@ -238,7 +238,7 @@ PvPTeamScoreDialog	movie	fixed
 QuestDialog	QuestWindowHost	bar
 QuestGuide	NativeQuestGuide	part
 QuestNavigation	movie	fixed
-QuestPostBoxDialog	QuestPostHost	forgets
+QuestPostBoxDialog	QuestPostHost	kept
 QuizDialog	movie	fixed
 QuizHostDialog	movie	forgets
 QuizOxCreateDialog	movie	forgets
@@ -322,6 +322,7 @@ VisitorsBookDialog	movie	bar
 WatchAGameDialog	movie	forgets
 WebBrowserDialog	movie	bar
 WantedBoardDialog	WantedBoardWindowHost	bar
+DamageCountDialog	DamageCountWindowHost	bar
 WebBrowserPopup	movie	bar
 WeddingAffinityDialog	movie	bar
 WeddingBillboardDialog	movie	forgets

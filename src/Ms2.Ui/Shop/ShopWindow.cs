@@ -568,6 +568,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
     }
     void SetHover(ShopHit to)
     {
+        to = Lights.Of(to, pressed, default);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -622,12 +623,14 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
         _ => true,
     };
 
+    public LitParts Lights { get; set; }
+
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
         padLit = ShopHit.None;
         if (grip?.Move(x, y) == true) return;
-        if (Scroll.Dragging) { Scroll.Drag(y); return; }
+        if (Scroll.Dragging) Scroll.Drag(y);       // the rest lights up under it all the same
         SetHover(HitTest(x, y));
     }
     public void MouseGone()

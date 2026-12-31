@@ -261,6 +261,7 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
 
     void SetHover(MailHit to)
     {
+        to = Lights.Of(to, pressed, MailHit.None);
         HoverLinkOf(to);
         if (to == hover) return;
         var from = hover;
@@ -277,6 +278,8 @@ public sealed partial class MailWindow : MailWindowState, IDrawnWindow
         Mark(PartDirty(pressed) | PartDirty(to));
         pressed = to;
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

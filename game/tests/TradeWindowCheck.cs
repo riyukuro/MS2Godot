@@ -120,6 +120,8 @@ public partial class TradeWindowDriver : Node
             for (int i = 0; i < 600 && hud == null; i++) { await Frames(1); hud = GetTree().CurrentScene as HudScene; }
             await Seconds(3);
             Settings.TextSize = int.Parse(TradeWindowCheck.Arg("--text") ?? "100");
+            CharacterFolder.Shot = new CharacterFolder(1, 2);       // as in play: the window that takes the open one's place reads its place there
+            CharacterFolder.Shot.Delete("TradeDialogEx.xml");
             await CheckAll();
         }
         catch (Exception e) { Check(false, e.ToString()); }

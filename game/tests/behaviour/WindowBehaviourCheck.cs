@@ -113,6 +113,23 @@ public partial class WindowBehaviourDriver : Node
         ["cube_bill"] = () => new CubeBillBehaviour(),
         ["palette"] = () => new PaletteBehaviour(),
         ["wanted_board"] = () => new WantedBoardBehaviour(),
+        ["held_break"] = () => new HeldBreakBehaviour(),
+        ["held_merge"] = () => new HeldMergeBehaviour(),
+        ["held_remake"] = () => new HeldRemakeBehaviour(),
+        ["held_limit_break"] = () => new HeldLimitBreakBehaviour(),
+        ["held_transfer"] = () => new HeldTransferBehaviour(),
+        ["held_lapenshard"] = () => new HeldLapenshardBehaviour(),
+        ["held_socket"] = () => new HeldSocketBehaviour(),
+        ["held_store"] = () => new HeldStoreBehaviour(),
+        ["held_reward"] = () => new HeldRewardBehaviour(),
+        ["held_black_market"] = () => new HeldBlackMarketBehaviour(),
+        ["held_guild"] = () => new HeldGuildBehaviour(),
+        ["held_guild_house"] = () => new HeldGuildHouseBehaviour(),
+        ["held_party_search"] = () => new HeldPartySearchBehaviour(),
+        ["held_party_register"] = () => new HeldPartyRegisterBehaviour(),
+        ["held_mail_send"] = () => new HeldMailSendBehaviour(),
+        ["held_quest_post"] = () => new HeldQuestPostBehaviour(),
+        ["held_system_menu"] = () => new HeldSystemMenuBehaviour(),
     };
 
     /// <summary>What was seen after one step.</summary>
@@ -141,7 +158,14 @@ public partial class WindowBehaviourDriver : Node
         public string Mark => (Held ? "held " : "") + Step.Split(' ')[0] + "|" + Kind + "|" + Regex.Replace(Subject, @"\d+", "#");
     }
 
-    sealed record Wanted(Regex Kind, Regex Subject, Regex Step, string Reason);
+    sealed record Wanted(Regex Kind, Regex Subject, Regex Step, string Reason)
+    {
+        /// <summary>How far the two may be apart; a greater difference is a new one.</summary>
+        public int Most { get; init; } = int.MaxValue;
+
+        public bool Holds(Difference d) => Kind.IsMatch(d.Kind) && (Subject.IsMatch(d.Subject) || d.Call is { } call && Subject.IsMatch(call)) && Step.IsMatch(d.Step)
+            && (Most == int.MaxValue || Regex.Match(d.Words, @"\((\d+)") is not { Success: true } m || int.Parse(m.Groups[1].ValueSpan) <= Most);
+    }
 
     BehaviourWindow window;
     readonly CallRecorder recorder = new();
@@ -298,7 +322,7 @@ public partial class WindowBehaviourDriver : Node
         var all = new List<Difference>();
         for (int i = 0; i < movie.Count && i < native.Count; i++)
             foreach (var d in Differences(i, movie[i], native[i]))
-                if (wanted.FirstOrDefault(w => w.Kind.IsMatch(d.Kind) && (w.Subject.IsMatch(d.Subject) || d.Call is { } call && w.Subject.IsMatch(call)) && w.Step.IsMatch(d.Step)) is { } w)
+                if (wanted.FirstOrDefault(w => w.Holds(d)) is { } w)
                     wantedSeen[w.Reason] = wantedSeen.GetValueOrDefault(w.Reason) + 1;
                 else all.Add(d);
         return (movie, native, all);
@@ -560,8 +584,11 @@ public partial class WindowBehaviourDriver : Node
             foreach (var x in more) yield return D(kind, x.Split('(')[0], $"only the native window asks {kind} {x}{Times(x)}") with { Call = x + Times(x) };
             if (less.Count + more.Count == 0) yield return D(kind, "order", $"{kind}s in another order: {string.Join(" ", a)}, native {string.Join(" ", b)}") with { Call = $"order {string.Join(" ", a)}, native {string.Join(" ", b)}" };
         }
-        foreach (var x in movie.Tooltips.Where(x => !native.Tooltips.Any(y => SameTip(x, y)))) yield return D("tooltip", "movie", "only the movie shows the tooltip " + x);
-        foreach (var x in native.Tooltips.Where(x => !movie.Tooltips.Any(y => SameTip(y, x)))) yield return D("tooltip", "native", "only the native window shows the tooltip " + x);
+        if (window.TipsOnTheWay)
+        {
+            foreach (var x in movie.Tooltips.Where(x => !native.Tooltips.Any(y => SameTip(x, y)))) yield return D("tooltip", "movie", "only the movie shows the tooltip " + x);
+            foreach (var x in native.Tooltips.Where(x => !movie.Tooltips.Any(y => SameTip(y, x)))) yield return D("tooltip", "native", "only the native window shows the tooltip " + x);
+        }
         foreach (var (name, value) in movie.State)
         {
             string other = native.State.Where(s => s.Name == name).Select(s => s.Value).FirstOrDefault();
@@ -609,7 +636,7 @@ public partial class WindowBehaviourDriver : Node
         }
         // what never stands still (a slow light) has no end to compare
         bool endless = Math.Min(movie.Took, native.Took) >= Longest;
-        if (!endless && movie.Settled > 0 && native.Settled > 0 && Math.Abs(movie.Settled - native.Settled) > TimeApart)
+        if (window.Timed && !endless && movie.Settled > 0 && native.Settled > 0 && Math.Abs(movie.Settled - native.Settled) > TimeApart)
             yield return D("time", "window", $"stands still after {movie.Settled} ms in the movie ({movie.Last}), after {native.Settled} ms in the native window ({native.Last})");
     }
 
@@ -669,7 +696,8 @@ public partial class WindowBehaviourDriver : Node
     }
 
     /// <summary>tests/behaviour/wanted.tsv: window, kind, subject, step (patterns) and the reason. "bag@KR" is the bag with
-    /// data of that locale only, "bag@text150" the bag with the text at 150 percent, "bag@1280x720" the bag at that --size.</summary>
+    /// data of that locale only, "bag@text150" the bag with the text at 150 percent, "bag@1280x720" the bag at that --size. "body&lt;=60" is the body as long as the
+    /// two are no further apart than the report's 60.</summary>
     void ReadWanted(string name)
     {
         string text = name + "@text" + WindowBehaviourCheck.Arg("--text", "100"), size = name + "@" + WindowBehaviourCheck.Arg("--size", "1920x1080"), here = name + "@" + Ms2.Ui.LobbyFeatures.LocaleOf(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir));
@@ -678,7 +706,8 @@ public partial class WindowBehaviourDriver : Node
         {
             if (line.StartsWith('#') || line.Split('\t') is not [var of, var kind, var subject, var step, var reason] || of != name && of != "*" && of != here && of != text && of != size) continue;
             static Regex Whole(string p) => new("^(?:" + p + ")$", RegexOptions.Singleline);
-            wanted.Add(new Wanted(Whole(kind), Whole(subject), Whole(step), reason.Trim()));
+            var most = Regex.Match(subject, @"^(.*)<=(\d+)$");
+            wanted.Add(new Wanted(Whole(kind), Whole(most.Success ? most.Groups[1].Value : subject), Whole(step), reason.Trim()) { Most = most.Success ? int.Parse(most.Groups[2].ValueSpan) : int.MaxValue });
         }
     }
 

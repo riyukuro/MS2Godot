@@ -112,7 +112,8 @@ public abstract class ScrollDialogController : UiController
     protected override bool AlignEntity(double stageW, double stageH)
     {
         if (Native == null || CoversStage) return base.AlignEntity(stageW, stageH);
-        SetPositionInt((int)(stageW - Plan.Width) / 2, (int)(stageH - Plan.Height) / 2);
+        double taller = Native is ScrollWindow w ? w.Taller : 0;
+        SetPositionInt((int)(stageW - Plan.Width) / 2, (int)(stageH - Plan.Height - taller) / 2);
         return true;
     }
 

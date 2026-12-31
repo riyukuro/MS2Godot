@@ -458,6 +458,7 @@ public sealed class GameMenuWindow : IDrawnWindow
 
     void SetHover(GameMenuPart part, GameMenuEntry entry)
     {
+        if (Lights == LitParts.None) (part, entry) = (GameMenuPart.None, null);   // a press lights its own part only, by the mouse too
         if (part == HoverPart && entry == HoverEntry) return;
         (HoverPart, HoverEntry) = (part, entry);
         if (entry?.Parent != null) FirstLit = false;
@@ -471,6 +472,8 @@ public sealed class GameMenuWindow : IDrawnWindow
         (pressPart, pressEntry) = (GameMenuPart.None, null);
         MarkAll();
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

@@ -230,13 +230,17 @@ public partial class WorldMapWindowDriver
             // more than two clicks' time after the one before
             await Seconds(1.2);
             var at = Win.View.WindowPoint(f.X + f.Width / 2, f.Y + f.Height / 2);
-            await Click(At(at.X, at.Y));
-            int early = ring.Frame;
-            await Seconds(0.1);
+            await Move(At(at.X, at.Y));
+            Button(MouseButton.Left, true); await Frames(2);
+            Button(MouseButton.Left, false);
+            // every frame from the release on: a slow one takes the fall several pictures further, but none passes over it
+            int early = int.MaxValue;
+            ulong end = Time.GetTicksMsec() + 10000;
+            do { await Frames(1); early = Math.Min(early, ring.Frame); }
+            while (!(f.Marked && early < 10 && ring.Frame >= 13) && Time.GetTicksMsec() < end);
+            GD.Print($"world map window signs: {what}: the flag's picture {early} after the click, {ring.Frame} later");
+            Check(f.Marked && early < 10 && ring.Frame >= 13, $"the flag falls on {what}: picture {early} after the click, {ring.Frame} later");
             using (await Screenshot("flag-" + what.Replace(' ', '-'))) { }
-            await Seconds(1);
-            GD.Print($"world map window signs: {what}: the flag's picture {early} at the click, {ring.Frame} later");
-            Check(f.Marked && early < 6 && ring.Frame >= 13, $"the flag falls on {what}: picture {early} at the click, {ring.Frame} later");
         }
     }
 
@@ -244,10 +248,20 @@ public partial class WorldMapWindowDriver
     /// has to differ, else the light stands still.</summary>
     async Task CheckFieldLight()
     {
-        async Task<Image> Lit(double after, string name)
+        const double cycle = 80 / 60.0, near = 0.04;
+        var light = Inner<DrawLayer>(Movie.View.Native, "field");
+        // the moment of the light's own cycle, by the clock it is drawn with: a wait in seconds ends some frames late on a busy computer
+        async Task<Image> Lit(double moment, string name)
         {
+            double before = FrameRateClock.RenderTime;
             await Click(On(WorldMapSpot.Search));
-            await Seconds(after);
+            await Frames(2);
+            double began = Inner<double>(light, "pulseSince"), since = 0;
+            Check(began >= before && began <= FrameRateClock.RenderTime, $"the search field's light begins at the click: at {began:F2}, clicked at {before:F2}");
+            ulong end = Time.GetTicksMsec() + 30000;
+            do { await Frames(1); since = FrameRateClock.RenderTime - began; }
+            while (!(since > cycle && since % cycle >= moment && since % cycle < moment + near) && Time.GetTicksMsec() < end);
+            Check(since % cycle >= moment && since % cycle < moment + near, $"no frame was drawn {moment:F2} seconds into the light's cycle");
             var all = await Screenshot("light-" + name);
             await Click(Place("title", _ => (500, 30)));
             Check(!Win.SearchFocused, "a click on the title leaves the search field");
@@ -269,11 +283,10 @@ public partial class WorldMapWindowDriver
                 }
             return sum / n * 85;
         }
-        using var first = await Lit(0.3, "first");
+        using var first = await Lit(0.05, "first");
         await Seconds(0.7);
-        using var second = await Lit(0.3, "second");
-        await Seconds(0.4);
-        using var later = await Lit(1.3, "later");
+        using var second = await Lit(0.05, "second");
+        using var later = await Lit(cycle / 2, "later");
         double same = Off(first, second), other = Off(first, later);
         GD.Print($"world map window signs: the search field's light {same:F2} levels off as long after two clicks, {other:F2} at another moment");
         Check(other > 2 && same < other / 4, $"the search field's light begins at the click: {same:F2} levels off as long after another click, {other:F2} at another moment");

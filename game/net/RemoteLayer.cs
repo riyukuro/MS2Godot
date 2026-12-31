@@ -1780,7 +1780,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
             foreach (var fx in StateEffects.Effects(type, r.Gender, emotion))
             {
                 int h = SpawnKeptEffect(fx, visual, Ms2.Audio.SoundMusicEffectState.CasterOtherPc);
-                if (LiveSession.LiveCheck) GD.Print($"live: other player {r.Name} state {type:x} effect {fx} -> {(h != 0 ? h.ToString() : "none")}");
+                if (LiveSession.LiveCheck) GD.Print($"live: other player object {r.ObjectId} state {type:x} effect {fx} -> {(h != 0 ? h.ToString() : "none")}");
                 if (h != 0) ids.Add(h);
             }
         };
@@ -1797,7 +1797,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         pc.States.GlideEffect = fx =>
         {
             int glideFx = SpawnKeptEffect(fx, visual, Ms2.Audio.SoundMusicEffectState.CasterSystem, late: true);
-            if (LiveSession.LiveCheck) GD.Print($"live: other player {r.Name} glide effect {fx} -> {(glideFx != 0 ? glideFx.ToString() : "none")}");
+            if (LiveSession.LiveCheck) GD.Print($"live: other player object {r.ObjectId} glide effect {fx} -> {(glideFx != 0 ? glideFx.ToString() : "none")}");
             return glideFx;
         };
         pc.States.GroundDistance = pc.GroundDistanceWithin;
@@ -1809,7 +1809,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         var faceFx = new Ms2.Ui.FieldScopedEffects(file =>
         {
             int h = SpawnKeptEffect(file, visual, Ms2.Audio.SoundMusicEffectState.CasterOtherPc);
-            if (LiveSession.LiveCheck) GD.Print($"live: other player {r.Name} face {pc.FaceEmotion?.Current} effect {file} -> {(h != 0 ? h.ToString() : "none")}");
+            if (LiveSession.LiveCheck) GD.Print($"live: other player object {r.ObjectId} face {pc.FaceEmotion?.Current} effect {file} -> {(h != 0 ? h.ToString() : "none")}");
             return h;
         }, StopKeptEffect, () => KeptEffectScope);
         pc.FaceEffects = faceFx.Host;
@@ -1822,7 +1822,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         {
             FeedHud(r);   // the parts' state 0x3f test (GetCurStateId, uihudentity.cpp:193)
             if (LiveSession.LiveCheck && s is RemotePcStates.StateEmotion or RemotePcStates.StateEmotionIdle)
-                GD.Print($"live: other player {r.Name} emotion state {s:x} sub {pc.States.Sub:x}");
+                GD.Print($"live: other player object {r.ObjectId} emotion state {s:x} sub {pc.States.Sub:x}");
         };
         pc.States.DeadLeft = pc.LeaveDead;
         pc.States.BannerChanged = type => banners?.Set(r.ObjectId, type);
@@ -2122,7 +2122,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
                 finally { if (parts) SpawnCost.On = false; }
                 double took = System.Diagnostics.Stopwatch.GetElapsedTime(dressAt).TotalMilliseconds;
                 ArrivalTime.Add(dressAt); dressed++; steps++;
-                if (LiveSession.LiveCheck) GD.Print($"live: other player '{add.User.User.Name}' object {add.User.ObjectId} shown at {add.User.Position}, dressed in {took:0.0} ms" +
+                if (LiveSession.LiveCheck) GD.Print($"live: other player object {add.User.ObjectId} shown at {add.User.Position}, dressed in {took:0.0} ms" +
                     $" ({(parts ? SpawnCost.Longest() : "")}; collector {(GC.GetTotalPauseDuration() - paused).TotalMilliseconds:0.0} ms)" +
                     $" (main thread reads so far: {EquipApplier.TableMainReads} item tables, {EquipApplier.ItemDataMainReads} item data, {EquipApplier.GearMainReads} gear models, {Mount.ModelsRead} mounts)");
                 break;
@@ -2154,7 +2154,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
                     PcRemoved?.Invoke(gone.ObjectId);
                     PcDestroyed?.Invoke(gone.Name ?? "");
                     SpawnCost.Leave();
-                    if (LiveSession.LiveCheck) GD.Print($"live: other player {gone.Name} (object {rem.ObjectId}) left");
+                    if (LiveSession.LiveCheck) GD.Print($"live: other player object {rem.ObjectId} left");
                 }
                 break;
             case UserMovedEvent mv:
@@ -2169,9 +2169,9 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
                 if (mv.Early) to.States.ReceiveEarly(rec); else to.States.Receive(rec);
                 if (pathTraceOn && LivePathTrace.On) LivePathTrace.Event(3, mv.ObjectId, new Vector3(rec.Time, rec.State, rec.Move == System.Numerics.Vector2.Zero ? 0 : 1), (float)pcPlayout.Delay);
                 if (rec.State == RemotePcStates.StateFallDamage && LiveSession.LiveCheck)
-                    GD.Print($"live: other player {r.Name} fall damage state at {mv.Position}");
+                    GD.Print($"live: other player object {mv.ObjectId} fall damage state at {mv.Position}");
                 if (++movedSeen <= 3 || movedSeen % 100 == 0) if (LiveSession.LiveCheck)
-                    GD.Print($"live: other player {r.Name} moved #{movedSeen} to {mv.Position} yaw {mv.YawDegrees}, state {to.States.Cur}, {to.States.Snaps} snap(s) (last {to.States.LastSnap:0}), {to.States.Smoothed} smoothed, playout {pcPlayout.Delay * 1000:0} ms");
+                    GD.Print($"live: other player object {mv.ObjectId} moved #{movedSeen} to {mv.Position} yaw {mv.YawDegrees}, state {to.States.Cur}, {to.States.Snaps} snap(s) (last {to.States.LastSnap:0}), {to.States.Smoothed} smoothed, playout {pcPlayout.Delay * 1000:0} ms");
                 break;
             case UserStatEvent st:
                 // OnStat (vfunc_74 -> FUN_141992230): an hp change shows the member's bar

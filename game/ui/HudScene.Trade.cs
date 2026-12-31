@@ -141,7 +141,7 @@ public partial class HudScene
         trade = c;
         var t = System.Diagnostics.Stopwatch.StartNew();
         tradeMovie = NewTradeView(c);
-        GD.Print($"trade: load={tradeMovie.Loaded} in {t.ElapsedMilliseconds} ms with {book.PartnerName}");
+        GD.Print($"trade: load={tradeMovie.Loaded} in {t.ElapsedMilliseconds} ms");
         uiRoot.AddChild(tradeMovie);
         ShowTradeBag();
     }

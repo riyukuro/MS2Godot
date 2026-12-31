@@ -5984,4 +5984,40 @@ It can be returned for 7 days while they have not taken it out.</value>
     <value>There are no music scores in your bag.</value>
     <comment>The same window, the page with the scores: stands in the list of the bag's music scores while there is none.</comment>
   </data>
+  <data name="$s_ms2godot_meter_breakdown" xml:space="preserve">
+    <value>Breakdown</value>
+    <comment>Damage meter of an extended server, the window beside it: the tab with one member's count by skill, buff and pet.</comment>
+  </data>
+  <data name="$s_ms2godot_meter_columns" xml:space="preserve">
+    <value>Columns</value>
+    <comment>The same window: the tab where the columns of the meter are chosen and put in order.</comment>
+  </data>
+  <data name="$s_ms2godot_meter_boss_only" xml:space="preserve">
+    <value>Boss only</value>
+    <comment>The same window: a check box, only what was done to the boss is counted.</comment>
+  </data>
+  <data name="$s_ms2godot_meter_colour" xml:space="preserve">
+    <value>Meter colour</value>
+    <comment>The same window: stands over the choice between a dark and a yellow meter.</comment>
+  </data>
+  <data name="$s_ms2godot_meter_dark" xml:space="preserve">
+    <value>Dark</value>
+    <comment>The same window: the dark meter.</comment>
+  </data>
+  <data name="$s_ms2godot_meter_yellow" xml:space="preserve">
+    <value>Yellow</value>
+    <comment>The same window: the yellow meter.</comment>
+  </data>
+  <data name="$s_ms2godot_meter_columns_most" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Up to {0} columns.</value>
+    <comment>The same window: how many columns can be chosen. {0} is the number.</comment>
+  </data>
+  <data name="$s_ms2godot_meter_per_second" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} per second</value>
+    <comment>The same window: the sum divided by the time of the fight. {0} is the number.</comment>
+  </data>
+  <data name="$s_ms2godot_meter_empty" xml:space="preserve">
+    <value>Nothing counted yet.</value>
+    <comment>The same window: stands in the place of the lines while nothing was counted for this member.</comment>
+  </data>
 </root>

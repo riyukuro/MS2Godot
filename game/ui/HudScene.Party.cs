@@ -439,7 +439,7 @@ public partial class HudScene
             {
                 // UIPopUpMenu::ReportUser (@0x141a85760, uipartydialog.cpp:3285-3368): cases 0 char, 1 chat, 2 poster, 7 pet
                 if (id == PopupMenuController.Report && popupMenu?.BuildReport() is { } rep) OpenReport(rep);
-                else GD.Print($"popup menu: item {id} ({popupMenuModel.Tables.PopupMenuName(id)}) for {t?.Name}: its handler is not ported");
+                else GD.Print($"popup menu: item {id} ({popupMenuModel.Tables.PopupMenuName(id)}): its handler is not ported");
             };
             if (popupLayer == null) AddChild(popupLayer = new CanvasLayer { Layer = UiCanvasOrder.Dialogs });
             // over the HUD's local player: SendRequestHome (Invite to My Home, FUN_1418fd580) sends only with GetLocalPlayer set

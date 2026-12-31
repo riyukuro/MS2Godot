@@ -249,10 +249,14 @@ public sealed partial class BlackMarketWindow : BlackMarketWindowState, IDrawnWi
     MarketHit hover = MarketHit.None, pressed = MarketHit.None;
     double mouseX, mouseY;
     bool barTaken;
+    bool strayed;       // the mouse was on another part since the button went down
     MarketField dragged = MarketField.None;
     public MarketHit Hover => hover;
     public MarketHit Pressed => pressed;
     public bool Pressing => pressed.Part != MarketSpot.None;
+    /// <summary>As in the movie only the held part itself has no tooltip, until the mouse has left it; a text field keeps its own.</summary>
+    public bool TooltipWaits => Pressing && !strayed && hover == pressed && !KeepsTooltip;
+    public bool KeepsTooltip => hover.Part == MarketSpot.Field;
     public bool Counting => Scroll.Repeating;
 
     static MarketDirty PartDirty(MarketHit h) => h.Part switch
@@ -267,9 +271,11 @@ public sealed partial class BlackMarketWindow : BlackMarketWindowState, IDrawnWi
 
     void SetHover(MarketHit to)
     {
+        to = Lights.Of(to, pressed, MarketHit.None);
         if (to == hover) return;
         var from = hover;
         hover = to;
+        if (from == pressed) strayed = true;
         Mark(PartDirty(from) | PartDirty(to));
         Hovered?.Invoke(from, to);
     }
@@ -278,16 +284,18 @@ public sealed partial class BlackMarketWindow : BlackMarketWindowState, IDrawnWi
     {
         if (to == pressed) return;
         Mark(PartDirty(pressed) | PartDirty(to));
-        pressed = to;
+        (pressed, strayed) = (to, false);
     }
 
     double FieldPlace(MarketField f, double x) => x - BoxOf(f).X - FieldX - TextInset;
 
+    public LitParts Lights { get; set; }
+
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
-        if (Scroll.Dragging) { Scroll.Drag(y); return; }
-        if (dragged != MarketField.None) { FieldDragged?.Invoke(dragged, FieldPlace(dragged, x)); return; }
+        if (Scroll.Dragging) Scroll.Drag(y);       // the rest lights up under it all the same
+        if (dragged != MarketField.None) FieldDragged?.Invoke(dragged, FieldPlace(dragged, x));
         SetHover(HitTest(x, y));
     }
 
@@ -471,8 +479,8 @@ public sealed partial class BlackMarketWindow : BlackMarketWindowState, IDrawnWi
         MarketSpot.Reset => "$s_tooltip_blackmarket_btn_option_reset",
         MarketSpot.Search => "$s_tooltip_blackmarket_btn_search",
         MarketSpot.Register when Page == 1 => "$s_tooltip_blackmarket_btn_register",
-        MarketSpot.PageBack => "$s_tooltip_prev_page",
-        MarketSpot.PageOn => "$s_tooltip_next_page",
+        MarketSpot.PageBack when Enabled(h) => "$s_tooltip_prev_page",
+        MarketSpot.PageOn when Enabled(h) => "$s_tooltip_next_page",
         MarketSpot.MeratInfo => "$s_mesoMarket_myMerat_tooltip",
         MarketSpot.Button => GoodsAt(h.Index) switch
         {
@@ -507,8 +515,12 @@ public sealed partial class BlackMarketWindow : BlackMarketWindowState, IDrawnWi
     public (double X, double Y, double Width, double Height, int Align) TooltipPlace(MarketHit h)
     {
         const int beside = 4, over = 5;
+        const double tabHigh = 41;      // a tab goes on under the page's edge
         switch (h.Part)
         {
+            case MarketSpot.TabSearch or MarketSpot.TabSell:
+                var tab = Box(h.Part);
+                return (tab.X, tab.Y, tab.Width, tabHigh, over);
             case MarketSpot.Button: return (ListX + ButtonX, ListY + h.Index * RowStep + ButtonY, ButtonWidth, ButtonHeight, over);
             case MarketSpot.Row: return (ListX + NameX, ListY + h.Index * RowStep + NameY, NameWidth, NameHeight, over);
             case MarketSpot.Field:

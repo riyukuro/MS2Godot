@@ -4453,4 +4453,31 @@
   <data name="$s_ms2godot_instrument_no_scores" xml:space="preserve">
     <value>カバンに楽譜がありません。</value>
   </data>
+  <data name="$s_ms2godot_meter_breakdown" xml:space="preserve">
+    <value>内訳</value>
+  </data>
+  <data name="$s_ms2godot_meter_columns" xml:space="preserve">
+    <value>列</value>
+  </data>
+  <data name="$s_ms2godot_meter_boss_only" xml:space="preserve">
+    <value>ボスのみ</value>
+  </data>
+  <data name="$s_ms2godot_meter_colour" xml:space="preserve">
+    <value>メーターの色</value>
+  </data>
+  <data name="$s_ms2godot_meter_dark" xml:space="preserve">
+    <value>ダーク</value>
+  </data>
+  <data name="$s_ms2godot_meter_yellow" xml:space="preserve">
+    <value>イエロー</value>
+  </data>
+  <data name="$s_ms2godot_meter_columns_most" xml:space="preserve">
+    <value>最大{0}列まで。</value>
+  </data>
+  <data name="$s_ms2godot_meter_per_second" xml:space="preserve">
+    <value>毎秒 {0}</value>
+  </data>
+  <data name="$s_ms2godot_meter_empty" xml:space="preserve">
+    <value>まだ記録がありません。</value>
+  </data>
 </root>

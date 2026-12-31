@@ -668,7 +668,7 @@ public sealed partial class BlackMarketCanvas : NativeWindowCanvas
         if (!open || !win.ListHasBar) { Hide(up); Hide(down); Hide(thumb); return; }
         Show(up, StateOf(new MarketHit(MarketSpot.ListUp), win.Enabled(new MarketHit(MarketSpot.ListUp))));
         Show(down, StateOf(new MarketHit(MarketSpot.ListDown), win.Enabled(new MarketHit(MarketSpot.ListDown))));
-        if (win.ListScrolls) Show(thumb, StateOf(new MarketHit(MarketSpot.ListThumb))); else Hide(thumb);
+        if (win.ListScrolls) Show(thumb, win.Scroll.Dragging ? "down" : StateOf(new MarketHit(MarketSpot.ListThumb))); else Hide(thumb);
     }
 
     void DrawChoice(Part p)

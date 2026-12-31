@@ -332,6 +332,7 @@ public sealed partial class EnchantWindow : EnchantWindowState, IDrawnWindow
 
     void SetHover(EnchantHit to)
     {
+        to = Lights.Of(to, pressed, default);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -346,6 +347,8 @@ public sealed partial class EnchantWindow : EnchantWindowState, IDrawnWindow
         if ((PartDirty(pressed) | PartDirty(to)) is not EnchantDirty.None and var what) Mark(what);
         (pressed, strayed) = (to, false);
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

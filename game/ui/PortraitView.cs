@@ -127,6 +127,7 @@ public sealed partial class PortraitView : Node
                 RenderTargetUpdateMode = SubViewport.UpdateMode.Once,   // then DrawAt60
             };
             AddChild(view);
+            RendererSettings.SetViewDisplayColours(view);
             AlphaSortGuard.Attach(view);
             copy = visual;
             view.AddChild(copy);

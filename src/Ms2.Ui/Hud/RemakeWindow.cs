@@ -96,7 +96,7 @@ public sealed partial class RemakeWindow : RemakeWindowState, IDrawnWindow
     public bool Dirty => dirty != RemakeDirty.None;
     public RemakeDirty TakeDirty() { var was = dirty; dirty = RemakeDirty.None; return was; }
     public void MarkAll() => Mark(RemakeDirty.All);
-    public void Wake() => Changed?.Invoke();
+    public override void Wake() => Changed?.Invoke();
 
     // ---- the lists and the slots
 
@@ -242,6 +242,7 @@ public sealed partial class RemakeWindow : RemakeWindowState, IDrawnWindow
 
     void SetHover(RemakeHit to)
     {
+        to = Lights.Of(to, pressed, default);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -262,10 +263,12 @@ public sealed partial class RemakeWindow : RemakeWindowState, IDrawnWindow
         if ((PartDirty(a.Part) | PartDirty(b.Part)) is not RemakeDirty.None and var what) Mark(what);
     }
 
+    public LitParts Lights { get; set; }
+
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
-        if (ItemScroll.Dragging) { ItemScroll.Drag(y); return; }
+        if (ItemScroll.Dragging) ItemScroll.Drag(y);       // the rest lights up under it all the same
         if (pressedItem != 0 && Math.Max(Math.Abs(x - pressX), Math.Abs(y - pressY)) >= BagWindow.DragDistance)
         {
             string binding = BindingOf(pressed);

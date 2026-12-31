@@ -15,7 +15,14 @@ public enum WorldMapDirty
 public enum MapLine { Title, Fishing, Heading, Row }
 
 /// <summary>A line of the list: its text, the frame label of a heading's sign, a row's field, and its button (its kind and what it is for).</summary>
-public sealed record MapRow(MapLine Line, string Text, string Sign = null, uint Field = 0, string Button = null, uint ButtonId = 0);
+public sealed record MapRow(MapLine Line, string Text, string Sign = null, uint Field = 0, string Button = null, uint ButtonId = 0)
+{
+    /// <summary>Whether the row's text carries markup (a boss's spawn time is a font tag): the movie's field is an html field, so it is drawn
+    /// through the markup reader, and its width is that of the text without the tags (localizedtexthelpers StripTags).</summary>
+    public bool HasMarkup => Text != null && Text.Contains('<');
+    /// <summary>The text as a plain line: what its width is measured by. A tooltip shows <see cref="Text"/>, which it reads with its tags.</summary>
+    public string Plain => HasMarkup ? Ms2.Formats.World.ReservedWords.StripTags(Text) : Text;
+}
 
 /// <summary>
 /// The world map without its movie: what it shows, and what the player's choices ask of the controller. The window for the mouse

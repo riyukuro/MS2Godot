@@ -103,8 +103,10 @@ public sealed partial class GuildWindowHost : NativeWindowHost
 
     void OnHover(GuildHit from, GuildHit to)
     {
-        if (!NextTooltip(from == to, 0) || TooltipOf(to) is not { } tip) return;
+        if (!NextTooltip(from == to, 0)) return;
         var (x, y, w, h) = Window.TooltipPlace(to);
+        if (GuildWindow.TooltipText(to) is { } text) TextTooltip(text, x, y, w, h, 5);
+        if (TooltipOf(to) is not { } tip) return;
         Tooltip(Host.ToAs(tip), x, y, w, h);
     }
 }

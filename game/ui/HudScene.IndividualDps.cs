@@ -72,6 +72,7 @@ public partial class HudScene
             MeterOn = IndividualMeterOn,
             ClearMeterOption = () => { if (GameOptions.Current.InterfaceOption is { } o) o.EnableIndividualDamageMeter = false; },
             RememberState = Settings.RememberUtilityPanels,
+            Elsewhere = SoloCount(),
         };
         var m = NewMeterView(c);
         c.Unloaded += () =>

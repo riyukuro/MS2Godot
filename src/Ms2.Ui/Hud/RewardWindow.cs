@@ -172,6 +172,7 @@ public abstract class RewardWindow : IDrawnWindow
 
     void SetHover(RewardHit to)
     {
+        to = Lights.Of(to, pressed, default);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -196,14 +197,16 @@ public abstract class RewardWindow : IDrawnWindow
 
     protected void PartsMoved()
     {
-        if (hover.Part != RewardPart.None && List is not { Dragging: true }) SetHover(HitTest(mouseX, mouseY));
+        if (hover.Part != RewardPart.None) SetHover(HitTest(mouseX, mouseY));
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
         if (Grip?.Move(x, y) == true) return;
-        if (List is { Dragging: true }) { List.Drag(y); return; }
+        if (List is { Dragging: true }) List.Drag(y);       // the rest lights up under it all the same
         SetHover(HitTest(x, y));
     }
 
