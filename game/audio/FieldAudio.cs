@@ -2627,7 +2627,11 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     EventWave EventSound(SoundClip clip, bool keep)
     {
         var key = (clip.Name, clip.Event?.FadeIn ?? 0, clip.Loops);
-        if (keep && decoded.TryGetValue(key, out var sound)) return sound;
+        if (keep && decoded.TryGetValue(key, out var sound))
+        {
+            if (sound != null) TakeChannels(sound, clip);   // a 2D event may have opened it, which asks for no channels
+            return sound;
+        }
         sound = bankStreams ? OpenBank(clip, keep) : null;
         if (sound == null && PlayDecodes.Decode(clip, keep ? "3d" : "3d once") is { } pcm)
             sound = EventWave.Of(EventStream(pcm, clip), Player3DOutput.Channels(pcm));   // a looping event loops until stopped
@@ -2635,21 +2639,30 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
         return sound;
     }
 
-    /// <summary><see cref="BankStream.Open"/> with the channels a stereo clip's 3D gain needs. A clip not read ahead starts at
-    /// once with <see cref="StereoChannels.Unmeasured"/>; a pool thread measures it, and every voice that has the sound then moves
-    /// to its own (<see cref="RolloffGains.FadeStereo"/>). Null when the clip is to be decoded.</summary>
+    /// <summary><see cref="BankStream.Open"/> with the channels <paramref name="clip"/> needs (<see cref="TakeChannels"/>). Null
+    /// when the clip is to be decoded.</summary>
     EventWave OpenBank(SoundClip clip, bool keep)
     {
         if (BankStream.Open(clip, keep) is not { } wave) return null;
-        if (float.IsNaN(wave.Stereo.Correlation) || clip.Rolloff == null) return wave;
-        if (BankStream.Measured(clip, out var known)) { wave.Stereo = known; return wave; }
+        TakeChannels(wave, clip);
+        return wave;
+    }
+
+    /// <summary>Gives <paramref name="wave"/> the channels a stereo clip's 3D gain needs, at the first <paramref name="clip"/>
+    /// that has one: a 2D event plays the same kept sound without. A clip not read ahead starts at once with
+    /// <see cref="StereoChannels.Unmeasured"/>; a pool thread measures it, and every voice that has the sound then moves to its
+    /// own (<see cref="RolloffGains.FadeStereo"/>).</summary>
+    void TakeChannels(EventWave wave, SoundClip clip)
+    {
+        if (!wave.NeedsChannels || clip.Rolloff == null) return;
+        wave.NeedsChannels = false;
+        if (BankStream.Measured(clip, out var known)) { wave.Stereo = known; return; }
         OnPool(() => MpegStream.Open(clip.Mp3) is { } s ? new MeasuredChannels(BankStream.Measure(clip, s)) : null, (m, _) =>
         {
             wave.Stereo = m.Channels;
             for (int i = 0; i < waves3d.Length; i++)
                 if (waves3d[i] == wave) gains3d.FadeStereo(i, m.Channels.Correlation, m.Channels.LeftShare);
         });
-        return wave;
     }
     sealed record MeasuredChannels(StereoChannels Channels);
 

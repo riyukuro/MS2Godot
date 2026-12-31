@@ -14,6 +14,9 @@ namespace Ms2Godot.Tests;
 /// a play from the start past the end (a loop: past its return), one from the middle, one just before the end, each at another
 /// rate, by voices that decode for themselves and by voices that share the sound. They may differ by one step of 16 bit, which the two
 /// decoders' rounding makes, and what the resampling adds to it. MS2_BANK_STREAM_ALL=1 takes every sound.
+/// The engine lets only so many voices decode their first frame in one of the server's steps (project setting <see cref="Limit"/>)
+/// and starts the others a step later. The plays here all fall into a few steps, so a voice may be put off: it is then silent for
+/// whole steps, and must sound from its first sample after them. <see cref="Crowd"/> starts more than the limit at once.
 /// An engine without the class has nothing to compare: SKIPPED, 0. Needs MS2_DATA. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class BankStreamOutputCheck : Node
@@ -23,9 +26,13 @@ public partial class BankStreamOutputCheck : Node
     const int Chunk = 512;                       // the audio server's step
     const double LongSeconds = 8, PartSeconds = 1; // a longer sound is played in parts
     static readonly float[] Rates = { 1f, 0.5f, 1.37f, 2f };
+    const string Limit = "audio/general/mpeg_frames_max_first_decodes_per_mix";
+    const int MostWaited = 8;                    // after these steps the engine starts a voice in any case
+    const int CrowdVoices = 120, CrowdChunks = 40;
 
     readonly List<string> fails = new();
-    int sounds, loops, fades, stereos, refused, plays;
+    readonly List<(string Name, AudioStreamWav Own, AudioStream Bank)> crowd = new();
+    int sounds, loops, fades, stereos, refused, plays, putOff;
     long samples, differing;
     float worst;
 
@@ -39,7 +46,8 @@ public partial class BankStreamOutputCheck : Node
         }
         try { Run(); }
         catch (Exception e) { fails.Add(e.ToString()); }
-        GD.Print($"bank stream output: {sounds} sounds ({loops} loop, {fades} fade in, {stereos} stereo, {refused} left to the decoder), {plays} plays, " +
+        foreach (var (_, own, bank) in crowd) { own.Dispose(); bank.Dispose(); }
+        GD.Print($"bank stream output: {sounds} sounds ({loops} loop, {fades} fade in, {stereos} stereo, {refused} left to the decoder), {plays} plays ({putOff} put off), " +
             $"{samples} samples, {differing} differ, worst {worst * 32767:F3} steps");
         if (loops == 0 || fades == 0 || stereos == 0) fails.Add("no looping, no fading or no stereo sound compared");
         foreach (var f in fails.Take(20)) GD.PrintErr("bank stream output: FAIL " + f);
@@ -62,6 +70,7 @@ public partial class BankStreamOutputCheck : Node
                 if (!all && !clip.Loops && fade == 0 && other++ % 8 != 0) continue;
                 Compare(clip, fade);
             }
+        Crowd();
     }
 
     void Compare(SoundClip clip, int fade)
@@ -90,6 +99,8 @@ public partial class BankStreamOutputCheck : Node
             // a second voice from the start: what the first ones kept
             if (kept) Play(name + " shared", own, stream, 0, Math.Min(end, PartSeconds), 1f);
         }
+        if (crowd.Count < CrowdVoices && !clip.Loops && pcm.Frames > pcm.Rate && BankStream.Open(clip, kept: false) is { } more)
+            crowd.Add((name, FieldAudio.EventStream(pcm, clip), more.Stream));
         sounds++;
         if (clip.Loops) loops++;
         if (fade > 0) fades++;
@@ -104,12 +115,19 @@ public partial class BankStreamOutputCheck : Node
         using var b = got.InstantiatePlayback();
         a.Start(from);
         b.Start(from);
+        double start = b.GetPlaybackPosition();
         int left = (int)(seconds / rate * AudioServer.GetMixRate()), at = 0;
         string where = $"{name} from {from:F3} s at rate {rate}";
         while (left > 0)
         {
-            var x = a.MixAudio(rate, Chunk);
             var y = b.MixAudio(rate, Chunk);
+            if (at == 0)
+            {
+                int waited = 0;
+                while (PutOff(where, b, start, y) && waited++ < MostWaited) y = b.MixAudio(rate, Chunk);
+                if (waited > 0) putOff++;
+            }
+            var x = a.MixAudio(rate, Chunk);
             if (x.Length != y.Length || a.IsPlaying() != b.IsPlaying())
             {
                 fails.Add($"{where}: {y.Length} samples at {at}, playing {b.IsPlaying()}; the wave {x.Length}, {a.IsPlaying()}");
@@ -130,5 +148,59 @@ public partial class BankStreamOutputCheck : Node
             left -= Chunk;
             if (x.Length < Chunk) return;
         }
+    }
+
+    /// <summary>A voice that is put off gives a whole silent step and stays where it starts (<paramref name="from"/>).</summary>
+    bool PutOff(string where, AudioStreamPlayback voice, double from, Vector2[] mixed)
+    {
+        if (!voice.IsPlaying() || voice.GetPlaybackPosition() != from) return false;
+        if (mixed.Length != Chunk || Array.Exists(mixed, v => v != Vector2.Zero)) fails.Add($"{where}: a voice put off gives {mixed.Length} samples, not a silent step");
+        return true;
+    }
+
+    /// <summary><see cref="CrowdVoices"/> sounds start together, each with its own first frame to decode. A round is one step of the
+    /// server for all of them. With the project's limit some start in a later round, none is lost, and each gives its whole wave.</summary>
+    void Crowd()
+    {
+        int limit = ProjectSettings.GetSetting(Limit, 0).AsInt32();
+        if (crowd.Count < CrowdVoices) { fails.Add($"only {crowd.Count} sounds for the crowd"); return; }
+        var voices = crowd.Select(c => (c.Name, Want: c.Own.InstantiatePlayback(), Got: c.Bank.InstantiatePlayback())).ToArray();
+        foreach (var (_, want, got) in voices) { want.Start(); got.Start(); }
+        var chunks = new int[voices.Length];
+        var perRound = new List<int>();
+        int before = putOff;
+        while (chunks.Contains(0) && perRound.Count <= MostWaited)
+        {
+            if (perRound.Count > 0) System.Threading.Thread.Sleep(150);   // the driver without a device mixes some 90 ms at a time
+            int started = 0;
+            for (int i = 0; i < voices.Length; i++)
+            {
+                bool waiting = chunks[i] == 0;
+                Step(voices[i], chunks, i);
+                if (waiting && chunks[i] > 0) started++;
+            }
+            perRound.Add(started);
+        }
+        for (int i = 0; i < voices.Length; i++)
+            while (chunks[i] is > 0 and < CrowdChunks) Step(voices[i], chunks, i);
+        int lost = chunks.Count(c => c != CrowdChunks);
+        if (lost > 0) fails.Add($"{lost} of {voices.Length} sounds started together are not whole");
+        // a round may lie across two steps of the server
+        if (limit > 0 && perRound.Exists(n => n > 2 * limit)) fails.Add($"more than {limit} first decodes in a step");
+        GD.Print($"bank stream output: {voices.Length} sounds at once, limit {limit}: {string.Join(" + ", perRound)} started a round, {putOff - before} rounds waited");
+        foreach (var (_, want, got) in voices) { want.Dispose(); got.Dispose(); }
+    }
+
+    /// <summary>One step of a voice of the crowd, and the same of its wave once it has started. -1 when they differ.</summary>
+    void Step((string Name, AudioStreamPlayback Want, AudioStreamPlayback Got) voice, int[] chunks, int i)
+    {
+        string where = voice.Name + " in the crowd";
+        var y = voice.Got.MixAudio(1, Chunk);
+        if (chunks[i] == 0 && PutOff(where, voice.Got, 0, y)) { putOff++; return; }
+        var x = voice.Want.MixAudio(1, Chunk);
+        bool same = x.Length == y.Length;
+        for (int s = 0; same && s < x.Length; s++) same = Math.Max(Math.Abs(x[s].X - y[s].X), Math.Abs(x[s].Y - y[s].Y)) <= Tolerance;
+        if (!same) fails.Add($"{where}: step {chunks[i]} is not the wave's");
+        chunks[i] = same ? chunks[i] + 1 : -1;
     }
 }

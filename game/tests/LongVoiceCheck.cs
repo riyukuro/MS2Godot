@@ -14,7 +14,8 @@ namespace Ms2Godot.Tests;
 ///   of those bytes, and each one's play decodes no wave on the main thread and makes few objects there;
 /// - neither do long sounds nothing has read ahead, nor a trigger's longest voice line, which is read for its play only;
 /// - a sound played once ends after its length, and follows its node no longer;
-/// - a long loop stops past its curve's silent distance, keeps its voice, and plays on when the listener is back.
+/// - a long loop stops past its curve's silent distance, keeps its voice, and plays on when the listener is back;
+/// - a stereo sound a 2D event has opened first takes its own channels at a 3D event's play.
 /// MS2_BANK_STREAM_OFF=1 plays decoded waves instead, as an engine without the stream does: the check then fails.
 /// An engine without the stream has nothing to check: SKIPPED, 0. Needs MS2_DATA. Quits with 0 when it holds, else 1.
 /// </summary>
@@ -31,6 +32,7 @@ public partial class LongVoiceCheck : Node3D
     Camera3D cam;
     Node3D owner;
     (string Path, SoundClip Clip) once, loop;
+    (string Flat, string Placed, SoundClip Clip) shared;
     double clock, next = 0.3, began;   // the first frames of the engine are long
     ulong start;
     long pcm;
@@ -52,11 +54,12 @@ public partial class LongVoiceCheck : Node3D
         audio = new FieldAudio { Viewer = () => cam.GlobalPosition };
         AddChild(audio);
         if (!audio.Open(Settings.DataDir, PackSet.Shared(Settings.DataDir))) { fails.Add("no sound bank"); return; }
+        shared = SharedStereo();
         var found = new List<(string Path, SoundClip Clip)>();
         foreach (var ev in audio.Library.Fev.AllEvents.Where(e => e.Is3D && e.FullPath.Contains("/Mob")).OrderBy(e => e.FullPath, StringComparer.Ordinal))
         {
             if (audio.Library.RepeatsOf(ev.FullPath) != null || audio.Library.ResolveEventClips(ev.FullPath) is not { Length: 1 } clips) continue;
-            if (clips[0] is { } c && c.StartsAt(0) && PcmOf(c) > UiAudio.KeptStreamBytes) found.Add((ev.FullPath, c));
+            if (clips[0] is { } c && c.Name != shared.Clip?.Name && c.StartsAt(0) && PcmOf(c) > UiAudio.KeptStreamBytes) found.Add((ev.FullPath, c));
         }
         foreach (var f in found.Where(f => !f.Clip.Loops).OrderByDescending(f => PcmOf(f.Clip)))
         {
@@ -73,6 +76,7 @@ public partial class LongVoiceCheck : Node3D
             loop = (ev.FullPath, c);
             break;
         }
+        Expect(shared.Clip != null, "no stereo sound of a 2D and a 3D event in the data");
         Expect(cries.Count > 0, "no long sound of a monster in the data");
         Expect(loop.Clip != null, "no long loop in the data");
         foreach (var c in cries) audio.Predecode(c.Path);
@@ -142,9 +146,41 @@ public partial class LongVoiceCheck : Node3D
                 Expect(audio.VoicePlaying(voice), "the listener is back and the loop does not play");
                 audio.StopEffectSound(voice, false);
                 Expect(!audio.VoicePlaying(voice), "the loop plays on after its stop");
+                Expect(!audio.SoundOpened(shared.Clip), $"{shared.Clip.Name} was opened before its 2D event's play");
+                int flat = audio.PlayEventVoice(shared.Flat, Vector3.Zero, 0, 1, null);
+                Expect(flat != 0, $"{shared.Flat} does not play");
+                audio.StopEffectSound(flat, false);
+                voice = audio.PlayEventVoice(shared.Placed, Vector3.Zero, 0, 1, null);
+                Expect(voice != 0, $"{shared.Placed} does not play");
+                began = clock;
+                break;
+            case 6:
+                var own = MpegStream.Open(shared.Clip.Mp3).Stereo();
+                var has = audio.ChannelsOf(voice);
+                if (has != own && clock - began < Math.Min(10, shared.Clip.Seconds / 2)) { step--; break; }
+                notes.Add($"{shared.Clip.Name}, played by {shared.Flat} first, has the channels {has} in {shared.Placed}");
+                Expect(has == own, $"{shared.Placed} plays {shared.Clip.Name} with the channels {has}, not its own {own}");
+                audio.StopEffectSound(voice, false);
                 Done();
                 break;
         }
+    }
+
+    /// <summary>A 2D and a 3D event of one stereo sound: the field keeps one wave for both.</summary>
+    (string Flat, string Placed, SoundClip Clip) SharedStereo()
+    {
+        var flat = new Dictionary<(string, int, bool), string>();
+        var placed = new List<(string Path, SoundClip Clip)>();
+        foreach (var ev in audio.Library.Fev.AllEvents.OrderBy(e => e.FullPath, StringComparer.Ordinal))
+        {
+            if (audio.Library.RepeatsOf(ev.FullPath) != null || audio.Library.ResolveEventClips(ev.FullPath) is not { Length: 1 } clips) continue;
+            if (clips[0] is not { Channels: 2 } c) continue;
+            if (c.Is2D) flat.TryAdd((c.Name, ev.FadeIn, c.Loops), ev.FullPath);
+            else if (c.Rolloff != null && c.StartsAt(0)) placed.Add((ev.FullPath, c));
+        }
+        foreach (var p in placed)
+            if (flat.TryGetValue((p.Clip.Name, p.Clip.Event.FadeIn, p.Clip.Loops), out var f)) return (f, p.Path, p.Clip);
+        return default;
     }
 
     void Cries()

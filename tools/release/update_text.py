@@ -80,11 +80,6 @@ def of_package(path):
     return found[update_pack.LIST].decode("ascii", "replace"), found["MS2Godot.dll"]
 
 
-def stamp(time):
-    """The commit time as the game has it: the two strings of an AssemblyMetadata attribute, each after its length (game/MS2Godot.csproj)."""
-    return b"".join(bytes([len(s)]) + s for s in (b"Ms2CommitUnix", str(time).encode("ascii")))
-
-
 def write(folder, repository, tag, commit, time, work):
     there = {}
     for name in sorted(os.listdir(folder)):
@@ -117,7 +112,7 @@ def write(folder, repository, tag, commit, time, work):
         listed = update_pack.read_list(text)
         if not listed or (listed[0], listed[1], listed[3]) != (tag, repository, int(time)):
             raise Wrong(f"the list in {ours[platform]} names another tag, repository or time: {listed and (listed[0], listed[1], listed[3])}")
-        if stamp(time) not in dll:
+        if update_pack.stamp(time) not in dll:
             raise Wrong(f"the game in {ours[platform]} does not name the time of its commit: it could never be updated")
         with open(os.path.join(work, platform + ".dll"), "wb") as f:
             f.write(dll)

@@ -61,6 +61,41 @@ public class BankSoundTests
         }
     }
 
+    /// <summary>A sound's measured channels are every clip's of that sound and nobody else's: another data folder may have a bank
+    /// and a sound of the same names with other channels.</summary>
+    [Test]
+    public void MeasuredChannelsStayWithTheirBank()
+    {
+        var root = Directory.CreateTempSubdirectory("ms2-bank-").FullName;
+        try
+        {
+            Fsb5 Bank(string folder)
+            {
+                var path = Path.Combine(Directory.CreateDirectory(Path.Combine(root, folder)).FullName, "Same.fsb");
+                using (var w = new BinaryWriter(File.Create(path)))
+                {
+                    w.Write("FSB5"u8);
+                    foreach (int v in new[] { 1, 1, 8, 9, 16, Fsb5.ModeMpeg }) w.Write(v);   // version, sounds, header, names, data, mode
+                    w.Write(new byte[32]);
+                    w.Write((ulong)(8 << 1 | 1 << 5) | 1152UL << 34);   // 44100 Hz, stereo
+                    w.Write(4);
+                    w.Write("Harp\0"u8);
+                    w.Write(new byte[16]);
+                }
+                return new Fsb5(path);
+            }
+            static SoundClip Clip(Fsb5 bank) { var c = new SoundClip(); c.PayloadFrom(bank, bank.Find("Harp")); return c; }
+            Fsb5 one = Bank("one"), other = Bank("other");
+            var own = new StereoChannels(0.25f, 0.75f);
+            Assert.That(Clip(one).MeasuredChannels, Is.Null);
+            Clip(one).MeasuredChannels = own;
+            Assert.That(Clip(one).MeasuredChannels, Is.EqualTo(own), "another clip of the sound");
+            Assert.That(Clip(other).BankFile, Is.EqualTo(Clip(one).BankFile));
+            Assert.That(Clip(other).MeasuredChannels, Is.Null, "the same names in another folder");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     /// <summary>
     /// How far a stereo sound's level and side are from their own while it plays unmeasured (after a first play that was not read
     /// ahead: until a pool thread has decoded the whole sound, 6 ms for the median one and 0.15 s for the longest, then it moves to its own): over every 3D event's stereo sound, at 300 to 3000 from the listener, ahead and to both sides.
