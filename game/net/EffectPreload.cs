@@ -769,9 +769,9 @@ public sealed partial class EffectPreload : Node
             var sc = parsed[entry] = CombatLayer.ParseScene(packs, mb.Spec, entry, "effect scene");
             if (sc == null) continue;
             TextureNames(sc, names, flips, mb, casts, leads);
-            EffectInstance.ReadyShaders(sc, casts, turned: f.Turned);
+            EffectInstance.ReadyShaders(sc, casts, turned: f.Turned, leads: leads);
         }
-        foreach (var sc in f.ToTurn) EffectInstance.ReadyShaders(sc, casts, straight: false, turned: true);
+        foreach (var sc in f.ToTurn) EffectInstance.ReadyShaders(sc, casts, straight: false, turned: true, leads: leads);
         foreach (var sc in f.Known) TextureNames(sc, names, flips, mb, casts, leads);
         var books = new List<(string, List<(string, string, string)>, int[])>();
         var bookKeys = new HashSet<string>();

@@ -16,7 +16,8 @@ namespace Ms2Godot.Tests;
 /// 8; 1: all) is built twice with the same seed, once with every value set. Right after that no material of the first holds a
 /// value equal to the default in the shader's text; then both run side by side, are faded and start again, and at every step
 /// each mesh and system draws with the same values in both, a value never set counting as the shader's default. Two effects of one
-/// scene share the frames of a flipbook, and the second still has them when the first is gone. Quits with 0.
+/// scene share the frames of a flipbook, and the second still has them when the first is gone. The copies have materials of their own
+/// here (EffectSameCheck compares those with the shared ones). Quits with 0.
 /// </summary>
 public partial class EffectBuildCheck : Node
 {
@@ -57,6 +58,7 @@ public partial class EffectBuildCheck : Node
         var fails = new List<string>();
         int files = 0, unread = 0, atDefault = 0, set = 0, all = 0, steps = 0, compared = 0, shared = 0, own = 0;
         long bytes = 0, bytesAll = 0, warmBytes = 0, parts = 0;
+        EffectInstance.OwnMaterials = true;
         try
         {
             var packs = PackSet.Shared(Settings.DataDir);
@@ -148,7 +150,7 @@ public partial class EffectBuildCheck : Node
             if (compared < 1000 || shared < 10) fails.Add("too little for the check");
         }
         catch (Exception e) { fails.Add(e.ToString()); }
-        EffectInstance.WriteDefaults = false;
+        EffectInstance.WriteDefaults = EffectInstance.OwnMaterials = false;
         GD.Print($"effect build: {files} files ({unread} not read): {set} values set on new materials, {atDefault} of them the shader's default (all written: {all}); "
             + $"{bytes / Math.Max(files, 1)} B an effect ({bytesAll / Math.Max(files, 1)} B), {bytes / Math.Max(parts, 1)} B a part; {shared} flipbooks share their frames; {steps} steps, {compared} materials compared");
         foreach (var f in fails.Take(20)) GD.PrintErr("effect build: FAIL " + f);

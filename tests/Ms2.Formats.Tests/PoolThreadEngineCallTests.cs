@@ -598,6 +598,11 @@ public class PoolThreadEngineCallTests
         new("tests/OptionNativeCheck.cs", "copy.SavePng(path)", null,
             "the options window check: packs a picture into its file from a copy of the bytes that only the worker has; the check " +
             "waits for all of them before it quits, and one that could not be written fails it"),
+        new("tests/EffectSameCheck.cs", "has[k] = sc.Meshes", null,
+            "an effect file read into plain data (EffectScene) on a worker, its kinds of mesh kept as texts, a place of the array each"),
+        new("tests/InstanceBudgetCheck.cs", "blocks.Add((Ms2.Formats.Model.EffectScene.Load", null,
+            "an effect file read into plain data, its meshes counted by EffectInstance.DrawsSame, which reads fields only: the class, whose " +
+            "start asks the engine for the renderer, is started on the main thread before"),
         new("tests/ClipKeysCheck.cs", "Kfm(packs, spec, w.Archive, w.Entry)", null,
             "the sweep's readers: PackSet reads, KfmFile, KfAnimation and ModelData (no engine), the curves of SampledClip, and " +
             "NativeClips.Read, whose calls into the pose module make no engine object; the clips it puts on an Animation are its own"),
