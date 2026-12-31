@@ -668,6 +668,18 @@ public class PoolThreadEngineCallTests
         Assert.That(problems, Is.Empty, string.Join("\n", problems));
     }
 
+    /// <summary>What asks which thread it is on may run on a worker, after the quit too: it asks EngineCalls.OnMainThread, not the engine.</summary>
+    [Test]
+    public void NoCodeAsksTheEngineWhichThreadItIsOn()
+    {
+        var game = GameDir();
+        var asks = Directory.EnumerateFiles(game, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !Path.GetRelativePath(game, f).StartsWith(".godot", StringComparison.Ordinal))
+            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"\bOS\.Get(ThreadCallerId|MainThreadId)\b"))
+            .Select(f => Path.GetRelativePath(game, f)).ToList();
+        Assert.That(asks, Is.Empty);
+    }
+
     /// <summary>The tables that follow the string language are read on a worker (LanguageTable, whose Task.Run stands in src): their
     /// loads make no engine call and read no option (the language is their argument).</summary>
     [Test]

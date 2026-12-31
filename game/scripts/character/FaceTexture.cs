@@ -323,7 +323,7 @@ public sealed class FaceTexture : IFaceTexture
     public static EmotionGroup ItemGroup(PackSet packs, int faceItem)
     {
         var table = ItemTable(packs);
-        if (!table.Has((uint)faceItem) && OS.GetThreadCallerId() == OS.GetMainThreadId()) GroupMainReads++;
+        if (!table.Has((uint)faceItem) && EngineCalls.OnMainThread) GroupMainReads++;
         return table.Group((uint)faceItem);
     }
 
