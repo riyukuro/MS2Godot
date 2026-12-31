@@ -8546,7 +8546,9 @@ public partial class HudScene : Node, IUiStageHost
 
     ulong slotRefreshTick;
     long barStepped;                // when the main bar's time was last let pass
-    readonly Ms2.Ui.InputHoldWatch inputHolds = new() { Log = m => GD.PushWarning(m) };
+    /// <summary>A plain line, not a warning: a warning takes the stack with its source lines, and the first one of a session compiles that whole
+    /// reader (154 methods) and opens the symbol files in the middle of a frame, 20 seconds after a death or a window opened.</summary>
+    readonly Ms2.Ui.InputHoldWatch inputHolds = new() { Log = m => GD.Print(m) };
 
     public override void _Process(double delta)
     {
