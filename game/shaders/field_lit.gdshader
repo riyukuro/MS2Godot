@@ -547,9 +547,13 @@ void fragment() {
 	if (glass) {
 		a = clamp(a + (spec.r + spec.g + spec.b) / 3.0, 0.0, 1.0);
 	}
+	// a shader that holds a discard runs all of this in the depth and shadow draws too, and writes its depth after it: the
+	// opaque meshes that test nothing draw in the SOLID form (ModelBuilder.FieldShader)
+#ifndef SOLID
 	if (alpha_test && (alpha_clip.x > 0.5 && a > alpha_ref || alpha_clip.y > 0.5 && a < alpha_ref || alpha_clip.z > 0.5 && a == alpha_ref)) {
 		discard;
 	}
+#endif
 	vec3 amb, dif;
 	amb_dif(COLOR, vcolor, amb, dif);
 #ifdef SHIMMER
