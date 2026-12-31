@@ -64,6 +64,26 @@ sealed class ServerWindowCase : TableCase
         D.Sent.Clear();
     }
 
+    /// <summary>The same with its line looked at first.</summary>
+    async Task ShowNoticed(string json)
+    {
+        ServerWindowFixture.Open(state, ++number, json);
+        D.Call("TickServerWindows");
+        if (D.Page != null)
+        {
+            D.Check(!state.NoticeVisible, "a notice waits while a page has the whole screen");
+            state.Close();
+            D.Call("TickServerWindows");
+            await D.Seconds(0.5);
+        }
+        D.Check(state.NoticeVisible, "a window the server opens by itself is announced first");
+        await D.Look("notice", measure: false);
+        state.TakeNotice();
+        D.Call("TickServerWindows");
+        D.Sent.Clear();
+        await D.Seconds(0.5);
+    }
+
     uint Act => D.Sent.OfType<ServerWindowPress>().Last().Act;
     static bool IsPress(object sent, string part, string row, string button) =>
         sent is ServerWindowPress p && (p.Part, p.Row, p.Button) == (part, row, button);
@@ -131,8 +151,7 @@ sealed class ServerWindowCase : TableCase
         await D.Click(ServerSpot.Foot, 0);
         D.Once<ServerWindowPress>("a button at the foot is sent once");
 
-        Show(ServerWindowFixture.Stall);
-        await D.Seconds(0.5);
+        await ShowNoticed(ServerWindowFixture.Stall);
         w = (ServerWindow)D.Window;
         await D.Look("stall");
         await Spot(D, w, ServerPieceKind.Field, ServerSpot.Field);
@@ -169,8 +188,7 @@ sealed class ServerWindowCase : TableCase
         await D.Look("table");
         D.Nothing("a change and a tab ask for nothing");
 
-        Show(ServerWindowFixture.Stall);
-        await D.Seconds(0.5);
+        await ShowNoticed(ServerWindowFixture.Stall);
         w = (PhoneServerWindow)D.Page;
         await D.Look("stall");
         await D.Tap(w.Main, "choice colour");

@@ -201,8 +201,8 @@ decided from the server's own state alone. The numbers in it are wishes.
 | 0 none | never |
 
 Every other window comes as a **notice**: a small line with the window's title that the player presses, or leaves. A notice waits while the
-player fights, trades, buys, talks or watches a scene, stands for 60 seconds, and there is one at a time: a newer one takes its place. A
-server may send 3 a minute; the client answers the others with Closed. A window that would open at once while a trade, a purchase or a scene is
+player fights, trades, buys, talks, watches a scene or has a page over a phone's whole screen; that time does not count against the 60
+seconds it stands. There is one at a time: a newer one takes its place. A server may send 3 a minute; the client answers the others with Closed. A window that would open at once while a trade, a purchase or a scene is
 on the screen comes as a notice too.
 
 There is one server window on the screen. When another one takes its place, or a notice is left or replaced, the client answers Closed for

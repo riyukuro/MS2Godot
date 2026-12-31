@@ -51,7 +51,8 @@ public partial class HudScene
         || MarketBillOpen || meratMarket is { IsClosed: false } || MovieLayerHost.Layers.InCutScene || Net.LiveSession.Instance?.Movie?.IsPlaying == true
         || CutSceneVideoShown || Ms2.Ui.FieldMoveCover.Up;
 
-    bool ServerWindowsEngaged() => MovieLayerHost.Layers.InTalk || World.NpcTalk.Current?.Open == true || Net.LiveSession.Instance?.InCombatCooldown == true;
+    /// <summary>The player talks, fights or has a page over a phone's whole screen: a notice waits, for its line would go unseen.</summary>
+    bool ServerWindowsEngaged() => PhoneWindows.HasScreen || MovieLayerHost.Layers.InTalk || World.NpcTalk.Current?.Open == true || Net.LiveSession.Instance?.InCombatCooldown == true;
 
     void TickServerWindows()
     {
@@ -88,6 +89,7 @@ public partial class HudScene
         serverNotice?.Again();
         serverWindow?.Native?.Again();
     }
+
     /// <summary>The item data the server's windows need.</summary>
     ServerItemReads ServerItems => serverItemReads ??= new(hudModel.Tables, ids => hudModel.Tables.PrefetchItems(ids));
     ServerItemReads serverItemReads;
