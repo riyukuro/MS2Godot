@@ -9,7 +9,8 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// The screen effects of <see cref="Ms2Bloom"/> pixel by pixel, the same on both renderers (res://tests/screen_effects.tscn,
 /// needs a display; run it once as is and once with <c>--rendering-method mobile</c>). A wall of eight-pixel columns with a white
-/// block in the middle, one pixel a unit, is drawn once per case: nothing on, the bloom and the glow target. Each case's probes must have the colours below, taken
+/// block in the middle, one pixel a unit, is drawn once per case: nothing on, the bloom, the glow target, and the outline without and
+/// with the bloom. Each case's probes must have the colours below, taken
 /// from the compute passes, to <see cref="Slack"/> levels. With --dir the pictures are
 /// saved, --print lists the probes. Quits with 0 when every case holds, else 1.
 /// </summary>
@@ -22,12 +23,14 @@ public partial class ScreenEffectsCheck : Node
     /// the red mask, inside it, the haze and its edge, inside the glow, beside it and above it.</summary>
     static readonly Vector2I[] Probes = { new(218, 64), new(256, 64), new(300, 20), new(20, 10), new(368, 47), new(368, 46), new(400, 47), new(400, 80), new(368, 64), new(130, 64), new(150, 50), new(194, 64), new(314, 64), new(340, 64), new(306, 28) };
 
-    record Case(string Name, bool Bloom = false, bool Glow = false);
+    record Case(string Name, bool Bloom = false, bool Glow = false, bool Outline = false);
     static readonly Case[] Cases =
     {
         new("plain"),
         new("bloom", Bloom: true),
         new("glow", Bloom: true, Glow: true),
+        new("outline", Outline: true),
+        new("outline and bloom", Bloom: true, Outline: true),
     };
 
     /// <summary>The probes' colours by case, from the compute passes.</summary>
@@ -36,6 +39,8 @@ public partial class ScreenEffectsCheck : Node
         ["plain"] = "153,127,102 255,255,255 153,127,102 51,64,76 51,64,76 51,64,76 51,64,76 51,64,76 51,64,76 51,64,76 51,64,76 51,64,76 153,127,102 51,64,76 51,64,76",
         ["bloom"] = "177,147,119 255,255,255 169,140,111 63,72,80 63,72,80 63,72,80 63,72,80 63,72,80 63,72,80 63,72,80 63,72,80 63,72,80 165,135,106 63,72,80 63,72,83",
         ["glow"] = "177,147,119 255,255,255 169,140,111 63,72,80 63,72,80 63,72,80 63,72,80 63,72,80 63,72,80 63,72,80 63,72,80 63,72,80 255,240,203 93,100,104 89,97,105",
+        ["outline"] = "153,127,102 255,255,255 153,127,102 51,64,76 182,241,138 51,64,76 232,191,138 145,130,108 51,64,76 51,64,76 51,64,76 51,64,76 153,127,102 51,64,76 51,64,76",
+        ["outline and bloom"] = "177,147,119 255,255,255 169,140,111 63,72,80 190,247,141 63,72,80 241,197,141 156,137,112 63,72,80 63,72,80 63,72,80 63,72,80 165,135,106 63,72,80 63,72,83",
     };
 
     static ShaderMaterial Raw(string body) => new() { Shader = new Shader { Code = "shader_type spatial;\nrender_mode unshaded, cull_disabled, fog_disabled, depth_test_disabled;\nvoid fragment() {\n" + body + "\n}" } };
@@ -67,6 +72,13 @@ public partial class ScreenEffectsCheck : Node
         {
             bloom.Glow = GlowPass.Attach(vp, camera);
             vp.AddChild(Quad(300, 64, 64, 64, -400, Raw("ALBEDO = vec3(1.5, 0.0, 0.0);"), GlowPass.Bit));
+        }
+        if (c.Outline)
+        {
+            bloom.Outline = OutlinePass.Attach(vp, camera);
+            vp.AddChild(Quad(368, 64, 32, 32, -400, Raw("ALBEDO = vec3(0.0, 1.0, 0.0);"), OutlinePass.Bit));
+            vp.AddChild(Quad(400, 64, 32, 32, -400, Raw("ALBEDO = vec3(1.0, 0.0, 0.0);"), OutlinePass.Bit));
+            bloom.Outline.SetActive(true);
         }
         views.Add((c, vp, bloom));
     }

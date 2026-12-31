@@ -8,15 +8,15 @@ namespace Ms2Godot;
 /// <summary>
 /// The passes on the Mobile renderer, as draws. Its colour buffer is no storage image (10 bits a channel that hold half the
 /// value, so 0 to 2), so what the compute passes write in place is blended over the picture here, with the client's numbers:
-/// the bloom is added (s + g_fBloomScale b). Nothing is converted: the camera's environment does that after the
+/// the bloom is added (s + g_fBloomScale b) and the outline is mixed in by its own alpha. Nothing is converted: the camera's environment does that after the
 /// tonemapper's encode (<see cref="GammaGuard"/>), and there a value above 1 ends at 1, as in the client's 8-bit scene.
 /// Draws and no compute, because this renderer is also the one for phones whose driver fails in the other's compute passes.
-/// STILL-OPEN: the outline, the heat haze and the depth of field (advancedEffect, which no option dialog sets) have no draws here.
+/// STILL-OPEN: the heat haze and the depth of field (advancedEffect, which no option dialog sets) have no draws here.
 /// </summary>
 public partial class Ms2Bloom
 {
     /// <summary>The draws; the ones from <see cref="Add"/> on go to the scene.</summary>
-    enum Draw { Bright, Blur, Add }
+    enum Draw { Bright, Blur, Add, Limit, Outline }
     static readonly Draw[] AllDraws = System.Enum.GetValues<Draw>();
     const int DrawKey = 1000;   // a draw's SetKey.Mode, past the compute modes
 
@@ -66,10 +66,30 @@ void main() {
 	for (int i = 0; i < 15; i++) s += w[i] * textureLod(src, uv + float(i - 7) * pc.step_uv, 0.0).rgb;
 	color = vec4(s, 1.0);
 }
-#else
+#elif DRAW == ADD
 // the bloom of mode 2, added by the blend
 layout(set = 0, binding = 0) uniform sampler2D bloom;
 void main() { color = vec4(pc.scale * textureLod(bloom, gl_FragCoord.xy * pc.px, 0.0).rgb / pc.holds, 0.0); }
+#elif DRAW == LIMIT
+// the 8-bit scene the outline is mixed into: at most 1 (the blend keeps the smaller)
+void main() { color = vec4(vec3(1.0 / pc.holds), 1.0); }
+#else
+// as compute mode 4 and outline(): the mask's nine taps, 8-bit, and the mix by the blend (colour a + scene (1 - a))
+layout(set = 0, binding = 0) uniform sampler2D omask;
+void main() {
+	const vec3 c0 = vec3(240.0, 178.0, 102.0) / 255.0 * 3.0;
+	const vec3 c1 = vec3(178.0, 240.0, 102.0) / 255.0 * 3.0;
+	const float w[9] = float[](0.05, 0.09, 0.13, 0.15, 0.16, 0.15, 0.13, 0.09, 0.05);
+	vec2 uv = gl_FragCoord.xy * pc.px;
+	vec3 t = vec3(0.0);
+	for (int i = 0; i < 9; i++) t += w[i] * textureLod(omask, uv + float(i - 4) * pc.step_uv, 0.0).rgb;
+	vec2 b = q8(t).xy;
+	vec2 m = textureLod(omask, uv, 0.0).xy;
+	bool first = b.x - b.y >= 0.0;
+	float a = clamp((first ? m.x : m.y) >= 1.0 ? 0.0 : max(b.x, b.y), 0.0, 1.0);
+	if (a == 0.0) discard;
+	color = vec4((first ? c0 : c1) * a / pc.holds, a);
+}
 #endif
 ";
 
@@ -172,10 +192,10 @@ void main() { color = vec4(pc.scale * textureLod(bloom, gl_FragCoord.xy * pc.px,
         if (drawPipes.TryGetValue((draw, format), out var known)) return known;
         using var part = new RDPipelineColorBlendStateAttachment
         {
-            EnableBlend = draw == Draw.Add,
+            EnableBlend = draw is Draw.Add or Draw.Limit or Draw.Outline,
             SrcColorBlendFactor = RenderingDevice.BlendFactor.One,
-            DstColorBlendFactor = RenderingDevice.BlendFactor.One,
-            ColorBlendOp = RenderingDevice.BlendOperation.Add,
+            DstColorBlendFactor = draw == Draw.Outline ? RenderingDevice.BlendFactor.OneMinusSrcAlpha : RenderingDevice.BlendFactor.One,
+            ColorBlendOp = draw == Draw.Limit ? RenderingDevice.BlendOperation.Minimum : RenderingDevice.BlendOperation.Add,
             WriteA = draw < Draw.Add,
         };
         using var blend = new RDPipelineColorBlendState { Attachments = new Array<RDPipelineColorBlendStateAttachment> { part } };
@@ -208,14 +228,16 @@ void main() { color = vec4(pc.scale * textureLod(bloom, gl_FragCoord.xy * pc.px,
     }
 
     /// <summary>The frame's draws (Mobile renderer): with the bloom on, its bright pass and blur at quarter size, then one list on the
-    /// scene with the bloom. Nothing at all with HDR off.</summary>
+    /// scene with the bloom and the outline. Nothing at all with HDR off and nothing outlined.</summary>
     void DrawPasses(RenderSceneBuffersRD buffers, Vector2I size, Vector2I window)
     {
+        var outline = Outline;   // read once: the main thread owns the field
+        var mask = outline != null && outline.Drawn && IsInstanceValid(outline) ? outline.Texture() : default;
         bool bloom = !ConvertOnly && size.X >= 4 && size.Y >= 4;
         if (!bloom)
         {
             if (bright.IsValid) FreeTargets();
-            return;
+            if (!mask.IsValid || size.X < 1 || size.Y < 1) return;
         }
         if (!HasDraws()) return;
         var color = buffers.GetColorLayer(0, false);
@@ -230,6 +252,8 @@ void main() { color = vec4(pc.scale * textureLod(bloom, gl_FragCoord.xy * pc.px,
                 bright = Target(q);
                 blurH = Target(q);
                 blurV = Target(q);
+                // the scene's other draws too, here behind the loading cover and not at the first target pointed at
+                for (var d = Draw.Add; d <= Draw.Outline; d++) PipeOf(d, scene.Format);
             }
             var texel = 1f / (window.X / 4);   // the client steps both blur passes by 1 / width
             var glowPass = Glow;
@@ -240,6 +264,11 @@ void main() { color = vec4(pc.scale * textureLod(bloom, gl_FragCoord.xy * pc.px,
         }
         long list = rd.DrawListBegin(scene.Buffer, RenderingDevice.DrawFlags.DefaultAll);
         if (bloom) DrawOne(list, Draw.Add, scene.Format, size, default, scene.Holds, Sampled(0, blurV));
+        if (mask.IsValid)
+        {
+            DrawOne(list, Draw.Limit, scene.Format, size, default, scene.Holds);
+            DrawOne(list, Draw.Outline, scene.Format, size, OutlineStep(window), scene.Holds, Sampled(0, mask, true));
+        }
         rd.DrawListEnd();
     }
 }

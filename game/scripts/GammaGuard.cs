@@ -62,7 +62,7 @@ public partial class GammaGuard : Node
                 GD.PushError($"{cam.GetPath()}: 3D view without Ms2Bloom or Ms2Bloom.GammaOut(); converting through its environment instead");
             else if (Ms2Bloom.NoPasses)
             {
-                if (!noPassesLogged) GD.Print("renderer: Mobile, screen effects drawn without compute (no outline, shimmer or depth of field)");
+                if (!noPassesLogged) GD.Print("renderer: Mobile, screen effects drawn without compute (no shimmer or depth of field)");
                 noPassesLogged = true;
             }
             else if (bloom.Failed)
