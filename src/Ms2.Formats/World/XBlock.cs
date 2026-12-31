@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Xml;
 using Ms2.Formats.Model;
@@ -78,7 +79,8 @@ public sealed class FlatModel
 public sealed class FlatLibrary
 {
     readonly PackSet packs;
-    readonly Dictionary<string, FlatModel> cache = new(StringComparer.OrdinalIgnoreCase);
+    // a field's library is asked by its load, by the frame and by a map being built on a worker
+    readonly ConcurrentDictionary<string, FlatModel> cache = new(StringComparer.OrdinalIgnoreCase);
 
     public FlatLibrary(PackSet packs) => this.packs = packs;
 
@@ -107,8 +109,7 @@ public sealed class FlatLibrary
                 else if (r.Name == "set" && prop != null) f.Props.TryAdd(prop, RecentStrings.Of(r.GetAttribute("value") ?? ""));
             }
         }
-        cache[modelName] = f;
-        return f;
+        return cache.GetOrAdd(modelName, f);      // two who read it at once get the same one
     }
 }
 
