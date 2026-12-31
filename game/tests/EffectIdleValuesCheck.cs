@@ -81,7 +81,7 @@ public partial class EffectIdleValuesCheck : Node
         {
             var packs = PackSet.Shared(Settings.DataDir);
             var spec = ModelBuilder.SharedSpec(Settings.NifXml);
-            var builder = new ModelBuilder(spec, packs);
+            var builder = new ModelBuilder(spec, packs) { TextureArchives = [.. FieldBuilder.FieldTextureArchives] };
             int every = int.TryParse(System.Environment.GetEnvironmentVariable("MS2_IDLE_EVERY"), out int e) ? e : 8;
             var all = packs.List(Archive).Where(n => n.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).ToList();
             var part = (System.Environment.GetEnvironmentVariable("MS2_IDLE_PART") ?? "0/1").Split('/').Select(int.Parse).ToArray();

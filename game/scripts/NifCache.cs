@@ -44,6 +44,10 @@ public static class NifCache
     /// <summary>m_kSweepTimer.Check(60000) (nifeffectparam.cpp:1874).</summary>
     public const double SweepIntervalSec = 60;
 
+    /// <summary>Data kept beside the models that something may still draw (a flipbook's texture array): held as a texture is,
+    /// by the references to it.</summary>
+    internal interface IDrawn { bool Drawn { get; } }
+
     internal sealed class Entry
     {
         public object Data;
@@ -171,6 +175,7 @@ public static class NifCache
     {
         foreach (var (k, e) in models)
         {
+            if (e.Data is IDrawn { Drawn: true }) { e.LastUse = now; continue; }
             bool expired = Expired(e, now, lifetime);
             if (e.Data == null || (e.Leases <= 0 && expired)) dropped.Add(k);
         }
@@ -196,7 +201,10 @@ public static class NifCache
     {
         int keepFrom = fieldLoads - 1;
         foreach (var (k, e) in models)
+        {
+            if (e.Data is IDrawn { Drawn: true }) { e.Field = fieldLoads; continue; }
             if (e.Data == null || (e.Leases <= 0 && e.Class >= CacheClass.OtherSkill && e.Field < keepFrom)) dropped.Add(k);
+        }
         foreach (var k in dropped) models.Remove(k);
         dropped.Clear();
         foreach (var (k, e) in textures)

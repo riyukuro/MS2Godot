@@ -95,14 +95,20 @@ vec4 map_flip(sampler2D s, sampler2DArray a, float at, vec2 o, int cl, int fl) {
         if (f.Frames.T[idx] != null) ms.Caster.SetShaderParameter(f.Param, f.Frames.V[idx]);
     }
 
-    /// <summary>The base map set from outside (<see cref="SetMeshBaseTexture"/>) shows until the flipbook's next frame.</summary>
+    /// <summary>The base map set from outside (<see cref="SetMeshBaseTexture"/>) shows until the flipbook's next frame: the frame
+    /// it takes the place of, before the first step the one of the mesh's own base map, counts as the one drawn.</summary>
     static void ClearBaseLayer(MeshState ms)
     {
         if (ms.Flips == null) return;
         foreach (var f in ms.Flips)
         {
             if (f.Layers == null || f.Param != FxParam.Tex) continue;
-            f.Layer = -1;
+            if (f.Layer < 0)
+            {
+                string own = ms.Def.Mesh.Textures.GetValueOrDefault(ms.BaseKey);
+                int i = string.IsNullOrEmpty(own) ? 0 : Array.FindIndex(f.Def.Sources, s => s.Equals(own, StringComparison.OrdinalIgnoreCase));
+                if (i >= 0) f.Layer = f.Layers[i];
+            }
             ms.Mat.SetShaderParameter(f.AtParam, -1f);
             ms.Glow?.SetShaderParameter(f.AtParam, -1f);
         }

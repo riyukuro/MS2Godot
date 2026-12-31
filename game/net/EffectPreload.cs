@@ -904,7 +904,8 @@ public sealed partial class EffectPreload : Node
             if (f.Made != null)
                 foreach (var (key, book, frames) in f.Made)
                 {
-                    NifCache.Model(packs, key, NifCache.CacheClass.DependTime, f.Holds ? lease : null, () => book);
+                    // another file's worker, or an effect played meanwhile, may have made the same one: that one is drawn
+                    if (NifCache.Model(packs, key, NifCache.CacheClass.DependTime, f.Holds ? lease : null, () => book) != book) book.Array?.Dispose();
                     DecodedOff += frames;
                 }
             f.Made = null;
