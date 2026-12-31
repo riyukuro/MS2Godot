@@ -57,20 +57,23 @@ static class ShaderCacheCleanup
         string root = Global(CachePath), leases = Global(LeasePath), state = Global(StatePath);
         var own = lease;
         if (!ShaderCacheClean.ClockSteady(wall0, mono0, w1, m1)) { GD.Print("shader cache clean: skipped, the clock was set during this run"); return; }
-        Task.Run(() =>
+        Task.Run(() => CleanWork(root, c, leases, own, state));
+    }
+
+    /// <summary>The clean on a pool thread: System.IO only, and GD.Print (thread-safe) for the one result line.</summary>
+    static void CleanWork(string root, long cutoffUnix, string leases, System.IDisposable own, string state)
+    {
+        try
         {
-            try
-            {
-                var r = ShaderCacheClean.Run(root, c, Now(), () => ShaderCacheClean.OthersRunning(leases, own));
-                GD.Print(r.ToString());
-                if (r.Deferred) return; // another client runs: the next start tries again
-                // done or given up (in doubt): the pending line goes, whatever was kept or failed (the next engine change takes the rest)
-                string text = System.IO.File.ReadAllText(state);
-                var s = ShaderCacheClean.State.Parse(text);
-                s.Pending = null;
-                System.IO.File.WriteAllText(state, s.ToString());
-            }
-            catch (System.Exception e) { GD.Print("shader cache clean: failed, " + e.GetType().Name); }
-        });
+            var r = ShaderCacheClean.Run(root, cutoffUnix, Now(), () => ShaderCacheClean.OthersRunning(leases, own));
+            GD.Print(r.ToString());
+            if (r.Deferred) return; // another client runs: the next start tries again
+            // done or given up (in doubt): the pending line goes, whatever was kept or failed (the next engine change takes the rest)
+            string text = System.IO.File.ReadAllText(state);
+            var s = ShaderCacheClean.State.Parse(text);
+            s.Pending = null;
+            System.IO.File.WriteAllText(state, s.ToString());
+        }
+        catch (System.Exception e) { GD.Print("shader cache clean: failed, " + e.GetType().Name); }
     }
 }
