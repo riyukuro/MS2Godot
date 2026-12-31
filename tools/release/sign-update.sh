@@ -21,6 +21,7 @@ set +x
 umask 077
 key=${MS2_UPDATE_KEY:-} public=${MS2_UPDATE_PUBLIC:-} dry=${DRY_RUN:-}
 unset MS2_UPDATE_KEY MS2_UPDATE_PUBLIC
+export -n key public        # a variable of that name in the caller's environment would hand them on
 [[ "$dry" =~ ^[01]?$ ]] || { echo "sign-update.sh: DRY_RUN is 1 or nothing" >&2; exit 2; }
 stop() { echo "sign-update.sh: $*" >&2; exit 1; }
 tag=${1:-} pushed=${2:-}
@@ -53,13 +54,17 @@ commit=$(git -C "$root" rev-parse --verify 'FETCH_HEAD^{commit}')
 [[ "$commit" = "${tag#client-}"* ]] || stop "the tag $tag is on another commit, $commit"
 git -C "$root" merge-base --is-ancestor "$commit" refs/remotes/origin/main || stop "$commit is not on main"
 time=$(git -C "$root" show -s --format=%ct "$commit")
+# a client takes only what is later than itself: one release from the future, and it never takes another
+[ "$time" -le "$(($(date +%s) + 86400))" ] || stop "$commit is dated in the future"
 
 gh release download "$tag" --repo "$repo" --dir "$tmp/release" || stop "the release cannot be downloaded"
 [ "$(tail -n +2 "$tmp/about" | sed 's/^uploaded //' | LC_ALL=C sort)" = "$(cd "$tmp/release" && LC_ALL=C ls -A)" ] || stop "not every file of $tag was downloaded"
 python3 -IB "$here/update_text.py" write "$tmp/release" "$repo" "$tag" "$commit" "$time" "$tmp/work" || stop "nothing is signed"
 # the packages are held against the source of their own commit, whatever is checked out here
 source=$tmp/source
-{ git clone -q -s --no-checkout "$root" "$source" && git -C "$source" checkout -q --detach "$commit"; } || stop "the source of $commit cannot be checked out"
+# its files are only read: no setting of this computer may start a hook or a filter for them, and a link in them is a plain file
+plain() { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -c core.hooksPath=/dev/null "$@"; }
+{ plain clone -q -s --no-checkout -c core.symlinks=false "$root" "$source" && plain -C "$source" checkout -q --detach "$commit"; } || stop "the source of $commit cannot be checked out"
 name=MS2Godot-${tag#client-}
 check() { python3 -IB "$here/package-check.py" --platform "$1" --package --repo "$source" "${@:2}" || stop "nothing is signed: $1 does not pass the package check"; }
 check linux "$tmp/release/$name-linux-x86_64.tar.xz"

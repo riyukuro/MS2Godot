@@ -475,6 +475,33 @@ sys.exit(open(sys.argv[-1], 'rb').read().endswith(b'BAD'))
         self.assertNotIn(self.key("right"), r.stdout + r.stderr)
         self.assertNotIn(self.key("right"), self.sign().stdout + self.sign("foreign").stderr)
 
+        # the caller exports a variable of the name the script uses
+        self.sign("foreign", DRY_RUN="1", MS2_UPDATE_PUBLIC=self.key("foreign", "pub"), public="x")
+        self.assertNotIn("\npublic=", read(self.path("seen")))
+
+    def test_the_source_of_a_release_runs_nothing(self):
+        """A hook folder or a filter in the user's git settings would run what the commit brings."""
+        for name in ("hooks/post-checkout", "filter.sh"):
+            write(self.path("repo", name), f"#!/bin/bash\ntouch '{self.path('ran')}'\ncat\n", 0o755)
+        write(self.path("repo/.gitattributes"), "*.txt filter=own\n")
+        write(self.path("repo/some.txt"), "text")
+        os.symlink("/etc/hostname", self.path("repo/link"))
+        self.git("add", "-A")
+        self.git("commit", "-qm", "with a hook")
+        self.git("push", "-q", "origin", "main")
+        self.release()
+        write(self.path("settings"), f"[core]\n\thooksPath = hooks\n[filter \"own\"]\n\tsmudge = {self.path('repo/filter.sh')}\n")
+        r = self.sign(GIT_CONFIG_GLOBAL=self.path("settings"))
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertFalse(os.path.exists(self.path("ran")))
+
+    def test_a_commit_from_the_future_is_not_signed(self):
+        """Clients that took it would take no later release."""
+        subprocess.run(["git", "-C", self.path("repo"), "-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "later"], check=True, env={**os.environ, "GIT_COMMITTER_DATE": "4000000000 +0000"})
+        self.git("push", "-q", "origin", "main")
+        self.release()
+        self.refused("is dated in the future")
+
     def test_a_draft_a_signed_and_a_half_release_are_left_alone(self):
         self.about(signed=True)
         self.refused("is signed already")
