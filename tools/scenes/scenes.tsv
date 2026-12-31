@@ -210,7 +210,7 @@ balloon_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 emoticon_look	bare>=1920x1080	XDG_DATA_HOME=@TMP@/xdg		300
 emoticon_shapes	-	NO_MESHES_LEFT=1 XDG_DATA_HOME=@TMP@/xdg	--motion=1 ;; --leave-asked --frames=6 --after=30	300
 cut_scene_look	-		--size 1920x1080 ;; --size 1280x720 --only bars,script-en,Vert,prompt,texts --language en --allow 2600 ;; --size 1280x720 --only texts --language jp	300
-cut_scene_film	-		--only 3,9,24,28,39 --steps 6 ;; --size 960x432 --only 3,9,37 --steps 4 ;; --costs --only 39	300
+cut_scene_film	-		--only 3,9,24,28,39 --steps 6 ;; --size 960x432 --only 3,9,37 --steps 4 ;; --text 150 --only 37 --steps 2 ;; --only 8,29,37 --seed 7 --steps 5 ;; --costs --only 39	300
 cut_scene_film_end	-			420
 screen_mask_look	-	XDG_DATA_HOME=@TMP@/xdg	--sizes 1920x1080,1280x720	200
 pointer_look	bare>=3840x2160	XDG_DATA_HOME=@TMP@/xdg	--scale 100 ;; --scale 200 --cursor 200	300

@@ -15,9 +15,10 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// The films of the cut scenes drawn by the engine beside their movies, at the same frames. Arguments: --measure FILM: only tells where the
 /// running movie has its parts, frame by frame; --only 3,8-12: the films with these numbers; --steps N: how many even steps of a film are
-/// compared beside the first, middle and last frame of each of its pictures; --costs: what the frames of a film take, instead of the
+/// compared beside the first, middle and last frame of each of its pictures; --seed S: N frames anywhere in the film instead of all these, and it is left while it runs;
+/// --costs: what the frames of a film take, instead of the
 /// pictures; --memory ours|movie: what the films hold in that form alone, and what is left of it seconds after they are gone;
-/// --times N: whole frames as fast as they come, the forms in turn N times, --seconds S of a film at the most; --size WxH; --language XX; --languages kr,en: the films once in each of these that the data has; --out DIR: movie, engine and difference of what differs (--all: of every picture); --allow N:
+/// --times N: whole frames as fast as they come, the forms in turn N times, --seconds S of a film at the most; --size WxH; --text PERCENT: the player's text size; --language XX; --languages kr,en: the films once in each of these that the data has; --out DIR: movie, engine and difference of what differs (--all: of every picture); --allow N:
 /// pixels that may differ in a picture.
 /// </summary>
 public sealed partial class CutSceneFilmCheck : Node
@@ -51,6 +52,7 @@ public sealed partial class CutSceneFilmCheck : Node
         await Frames(3);
         assets = UiAssets.Shared(PackSet.Shared(Settings.DataDir));
         if (Arg("--language") is { } language) assets.Language = language;
+        if (int.TryParse(Arg("--text"), out int percent)) Settings.TextSize = percent;
         UiCode.Load(Settings.DataDir);
         model = new UiModel(GameTables.Shared(assets.Packs, assets.Language));
         AddChild(layer = new CanvasLayer());
@@ -159,6 +161,7 @@ public sealed partial class CutSceneFilmCheck : Node
     }
 
     AsMovieClip ContentOfMovie => (first.Host.Get(first.Host.Entity, "m_swfLoader") as AsLoader)?.Children[0] as AsMovieClip;
+    static int TextsIn(AsContainer of) => of == null ? 0 : of.Children.Sum(c => c is AsTextField { text.Length: > 0 } ? 1 : TextsIn(c as AsContainer));
     int FrameOfMovie => ContentOfMovie?.Frame ?? -1;
 
     async Task<Image> Drawn(bool own)
@@ -176,6 +179,13 @@ public sealed partial class CutSceneFilmCheck : Node
     {
         int steps = int.TryParse(Arg("--steps"), out int n) ? n : 8;
         var stops = new SortedSet<int> { 0, frames - 1 };
+        if (int.TryParse(Arg("--seed"), out int seed))
+        {
+            var any = new Random(seed);
+            for (int i = 0; i < steps; i++) stops.Add(any.Next(frames));
+            stops.Remove(frames - 1);       // and it is left there
+            return stops;
+        }
         for (int i = 1; i < steps; i++) stops.Add(i * frames / steps);
         if (steps > 0)
             foreach (var part in filmArt.Pictures.Tracks(NativeArt.Stage, true).Parts)
@@ -206,26 +216,27 @@ public sealed partial class CutSceneFilmCheck : Node
             if (Arg("--out") is { } dir && (apart > allow || OS.GetCmdlineUserArgs().Contains("--all"))) picture.SavePng(System.IO.Path.Combine(dir, $"{number:00}-{assets.Language}-{of}.png"));
             picture.Dispose();
         }
-        int stood = 0;
+        int stood = 0, texts = 0;
         foreach (int stop in Stops(frames))
         {
             Step((stop - stood) / 60.0);
             stood = stop;
             if (FrameOfMovie != stop || second.Native.Frame != stop) { fails.Add($"{film}: at frame {stop} the movie shows {FrameOfMovie}, ours {second.Native.Frame}"); return; }
             await Judge($"{stop:0000}", stop);
+            texts = Math.Max(texts, TextsIn(ContentOfMovie));
         }
-        int texts = ContentOfMovie?.Children.OfType<AsTextField>().Count() ?? 0;
-        // the way out of the last frame
+        // the way out of the last frame, or of a film that still runs
+        bool runs = stood < frames - 1;
         first.Stop();
         second.Stop();
         for (int i = 1; i <= 50; i++)
         {
-            Step(0);
-            if (i is 10 or 30 or 50) await Judge($"leaves-{i}", frames - 1 + i);
+            Step(runs ? 1 / 60.0 : 0);
+            if (i is 10 or 30 or 50) await Judge($"leaves-{i}", stood + i);
         }
-        Say($"{number} {film} {assets.Language}: {frames} frames, {all} pictures, {over} differ; the worst {worst} pixels at {at}, thin lines at most {lines}, the mean difference at most {mean:0.000} of 255, {texts} texts at the end; stops {first.SwfStops}/{second.SwfStops}");
+        Say($"{number} {film} {assets.Language}: {frames} frames, {all} pictures, {over} differ; the worst {worst} pixels at {at}, thin lines at most {lines}, the mean difference at most {mean:0.000} of 255, at most {texts} texts; stops {first.SwfStops}/{second.SwfStops}");
         if (over > 0) fails.Add($"{number} {film}: {over} of {all} pictures differ, the worst by {worst} pixels at {at}");
-        if (first.SwfStops != 1 || second.SwfStops != 1) fails.Add($"{film}: it said {first.SwfStops} and {second.SwfStops} times that it is over");
+        if (first.SwfStops != second.SwfStops || !runs && second.SwfStops != 1) fails.Add($"{film}: it said {first.SwfStops} and {second.SwfStops} times that it is over");
         Close();
     }
 

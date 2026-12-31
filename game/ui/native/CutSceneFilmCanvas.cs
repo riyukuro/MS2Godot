@@ -60,6 +60,8 @@ public sealed partial class CutSceneFilmCanvas : NativeWindowCanvas
         part.Drawn();
     }
 
+    protected override bool GrowsByWrapping(PictureText t) => t.Style.Wrap;
+
     static void Light(DrawLayer l, double light) => RenderingServer.CanvasItemSetModulate(l.Id, new Color(1, 1, 1, (float)light));
 
     void FillFilm(bool anew)
@@ -84,7 +86,7 @@ public sealed partial class CutSceneFilmCanvas : NativeWindowCanvas
         // a text of a film is the name of its line, and a line is read with its marks (FontTranslator::Translate, SetResultHtml)
         if (first || anew) foreach (var w in film.Texts) w.Say(assets.Str(w.Field.Initial));
         text.Zoom = (float)part.Place.Scale;       // the letters are read as large as the film is drawn
-        film.Write(write ??= (w, _) => DrawRich(w.Layer, w.Field, w.Text == w.Field.Initial ? Plain(w.Text) : w.Text, Vector2.Zero));
+        film.Write(write ??= (w, _) => DrawRich(w.Layer, Roomy(w.Field), w.Text == w.Field.Initial ? Plain(w.Text) : w.Text, Vector2.Zero));
         text.Zoom = 1;
         if (first) taken.Drawn();
     }
