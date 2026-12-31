@@ -411,6 +411,24 @@ public class ServerWindowTests
         Assert.That(r.Pc.Height, Is.LessThanOrEqualTo(ServerWindow.MostH));
     }
 
+    /// <summary>The page says that texts wrap, except cells and buttons: an option is neither.</summary>
+    [Test, GameData]
+    public void ALongOptionIsReadWholeOnAPhone([Values(1, 1.5)] double text)
+    {
+        string many = string.Join(' ', Enumerable.Range(0, 60).Select(i => "word" + i));
+        var r = new Rig(true, $$"""{"title":"T","parts":[{"part":"choice","id":"c","value":"b","options":[{"id":"a","text":"{{many}}"},{"id":"b","text":"Short"}]}]}""", screens[0], text);
+        r.Field("c");
+        r.Hand.Page.Settle();
+        var list = ((PhoneServerWindow) r.Hand.Page).Main.List.Parts;
+        string says = string.Join(' ', list.SelectMany(p => p.Texts).Select(t => t.Text));
+        Assert.That(says, Does.Contain("word0").And.Contain("word59"));
+        var card = list.Single(p => p.Name == "option c 0");
+        foreach (var line in list.Where(p => p.Texts.Any(t => t.Text.Contains("word"))))
+            Assert.That(line.Box.Y >= card.Box.Y && line.Box.Bottom <= card.Box.Bottom && line.Box.X >= card.Box.X && line.Box.Right <= card.Box.Right, Is.True, line.Name);
+        r.Option("c", 0);
+        Assert.That(r.Value("c"), Is.EqualTo(0));
+    }
+
     /// <summary>A window that obeys every rule of the page and means ill: what stands at a limit, does not exist, or is as wide, as long or
     /// as empty as it may be.</summary>
     static string Nasty(Random random)

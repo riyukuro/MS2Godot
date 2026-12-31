@@ -265,7 +265,7 @@ public sealed partial class ServerWindowCanvas : PlacedCanvas, IServerWindowInk
                     break;
                 case ServerPieceKind.Option:
                     Fill(l, p.X, p.Y, p.W, p.H, groove);
-                    Tell(v.Over, p.Text, p.Ink, p.X + Sizes.Pad, p.Y + Sizes.Line, p.W - 2 * Sizes.Pad, p.H - 2 * Sizes.Line, ServerSide.Left, p.Chosen ? gold : white);
+                    Tell(v.Over, p.Text, p.Ink, p.X + Sizes.Inset, p.Y + Sizes.Line, p.W - 2 * Sizes.Inset, p.H - 2 * Sizes.Line, ServerSide.Left, p.Chosen ? gold : white);
                     break;
                 case ServerPieceKind.Value:
                     Fill(l, p.X, p.Y + 2, p.W, p.H - 4, groove);

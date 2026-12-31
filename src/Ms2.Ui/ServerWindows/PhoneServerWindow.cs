@@ -71,7 +71,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
 
     static ServerWindowSizes SizesOf(PhoneMetrics m) => new()
     {
-        Gap = m.S(24), RowGap = m.S(12), Space = m.S(16), Apart = m.S(56), Pad = m.S(16), Line = m.S(6), Picture = m.S(110), BigPicture = m.S(200), Slot = Math.Max(m.S(110), m.Tap),
+        Gap = m.S(24), RowGap = m.S(12), Space = m.S(16), Apart = m.S(56), Pad = m.S(16), Inset = m.Gap + m.Rim, Line = m.S(6), Picture = m.S(110), BigPicture = m.S(200), Slot = Math.Max(m.S(110), m.Tap),
         Bar = m.S(40), Button = m.Tap, ButtonLeast = m.S(220), ButtonMost = m.S(520), ButtonPad = m.S(36), ButtonStep = 1, Entry = m.Tap, Arrow = m.Tap, Value = m.S(200), Track = m.Tap, TableRow = m.Tap, Columns = 3,
     };
 
@@ -281,8 +281,9 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
                     box = new(box.X + M.Rim, box.Y, box.W - 2 * M.Rim, box.H);      // the list ends at the column's edge: room for the frame of the chosen one
                     last = Card("option " + b.Part + " " + Id(p.Index), box, () => View.Press(b, p), p.Chosen ? PhoneLook.CellOn : PhoneLook.Cell);
                     last.Chosen = p.Chosen;
-                    Kit.Put(last, p.Text, letters.Size(p.Ink), PhoneKit.White, box.X + M.Gap, box.Y + box.H / 2, box.W - 2 * M.Gap, cut: true);
                     parts.Add(last);
+                    int high = (int) letters.Height(p.Text, p.Ink, box.W - 2 * M.Gap);
+                    BuildText(parts, name, p, new(box.X + M.Gap, box.Y + (box.H - high) / 2, box.W - 2 * M.Gap, high));
                     break;
                 case ServerPieceKind.Less or ServerPieceKind.More:
                 {

@@ -53,6 +53,8 @@ public sealed record ServerWindowSizes
     public double Apart { get; init; } = 24;
     /// <summary>From the edge of a row's ground to what stands on it.</summary>
     public double Pad { get; init; } = 7;
+    /// <summary>From an option's side to its text.</summary>
+    public double Inset { get; init; } = 7;
     public double Line { get; init; } = 3;
     public double Picture { get; init; } = 44;
     public double BigPicture { get; init; } = 88;
@@ -412,7 +414,7 @@ public sealed class ServerWindowLayout(ServerWindowSizes sizes, IServerWindowInk
         for (int i = 0; i < c.Options.Count; i++)
         {
             string s = c.Options[i].Text.In(names);
-            double h = Math.Max(sizes.Entry, HeightOf(s, ServerInk.Normal, wide - 2 * sizes.Pad) + 2 * sizes.Line);
+            double h = Math.Max(sizes.Entry, HeightOf(s, ServerInk.Normal, wide - 2 * sizes.Inset) + 2 * sizes.Line);
             pieces.Add(new(ServerPieceKind.Option, x, 0, wide, h) { Text = s, Index = i, Chosen = i == chosen });
             // the option's own id keeps a finger's press on the option it began on
             into.Add(Block(c.Id, c.Options[i].Id, h, 2));
