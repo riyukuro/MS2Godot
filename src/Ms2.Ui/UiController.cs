@@ -920,6 +920,10 @@ public abstract class UiController
     /// <summary>Ours: the window has moved while it opens or stands, because it has another height.</summary>
     internal void StandsAt((double X, double Y) place) { if (hasOpenPos) openPos = ((float)place.X, (float)place.Y); }
 
+    /// <summary>Ours: by how much the window stands higher than its place because it has become higher. Its file gets the place: it opens
+    /// with its first height again, and would else open further up than before.</summary>
+    internal Func<double> Raised;
+
     /// <summary>UIDialog::vfunc_66 (@0x141924cb0, uidialog.cpp:597): remembers m_d8 before startOpen runs (uidialog.cpp:701).
     /// Subclasses such as UIShopDialog override this to place beside another window before the open tween starts.</summary>
     protected virtual void OnOpenPosition()
@@ -950,6 +954,7 @@ public abstract class UiController
         bool bar = HasDragBar;
         if (bar) s.Set("transform", "editAlign", EditAlign);
         var (x, y) = Position();
+        if (Raised != null) y += (float)Raised();
         var (cw, ch) = (Host.ClientStageW, Host.ClientStageH);
         if (KeepsGivenPlace && EditAlign != 0)
         {
@@ -974,6 +979,7 @@ public abstract class UiController
     /// </summary>
     public virtual void LoadTransform()
     {
+        Raised = null;    // of the window before this one
         if (!IsDialog || Host.Folder == null) return;
         if (KeepsGivenPlace && Host.Entity != null && home.Of != Host.Entity) (home.Of, (home.X, home.Y)) = (Host.Entity, Position());
         var s = DialogSettings.Parse(TypeName, Host.Folder.Read(TypeName + ".xml"));
