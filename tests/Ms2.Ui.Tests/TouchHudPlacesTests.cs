@@ -64,7 +64,7 @@ public class TouchHudPlacesTests
     }
 
     /// <summary>One placing round: every part is measured and placed again.</summary>
-    internal static void Round(TouchHudPlaces p, TouchLayout layout, Screen s, bool party = true, float mission = Bars, bool boss = true, float partyH = 224f, float mapH = 311f, bool free = false, bool compact = false, bool quest = false, float strip = 28f, float popupW = 66f, bool panel = false, bool entrance = false, bool outer = false, float meter = 0f, float own = 0f, (float X, float Y, float W, float H) bars = default)
+    internal static void Round(TouchHudPlaces p, TouchLayout layout, Screen s, bool party = true, float mission = Bars, bool boss = true, float partyH = 224f, float mapH = 311f, bool free = false, bool compact = false, bool quest = false, float strip = 28f, float popupW = 66f, bool panel = false, bool entrance = false, bool outer = false, float meter = 0f, float own = 0f, int columns = -1, (float X, float Y, float W, float H) bars = default)
     {
         float u = s.Unit, from = s.Side, to = s.W - s.Side;
         void Set(P part, float x, float y, float w, float h, float min = 0) => p.Set(part, x, y, w * u, h * u, min * u);
@@ -110,7 +110,7 @@ public class TouchHudPlacesTests
         if (entrance) Set(P.EventEntrance, to - 464 * u, s.H - 430 * u, 464, 220);
         Set(P.KillCount, to - 681 * u, s.H * .525f, 384, 114);
         float read = NativeDamageMeter.UnitMm * layout.PxPerMm;
-        if (meter > 0f) p.SetNew(P.Meter, 298 * read, meter * read, Math.Min(meter, 233) * read, Math.Min(meter, 183) * read);
+        if (meter > 0f) p.SetNew(P.Meter, 298 * read, meter * read, Math.Min(meter, 233) * read, Math.Min(meter, 183) * read, (float)NativeDamageMeter.ColumnWide * read, columns);
         if (own > 0f) p.SetNew(P.OwnMeter, 298 * read, own * read);
         p.Resolve(layout, u);
     }
@@ -508,6 +508,50 @@ public class TouchHudPlacesTests
             foreach (var o in new[] { P.MenuRow, P.MenuIcons, P.Navigator, P.QuestStrip, P.ChatLine, P.SidePopup, P.Notice, P.EventEntrance }) Assert.That(Overlap(p, part, o), Is.False, $"{part} lies on {o}");
         }
         TestContext.Out.WriteLine("ON " + string.Join(", ", on));
+    }
+
+    /// <summary>An opened fight meter with columns: it loses columns before its size and its lines; without any it is placed as ever.</summary>
+    [Test]
+    public void A_fight_meter_gives_columns_up_first([ValueSource(nameof(Screens))] Screen s, [Values] bool left, [Values] bool byStick, [Values] bool boss)
+    {
+        var l = Layout(s, left, byStick);
+        if (!TouchHudPlaces.IsPhone(l)) return;
+        float read = NativeDamageMeter.UnitMm * l.PxPerMm, step = (float)NativeDamageMeter.ColumnWide * read;
+        TouchHudPlaces Placed(int columns)
+        {
+            var p = new TouchHudPlaces();
+            Round(p, l, s, boss: boss, free: true, compact: true, meter: 408, columns: columns);
+            return p;
+        }
+        var plain = Placed(0);
+        var stock = Placed(-1);
+        if (stock.Scale(P.Meter) == 1f && stock.Room(P.Meter) >= 233 * read)
+            Assert.That((plain.X(P.Meter), plain.Y(P.Meter)), Is.EqualTo((stock.X(P.Meter), stock.Y(P.Meter))), "in its full size already");
+        Assert.That(plain.Scale(P.Meter), Is.GreaterThanOrEqualTo(stock.Scale(P.Meter)));
+        Assert.That(stock.Steps(P.Meter), Is.Zero);
+        for (int columns = 1; columns <= NativeDamageMeter.MostColumns; columns++)
+        {
+            var p = Placed(columns);
+            int got = p.Steps(P.Meter);
+            TestContext.Out.WriteLine($"{columns}: {got} at {p.Scale(P.Meter):0.00}, room {p.Room(P.Meter) / read:0}");
+            Assert.That(got, Is.InRange(0, columns));
+            Assert.That(p.Width(P.Meter), Is.EqualTo((298 * read + got * step) * p.Scale(P.Meter)).Within(.1f));
+            if (got == 0)
+            {
+                Assert.That((p.X(P.Meter), p.Y(P.Meter), p.Scale(P.Meter)), Is.EqualTo((plain.X(P.Meter), plain.Y(P.Meter), plain.Scale(P.Meter))));
+                continue;
+            }
+            Assert.That(p.Scale(P.Meter), Is.EqualTo(1f));
+            Assert.That(p.Room(P.Meter), Is.GreaterThanOrEqualTo(233 * read * p.Scale(P.Meter) - .1f), "three lines at least");
+            Assert.That(p.X(P.Meter) >= s.Left && p.X(P.Meter) + p.Width(P.Meter) <= s.Right, Is.True);
+            for (var b = TouchButton.Slot1; b < TouchButton.Cancel; b++) Assert.That(Meets(p, P.Meter, l, b), Is.False, $"it meets {b}");
+            // the next frame leaves it where it is; without the columns it is the plain one again
+            var at = (p.X(P.Meter), p.Y(P.Meter), p.Width(P.Meter), got);
+            Round(p, l, s, boss: boss, free: true, compact: true, meter: 408, columns: columns);
+            Assert.That((p.X(P.Meter), p.Y(P.Meter), p.Width(P.Meter), p.Steps(P.Meter)), Is.EqualTo(at));
+            Round(p, l, s, boss: boss, free: true, compact: true, meter: 408, columns: 0);
+            Assert.That((p.X(P.Meter), p.Y(P.Meter), p.Width(P.Meter), p.Steps(P.Meter)), Is.EqualTo((plain.X(P.Meter), plain.Y(P.Meter), plain.Width(P.Meter), 0)));
+        }
     }
 
     /// <summary>An npc's side talk opens right under a phone's strip of quests; where that has no room (the left hand's buttons stand there), or

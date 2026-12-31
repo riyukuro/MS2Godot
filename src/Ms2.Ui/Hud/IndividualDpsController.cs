@@ -62,6 +62,15 @@ public sealed class IndividualDpsController : UiController
     /// <summary>vfunc_28's OnCloseDialog first line: the option's switch (+3) is cleared.</summary>
     public Action ClearMeterOption = () => { };
 
+    /// <summary>A count that takes the place of the records while there is one; null: the records alone.</summary>
+    public MeterCount Elsewhere
+    {
+        get => elsewhere;
+        init { elsewhere = value; if (value != null) value.ShownName = ShownName; }
+    }
+    readonly MeterCount elsewhere;
+    bool counted;
+
     public IndividualDpsController(BattleRecordManager records) => this.records = records;
 
     string ModeName(int mode) => BattleRecordManager.ModeKey(mode) is { Length: > 0 } key ? Model.Tables.Common(key) ?? "" : "";
@@ -94,7 +103,8 @@ public sealed class IndividualDpsController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        Native = PartHost == null ? null : new NativeDamageMeter(Host, single: true);
+        Native = PartHost == null ? null : new NativeDamageMeter(Host, single: true, more: Elsewhere != null);
+        counted = false;
         lastTick = null;
         Closing = false;
         savedOpen = true;
@@ -122,6 +132,7 @@ public sealed class IndividualDpsController : UiController
     /// <summary>vfunc_28 after UIDialog's: onReset restarts the group, onTextToggle goes to the next mode (0..8).</summary>
     public override bool OnCallback(string name, object[] args)
     {
+        if (Elsewhere?.Press(name) == true) return true;
         if (string.Equals(name, "onReset", StringComparison.OrdinalIgnoreCase)) { records.StartGroup(Group); return true; }
         if (string.Equals(name, "onTextToggle", StringComparison.OrdinalIgnoreCase))
         {
@@ -137,7 +148,7 @@ public sealed class IndividualDpsController : UiController
     /// <summary>OnTextToggle (@0x140f4acc0): setTitle with s_individualdps_titlebar of the mode's name.</summary>
     void OnTextToggle()
     {
-        if (Host?.Entity == null) return;
+        if (Host?.Entity == null || counted) return;
         Title = ClientFormat.Format(Model.Tables.Common("s_individualdps_titlebar") ?? "", ModeName(Mode));
         if (Native != null) Native.SetTitle(Title);
         else Host.Invoke("setTitle", (object)Title);
@@ -150,6 +161,12 @@ public sealed class IndividualDpsController : UiController
         if (Host?.Entity == null) return;
         long self = SelfCharacterId();
         if (self == 0) return;
+        if (Native != null && Elsewhere != null)
+        {
+            bool now = Elsewhere.Fill(Native);
+            if (counted && !now) { counted = false; Native.Dress([], 0); OnTextToggle(); }
+            if (counted = now) return;
+        }
         if (Native != null)
         {
             Span<char> text = stackalloc char[64];

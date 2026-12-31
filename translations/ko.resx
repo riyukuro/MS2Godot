@@ -4344,4 +4344,31 @@
   <data name="$s_ms2godot_instrument_no_scores" xml:space="preserve">
     <value>가방에 악보가 없습니다.</value>
   </data>
+  <data name="$s_ms2godot_meter_breakdown" xml:space="preserve">
+    <value>세부 내역</value>
+  </data>
+  <data name="$s_ms2godot_meter_columns" xml:space="preserve">
+    <value>표시 항목</value>
+  </data>
+  <data name="$s_ms2godot_meter_boss_only" xml:space="preserve">
+    <value>보스만</value>
+  </data>
+  <data name="$s_ms2godot_meter_colour" xml:space="preserve">
+    <value>미터기 색</value>
+  </data>
+  <data name="$s_ms2godot_meter_dark" xml:space="preserve">
+    <value>어두운 색</value>
+  </data>
+  <data name="$s_ms2godot_meter_yellow" xml:space="preserve">
+    <value>노란색</value>
+  </data>
+  <data name="$s_ms2godot_meter_columns_most" xml:space="preserve">
+    <value>최대 {0}개까지 고를 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_meter_per_second" xml:space="preserve">
+    <value>초당 {0}</value>
+  </data>
+  <data name="$s_ms2godot_meter_empty" xml:space="preserve">
+    <value>아직 집계된 기록이 없습니다.</value>
+  </data>
 </root>

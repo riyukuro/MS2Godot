@@ -81,6 +81,7 @@ public class StreamerModeModelTests
         ("the lines are kept with the real names, and the chat window draws them again", "MessengerBrowser"),
         ("the movie does not draw the writer; the hover text is built each time", "PlayInstrumentDialogController"),
         ("SidePopupTalkController draws it again", "NativeSidePopup"),
+        ("PartyDpsController draws it again", "SnapshotMeterFeed"),
         ("the names themselves", "UiController"),
         ("the names themselves", "UiModel"),
     }.SelectMany(r => r.Item2.Split(' ').Select(c => (Class: c, Reason: r.Item1))).ToDictionary(r => r.Class, r => r.Reason);

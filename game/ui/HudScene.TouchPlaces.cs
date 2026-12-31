@@ -226,7 +226,7 @@ public partial class HudScene
             {
                 // it has a size of its own, which its text and a finger need, whatever the interface has
                 scale *= NativeDamageMeter.UnitMm * touchLayout.PxPerMm / touchUnits[(int)part];
-                meter.Fit(touchPlaces.Height(part) / touchUnits[(int)part] / scale);
+                meter.Fit(touchPlaces.Height(part) / touchUnits[(int)part] / scale, touchPlaces.Steps(part));
             }
             if (scale != 1.0)        // made smaller about the view's corner, which its home is measured from
             {
@@ -287,7 +287,8 @@ public partial class HudScene
         {
             touchHomes[(int)part] = m.View.GetGlobalTransformWithCanvas() * new Vector2((float)e.x, (float)(e.y + meter.Plate.Y));
             float to = NativeDamageMeter.UnitMm * touchLayout.PxPerMm;
-            touchPlaces.SetNew(part, (float)NativeDamageMeter.Width * to, (float)(meter.Open ? meter.OpenHigh : meter.FoldedHigh) * to, (float)meter.LeastHigh * to, (float)meter.OneRowHigh * to);
+            touchPlaces.SetNew(part, (float)NativeDamageMeter.Width * to, (float)(meter.Open ? meter.OpenHigh : meter.FoldedHigh) * to, (float)meter.LeastHigh * to, (float)meter.OneRowHigh * to,
+                (float)NativeDamageMeter.ColumnWide * to, meter.Open && meter.Counts ? meter.Wished : -1);
             return;
         }
         if (part == TouchHudPart.EventEntrance)
