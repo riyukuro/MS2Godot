@@ -645,8 +645,8 @@ Lleva un equipo más allá de su límite de encantamiento.</value>
   <data name="$s_ms2godot_setup_done" xml:space="preserve">
     <value>Listo</value>
   </data>
-  <data name="$s_ms2godot_setup_graphics" xml:space="preserve">
-    <value>Preparando los gráficos para este dispositivo (solo una vez)...</value>
+  <data name="$s_ms2godot_setup_prepare" xml:space="preserve">
+    <value>Preparando los gráficos (en el primer inicio y tras algunas actualizaciones)...</value>
   </data>
   <data name="$s_ms2godot_setup_opening" xml:space="preserve">
     <value>Abriendo las ventanas del juego</value>
