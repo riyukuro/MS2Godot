@@ -130,12 +130,16 @@ public partial class PreviewWindowLightCheck : Node3D
         AddChild(view);
         views++;
         await Frames(3);
+        // a character view is drawn into the 8-bit buffer, as the main view is, not into a float buffer converted for the screen
+        if (RendererSettings.ViewsCanUseDisplayColours && !view.FindChildren("*", "SubViewport", true, false).OfType<SubViewport>().Any(RendererSettings.ViewInDisplayColours))
+            fails.Add($"{name}: no viewport of the view is in display colours");
         if (states.Length == 0) states = new (string, Action<Node>)[] { ("", _ => { }) };
         foreach (var (tag, enter) in states)
         {
             enter(view);
             await Frames(12);
             await Judge(name + tag, view);
+            if (OS.GetEnvironment("PREVIEW_GPU") is { Length: > 0 } && tag == states[0].Tag) await GpuTime(name, view);
         }
         await EffectLight(name, view, view is PortraitView ? PortraitView.PortraitLightDir : PortraitView.ModelViewLightDir);
         view.QueueFree();
@@ -275,6 +279,23 @@ public partial class PreviewWindowLightCheck : Node3D
             do await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             while (Engine.GetProcessFrames() == f);
         }
+    }
+
+    /// <summary>With PREVIEW_GPU: the graphics card's time for the view's viewports in one frame, the mean of 60 frames.</summary>
+    async Task GpuTime(string name, Node view)
+    {
+        var rs = RenderingServer.Singleton;
+        var rids = view.FindChildren("*", "SubViewport", true, false).OfType<SubViewport>().Select(v => v.GetViewportRid()).ToList();
+        foreach (var r in rids) rs.ViewportSetMeasureRenderTime(r, true);
+        await Frames(10);
+        double sum = 0;
+        for (int i = 0; i < 60; i++)
+        {
+            await Frames(1);
+            foreach (var r in rids) sum += rs.ViewportGetMeasuredRenderTimeGpu(r);
+        }
+        foreach (var r in rids) rs.ViewportSetMeasureRenderTime(r, false);
+        GD.Print($"preview window light:   {name}: gpu {sum / 60:F4} ms per frame");
     }
 
     /// <summary>With PREVIEW_AT, every animation of the view at that second, and its bones' places in poses.txt.</summary>
