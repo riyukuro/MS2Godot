@@ -180,6 +180,18 @@ sealed class VipGoodsCase : TableCase
     bool many;
     long now = ClubGoods.Now;
 
+    /// <summary>The names, which grow smaller here where the movie cuts them.</summary>
+    public override IEnumerable<Rect2> OwnParts => Enumerable.Range(0, VipGoodsView.OnPage).Select(i => new Rect2(
+        (float)(VipGoodsShopWindow.CardsX + i % 2 * VipGoodsShopWindow.CardX) + 11, (float)(VipGoodsShopWindow.CardsY + i / 2 * VipGoodsShopWindow.CardY) + 60, 398, 36));
+
+    /// <summary>The beams over the cards.</summary>
+    public override Rect2? Light => new((float)VipGoodsShopWindow.CardsX, (float)VipGoodsShopWindow.CardsY, (float)VipGoodsShopWindow.CardWidth, (float)VipGoodsShopWindow.CardHeight);
+    public override bool HoldLight(bool hold)
+    {
+        if (D.Canvas is not Ms2Godot.Ui.Native.VipGoodsShopCanvas c) return false;
+        c.Still = hold;
+        return true;
+    }
     public override bool AsksWhenMade(object sent) => sent is PremiumClubRequest { Mode: 3 };
     public override void Prepare() { }
     public override void Open()

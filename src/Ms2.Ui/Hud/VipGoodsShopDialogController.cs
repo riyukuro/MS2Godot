@@ -14,7 +14,7 @@ namespace Ms2.Ui.Hud;
 /// on onClickBuyGoods after checking VIPServicePeriodLimitDay, sends PremiumClub mode 4 on bill confirmation, and
 /// shows the bought confirmation box on mode 4.
 /// </summary>
-public sealed class VipGoodsShopDialogController : UiController
+public sealed partial class VipGoodsShopDialogController : UiController
 {
     public const int UiId = 0x4f1d;
     public const int BonusSlotIconType = 0x415; // CreateItemInfoSlot(bindId, item, 0, 0x415, 0) (uivipgoodsshopdialog.cpp:374)
@@ -74,6 +74,7 @@ public sealed class VipGoodsShopDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (Native != null) Native.Model = Model;
         Subscribe();
         Send(PremiumClubRequest.LoadGoods());
         if (state.GoodsReady) RefreshGoodsList();
@@ -121,7 +122,9 @@ public sealed class VipGoodsShopDialogController : UiController
 
     void OnGoodsPurchased(int goodsId)
     {
+        bool asked = orders.End(goodsId);
         if (!Loaded) return;
+        if (asked) Native?.Again();
         var goods = Model?.Tables.Vip.GetGoods(goodsId);
         if (goods == null) return;
         string name = Model.Tables.Vip.GoodsName(goodsId);
@@ -135,6 +138,7 @@ public sealed class VipGoodsShopDialogController : UiController
     /// <summary>vfunc_72 (@0x140fb9d50, uivipgoodsshopdialog.cpp:161): checks once per second if visible goods changed.</summary>
     public void Tick(ulong nowMs)
     {
+        orders.Expire();
         if (!Loaded || !ready || !state.GoodsReady) return;
         if (nowMs - lastTickMs < 1000) return;
         lastTickMs = nowMs;
@@ -245,10 +249,48 @@ public sealed class VipGoodsShopDialogController : UiController
         return result;
     }
 
+    /// <summary>What a card shows of a membership (uivipgoodsshopdialog.cpp:324-398), for the movie and the native window alike.</summary>
+    ClubGoodsRow RowOf(VipGoods g, long now)
+    {
+        string limit = "";
+        if (g.HasBuyLimit && state.RemainingOf(g.Id) is > 0 and var remaining)
+        {
+            string key = g.BuyLimitResetType switch
+            {
+                0 => "s_vip_dialog_goods_sales_limit",
+                1 => "s_vip_dialog_goods_sales_day_limit",
+                2 => "s_vip_dialog_goods_sales_week_limit",
+                3 => "s_vip_dialog_goods_sales_month_limit",
+                _ => "",
+            };
+            if (key.Length > 0) limit = ClientFormat.Format(Model.Tables.Common(key) ?? "", remaining);
+        }
+        var items = new List<ClubGoodsItem>();
+        for (int j = 0; j < g.BonusItemIds.Count; j++)
+        {
+            int itemId = g.BonusItemIds[j];
+            if (Model.Tables.Items.Get(itemId) == null) continue;
+            if (Item.Create(Model.Tables.Items, itemId, g.BonusItemRanks[j]) is not { } item) continue;
+            item.Count = (uint)Math.Max(1, g.BonusItemCounts[j]);
+            items.Add(new(j + 1, item, Model.Tables.ItemName(itemId) ?? ""));
+        }
+        return new(g.Id, Model.Tables.Vip.GoodsName(g.Id), g.SaleTag, g.HasSalesPeriod && g.SalesStartDate > now,
+            g.SalePrice == g.Price ? 0 : g.Price, g.SalePrice, PriceTextOf(g, shortForm: true), g.HasSalesPeriod ? SalesPeriodText(g) : "", limit, items);
+    }
+
     /// <summary>RefreshGoodsList (@0x140fbaca0, uivipgoodsshopdialog.cpp:309).</summary>
     public void RefreshGoodsList()
     {
         if (!Loaded) return;
+        long now = ServerTime();
+        if (Native != null)
+        {
+            var shown = VisibleGoods(now);
+            visibleGoodsCount = shown.Count;
+            FillNativeRows(shown, now);
+            ready = true;
+            return;
+        }
         if (Host.Child("m_goodsList") is not { } list) return;
         ReleaseBindIds();
         Host.Invoke(list, "resetRenderer");
@@ -256,49 +298,31 @@ public sealed class VipGoodsShopDialogController : UiController
         if (!Rt.IsNullish(dp)) Host.Invoke(dp, "cleanUp");
         Host.Set(list, "scrollPosition", 0);
 
-        long now = ServerTime();
         var goods = VisibleGoods(now);
         visibleGoodsCount = goods.Count;
         var rows = new List<object>(goods.Count);
         foreach (var g in goods)
         {
-            int disableType = (g.HasSalesPeriod && g.SalesStartDate > now) ? 1 : 0;
-            int remaining = g.HasBuyLimit ? state.RemainingOf(g.Id) : 0;
+            var row = RowOf(g, now);
             var obj = Host.Obj(
-                ("id", (uint)g.Id),
-                ("label", Model.Tables.Vip.GoodsName(g.Id)),
-                ("disableType", disableType),
-                ("originalPrice", g.SalePrice == g.Price ? 0.0 : (double)g.Price),
-                ("salePriceText", PriceTextOf(g, shortForm: true)),
-                ("salePrice", (double)g.SalePrice),
-                ("saleTag", g.SaleTag));
+                ("id", (uint)row.Id),
+                ("label", row.Name),
+                ("disableType", row.Later ? 1 : 0),
+                ("originalPrice", (double)row.OldPrice),
+                ("salePriceText", row.PriceText),
+                ("salePrice", (double)row.Price),
+                ("saleTag", row.SaleTag));
             if (g.HasSalesPeriod)
-                Host.Set(obj, "salesDuration", SalesPeriodText(g));
-            if (g.HasBuyLimit && remaining > 0)
+                Host.Set(obj, "salesDuration", row.Period);
+            if (row.Limit.Length > 0)
+                Host.Set(obj, "buyLimit", row.Limit);
+            foreach (var (place, item, name) in row.Items)
             {
-                string key = g.BuyLimitResetType switch
-                {
-                    0 => "s_vip_dialog_goods_sales_limit",
-                    1 => "s_vip_dialog_goods_sales_day_limit",
-                    2 => "s_vip_dialog_goods_sales_week_limit",
-                    3 => "s_vip_dialog_goods_sales_month_limit",
-                    _ => "",
-                };
-                if (key.Length > 0)
-                    Host.Set(obj, "buyLimit", ClientFormat.Format(Model.Tables.Common(key) ?? "", remaining));
-            }
-            for (int j = 0; j < g.BonusItemIds.Count; j++)
-            {
-                int itemId = g.BonusItemIds[j];
-                if (Model.Tables.Items.Get(itemId) == null) continue;
-                var item = Item.Create(Model.Tables.Items, itemId, g.BonusItemRanks[j]);
-                if (item == null) continue;
-                item.Count = (uint)Math.Max(1, g.BonusItemCounts[j]);
                 string bindId = $"{TypeName}_{bindIds.Count + 1}";
                 Model.ItemSlots[bindId] = new ItemInfoSlot(bindId, item, 0, BonusSlotIconType, 0);
                 bindIds.Add(bindId);
-                Host.Set(obj, $"bonusItemBindID{j + 1}", bindId);
-                Host.Set(obj, $"bonusItemName{j + 1}", Model.Tables.ItemName(itemId) ?? "");
+                Host.Set(obj, $"bonusItemBindID{place}", bindId);
+                Host.Set(obj, $"bonusItemName{place}", name);
             }
             if (!Rt.IsNullish(dp)) Host.Invoke(dp, "push", obj);
             else rows.Add(obj);
@@ -358,23 +382,18 @@ public sealed class VipGoodsShopDialogController : UiController
                 if (buySent) return;
                 if (!CheckPayment(pay)) return;
                 buySent = true;
+                if (Native != null && !orders.Begin(g.Id)) return;
                 Send(PremiumClubRequest.PurchaseGoods(g.Id));
+                Native?.Again();
             },
             Tooltip = (args, _) => BuildBillTooltip(args, g), // uivipgoodsshopdialog.cpp:471
         };
 
-        string effectIcon = "";
-        var effects = Model.Tables.Vip.BenefitEffects;
-        if (effects.Count > 0)
-        {
-            var level = Model.Tables.Additional.GetLevel((uint)effects[0].EffectId, (ushort)effects[0].EffectLevel);
-            effectIcon = level?.Icon ?? "";
-        }
         param.Rows.Add(new MarketBillRow
         {
             ItemId = g.Id,
             Name = Model.Tables.Vip.GoodsName(g.Id),
-            Icon = new List<(string, object)> { ("iconPath", effectIcon) },
+            Icon = new List<(string, object)> { ("iconPath", EffectIcon()) },
             Price = g.SalePrice,
             PayType = payType,
             EnableGift = false,
@@ -450,6 +469,9 @@ public sealed class VipGoodsShopDialogController : UiController
                 break;
         }
     }
+
+    /// <summary>The picture of what the club gives.</summary>
+    string EffectIcon() => Model.Tables.Vip.BenefitEffects is [var e, ..] && Model.Tables.Additional.GetLevel((uint)e.EffectId, (ushort)e.EffectLevel) is { } level ? level.Icon ?? "" : "";
 
     string PriceTextOf(VipGoods g, bool shortForm)
     {

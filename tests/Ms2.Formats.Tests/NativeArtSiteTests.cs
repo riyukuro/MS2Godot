@@ -77,7 +77,7 @@ public class NativeArtSiteTests
         "ArenaCanvas.Ask", "RankDuelCanvas.Ask", "DuelResultCanvas.Ask", "WatchCanvas.Ask", "SurvivalLobbyCanvas.Ask", "SurvivalResultCanvas.Ask",
         "AttendGiftCanvas.Ask", "ClubCanvas.Ask", "AllianceQuestCanvas.Ask", "MenuIcon.Ask", "CountDigit.Ask", "Rounds.Ask",
         "HomeInfoCanvas.Ask", "HomeMenuCanvas.Ask", "HousingPointCanvas.Ask", "ConstructHelpCanvas.Ask", "CubePaletteCanvas.Ask", "CubeBillCanvas.Ask",
-        "VipCanvas.Ask", "OfferCanvas.Ask", "SmartBillCanvas.Ask", "SalonsCanvas.Ask", "ServiceBillCanvas.Ask", "SceneExitCanvas.Ask", "BeautyCanvas.Ask", "ClosetCanvas.Ask",
+        "VipCanvas.Ask", "OfferCanvas.Ask", "VipGoodsShopCanvas.Ask", "SmartBillCanvas.Ask", "SalonsCanvas.Ask", "ServiceBillCanvas.Ask", "SceneExitCanvas.Ask", "BeautyCanvas.Ask", "ClosetCanvas.Ask",
         "PlacedCanvas.Ask" };       // the parts for colours and shares, which their windows ask for
 
     [Test]

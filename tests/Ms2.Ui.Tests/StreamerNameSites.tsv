@@ -462,6 +462,7 @@ src/Ms2.Ui/Hud/PhoneScrollWindow.cs	name + " count"	2	a part's name
 src/Ms2.Ui/Hud/PhoneScrollWindow.cs	name + " name " + l	1	a part's name
 src/Ms2.Ui/Hud/PhoneUpgradeWindow.cs	name ?? ""	-	game data
 src/Ms2.Ui/Hud/PhoneUpgradeWindow.cs	name + " count"	-	game data
+src/Ms2.Ui/Hud/PhoneVipGoodsShopWindow.cs	r.Name	-	game data
 src/Ms2.Ui/Hud/PhotoStudioMenuDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/Placed/PlacedWindowHost.cs	name	1	not drawn: the text field's own name
 src/Ms2.Ui/Hud/PlayInstrumentDialogController.cs	target	-	game data
@@ -541,6 +542,7 @@ src/Ms2.Ui/Hud/UpperHpBarController.cs	(object)e.Name	1	masked where it is drawn
 src/Ms2.Ui/Hud/UpperHudController.cs	name	-	game data
 src/Ms2.Ui/Hud/UpperHudController.cs	target	-	game data
 src/Ms2.Ui/Hud/VipGoodsShopDialogController.cs	name	-	game data
+src/Ms2.Ui/Hud/VipGoodsShopDialogController.cs	row.Name	-	game data
 src/Ms2.Ui/Hud/VisitorsBookDialogController.cs	(ulong)(map?.Owner ?? 0)	1	not drawn: the owner's id
 src/Ms2.Ui/Hud/WatchAGameDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/WatchView.cs	Name	1	masked before: the controller gives the window the shown name
@@ -674,6 +676,7 @@ src/Ms2.Ui/Shop/PhoneMarketBillWindow.cs	View.Name	1	the name the user typed: th
 src/Ms2.Ui/Shop/MarketBillView.cs	Name	1	the name the user typed: the receiver of the gift, for the packet
 game/ui/native/MeratMarketCanvas.cs	s.Name	1	masked before: the controller hands the shown name of the seller over
 game/ui/native/SmartBillCanvas.cs	view.Name	-	game data
+game/ui/native/VipGoodsShopCanvas.cs	r.Name	-	game data
 game/ui/native/SystemShopCanvas.cs	Named(bait, BaitName)	1	not a name of a player: the field the bait's name is written in
 src/Ms2.Ui/Hud/PhoneBeautyWindow.cs	c.Name	-	game data
 src/Ms2.Ui/Hud/PhoneVipWindow.cs	r.Name	-	game data

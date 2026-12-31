@@ -104,6 +104,8 @@ public abstract class ProgressCase
     /// <summary>Holds the times of the window that run by themselves, and lets them go on: what still draws while they stand works for nothing.
     /// False for a window without such times.</summary>
     public virtual bool HoldTimes(bool hold) => false;
+    /// <summary>Holds a light of the original that never ends and moves with the window's frames. False for a window without one.</summary>
+    public virtual bool HoldLight(bool hold) => false;
     /// <summary>Lets the window wait for an answer, or no longer: meanwhile it keeps its form. False for a window that never waits so.</summary>
     public virtual bool Waits(bool on) => false;
     /// <summary>What the controller asks the server for whenever its window is made, so also when the option changes it.</summary>
@@ -805,8 +807,8 @@ public partial class ProgressDriver : Node
             for (int i = 0; i < 60; i++) { await Frames(1); if ((Window?.Dirty ?? Page.Dirty) || canvas.IsProcessing()) drawn++; }
             return drawn;
         }
-        bool timed = it.HoldTimes(true);
-        if (timed) await Frames(5);     // what the last second wrote is drawn by then
+        bool lit = it.HoldLight(true), timed = it.HoldTimes(true);
+        if (lit || timed) await Frames(5);     // what the last second wrote is drawn by then
         int still = await Drawn();
         Check(still == 0, $"{still} of 60 frames work though nothing changes");
         if (timed)
@@ -817,6 +819,14 @@ public partial class ProgressDriver : Node
             double seconds = w.Elapsed.TotalSeconds;
             GD.Print(FormattableString.Invariant($"   its times draw {runs} of 60 frames in {seconds:0.0} s"));
             Check(runs <= 2 * (seconds + 1), FormattableString.Invariant($"its times draw {runs} of 60 frames in {seconds:0.0} s, more than once a second"));
+        }
+        if (lit)
+        {
+            it.HoldLight(false);
+            var (moving, most) = await RestBytes();
+            it.HoldLight(true);
+            GD.Print($"   a frame with the light allocates {moving} bytes, {closedBytes} with the window closed");
+            Check(moving <= closedBytes + 64 && most <= closedMiddle + 256, $"a frame with the light allocates {moving - closedBytes} bytes more than with the window closed, every other one {most - closedMiddle}");
         }
         // a film is no rest: every frame of it hands its three planes to the engine. It is held for the window's own bytes, and has a limit of its own
         var film = canvas.GetNodeOrNull<VideoPlayerNode>("Film");
@@ -829,6 +839,7 @@ public partial class ProgressDriver : Node
         }
         var (open, middle) = await RestBytes();
         if (film != null) film.Hold = false;
+        if (lit) it.HoldLight(false);
         GD.Print($"   a frame at rest allocates {open} bytes, {closedBytes} with the window closed");
         Check(open <= closedBytes + 64, $"a frame at rest allocates {open - closedBytes} bytes more than with the window closed");
         Check(middle <= closedMiddle + 256, $"every other frame at rest allocates {middle - closedMiddle} bytes more than with the window closed");
@@ -858,7 +869,7 @@ public partial class ProgressDriver : Node
         if (shotDir != null) strip.SavePng(Path.Combine(shotDir, $"{windowName}-{(Original ? "movie" : "own")}-light.png"));
         GD.Print($"   the light: {seen.Count} different pictures of {Shots}");
         Check(seen.Count > 4, "a light runs over the sign");
-        Check(drawn == 0, $"the light makes the window work in {drawn} of {Shots} looks");
+        Check(drawn == 0 || it.HoldLight(false), $"the light makes the window work in {drawn} of {Shots} looks");
     }
 
     /// <summary>

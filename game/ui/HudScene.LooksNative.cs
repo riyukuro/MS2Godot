@@ -34,6 +34,31 @@ public partial class HudScene
             });
     }
 
+    // ---- the shop of the premium club
+
+    ProgressLook vipGoodsLook;
+    ProgressLook VipGoodsLook() => vipGoodsLook ??= new(Native.VipGoodsShopCanvas.Movie, Native.VipGoodsShopCanvas.Ask)
+    {
+        Shown = () => VipGoodsShopOpen ? vipGoodsShopMovie : null,
+        IsNative = () => vipGoodsShop?.Native != null,
+        Again = () => vipGoodsShopMovie = vipGoodsShopMovie.ReplacedBy(NewVipGoodsShopView),
+    };
+
+    MovieDialog NewVipGoodsShopView()
+    {
+        var c = vipGoodsShop;
+        c.Native = null;
+        _ = ProgressLooks;
+        return NewProgressView(vipGoodsLook, c, PhoneVipGoodsShopWindow.LayoutWidth,
+            () => { var h = new VipGoodsShopWindowHost(c); return (h, (art, image, missing) => new Native.VipGoodsShopCanvas(h, assets, art, image, missing)); },
+            kit =>
+            {
+                var page = new PhoneVipGoodsShopWindow(kit);
+                c.Native = page.View;
+                return (new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; }), page);
+            });
+    }
+
     // ---- the offer that slides in
 
     ProgressLook offerLook;

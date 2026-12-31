@@ -317,7 +317,7 @@ UnlimitedEnchantDialog	BoardWindowHost	fixed
 UpperHpBar	NativeTargetBar	fixed
 UpperHud	NativeUpperHud	fixed
 VipDialog	VipWindowHost	bar
-VipGoodsShopDialog	movie	bar
+VipGoodsShopDialog	VipGoodsShopWindowHost	bar
 VisitorsBookDialog	movie	bar
 WatchAGameDialog	movie	forgets
 WebBrowserDialog	movie	bar

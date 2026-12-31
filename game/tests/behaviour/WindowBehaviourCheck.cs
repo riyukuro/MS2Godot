@@ -98,6 +98,7 @@ public partial class WindowBehaviourDriver : Node
         ["introduce"] = () => new IntroduceBehaviour(),
         ["mass_event"] = () => new MassEventBehaviour(),
         ["premium_club"] = () => new VipBehaviour(),
+        ["club_shop"] = () => new VipGoodsBehaviour(),
         ["offer"] = () => new OfferBehaviour(),
         ["offer_bill"] = () => new SmartBillBehaviour(),
         ["scene_exit"] = () => new SceneExitBehaviour(),
