@@ -138,8 +138,8 @@ public sealed class PhoneChatHost : NativeWindowHost
         var (x, y) = (Player.MouseX, Player.MouseY);
         if (browser.Names.SecondText is { } second && second.Matches(link))
         {
-            // a tap is the hover: the second text shows beside the finger
-            if (second.Say(link) is { } text) { NextTooltip(false, 0); TextTooltip(text, x, y, 1, 1, 5, 6000, 0); }
+            // a tooltip's letters are too small here, and it would stand under the finger
+            Chat.ShowNote(second.Say(link));
             return;
         }
         if (ChatLinks.Follow(page.Side, link, x, y) is { } tip) PinTooltip(Host.ToAs(tip), x, y);
