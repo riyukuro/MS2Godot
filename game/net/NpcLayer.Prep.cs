@@ -333,6 +333,15 @@ public sealed partial class NpcLayer
                 foreach (var (_, text) in c.Keys) yield return text;
     }
 
+    /// <summary>The same keys with the name of the sequence each is on (for checks).</summary>
+    internal IEnumerable<(string Sequence, string Text)> ModelSequenceKeys(int npcId)
+    {
+        if (!models.TryGetValue(npcId, out var m) || m?.Clips == null) yield break;
+        foreach (var (id, c) in m.Clips)
+            if (c?.Keys != null && m.Kfm.ById(id) is { } seq)
+                foreach (var (_, text) in c.Keys) yield return (seq.Name, text);
+    }
+
     /// <summary>The effect files the prepped models' text keys listed (<see cref="ListKeyEffects"/>), for logs and checks.</summary>
     public static int KeyEffectFiles;
 

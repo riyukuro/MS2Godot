@@ -621,15 +621,25 @@ public sealed partial class EffectPreload : Node
             if (!string.IsNullOrEmpty(key)) AddKeyEffect(key, casterKind);
     }
 
-    /// <summary>An "effect_&lt;xml&gt;" or "ani_eff_&lt;xml&gt;" key's file (<see cref="Ms2.Net.Replay.PcEffectKeys"/>) at
-    /// <paramref name="casterKind"/>; any other key lists nothing.</summary>
-    void AddKeyEffect(string key, int casterKind)
+    /// <summary>The effects a playing sequence's keys play soon, those not ready yet, before the files listed so far
+    /// (<see cref="Urgent"/>), in the keys' order. No key waits for its effect: one that comes first still plays in its frame.</summary>
+    public void UrgentBodyKeys(List<(double time, string text)> keys, int casterKind)
     {
-        if (key.StartsWith(Ms2.Net.Replay.PcEffectKeys.EffectPrefix, StringComparison.Ordinal))
-            AddFile(key[Ms2.Net.Replay.PcEffectKeys.EffectPrefix.Length..], casterKind);
-        else if (key.StartsWith(Ms2.Net.Replay.PcEffectKeys.KeptPrefix, StringComparison.Ordinal))
-            AddFile(key[Ms2.Net.Replay.PcEffectKeys.KeptPrefix.Length..], casterKind);
+        if (keys == null) return;
+        foreach (var (_, key) in keys)
+            if (KeyFile(key) is { Length: > 0 } file && !Ready(file)) Urgent(file, casterKind);
     }
+
+    /// <summary>An "effect_&lt;xml&gt;" or "ani_eff_&lt;xml&gt;" key's file (<see cref="Ms2.Net.Replay.PcEffectKeys"/>); null for
+    /// any other key.</summary>
+    static string KeyFile(string key) =>
+        key == null ? null
+        : key.StartsWith(Ms2.Net.Replay.PcEffectKeys.EffectPrefix, StringComparison.Ordinal) ? key[Ms2.Net.Replay.PcEffectKeys.EffectPrefix.Length..]
+        : key.StartsWith(Ms2.Net.Replay.PcEffectKeys.KeptPrefix, StringComparison.Ordinal) ? key[Ms2.Net.Replay.PcEffectKeys.KeptPrefix.Length..]
+        : null;
+
+    /// <summary>Lists a key's effect file at <paramref name="casterKind"/>; a key of another kind lists nothing.</summary>
+    void AddKeyEffect(string key, int casterKind) => AddFile(KeyFile(key), casterKind);
 
     /// <summary>
     /// A listed effect file and the work workers do for it before its steps, none of which makes an engine object but the
