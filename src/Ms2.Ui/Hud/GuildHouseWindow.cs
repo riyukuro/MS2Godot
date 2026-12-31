@@ -125,8 +125,8 @@ public sealed partial class GuildHouseWindow : IDrawnWindow
 
     public void MouseMove(double x, double y)
     {
-        if (Scroll.Dragging) { Scroll.Drag(y); return; }
-        if (Pressed.Part == GuildHousePart.Picture) { Picture.Drag(x, y); return; }
+        if (Scroll.Dragging) Scroll.Drag(y);       // the rest lights up under it all the same
+        if (Pressed.Part == GuildHousePart.Picture) Picture.Drag(x, y);
         Look(HitTest(x, y), Pressed);
     }
 

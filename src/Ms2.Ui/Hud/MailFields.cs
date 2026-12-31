@@ -32,8 +32,9 @@ public sealed class MailFields
         {
             if (fields[(int)f] is not { } field) return;
             player.SetFocus(field, null);
+            if (all == null) return;        // the caret stays, and with it the lines that show
             int end = field.text.Length;
-            field.setSelection(all ? 0 : end, end);
+            field.setSelection(all.Value ? 0 : end, end);
         };
     }
 

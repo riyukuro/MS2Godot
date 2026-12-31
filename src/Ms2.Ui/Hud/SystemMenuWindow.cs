@@ -175,7 +175,7 @@ public sealed partial class SystemMenuWindow : SystemMenuState, IDrawnWindow
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
-        if (Scroll.Dragging) { Scroll.Drag(y); return; }
+        if (Scroll.Dragging) Scroll.Drag(y);       // the rest lights up under it all the same
         SetHover(HitTest(x, y));
     }
 

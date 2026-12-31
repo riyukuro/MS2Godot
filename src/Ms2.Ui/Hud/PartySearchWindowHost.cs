@@ -42,6 +42,7 @@ public sealed partial class PartySearchWindowHost : NativeWindowHost
         (PartySearchWindow.Width, PartySearchWindow.Height, PartySearchWindow.Width, PartySearchWindow.BarHeight);
 
     protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == PartySpot.DragBar;
+    protected override uint CursorAt(double x, double y) => Window.HitTest(x, y).Part == PartySpot.Search ? CursorDelegate.Text : base.CursorAt(x, y);
 
     protected override WindowLook? Finds(double x, double y)
     {
@@ -58,7 +59,17 @@ public sealed partial class PartySearchWindowHost : NativeWindowHost
     void OnHover(PartyHit from, PartyHit to)
     {
         if (!NextTooltip(from == to, 0) || Window.TooltipText(to) is not { Length: > 0 } text) return;
-        TextTooltip(text, PartySearchWindow.ListX + 7, PartySearchWindow.RowY(to.Index), 460, PartySearchWindow.RowHeight, 1);
+        if (to.Part != PartySpot.Row)
+        {
+            var b = PartySearchWindow.Box(to.Part);
+            if (to.Part is PartySpot.Whisper or PartySpot.Join)
+            {
+                b = PartySearchWindow.RowBox(to.Part);
+                (b.X, b.Y) = (PartySearchWindow.ListX + b.X, PartySearchWindow.RowY(to.Index) + b.Y);
+            }
+            TextTooltip(text, b.X, b.Y, b.Width, b.Height, 5);
+        }
+        else TextTooltip(text, PartySearchWindow.ListX + 7, PartySearchWindow.RowY(to.Index), 460, PartySearchWindow.RowHeight, 1);
     }
 
     /// <summary>The closed window's controller may be kept: without the window it holds neither its player nor its view.</summary>

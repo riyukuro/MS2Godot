@@ -473,8 +473,8 @@ public sealed partial class StoreWindow : IStoreWindow, IDrawnWindow
     public void MouseMove(double x, double y)
     {
         mouseX = x; mouseY = y;
-        if (Scroll.Dragging) { Scroll.Drag(y); SetHover(HitTest(x, y)); return; }   // a part beside the bar shows its tooltip with the thumb still held
-        if (List.Dragging) { List.Drag(y); return; }
+        if (Scroll.Dragging) Scroll.Drag(y);       // a part beside the bar lights up and shows its tooltip with the thumb still held
+        if (List.Dragging) List.Drag(y);
         if (pressed.Part == StorePart.Slot && Math.Max(Math.Abs(x - pressX), Math.Abs(y - pressY)) >= BagWindow.DragDistance)
         {
             int slot = pressed.Index;

@@ -164,7 +164,7 @@ public sealed partial class QuestPostWindow : IDrawnWindow, IQuestPostWindow
 
     public void MouseMove(double x, double y)
     {
-        if (Scroll.Dragging) { Scroll.Drag(y); return; }
+        if (Scroll.Dragging) Scroll.Drag(y);       // the rest lights up under it all the same
         Look(HitTest(x, y), Pressed);
     }
 

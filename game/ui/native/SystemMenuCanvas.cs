@@ -88,7 +88,8 @@ public sealed partial class SystemMenuCanvas : NativeWindowCanvas
     string StateOf(SystemMenuSpot part, int index = 0)
     {
         var hit = new SystemMenuHit(part, index);
-        return win.Hover != hit ? "up" : win.Pressed == hit ? "down" : "over";
+        // a thumb that is held stays down wherever the mouse goes
+        return win.Pressed == hit && (win.Hover == hit || part == SystemMenuSpot.ListThumb) ? "down" : win.Hover == hit ? "over" : "up";
     }
 
     protected override void Fill()

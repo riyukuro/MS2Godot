@@ -276,7 +276,7 @@ public sealed partial class MergeWindow : MergeWindowState, IDrawnWindow
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
-        if (Array.Find(scrolls, static s => s.Dragging) is { } scroll) { scroll.Drag(y); return; }
+        if (Array.Find(scrolls, static s => s.Dragging) is { } scroll) scroll.Drag(y);       // the rest lights up under it all the same
         if (pressedItem != 0 && Math.Max(Math.Abs(x - pressX), Math.Abs(y - pressY)) >= BagWindow.DragDistance)
         {
             var (binding, item) = (BindingOf(pressed), pressedItem);

@@ -299,6 +299,9 @@ public sealed partial class PartySearchWindow : PartySearchState, IDrawnWindow
     public PartyHit Hover => hover;
     public PartyHit Pressed => pressed;
     public bool Pressing => pressed.Part != PartySpot.None;
+    bool strayed;       // the mouse was on another part since the button went down
+    /// <summary>As in the movie only the held part itself has no tooltip, until the mouse has left it.</summary>
+    public bool TooltipWaits => Pressing && !strayed && hover == pressed;
     public bool Counting => false;
     public void Advance(double dt) { }
 
@@ -332,6 +335,7 @@ public sealed partial class PartySearchWindow : PartySearchState, IDrawnWindow
         if (to == hover) return;
         var from = hover;
         hover = to;
+        if (from == pressed) strayed = true;
         Mark(PartDirty(from) | PartDirty(to));
         Hovered?.Invoke(from, to);
     }
@@ -340,7 +344,7 @@ public sealed partial class PartySearchWindow : PartySearchState, IDrawnWindow
     {
         if (to == pressed) return;
         Mark(PartDirty(pressed) | PartDirty(to));
-        pressed = to;
+        (pressed, strayed) = (to, false);
     }
 
     static readonly PressSounds PartSounds = PressSounds.Of(
@@ -363,7 +367,7 @@ public sealed partial class PartySearchWindow : PartySearchState, IDrawnWindow
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
-        if (Search is { Dragging: true } f) { f.Drag(InField(x)); return; }
+        if (Search is { Dragging: true } f) f.Drag(InField(x));       // the rest lights up under it all the same
         SetHover(HitTest(x, y));
     }
 
@@ -453,5 +457,12 @@ public sealed partial class PartySearchWindow : PartySearchState, IDrawnWindow
 
     /// <summary>A row's title does not fit in it. The canvas sets it.</summary>
     public Func<int, bool> TitleCut = static _ => false;
-    public string TooltipText(PartyHit h) => h.Part == PartySpot.Row && h.Index < Rows.Count && TitleCut(h.Index) ? Rows[h.Index].Title : null;
+    public string TooltipText(PartyHit h) => h.Part switch
+    {
+        PartySpot.Row when h.Index < Rows.Count && TitleCut(h.Index) => Rows[h.Index].Title,
+        PartySpot.Sort => "$s_tooltip_partysearch_dropdown_sort_party_search",
+        PartySpot.Whisper => "$s_tooltip_partysearch_btn_whisper_to_chief",
+        PartySpot.Join when Enabled(h) => "$s_tooltip_partysearch_btn_party_join",
+        _ => null,
+    };
 }

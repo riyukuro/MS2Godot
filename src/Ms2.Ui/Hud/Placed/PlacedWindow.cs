@@ -234,9 +234,9 @@ public abstract class PlacedWindow : IDrawnWindow
         var (byX, byY) = (x - mouseX, y - mouseY);
         (mouseX, mouseY, lit) = (x, y, default);
         if (pressed.Any && (byX != 0 || byY != 0)) Dragged(pressed, byX, byY);
-        if (figureButton >= 0) { FigureDragged(figureButton, x - figureX, y - figureY); return; }
+        if (figureButton >= 0) FigureDragged(figureButton, x - figureX, y - figureY);
         if (pressed.Part > WindowPart.Track && (Math.Abs(x - pressX) >= DragStart || Math.Abs(y - pressY) >= DragStart) && PulledAway(pressed)) { var from = pressed; SetPressed(default); Freed(from); return; }
-        if (held is { Dragging: true } f) { f.Drag(x - FieldStart(pressed.Part)); return; }
+        if (held is { Dragging: true } f) f.Drag(x - FieldStart(pressed.Part));       // the rest lights up under it all the same
         if (pressed.Part == WindowPart.Thumb) Lists[pressed.Index].Bar.Drag(y);
         SetHover(HitTest(x, y));
     }

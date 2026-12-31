@@ -70,6 +70,9 @@ check; the others still run.
 P is a part and its number from 0: `tab 3`, `slot 12`, `search`. With the button held the mouse slides to the next place, a few
 pixels a frame; else it jumps there.
 
+The windows whose names begin with `held_` (`HeldBehaviour.cs`) hold a list's thumb or a text field while the mouse goes over the other parts.
+Their parts are found by asking the native window what lies at each point; of the times and of the tooltips on the way nothing is compared.
+
 ## A new window
 
 1. One class beside `BagBehaviour.cs`, derived from `BehaviourWindow`:

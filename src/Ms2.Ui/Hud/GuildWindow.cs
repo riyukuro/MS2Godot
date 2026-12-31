@@ -716,14 +716,14 @@ public sealed partial class GuildWindow : GuildWindowState, IDrawnWindow
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
-        if (List.Dragging) { List.Drag(y); return; }
-        if (Letter.Dragging) { Letter.Drag(y); return; }
-        if (MenuBar.Dragging) { MenuBar.Drag(y); return; }
+        if (List.Dragging) List.Drag(y);       // the rest lights up under it all the same
+        if (Letter.Dragging) Letter.Drag(y);
+        if (MenuBar.Dragging) MenuBar.Drag(y);
         switch (pressed.Part)
         {
-            case GuildSpot.Slider: Slide(x); return;
-            case GuildSpot.HousePicture: House.Drag(x, y); return;
-            case GuildSpot.PopupBar: MovePopup(x - grabX, y - grabY); return;
+            case GuildSpot.Slider: Slide(x); break;
+            case GuildSpot.HousePicture: House.Drag(x, y); break;
+            case GuildSpot.PopupBar: MovePopup(x - grabX, y - grabY); break;
         }
         SetHover(HitTest(x, y));
     }
@@ -1030,6 +1030,16 @@ public sealed partial class GuildWindow : GuildWindowState, IDrawnWindow
         GuildSpot.Counts => new object[] { "m_participate" },
         GuildSpot.GradeHelp => new object[] { "campionship_grade" },
         GuildSpot.Row or GuildSpot.Memo when Page == GuildPage.Member && (uint)h.Index < (uint)Members.Count => new object[] { "member_memo", Members[h.Index].Name },
+        _ => null,
+    };
+    /// <summary>The text a button at the foot explains itself with, null for another part.</summary>
+    public static string TooltipText(GuildHit h) => h.Part switch
+    {
+        GuildSpot.EnterHouse => "$s_guild_bottom_tooltip_house",
+        GuildSpot.Donate => "$s_guild_bottom_tooltip_donate",
+        GuildSpot.Invite => "$s_guild_bottom_tooltip_invite",
+        GuildSpot.Mail => "$s_guild_bottom_tooltip_mail",
+        GuildSpot.Attend => "$s_guild_bottom_tooltip_attend",
         _ => null,
     };
     /// <summary>The part's place, which its tooltip stands at.</summary>

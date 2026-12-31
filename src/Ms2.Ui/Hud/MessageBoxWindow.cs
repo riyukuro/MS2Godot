@@ -544,8 +544,8 @@ public partial class MessageBoxWindow : IMessageBoxForm, IDrawnWindow
     {
         (mouseX, mouseY) = (x, y);
         for (int i = 0; i < typing.Length; i++)
-            if (typing[i].Dragging && EntryPlace(i) is { } p) { typing[i].Drag(x - p.X - FieldX - TextInset); return; }
-        if (scroll.Dragging) { scroll.Drag(y); return; }
+            if (typing[i].Dragging && EntryPlace(i) is { } p) typing[i].Drag(x - p.X - FieldX - TextInset);       // the rest lights up under it all the same
+        if (scroll.Dragging) scroll.Drag(y);
         if (pulled is { } from) { scroll.MoveTo(from.Row + (int)Math.Round((from.Y - y) / Math.Max(1, Laid?.Line ?? 1))); return; }
         SetHover(HitTest(x, y));
     }

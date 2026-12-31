@@ -627,7 +627,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
         (mouseX, mouseY) = (x, y);
         padLit = ShopHit.None;
         if (grip?.Move(x, y) == true) return;
-        if (Scroll.Dragging) { Scroll.Drag(y); return; }
+        if (Scroll.Dragging) Scroll.Drag(y);       // the rest lights up under it all the same
         SetHover(HitTest(x, y));
     }
     public void MouseGone()

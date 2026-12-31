@@ -454,16 +454,16 @@ public sealed class ChatWindow : IChatView, IDrawnWindow
         Pressed = h;
     }
 
-    /// <summary>A button's look: 0 up, 1 over, 2 down.</summary>
+    /// <summary>A button's look: 0 up, 1 over, 2 down. What is pulled along stays down wherever the mouse goes.</summary>
     public int StateOf(ChatPart part, int index = 0) =>
-        Hover != new ChatHit(part, index) ? 0 : Pressed == Hover ? 2 : 1;
+        Pressed == new ChatHit(part, index) && (Hover == Pressed || part is ChatPart.ScrollThumb or ChatPart.Resize) ? 2 : Hover == new ChatHit(part, index) ? 1 : 0;
 
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
-        if (resizing) { DragHandle(x, y); return; }
-        if (Field?.Dragging == true) { Field.Drag(x - FieldRect.X - 2); return; }
-        if (Log.Scroll.Dragging) { Log.Scroll.Drag(y); return; }
+        if (resizing) y += DragHandle(x, y);       // the rest lights up under it all the same
+        if (Field?.Dragging == true) Field.Drag(x - FieldRect.X - 2);
+        if (Log.Scroll.Dragging) Log.Scroll.Drag(y);
         SetHover(HitTest(x, y));
         if (Pressed.Part != ChatPart.Tab || barTaken) return;
         if (!tabTaken && Math.Abs(x - pressX) < DragStart && Math.Abs(y - pressY) < DragStart) return;
@@ -480,11 +480,12 @@ public sealed class ChatWindow : IChatView, IDrawnWindow
 
     // the handle is at the upper right corner and the lower left one stays: the window goes up by what it became higher, so the
     // handle is under the mouse again and what is left of the way is what the size's limit kept back
-    void DragHandle(double x, double y)
+    double DragHandle(double x, double y)
     {
         double was = Height;
         Resize(grabW + x - pressX, Height + pressY - y);
         if (Height != was) Raised?.Invoke(Height - was);
+        return Height - was;
     }
 
     public void MouseGone()

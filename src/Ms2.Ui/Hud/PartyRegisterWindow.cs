@@ -223,7 +223,7 @@ public sealed partial class PartyRegisterWindow : PartyRegisterState, IDrawnWind
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
-        if (Input is { Dragging: true } f) { f.Drag(InField(x)); return; }
+        if (Input is { Dragging: true } f) f.Drag(InField(x));       // the rest lights up under it all the same
         SetHover(HitTest(x, y));
     }
 

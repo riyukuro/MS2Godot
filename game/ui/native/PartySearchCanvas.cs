@@ -132,7 +132,7 @@ public sealed partial class PartySearchCanvas : NativeWindowCanvas
         DrawTitleLight(back, sweep);
         var head = Head(pics);
         DrawPicture(front, head, Vector2.Zero);
-        foreach (var t in head.Texts) DrawText(front, t, assets.Str(t.Initial), Vector2.Zero, middle: true);
+        foreach (var t in head.Texts) DrawText(front, t, assets.Str(t.Initial), Vector2.Zero);
         DrawText(front, Named(pics.Get(TitleLabel), TextField), assets.Str("$s_partysearch_title"), pics.PlaceOf(Dialog, RowTitle) ?? At(78, 19));
     }
 
@@ -213,7 +213,7 @@ public sealed partial class PartySearchCanvas : NativeWindowCanvas
         var style = StyleOf(Named(pics.Get(Entry), TextField));
         var (x, y, _, _) = PartySearchWindow.Box(PartySpot.Search);
         field.Place(style.AsInput(), new Rect2(At(x + PartySearchWindow.TextX, y + PartySearchWindow.TextY), At(PartySearchWindow.TextWidth, PartySearchWindow.TextHeight)), assets.LineRatios(style.FontClass).Height * style.Size);
-        field.Hint(assets.Str("$s_common_input_search_default"), HintColor);
+        field.Hint(win.Search.Focused ? null : assets.Str("$s_common_input_search_default"), HintColor);
         field.Frame(0);
     }
 

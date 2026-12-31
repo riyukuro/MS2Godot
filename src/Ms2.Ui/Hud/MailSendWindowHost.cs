@@ -33,6 +33,7 @@ public sealed partial class MailSendWindowHost : NativeWindowHost
         Window.FrontAsked = () => Send("OnTopMostLayer");
         Window.TextMoved = first => { if (fields.Content is { } f) f.scrollV = first + 1; };
         Window.NamesShown = PlaceNames;
+        Window.Hovered = OnHover;
         controller.Native = Window;
     }
 
@@ -78,6 +79,12 @@ public sealed partial class MailSendWindowHost : NativeWindowHost
         (MailSendWindow.Width, MailSendWindow.Height, MailSendWindow.Width, MailSendWindow.BarHeight);
 
     protected override bool BarAt(double x, double y) => Window.HitTest(x, y).Part == MailSendSpot.DragBar;
+
+    void OnHover(MailSendHit to)
+    {
+        if (NextTooltip(false, 0) && to.Part == MailSendSpot.Receiver)
+            TextTooltip("$s_mail_send_receiver_tooltip", MailSendWindow.BoxX, MailSendWindow.ReceiverY, MailSendWindow.BoxWidth, MailSendWindow.BoxHeight, 5);
+    }
 
     protected override WindowLook? Finds(double x, double y)
     {

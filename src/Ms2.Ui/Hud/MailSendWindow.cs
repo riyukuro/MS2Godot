@@ -36,10 +36,11 @@ public abstract class MailSendState : IMailSendWindow
     public Action CloseAsked;
     public Func<Ms2.Ui.UiHost, Ms2.Avm2.AsObject> Opening;
     public Func<int> ScrollSpeed;
-    /// <summary>Reads and writes a field's text; gives a field the keys, with all of its text chosen or the caret at its end.</summary>
+    /// <summary>Reads and writes a field's text; gives a field the keys, with all of its text chosen, the caret at its end (false) or
+    /// left where it is (null).</summary>
     public Func<MailField, string> Read = static _ => "";
     public Action<MailField, string> Write = static (_, _) => { };
-    public Action<MailField, bool> Focus = static (_, _) => { };
+    public Action<MailField, bool?> Focus = static (_, _) => { };
     /// <summary>Puts html into a field, as its plain text.</summary>
     public Action<MailField, string> WriteHtml = static (_, _) => { };
     public Func<MailField, Ms2.Avm2.Flash.AsTextField> FieldOf = static _ => null;
@@ -306,6 +307,12 @@ public sealed partial class MailSendWindow : MailSendState, IDrawnWindow
     public MailSendHit Hover => hover;
     public MailSendHit Pressed => pressed;
     public bool Pressing => pressed.Part != MailSendSpot.None;
+    bool strayed;       // the mouse was on another part since the button went down
+    /// <summary>As in the movie only the held part itself has no tooltip, until the mouse has left it; the receiver's field keeps its own.</summary>
+    public bool TooltipWaits => Pressing && !strayed && hover == pressed && !KeepsTooltip;
+    public bool KeepsTooltip => hover.Part == MailSendSpot.Receiver;
+    /// <summary>The mouse came to another part.</summary>
+    public Action<MailSendHit> Hovered;
     public bool Counting => Text.Repeating;
 
     static MailSendDirty PartDirty(MailSendHit h) => h.Part switch
@@ -323,20 +330,22 @@ public sealed partial class MailSendWindow : MailSendState, IDrawnWindow
         if (to == hover) return;
         var from = hover;
         hover = to;
+        if (from == pressed) strayed = true;
         Mark(PartDirty(from) | PartDirty(to));
+        Hovered?.Invoke(to);
     }
 
     void SetPressed(MailSendHit to)
     {
         if (to == pressed) return;
         Mark(PartDirty(pressed) | PartDirty(to));
-        pressed = to;
+        (pressed, strayed) = (to, false);
     }
 
     public void MouseMove(double x, double y)
     {
         (mouseX, mouseY) = (x, y);
-        if (Text.Dragging) { Text.Drag(y); return; }
+        if (Text.Dragging) Text.Drag(y);       // the rest lights up under it all the same
         SetHover(HitTest(x, y));
         // the mouse marks a name as the keys do
         if (hover.Part == MailSendSpot.Name) MarkName(hover.Index);
@@ -373,6 +382,8 @@ public sealed partial class MailSendWindow : MailSendState, IDrawnWindow
         MouseMove(x, y);
         if (hover.Part is not (MailSendSpot.Name or MailSendSpot.Receiver)) CloseNames();
         SetPressed(hover);
+        // the letter's bar belongs to its field, which takes the keys with the thumb and the arrows
+        if (hover.Part is MailSendSpot.TextUp or MailSendSpot.TextDown or MailSendSpot.TextThumb && Focused != MailField.Content) Focus(MailField.Content, null);
         switch (hover.Part)
         {
             case MailSendSpot.DragBar: barTaken = true; WindowDrag?.Invoke(); break;

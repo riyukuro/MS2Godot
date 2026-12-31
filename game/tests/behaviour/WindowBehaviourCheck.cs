@@ -113,6 +113,23 @@ public partial class WindowBehaviourDriver : Node
         ["cube_bill"] = () => new CubeBillBehaviour(),
         ["palette"] = () => new PaletteBehaviour(),
         ["wanted_board"] = () => new WantedBoardBehaviour(),
+        ["held_break"] = () => new HeldBreakBehaviour(),
+        ["held_merge"] = () => new HeldMergeBehaviour(),
+        ["held_remake"] = () => new HeldRemakeBehaviour(),
+        ["held_limit_break"] = () => new HeldLimitBreakBehaviour(),
+        ["held_transfer"] = () => new HeldTransferBehaviour(),
+        ["held_lapenshard"] = () => new HeldLapenshardBehaviour(),
+        ["held_socket"] = () => new HeldSocketBehaviour(),
+        ["held_store"] = () => new HeldStoreBehaviour(),
+        ["held_reward"] = () => new HeldRewardBehaviour(),
+        ["held_black_market"] = () => new HeldBlackMarketBehaviour(),
+        ["held_guild"] = () => new HeldGuildBehaviour(),
+        ["held_guild_house"] = () => new HeldGuildHouseBehaviour(),
+        ["held_party_search"] = () => new HeldPartySearchBehaviour(),
+        ["held_party_register"] = () => new HeldPartyRegisterBehaviour(),
+        ["held_mail_send"] = () => new HeldMailSendBehaviour(),
+        ["held_quest_post"] = () => new HeldQuestPostBehaviour(),
+        ["held_system_menu"] = () => new HeldSystemMenuBehaviour(),
     };
 
     /// <summary>What was seen after one step.</summary>
@@ -560,8 +577,11 @@ public partial class WindowBehaviourDriver : Node
             foreach (var x in more) yield return D(kind, x.Split('(')[0], $"only the native window asks {kind} {x}{Times(x)}") with { Call = x + Times(x) };
             if (less.Count + more.Count == 0) yield return D(kind, "order", $"{kind}s in another order: {string.Join(" ", a)}, native {string.Join(" ", b)}") with { Call = $"order {string.Join(" ", a)}, native {string.Join(" ", b)}" };
         }
-        foreach (var x in movie.Tooltips.Where(x => !native.Tooltips.Any(y => SameTip(x, y)))) yield return D("tooltip", "movie", "only the movie shows the tooltip " + x);
-        foreach (var x in native.Tooltips.Where(x => !movie.Tooltips.Any(y => SameTip(y, x)))) yield return D("tooltip", "native", "only the native window shows the tooltip " + x);
+        if (window.TipsOnTheWay)
+        {
+            foreach (var x in movie.Tooltips.Where(x => !native.Tooltips.Any(y => SameTip(x, y)))) yield return D("tooltip", "movie", "only the movie shows the tooltip " + x);
+            foreach (var x in native.Tooltips.Where(x => !movie.Tooltips.Any(y => SameTip(y, x)))) yield return D("tooltip", "native", "only the native window shows the tooltip " + x);
+        }
         foreach (var (name, value) in movie.State)
         {
             string other = native.State.Where(s => s.Name == name).Select(s => s.Value).FirstOrDefault();
@@ -609,7 +629,7 @@ public partial class WindowBehaviourDriver : Node
         }
         // what never stands still (a slow light) has no end to compare
         bool endless = Math.Min(movie.Took, native.Took) >= Longest;
-        if (!endless && movie.Settled > 0 && native.Settled > 0 && Math.Abs(movie.Settled - native.Settled) > TimeApart)
+        if (window.Timed && !endless && movie.Settled > 0 && native.Settled > 0 && Math.Abs(movie.Settled - native.Settled) > TimeApart)
             yield return D("time", "window", $"stands still after {movie.Settled} ms in the movie ({movie.Last}), after {native.Settled} ms in the native window ({native.Last})");
     }
 
