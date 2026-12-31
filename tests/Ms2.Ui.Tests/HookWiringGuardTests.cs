@@ -51,5 +51,6 @@ public class HookWiringGuardTests
     [TestCase("game/net/LiveSession.cs", "if (first) DataCache.SetQuestRates(Factors.QuestRates);", TestName = "QuestRatesReachTheQuestTables")]
     [TestCase("game/scripts/Field.cs", "TriggerCamera.LookCenterBlocked = NearPlaneBlocked;", TestName = "LookCenterCameraTestsTheNearPlane")]
     [TestCase("game/scripts/Field.cs", "TriggerCamera.LookCenterInput = new Ms2.Ui.TargetLookCenterCamera.Input(", TestName = "LookCenterCameraGetsTheZoomAndTheKeys")]
+    [TestCase("game/scripts/world/NpcEmoticons.cs", "balloons.SkinWorn = native ? balloonSigns.Worn : null;", TestName = "AWornBalloonGemsPicturesAreMadeAhead")]
     public void TheGameSetsTheHook(string file, string text) => Assert.That(Source(file), Does.Contain(text));
 }

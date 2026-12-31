@@ -50,6 +50,7 @@ public sealed partial class BalloonLookCheck : Node
     {
         try { await Run(); }
         catch (Exception e) { fails.Add(e.ToString()); }
+        if (Ms2Godot.Ui.Native.NativePictures.InFrame is { Count: > 0 } made) fails.Add("frames flattened or read what no worker was asked for: " + string.Join(", ", made));
         if (Ms2Godot.Ui.Native.HeadSignArt.TakenUnread is { Count: > 0 } unread) fails.Add("a frame took pictures that were not read yet: " + string.Join(", ", unread));
         foreach (var f in fails) GD.Print("balloon look: FAIL " + f);
         GD.Print($"balloon look: {(fails.Count == 0 ? "ALL OK" : "FAIL")}");
@@ -149,6 +150,16 @@ public sealed partial class BalloonLookCheck : Node
             signs.Start();
             while (signs.Unread) yield return 1;
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
+            // the players who wear the gems came before they said anything
+            else foreach (string skin in skins.Where(k => k.Length > 0 && signs.Art.Named(k)))
+            {
+                signs.Worn(skin);
+                int wait = 600;
+                while (signs.Art.MadeOf(skin) == null && --wait > 0) yield return 1;
+                if (wait > 0) continue;
+                fails.Add($"skin {skin} is not made ahead");
+                break;
+            }
         }
         else
         {

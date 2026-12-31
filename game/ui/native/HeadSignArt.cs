@@ -16,7 +16,7 @@ public abstract class HeadSignArt
     readonly Action<NativePictures> ask;
     readonly Task<NativeWindowArt> started;
     Task<string> layout;
-    bool broken, laidOut, drawn;
+    bool broken, laidOut;
 
     /// <param name="signs">What the log calls the signs.</param>
     /// <param name="ask">What <paramref name="started"/> was begun with.</param>
@@ -109,12 +109,7 @@ public abstract class HeadSignArt
     protected void TakePages() => ask(Art.Pictures);
 
     /// <summary>After a sign was drawn.</summary>
-    protected void Painted()
-    {
-        if (drawn) return;
-        drawn = true;
-        Art.Drawn();
-    }
+    protected void Painted() => Art.Drawn();
 
     /// <summary>The characters that would be markup, as text.</summary>
     protected static string Plain(string text) =>
