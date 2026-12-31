@@ -27,7 +27,7 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     static readonly string GatePath = TestHooks.Env(Hook.PERF_GATE) is { Length: > 0 } g ? g : null;
-    static readonly string[] GateDialogs = { "inventory", "myinfo", "skill", "quest", "worldmap", "shop", "options" };
+    internal static readonly string[] GateDialogs = { "inventory", "myinfo", "skill", "quest", "worldmap", "shop", "options" };
     const int GateGpuOpenFrom = 10;   // an open's GPU rows start here: the open's own frames and the measured time's 2-frame lag are past
     const int GateRepeats = 3, GateOpenFrames = 3, GateSettle = 300, GateIdle = 300, GateQuiet = 15, GatePer = 100 + GateRepeats * 100;
 

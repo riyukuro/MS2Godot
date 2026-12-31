@@ -11,6 +11,9 @@ using System.Text.Json.Nodes;
 //   PerfGate compare BASELINE.json RUN.json       exit 1 when any count is past its limit (or missing), else 0
 //   PerfGate images DIR                           the game build's libraries in DIR whose r2r/ image is of the same
 //                                                 build (MVID): prints their count, exit 2 when any has none or another's
+//   PerfGate spread OUT.json ROUND_DIR...         one run of tools/perfgate/spread.sh from its rounds' logs (Spread.cs)
+//   PerfGate spread-baseline BASELINE.json RUN... the limits of the runs' machine made anew, the other machines' kept
+//   PerfGate spread-compare BASELINE.json RUN.json  exit 1 when a worst 1 % or 0.1 % is past its limit
 // Every command exits 2 on an error: a missing or bad file, a session without the inputs' fingerprint, runs whose
 // inputs differ, or (compare) a run whose inputs are not the baseline's ("inputs differ, rebuild the baseline").
 // A metric whose name ends in "ms" is a time: recorded and printed (median and worst against the baseline's), never a
@@ -28,6 +31,9 @@ try
         case "baseline-add" when args.Length >= 4: Write(args[1], BaselineAdd(Load(args[1]), args[2], args.Skip(3).Select(Load).ToList())); return 0;
         case "raised": return Raised(Load(args[1]), Load(args[2]));
         case "compare": return Compare(Load(args[1]), Load(args[2]));
+        case "spread": Write(args[1], Spread.Collect(args[2..])); return 0;
+        case "spread-baseline": Write(args[1], Spread.Baseline(File.Exists(args[1]) ? Load(args[1]) : null, args.Skip(2).Select(Load).ToList())); return 0;
+        case "spread-compare": return Spread.Compare(Load(args[1]), Load(args[2]));
         case "images": Console.WriteLine(Images(args[1])); return 0;
         default: return Usage();
     }
@@ -42,7 +48,7 @@ catch (Exception e) when (e is IOException or UnauthorizedAccessException or Jso
 
 static int Usage()
 {
-    Console.Error.WriteLine("PerfGate summarize OUT SESSION... | baseline OUT RUN... | baseline-add BASELINE PREFIX RUN... | raised OLD NEW | compare BASELINE RUN | images DIR");
+    Console.Error.WriteLine("PerfGate summarize OUT SESSION... | baseline OUT RUN... | baseline-add BASELINE PREFIX RUN... | raised OLD NEW | compare BASELINE RUN | images DIR | spread OUT ROUND_DIR... | spread-baseline BASELINE RUN... | spread-compare BASELINE RUN");
     return 2;
 }
 

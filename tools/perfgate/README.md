@@ -144,7 +144,7 @@ Leave-one-out over those 10 runs (a baseline from 9, compare the 10th) passes 10
 
 ## Changing the baseline
 
-`tools/perfgate/baseline.json` changes only in a commit that carries a `Perf-baseline: <reason>` trailer, and the reviewer has to accept the reason. `tools/perfgate/check-trailer.sh RANGE` lists every commit in RANGE that touches the baseline, with its reason, and exits 1 if one has no reason. A merge whose baseline equals one of its parents' (it takes a baseline that already has its reason) is listed as such and needs no trailer; a merge that makes a new baseline does. It also checks the identity of every commit in RANGE: author and committer must both be `riyukuro <68317883+riyukuro@users.noreply.github.com>` (the merge gate and the push step refuse any other), and each offender is printed with both identities. Every commit of that identity must also carry a `Co-Authored-By` trailer that `git interpret-trailers --parse` finds: a trailer line glued under the prose, with no blank line before it, is prose to git and fails. Exit codes: 0 good, 1 a baseline commit lacks the reason, 2 missing or bad RANGE, 3 a commit has another identity, 4 a commit has no parsed `Co-Authored-By` trailer (3 wins over 4, 4 over 1). To make a new baseline, run the gate with `PERFGATE_BASELINE=` (empty) on the new tip several times (the current one has 10 runs; with fewer, the idle windows' spread is short) and build the baseline from those runs:
+`tools/perfgate/baseline.json` changes only in a commit that carries a `Perf-baseline: <reason>` trailer, and the reviewer has to accept the reason. `tools/perfgate/check-trailer.sh RANGE` lists every commit in RANGE that touches the baseline (or `spread.json`, the frame times' limits), with its reason, and exits 1 if one has no reason. A merge whose baseline equals one of its parents' (it takes a baseline that already has its reason) is listed as such and needs no trailer; a merge that makes a new baseline does. It also checks the identity of every commit in RANGE: author and committer must both be `riyukuro <68317883+riyukuro@users.noreply.github.com>` (the merge gate and the push step refuse any other), and each offender is printed with both identities. Every commit of that identity must also carry a `Co-Authored-By` trailer that `git interpret-trailers --parse` finds: a trailer line glued under the prose, with no blank line before it, is prose to git and fails. Exit codes: 0 good, 1 a baseline commit lacks the reason, 2 missing or bad RANGE, 3 a commit has another identity, 4 a commit has no parsed `Co-Authored-By` trailer (3 wins over 4, 4 over 1). To make a new baseline, run the gate with `PERFGATE_BASELINE=` (empty) on the new tip several times (the current one has 10 runs; with fewer, the idle windows' spread is short) and build the baseline from those runs:
 
 ```sh
 dotnet run --project tools/PerfGate -- baseline tools/perfgate/baseline.json R1/run.json R2/run.json R3/run.json
@@ -160,6 +160,30 @@ dotnet run --project tools/PerfGate -- raised OLD.json tools/perfgate/baseline.j
 ```
 
 "The runs measured more" is not a cause. Find what the rows count first: `MS2_PERF_GATE_DUMP=1` prints what each window allocated by type and which wrappers it made. Then remove the cost, or name the feature it pays for.
+
+## The spread of the frame times (`spread.sh`)
+
+The gate's counts say how much work a build does, not whether the work falls in one frame. `tools/perfgate/spread.sh` measures that: how far the mean of the worst 1 % and of the worst 0.1 % of the frames is over the median, in ms, in five cases: a town crowd (`town50`), 100 monsters under attack (`mobs100`), three bosses under attack (`bosshits`), 300 items on the ground (`drops300`), and the gate's windows opened and closed in turn (`windows`). The limits are in `tools/perfgate/spread.json`.
+
+```sh
+tools/perfgate/census.sh -o OUT none                                    # a release export in build/census/export
+tools/perfgate/spread.sh -e build/census/export -o OUT2                 # three rounds, about 5 minutes
+CENSUS_ARGS="--gpu-index 1" SPREAD_CPUS=8-13 tools/perfgate/spread.sh …  # another GPU, six cores
+```
+
+It is run by hand and is not part of the gate: these are times, so they need a quiet machine, and they need a real display, or a layer that leaves the present out (on a test X server the copy of the frame is most of its time).
+
+- Every run does the same work in the same frame (`--fixed-fps`): 900 frames to warm up, then 3,000 measured ones. Only the clock is read in a measured frame. The `census-spread-worst` line names the worst frames: the same ones in every run are the game's own work, others are the machine's.
+- `windows` measures repeat opens. The first opens' worst frames are in a line of their own (`census-spread-first`), without a limit.
+- A run's value is the median of its rounds. The limit is halfway between the highest value of the baseline's runs and the lowest one with 1 ms added, so a loss of 1 ms in the worst frames is over it. A value that moved by more than 0.4 ms between runs of the same build gets no limit and is printed only.
+- The limits belong to one device, window size and number of cores. On another machine, or when other programs use more than two cores, the script exits 2: that is no result, neither good nor bad.
+- To see that a limit works, make a loss on purpose: `MS2_CENSUS_SPREAD_LOSS=1.5:20` makes every 20th frame wait 1.5 ms. A wait in frames that are not among the worst ones is hidden behind them: a limit on the worst frames cannot see it.
+
+New limits come from at least three runs of one build, each made with `SPREAD_BASELINE=` (empty). The other machines' rows stay. The commit needs the same `Perf-baseline:` trailer:
+
+```sh
+dotnet run --project tools/PerfGate -- spread-baseline tools/perfgate/spread.json R1/run.json R2/run.json R3/run.json
+```
 
 ## Census on a desktop (`census.sh`)
 
@@ -188,6 +212,10 @@ Cases:
 | `slime5` | `02000290_bf` | five slimes |
 | `bf_empty` | `02000290_bf` | the field alone |
 | `tria_crowd` | Tria | 20 other players walking circles round the player on the ground, each with a normal attack every 2 s (not in the default list) |
+| `mobs100` | `02000290_bf` | 100 monsters, 4 skill effects on a loop, two hits a frame with their damage numbers (not in the default list) |
+| `bosshits` | `02200001_dg` | the three bosses of `boss3` with the same effects and hits (not in the default list) |
+| `drops300` | `02000290_bf` | 300 items of every grade lying where 25 monsters dropped them (not in the default list) |
+| `windows` | Tria | the gate's windows opened and closed in turn (not in the default list) |
 
 It writes `OUT_DIR/census.md` (default `build/census/<UTC time>/`), plus each case's log and a screenshot. It exits 1 when a case fails (no summary line in its log; the table leaves it out) and 2 when it cannot start. Ctrl-C stops the running case and the rest. The table has one row per case, as ms per frame:
 
