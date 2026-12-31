@@ -42,7 +42,7 @@ public sealed partial class PvpTeamResultCanvas : PvpListCanvas
     {
         Frame(p, Dialog); HeadsOf(p); p.Tracks(Board); p.Sweep(Signs); for (int winner = 0; winner <= 2; winner++) SignOf(p, 1, winner);
         Only(p, RewardPath, "m_rewardText");
-        AskRow(p, Row, fields); AskJobs(p); AskSlots(p);
+        AskRow(p, Row, fields); Only(p, Row, Gone); AskJobs(p); AskSlots(p);
         Rests(p, Leave);
         AskBar(p, ListBar, PvpTeamResultWindow.BarWide, PvpTeamResultWindow.ListHigh - 2 * PvpTeamResultWindow.Arrow);
     }
@@ -87,7 +87,7 @@ public sealed partial class PvpTeamResultCanvas : PvpListCanvas
 
     protected override Face? FaceOf(in Place p) => (PvpTeamResultSpot)p.Part switch
     {
-        PvpTeamResultSpot.Leave => new(Leave, PvpTeamResultView.CloseKey) { Most = LeaveLetters },
+        PvpTeamResultSpot.Leave => new(Leave, view.LeaveKey) { Most = LeaveLetters },
         PvpTeamResultSpot.Item => SlotFace(p),
         _ => null,
     };

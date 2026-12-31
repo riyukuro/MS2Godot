@@ -43,7 +43,7 @@ public sealed partial class PvpGuildTeamCanvas : PvpListCanvas
         public PvpGuildFighter Fighter;
         public DrawLayer Empty, Under, Lights, Glow, Gloss, Fill, Low, Line, Words;
         public NativeSweep.Part GlowPath, GlossPath;
-        public bool? WasLow;
+        public bool? WasLow, WasAlarm;
         public double Clock;
         public bool Shown;
         public string Name;
@@ -79,7 +79,7 @@ public sealed partial class PvpGuildTeamCanvas : PvpListCanvas
     static NativePicture LightOf(NativePictures p, bool left, int depth) => p.Part(RowOf(left) + Rage, "light" + depth, Unnamed, Brightest, Transform2D.Identity, from: depth, to: depth);
     static NativePicture ClockGround(NativePictures p, Transform2D at, bool red) => p.Part(ClockSymbol, "ground", Unnamed, red ? RedFrame : 0, at, to: GroundDepth);
     static NativePicture ClockOver(NativePictures p, Transform2D at) => p.Part(ClockSymbol, "over", Unnamed, 0, at, from: HingeDepth, to: ColonDepth);
-    static NativePicture JobOf(NativePictures p, int job) => p.Get(PvpGuildJobs.Symbol, p.FrameOf(PvpGuildJobs.Symbol, PvpJobs.Label(job)));
+    static NativePicture JobOf(NativePictures p, int job) => p.Get(PvpGuildJobs.Symbol, p.FrameOf(PvpGuildJobs.Symbol, PvpGuildJobs.Label(job)));
 
     public static void Ask(NativePictures p)
     {
@@ -213,9 +213,14 @@ public sealed partial class PvpGuildTeamCanvas : PvpListCanvas
         bool low = f.Shown && bar.Low;
         if (r.WasLow != low)
         {
-            (r.WasLow, r.Clock) = (low, 0);
-            RenderingServer.CanvasItemSetVisible(r.Lights.Id, low);
+            r.WasLow = low;
             RenderingServer.CanvasItemSetVisible(r.Low.Id, low);
+        }
+        bool alarm = f.Shown && bar.Alarm;
+        if (r.WasAlarm != alarm)
+        {
+            (r.WasAlarm, r.Clock) = (alarm, 0);
+            RenderingServer.CanvasItemSetVisible(r.Lights.Id, alarm);
             PoseLights(r);
         }
         if (!f.Shown) return;
@@ -277,8 +282,8 @@ public sealed partial class PvpGuildTeamCanvas : PvpListCanvas
         RenderingServer.CanvasItemSetModulate(root.Id, comes[now].Mul);
     }
 
-    bool AnyLow { get { foreach (var r in rows) if (r.WasLow == true) return true; return false; } }
-    protected override bool Moves => cameFrame < Landed || view.Busy || AnyLow || base.Moves;
+    bool AnyAlarm { get { foreach (var r in rows) if (r.WasAlarm == true) return true; return false; } }
+    protected override bool Moves => cameFrame < Landed || view.Busy || AnyAlarm || base.Moves;
 
     protected override void Move(double delta)
     {
@@ -287,7 +292,7 @@ public sealed partial class PvpGuildTeamCanvas : PvpListCanvas
         if (cameFrame < Landed) { came += frames; Come(); }
         foreach (var r in rows)
         {
-            if (r.WasLow != true) continue;
+            if (r.WasAlarm != true) continue;
             r.Clock = (r.Clock + frames) % r.GlowPath.Frames.Length;
             PoseLights(r);
         }

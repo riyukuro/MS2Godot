@@ -37,6 +37,13 @@ public sealed partial class WorldChampionRewardDialogController
         return Native.Open(Host);
     }
 
+    public override void Layout(double stageW, double stageH)
+    {
+        if (Native != null) Native.Layout(this, base.Layout, stageW, stageH); else base.Layout(stageW, stageH);
+    }
+
+    protected override bool AlignEntity(double stageW, double stageH) => Native?.Align(Host, stageW, stageH) ?? base.AlignEntity(stageW, stageH);
+
     /// <summary>The window is only drawn another way next: the season stays.</summary>
     public void Keep() => keeps = IsLoaded;
 
@@ -65,6 +72,8 @@ public sealed partial class WorldChampionRewardDialogController
                 item.SetCountClamped((int)it.Count);
                 string key = TypeName + "_" + slots.Count.ToString(CultureInfo.InvariantCulture);
                 var slot = new ItemInfoSlot(key, item, 0, RewardIconType, 0);
+                // the window names the whole reward, also where it is more than one stack
+                if (item.Count != it.Count) slot.CountText = it.Count.ToString(CultureInfo.InvariantCulture);
                 model.ItemSlots[key] = slot;
                 iconKeys.Add(key);
                 slots.Add(slot);

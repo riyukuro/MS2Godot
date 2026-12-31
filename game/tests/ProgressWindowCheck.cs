@@ -405,8 +405,10 @@ public partial class ProgressDriver : Node
         var set = ((PhonePageCanvas)Movie.View.Native).Set;
         var c = PhoneMeasure.Of(page, set.Ink, set.Art, image);
         GD.Print($"   {name}: {c.Buttons} buttons, {c.Texts} texts, {c.Pictures} pictures, {c.Rows} rows, {c.Faults.Count} faults");
-        foreach (var f in c.Faults.Where(f => (page.Note.Hidden || !f.Contains("something of it shows")) && it.Beside?.IsMatch(f) != true).Take(12)) Check(false, $"{name}: {f}");
-        if (it.Beside != null) foreach (var f in LobbyWindowsDriver.PressFaults(page)) Check(false, $"{name}: {f}");
+        // a window whose texts this data does not have shows their keys, as the movie does
+        bool wordless = it.OwnWord is { } own && Field<UiAssets>("assets").Str(own).StartsWith('$');
+        foreach (var f in c.Faults.Where(f => !(wordless && f.EndsWith("is a key or markup, not a text"))).Where(f => (page.Note.Hidden || !f.Contains("something of it shows")) && it.Beside?.IsMatch(f) != true).Take(12)) Check(false, $"{name}: {f}");
+        if (it.Beside != null) foreach (var f in LobbyWindowsDriver.PressFaults(page).Where(f => f != "nothing can be pressed" || !it.Beside.IsMatch(f))) Check(false, $"{name}: {f}");
     }
 
     // ---- the run

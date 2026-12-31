@@ -10,7 +10,7 @@ public sealed partial class PvpResultCanvas : PvpListCanvas
     public const string Movie = "uipvpresultdialog";
     const string Dialog = "pvp_result_dialog", Row = "pvp_result_member", Medal = Row + "/m_rankMedal", Reward = "m_rewardMessage", RewardPath = Dialog + "/" + Reward;
     const int Medals = 3;
-    const double IconSize = 60, SmallIcon = 28;
+    const double IconSize = 60, SmallIcon = 26;
     static readonly string[] fields = ["m_rankText", "m_score", "m_kill", "m_death", "m_damage", "m_rewardCount"];
     static readonly StringName NodeName = "PvpResultCanvas";
 
@@ -26,7 +26,7 @@ public sealed partial class PvpResultCanvas : PvpListCanvas
     public static void Ask(NativePictures p)
     {
         Frame(p, Dialog); p.Get(RewardPath);
-        AskRow(p, Row, fields); AskJobs(p);
+        AskRow(p, Row, fields); Only(p, Row, Gone); AskJobs(p);
         for (int i = 1; i <= Medals; i++) p.Get(Medal, i);
         Rests(p, Leave);
         AskBar(p, ListBar, PvpResultWindow.BarWide, PvpResultWindow.ListHigh - 2 * PvpResultWindow.Arrow);

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Ms2.Ui.Items;
 using System.Threading.Tasks;
 using Ms2.Ui;
@@ -158,7 +159,7 @@ sealed class PvpGuildTeamCase : TableCase
     public override bool OwnMiddle => true;
     public override bool OwnHeight => false;
     /// <summary>A phone's card has nothing to press while the own character fights.</summary>
-    public override System.Text.RegularExpressions.Regex Beside { get; } = new("^window: nothing to measure$");
+    public override System.Text.RegularExpressions.Regex Beside { get; } = new("^(window: nothing to measure|nothing can be pressed)$");
     PvpStock.Battlefield b;
 
     public override void Prepare() { b = new(); b.Round(1, 125); }
@@ -169,6 +170,7 @@ sealed class PvpGuildTeamCase : TableCase
         await Wait("first");
         if (System.Array.IndexOf(Godot.OS.GetCmdlineUserArgs(), "--trace") >= 0) { await Traces(); return; }
         if (System.Array.IndexOf(Godot.OS.GetCmdlineUserArgs(), "--motions") >= 0) { await Motions(); return; }
+        if (System.Array.IndexOf(Godot.OS.GetCmdlineUserArgs(), "--jobs") >= 0) { await Jobs(); return; }
         b.Left(124); await Burst("turn", 24);
         b.Round(1, 120, 0, 0); await Wait("six");
         b.Hit(0, 50_000); b.Hit(1, 20_000); b.Hit(2, 5_000); b.Hit(3, 0); b.Hit(4, 100_000);
@@ -183,11 +185,18 @@ sealed class PvpGuildTeamCase : TableCase
         b.Round(3, 0, 1, 12); await Wait("waits");
         b.Playing = true; b.Round(3, 300, 999, 12); await Wait("plays");
         b.Playing = false; b.Round(4, 300, 1, 1); await Wait("watches");
+        if (!D.Original) { b.C.Native.Observe(b.C.Native.Fighters[1].Name); await Wait("one watched"); b.C.Native.Observe(b.C.Native.Fighters[1].Name); }
         if (!D.Original) return;
         await Press("camera", 122, 27); await Press("camera again", 122, 27);
         await Press("name", 305, 27); await Press("their name", 740, 27); await Press("mark", 50, 50);
         await D.RightPress(); await D.Seconds(0.3); Godot.GD.Print("press right: ", string.Join("; ", b.Said));
         await D.On(305, 27); b.Said.Clear(); await D.RightPress(); await D.Seconds(0.3); Godot.GD.Print("press name right: ", string.Join("; ", b.Said));
+    }
+    /// <summary>Every job's sign, on the own character's row.</summary>
+    async Task Jobs()
+    {
+        b.Playing = true;
+        foreach (int job in PvpJobs.All.Append(10)) { b.Job = job; b.Round(3, 300, 0, 0); await D.Seconds(0.3); await D.Look("job " + job, measure: false, aside: false); }
     }
     /// <summary>The motions frame by frame (run with the engine's --fixed-fps 60, so one picture is one sixtieth).</summary>
     async Task Motions()
@@ -222,7 +231,7 @@ sealed class PvpGuildTeamCase : TableCase
         {
             string last = null, line = "";
             foreach (var (ms, values) in rows) if (values[i] != last) { last = values[i]; line += System.FormattableString.Invariant($" {ms:0}:{last}"); }
-            if (rows.Exists(r => r.Values[i] != rows[0].Values[i])) Godot.GD.Print("trace ", name, " ", what[i].Name, line);
+            if (rows.Exists(r => r.Values[i] != rows[0].Values[i]) || name.StartsWith("light, ") && what[i].Name.EndsWith("Effect")) Godot.GD.Print("trace ", name, " ", what[i].Name, line);
         }
 
         void Add(string path, object clip, int deep)
@@ -236,6 +245,25 @@ sealed class PvpGuildTeamCase : TableCase
     async Task Bars(string name) => await Trace(name, 2, "m_pvpGuildTeamComponent/m_leftPlayer1", "m_pvpGuildTeamComponent/m_leftPlayer2", "m_pvpGuildTeamComponent/m_rightPlayer2");
     async Task Traces()
     {
+        const string Low = "m_pvpGuildTeamComponent/m_rightPlayer3";
+        async Task Light(string name, Action does) { does(); await Trace("light, " + name, 1.5, Low); }
+        await Light("open", () => { });
+        for (int i = 2; i < 6; i++) await Light("round " + i, () => b.Round(i, 120, 0, 0));
+        await Light("own fight", () => { b.Playing = true; b.Round(6, 120, 0, 0); });
+        await Light("hit", () => b.Hit(5, 20_000));
+        await Light("hit again", () => b.Hit(5, 15_000));
+        await Light("the same life", () => b.Hit(5, 15_000));
+        await Light("heals a little", () => b.Hit(5, 22_000));
+        await Light("round after it", () => b.Round(7, 120, 0, 0));
+        await Light("full", () => b.Hit(5, 100_000));
+        await Light("low again", () => b.Hit(5, 10_000));
+        await Light("full, then a round", () => { b.Hit(5, 100_000); b.Round(8, 120, 0, 0); });
+        await Light("lower, then a round", () => { b.Hit(5, 12_000); b.Round(9, 120, 0, 0); });
+        await Light("nobody", () => b.Round(10, 0));
+        await Light("somebody", () => b.Round(11, 120));
+        await Light("dead", () => b.Hit(5, 0));
+        await Light("round with the dead", () => b.Round(12, 120));
+        b.Playing = false;
         b.Round(1, 120, 0, 0); await D.Seconds(2);
         b.Hit(0, 50_000); b.Hit(1, 60_000); b.Hit(4, 0); await Bars("hit");
         b.Hit(0, 80_000); b.Hit(1, 40_000); b.Hit(4, 100_000); await Bars("heal");
@@ -267,6 +295,8 @@ sealed class WorldChampionCase : TableCase
 {
     public override string MovieField => "worldChampionMovie";
     public override string ControllerField => "worldChampion";
+    /// <summary>Only the Korean data has the event and its texts.</summary>
+    public override string OwnWord => "$s_world_champion_title";
     public override IEnumerable<int> Labelled => [(int)WorldChampionSpot.Go];
     WorldChampionRewardDialogController C => (WorldChampionRewardDialogController)D.Controller;
 

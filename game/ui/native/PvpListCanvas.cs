@@ -24,7 +24,7 @@ public abstract partial class PvpListCanvas : PlacedCanvas
     protected static void AskJobs(NativePictures p) { foreach (int job in PvpJobs.All) p.Get(PvpJobs.Symbol, p.FrameOf(PvpJobs.Symbol, PvpJobs.Label(job))); }
     protected static void AskRow(NativePictures p, string row, string[] fields)
     {
-        Only(p, row, NameField); Only(p, row, Gone);
+        Only(p, row, NameField);
         foreach (string field in fields) Only(p, row, field);
     }
 

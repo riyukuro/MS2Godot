@@ -8,7 +8,7 @@ namespace Ms2.Ui.Hud;
 /// A team is 1 for the red one, 2 for the blue one, 0 for none.</summary>
 public sealed class PvpTeamResultView : WindowView
 {
-    public const string TitleKey = "$s_pvp_team_result_msg_detail", CloseKey = "$s_common_exit";
+    public const string TitleKey = "$s_pvp_team_result_msg_detail", CloseKey = "$s_common_close", ExitKey = "$s_common_exit";
     public static readonly string[] Heads = ["$s_pvp_result_msg_name", "$s_pvp_result_msg_kill", "$s_pvp_result_msg_dead", "$s_pvp_team_result_msg_pillage"];
     public const int Red = 1, Blue = 2;
 
@@ -22,6 +22,8 @@ public sealed class PvpTeamResultView : WindowView
     /// <summary>The battle is over: <see cref="Winner"/> won it.</summary>
     public bool Over { get; private set; }
     public int Winner { get; private set; }
+    /// <summary>The button closes the window while the battle runs and leaves the field once it is over (measured on the original).</summary>
+    public string LeaveKey => Over ? ExitKey : CloseKey;
     public string Reward { get; private set; } = "";
     /// <summary>What the reward line stands beside. Without one (a reward of nothing) neither shows.</summary>
     public ItemInfoSlot Item { get; private set; }
@@ -47,15 +49,15 @@ public enum PvpTeamResultSpot { None, Body, Bar, Close, Up, Down, Thumb, Track, 
 public sealed class PvpTeamResultWindow : PlacedWindow
 {
     public const double Wide = 1126, High = 762, RedX = 15, BlueX = 564, ListY = 249, ListWide = 546, ListHigh = 320, RowHigh = 32,
-        BarIn = 526, BarWide = 20, Arrow = 20, LeaveX = 470, LeaveY = 678, LeaveWide = 186, LeaveHigh = 42, ItemY = 590, ItemSize = 60, TextIn = 152;
+        BarIn = 526, BarWide = 20, Arrow = 20, LeaveX = 470, LeaveY = 678, LeaveWide = 186, LeaveHigh = 42, ItemY = 590, ItemSize = 60, TextIn = 152, RewardOff = 4;
     static readonly PressSounds sounds = PressSounds.Of((PvpTeamResultSpot.None, "nothing"), (PvpTeamResultSpot.Body, "the panel"),
         (PvpTeamResultSpot.Track, "the bar's groove"), (PvpTeamResultSpot.Item, "an item's tooltip"));
 
     public PvpTeamResultView View { get; }
     double rewardWide;
-    /// <summary>How wide the reward's text is: the item and it stand in the window's middle together.</summary>
+    /// <summary>How wide the reward's text is: the item and it stand in the window's middle together, <see cref="RewardOff"/> right of it (measured on the original).</summary>
     public double RewardWide { get => rewardWide; set { if (value == rewardWide) return; rewardWide = value; Relay(PlacedMarks.Content); } }
-    public double RewardX => Math.Round((Wide - TextIn - RewardWide) / 2);
+    public double RewardX => Math.Round((Wide - TextIn - RewardWide) / 2) + RewardOff;
 
     public PvpTeamResultWindow(PvpTeamResultView view) : base(2)
     {
@@ -174,7 +176,7 @@ public sealed class PhonePvpTeamResultWindow : PhoneProgressWindow
         else
         {
             int leave = Math.Min(foot.W, M.S(560));
-            area.Parts.Add(Kit.Button("leave", foot with { X = foot.Right - leave, W = leave }, PhoneMarkup.Text(T(PvpTeamResultView.CloseKey)), () => View.Leave(), PhoneLook.Yellow, size: M.Big));
+            area.Parts.Add(Kit.Button("leave", foot with { X = foot.Right - leave, W = leave }, PhoneMarkup.Text(T(View.LeaveKey)), () => View.Leave(), PhoneLook.Yellow, size: M.Big));
         }
     }
 

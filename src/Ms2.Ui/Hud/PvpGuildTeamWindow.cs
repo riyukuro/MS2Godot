@@ -89,7 +89,7 @@ public sealed class PvpGuildTeamView : WindowView
     public void ShowFighter(PvpGuildFighter f, string name, int job, long hp, long max)
     {
         (f.Shown, f.Name, f.Job) = (true, name ?? "", job);
-        f.Bar.Stand(ShareOf(hp, max));
+        f.Bar.Come(ShareOf(hp, max));
         Moved();
     }
 
@@ -108,11 +108,11 @@ public sealed class PvpGuildTeamView : WindowView
         Moved();
     }
 
+    /// <summary>Empties a place. Its bar keeps the share it had.</summary>
     public void Hide(PvpGuildFighter f)
     {
         if (!f.Shown) return;
         (f.Shown, f.Name, f.Job, f.CameraOn, f.Watched) = (false, "", 0, false, false);
-        f.Bar.Stand(0);
         Moved();
     }
 
@@ -215,6 +215,9 @@ public sealed class PvpGuildTeamWindow : PlacedWindow
     const double Step = 1 / 60.0;
 
     public override (int Part, int Index) PadFirst => ((int)PvpGuildTeamSpot.Camera, 0);
+    /// <summary>The cameras are higher than their rows and lie over each other: a pad goes from row to row.</summary>
+    public override (double X, double Y, double Width, double Height) PadBox(in Place p)
+        => (PvpGuildTeamSpot)p.Part == PvpGuildTeamSpot.Camera ? (p.X, p.Y - CameraY, p.Width, RowStep) : base.PadBox(p);
     public override string PadWord(PlaceHit hit) => (PvpGuildTeamSpot)hit.Part == PvpGuildTeamSpot.Camera ? Of(hit)?.Name : null;
 }
 
@@ -235,7 +238,7 @@ public sealed class PvpGuildTeamWindowHost : PlacedWindowHost
 public sealed class PhonePvpGuildTeamCard : PhoneCardWindow
 {
     public const int LayoutWidth = 2300;
-    const uint FillTone = 0xb8432a, LowTone = 0xff8a1e, LostTone = 0x0a0c0f;
+    const uint FillTone = 0xb8432a, LowTone = 0xff8a1e, LostTone = 0x5a6472;
     const int CellWide = 372, ClockSize = 60, NameSize = 36, RoundSize = 34;
 
     public PvpGuildTeamView View { get; }
@@ -249,7 +252,7 @@ public sealed class PhonePvpGuildTeamCard : PhoneCardWindow
         Take(view);
         view.Moved = view.Ran = Renew;
         // what stands on the page stands still: a card has no digits or bars that run
-        foreach (var f in view.Fighters) f.Bar.Stand(f.Bar.Share);
+        foreach (var f in view.Fighters) f.Bar.Settle();
     }
 
     public override void Start() => Renew();
@@ -355,5 +358,7 @@ public static class PvpGuildJobs
     public const string Symbol = "export_job_icon_party_and_guild";
     const string Prefix = "commonjobicon#" + Symbol + "@";
     public static readonly string[] Pictures = [.. PvpJobs.All.Select(Phone)];
-    public static string Phone(int job) => Prefix + PvpJobs.Label(job) + ":all";
+    /// <summary>The label of a job's sign. A beginner has the laurels here already (measured on the original).</summary>
+    public static string Label(int job) => PvpJobs.Label(job == 10 ? 11 : job);
+    public static string Phone(int job) => Prefix + Label(job) + ":all";
 }

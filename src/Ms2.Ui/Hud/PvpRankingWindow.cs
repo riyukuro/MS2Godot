@@ -50,7 +50,9 @@ public sealed class PvpRankingWindow : PlacedWindow
 
     public override double Width => Wide;
     public override double Height => High;
-    public override double BarHeight => High;
+    /// <summary>Its bar is as high as its ground, but only its upper half is kept on the screen, as for any other window.</summary>
+    public override double BarHeight => 40;
+    protected override bool HeldAt(double x, double y) => y < High;
     public override PressSounds Sounds => sounds;
 
     protected override void Lay(PlaceList into)

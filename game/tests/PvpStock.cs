@@ -71,6 +71,8 @@ static class PvpStock
     {
         public uint Now = 1_000_000;
         public bool Playing;
+        /// <summary>The own character's sub job.</summary>
+        public int Job = 10;
         public readonly System.Collections.Generic.List<string> Said = new();
         readonly System.Collections.Generic.Dictionary<long, (long Hp, long Max)> hp = new();
         public PvPGuildTeamDialogController C { get; private set; }
@@ -91,7 +93,7 @@ static class PvpStock
         }
         static string Fighter(long id) => id == Me ? "Myself" : id == First + 5 ? "WWWWWWWWWWWW" : "Fighter" + (id - First + 1);
         GuildBattlePc? Pc(long id) => hp.TryGetValue(id, out var h)
-            ? new GuildBattlePc(id, Fighter(id), id == Me || id < First + 3 ? "Golden Hounds" : "Somebody else's", id == Me ? 10 : 100 * (int)(id - First + 2), h.Hp, h.Max) : null;
+            ? new GuildBattlePc(id, Fighter(id), id == Me || id < First + 3 ? "Golden Hounds" : "Somebody else's", id == Me ? Job : 100 * (int)(id - First + 2), h.Hp, h.Max) : null;
 
         /// <summary>The round the server tells: <paramref name="seconds"/> to go, none without a time.</summary>
         public void Round(int round, int seconds, int own = 0, int other = 0, int fighters = 6)
@@ -101,6 +103,8 @@ static class PvpStock
             C.OnTeamPvp(new Ms2.Net.Packets.TeamPvpRound(round, seconds == 0 ? 0 : (int)(Now + (uint)seconds * 1000), 0, ids.ToArray(), new(OwnGuild, own), new(OtherGuild, other)));
         }
         public void Hit(int fighter, long now) { long id = First + fighter; hp[id] = (now, hp[id].Max); C.SetHp(id, now, hp[id].Max); }
+        /// <summary>A light runs over this one's bar.</summary>
+        public bool Low(int fighter) => hp[First + fighter] is var (now, max) && now <= max * GuildHpBar.LowShare;
         /// <summary>The clock put so that this many seconds stand.</summary>
         public void Left(int seconds) => Now = C.EndTime - (uint)seconds * 1000;
     }
