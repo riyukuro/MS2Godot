@@ -6,6 +6,7 @@ engine/android-sdk.sh and engine/fetch.sh (pinned downloads), tools/release/vers
 import base64
 import hashlib
 import io
+import json
 import os
 import re
 import shutil
@@ -716,6 +717,30 @@ esac
         for bad in ("en: a --> b", "en: <b>"):
             write(self.path("repo/docs/whats-new.txt"), f"[2026-03-01]\n{bad}\nko: a\n")
             self.assertNotIn("whats-new", self.publish()[1])
+
+    def test_the_text_of_a_release_stays_small(self):
+        """The games from before the Update button read ten releases at once and find no update when that is more than 256 KB."""
+        first = self.sha
+        write(self.path("dist", self.name + "android-arm64.apk"), "apk")
+        write(self.path("repo/docs/whats-new.txt"), "[2026-03-01]\n" + "".join(f"en: {i} {'x' * 150}\nko: {i} {chr(92) + 'uc138'} {'y' * 150}\n" for i in range(60)))
+        self.version("0.827", "client")
+        self.git("add", "-A")
+        for i in range(120):
+            self.git("commit", "-q", "--allow-empty", "-m", f"{i} \"{'w' * 100}\"")
+        self.sha = self.git("rev-parse", "HEAD")
+        for a in ("linux-x86_64.tar.xz", "windows-x86_64.zip", "android-arm64.apk"):
+            write(self.path("dist", f"MS2Godot-{self.sha[:9]}-{a}"), a)
+        self.is_out(self.by_commit(first))
+        _, notes, _ = self.publish()
+        size = len(json.dumps(notes))
+        self.assertLess(size, 15000)
+        self.assertGreater(size, 14500)
+        self.assertLess(8 * (13500 + 15000) + 2 * 15200, 256 * 1024)
+        listed = re.findall(r'(?m)^- [0-9a-f]{7,} ([0-9]+) "w+"$', notes)
+        self.assertEqual([str(119 - i) for i in range(len(listed))], listed)     # the newest, each whole
+        self.assertIn("## Changes since 0.826 (120 commits)\n\n- ", notes)
+        self.assertIn(f"\n- ... and {120 - len(listed)} more: [full list](https://github.com/o/r/compare/{first}...{self.sha})\n\n<!-- whats-new\n", notes)
+        self.assertTrue(notes.endswith("\n-->\n"))
 
     def test_copy_scripts_that_do_not_pass_stop_no_release(self):
         write(self.path("dist", self.name + "android-arm64.apk"), "apk")
