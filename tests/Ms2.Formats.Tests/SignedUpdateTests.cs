@@ -78,10 +78,19 @@ public class SignedUpdateTests
         {
             var other = (byte[])text.Clone();
             other[i] = (byte)(other[i] == '1' ? '2' : '1');
-            // the last letters of a base64 text can hold bits that say nothing
-            if (i >= text.Length - 5 && Convert.TryFromBase64String(Encoding.ASCII.GetString(other).Split("signature ")[1].Trim(), new byte[200], out _)) continue;
             Assert.Throws<UnsignedUpdateException>(() => Check(other), "byte " + i);
         }
+    }
+
+    /// <summary>The same signature in other letters, and signatures of no numbers.</summary>
+    [Test]
+    public void ASignatureHasOneSpelling()
+    {
+        string text = Encoding.ASCII.GetString(Sign(Body(), Right));
+        int at = text.LastIndexOf("signature ", StringComparison.Ordinal) + 10;
+        string body = text[..(at - 10)], letters = text[at..^1];
+        foreach (string other in new[] { " " + letters, letters + " ", letters[..8] + " " + letters[8..], letters + "\n", "MAYCAQACAQA=", "MAYCAQECAQE=", "MAA=", "" })
+            Assert.Throws<UnsignedUpdateException>(() => Check(Encoding.ASCII.GetBytes(body + "signature " + other + "\n")), "'" + other + "'");
     }
 
     [TestCase("repository someone/game", "repository someone/gamf"), TestCase("tag client-0123abcde", "tag client-0123abcdf"), TestCase("commit 0123abcde0", "commit 0123abcde1"),

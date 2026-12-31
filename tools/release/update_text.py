@@ -149,6 +149,8 @@ def check(data, repository, tag, public):
             signature = base64.b64decode(m[1], validate=True)
         except binascii.Error:
             raise Wrong("the text has no signature") from None
+        if base64.b64encode(signature) != m[1]:     # last letters with bits that say nothing
+            raise Wrong("the text has no signature")
         for name, part in (("body", data[:cut]), ("signature", signature)):
             with open(os.path.join(tmp, name), "wb") as f:
                 f.write(part)

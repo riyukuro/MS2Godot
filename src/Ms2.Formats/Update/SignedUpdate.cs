@@ -54,9 +54,12 @@ public sealed class SignedUpdate
         // the last line is the signature over every byte before it
         int last = all.EndsWith('\n') ? all.LastIndexOf('\n', Math.Max(0, all.Length - 2)) + 1 : 0;
         if (last == 0 || !all.AsSpan(last).StartsWith(SignatureLine)) throw new UnsignedUpdateException("no signature at its end");
+        string letters = all[(last + SignatureLine.Length)..^1];
         byte[] signature;
-        try { signature = Convert.FromBase64String(all[(last + SignatureLine.Length)..^1]); }
+        try { signature = Convert.FromBase64String(letters); }
         catch (FormatException) { throw new UnsignedUpdateException("no signature at its end"); }
+        // one way to write it: the library also takes blanks, and last letters with bits that say nothing
+        if (Convert.ToBase64String(signature) != letters) throw new UnsignedUpdateException("no signature at its end");
         if (!keys.Any(k => Signs(k, text.AsSpan(0, last), signature))) throw new UnsignedUpdateException("not signed by a key of this game");
 
         var s = Parse(all[..last]) ?? throw new UnsignedUpdateException("not of the form this game reads");
