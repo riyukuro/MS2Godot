@@ -16,10 +16,11 @@ public sealed partial class GameTables
     readonly BalanceView<Dictionary<int, long>> nextExp;
     readonly IReadOnlyDictionary<string, string> jobNames = new Dictionary<string, string>();
     readonly IReadOnlyDictionary<string, string> mapNames = new Dictionary<string, string>();
-    readonly Dictionary<string, string> mapTileDescs = new(), interactNames = new(), raceNames = new();
+    readonly IReadOnlyDictionary<string, string> mapTileDescs = new Dictionary<string, string>(), interactNames = new Dictionary<string, string>();
+    readonly Dictionary<string, string> raceNames = new();
     readonly IReadOnlyDictionary<string, string> npcFunctionNames = new Dictionary<string, string>();
     readonly Func<string, string> common = _ => null;
-    readonly Dictionary<string, string> titleNames = new();
+    readonly IReadOnlyDictionary<string, string> titleNames = new Dictionary<string, string>();
     readonly IReadOnlyDictionary<string, string> itemNames = new Dictionary<string, string>();
     /// <summary>A table text with its object words replaced, by the text read: the rewrite is kept here and not written back
     /// into the table rows, which several threads may read at once (the Ui tests share one GameTables per data set).</summary>
@@ -302,14 +303,14 @@ public sealed partial class GameTables
         // surface's own words (an npc's monologue, the loading tips) never parse them again in play
         jobNames = s.Adopt("jobname", r.JobNames);
         mapNames = s.Adopt("mapname", r.MapNames);   // the data set's one map name table (GameStrings.Shared)
-        mapTileDescs = r.MapTileDescs;
+        mapTileDescs = NumberedTexts.Of(r.MapTileDescs);
         commonResource = r.CommonResource;
         npcFunctionNames = s.Adopt("npcfunctionname", r.NpcFunctionNames);
-        interactNames = r.InteractNames;
+        interactNames = NumberedTexts.Of(r.InteractNames);
         s.Adopt("stringfieldenterance", r.FieldEnterances);   // FieldEnteranceName reads it by number (SharedIds)
         raceNames = r.RaceNames;
         common = GameStrings.Common(r.CommonStrings, r.KeyNames, s.KoreanGivesWay, OwnTexts.CommonOf(s.Languages[0]));
-        titleNames = r.TitleNames;
+        titleNames = NumberedTexts.Of(r.TitleNames);
         itemNames = s.Adopt("itemname", r.ItemNames);
         if (r.ItemNamesPlural != null) s.Adopt("itemnameplural", r.ItemNamesPlural);
         statNames = r.StatNames;
@@ -493,9 +494,8 @@ public sealed partial class GameTables
         public float EnchantScrollRecipeFactor = 1f;
         public Dictionary<int, long> NextExp = new();
         public Dictionary<string, string> CommonResource = new();
-        public Dictionary<string, string> JobNames, MapNames, MapTileDescs, NpcFunctionNames, InteractNames, FieldEnterances, RaceNames,
-            TitleNames, ItemNames;
-        public IReadOnlyDictionary<string, string> CommonStrings, KeyNames;
+        public Dictionary<string, string> JobNames, MapTileDescs, InteractNames, FieldEnterances, RaceNames, TitleNames;
+        public IReadOnlyDictionary<string, string> MapNames, NpcFunctionNames, ItemNames, CommonStrings, KeyNames;
         /// <summary>String table 62 (itemnameplural), the reserved word $itemPlural's in a language with plurals
         /// (<see cref="ReservedWords"/>); null in kr, jp and cn, where $itemPlural reads the item name.</summary>
         public Dictionary<string, string> ItemNamesPlural;
@@ -545,19 +545,19 @@ public sealed partial class GameTables
                 if (int.TryParse((string)e.Attribute("level"), out var lv) && long.TryParse((string)e.Attribute("value"), out var v))
                     r.NextExp.TryAdd(lv, v);
         r.JobNames = s.Table("jobname", "name");
-        r.MapNames = new(s.Shared("mapname"));
+        r.MapNames = s.Shared("mapname");
         r.MapTileDescs = s.Table("maptiledesc", "name");
         // CommonResource::LoadMembers (commonresource.cpp:91): Table/commonResource.xml, each member <KEY value="..."/>
         if (packs.Exists("Xml", "table/commonresource.xml"))
             foreach (var e in GameStrings.Parse(packs.Read("Xml", "table/commonresource.xml")).Root.Elements())
                 r.CommonResource.TryAdd(e.Name.LocalName, (string)e.Attribute("value") ?? "");
-        r.NpcFunctionNames = new(s.Shared("npcfunctionname"));   // the data set's one table, the npc rows' name tag text reads it too
+        r.NpcFunctionNames = s.Shared("npcfunctionname");   // the data set's one table, the npc rows' name tag text reads it too
         r.InteractNames = s.Table("interactname", "name");
         r.FieldEnterances = s.Table("stringfieldenterance", "name");
         r.RaceNames = s.Table("racename", "name");
         (r.CommonStrings, r.KeyNames) = s.CommonTables();
         r.TitleNames = s.Table("titlename", "name");
-        r.ItemNames = new(s.Shared("itemname"));   // the shared rows, so the plural names below read them warm
+        r.ItemNames = s.Shared("itemname");   // the shared rows, so the plural names below read them warm
         if (s.Languages.FirstOrDefault()?.ToLowerInvariant() is not ("kr" or "jp" or "cn")) r.ItemNamesPlural = s.Table("itemnameplural", "name");
         // the item option tables read the same two string tables (only looked up, as CommonTexts does)
         // The two are named by the rows of the table beside them only. The global data have neither table and their client's string
