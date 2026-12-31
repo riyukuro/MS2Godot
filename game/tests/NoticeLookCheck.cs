@@ -705,6 +705,9 @@ public partial class NoticeLookDriver : Node
         // the seconds of the bar go on for both forms alike
         var part = new Part("top", "upperHud", "ShowUpperHud", () => c.PartHost != null, () => { c.Process((ulong)tick); c.Native?.Step(); }, Empty);
         hud.SetProcess(false);
+        // the real pointer stays where the last program on this display left it: under a button's panel it would hold the panel open in one form
+        GetViewport().WarpMouse(GetViewport().GetVisibleRect().GetCenter());
+        await Frames(2);
         await Case(part, "top-row" + how, Once(() => Row(1, 4)), 2);
         await Case(part, "top-modes" + how, Once(() => { Row(1, 0, mouse: true, pad: true); c.SetNotice(Short + "   " + Long); Search(true); }), all ? [2, 20, 45, 79, 81, 150, 400] : [45]);
         if (all)
