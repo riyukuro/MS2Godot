@@ -23,10 +23,10 @@ public partial class LiveSession
         {
             if (ServerWindowMessage.Accept(agreed, p) is not { } message) return;
             ServerWindows.Take(message);
-            if (ServerWindows.TakeTrouble() is { Length: > 0 } trouble) GD.PushWarning("live: extension server windows: " + trouble);
             if (LogPackets) GD.Print($"live: extension server windows: {message.GetType().Name}");
         }
-        catch (Exception ex) { GD.PushWarning("live: extension server windows does not read: " + ex.Message); }
+        catch (Exception ex) { ServerWindows.Refused(ex); }
+        if (ServerWindows.TakeTrouble() is { Length: > 0 } trouble) GD.PushWarning("live: extension server windows does not read: " + trouble);
     }
 
     /// <summary>What the player does that a server may answer with a window: a talk with an npc, and the use of an item.</summary>

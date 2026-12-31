@@ -74,6 +74,25 @@ public class ServerWindowStateTests
 
     static IOutPacket Closed(uint window) => new ServerWindowClosed(window);
 
+    /// <summary>A server that sends only rubbish does not fill the log.</summary>
+    [Test]
+    public void WhatDoesNotReadIsOneLineASecond()
+    {
+        var r = new Rig();
+        var lines = new List<string>();
+        for (int i = 0; i < 3000; i++)
+        {
+            r.State.Refused(new InvalidDataException("rubbish " + i));
+            if (r.State.TakeTrouble() is { } line) lines.Add(line);
+            r.Now += .001;
+        }
+        Assert.That(lines, Has.Count.InRange(2, 4));
+        Assert.That(lines[0], Is.EqualTo("rubbish 0"));
+        Assert.That(lines[1], Does.StartWith("rubbish ").And.Contain("since the last line"));
+        r.Now += 5;
+        Assert.That((r.State.TakeTrouble() != null, r.State.TakeTrouble()), Is.EqualTo((true, (string) null)), "the rest is said once");
+    }
+
     [Test]
     public void AHelloAnswersTheFirstOfferOnly()
     {
