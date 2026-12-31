@@ -15,6 +15,8 @@ en: Phones whose graphics driver needs the simpler renderer: glow, target outlin
 ko: \uADF8\uB798\uD53D \uB4DC\uB77C\uC774\uBC84 \uB54C\uBB38\uC5D0 \uAC04\uB2E8\uD55C \uB80C\uB354\uB7EC\uB97C \uC4F0\uB294 \uD734\uB300\uD3F0: \uBE5B \uBC88\uC9D0, \uB300\uC0C1 \uC678\uACFD\uC120, \uC544\uC9C0\uB791\uC774, \uD654\uBA74 \uBC1D\uAE30\uAC00 \uC774\uC81C \uC6D0\uC791\uC5D0 \uD6E8\uC52C \uAC00\uAE5D\uAC8C \uBCF4\uC785\uB2C8\uB2E4.
 en: Many of the game's data tables take less memory now, on phones and on PCs.
 ko: \uB9CE\uC740 \uAC8C\uC784 \uB370\uC774\uD130 \uD45C\uAC00 \uC774\uC81C \uD734\uB300\uD3F0\uACFC PC\uC5D0\uC11C \uBA54\uBAA8\uB9AC\uB97C \uB35C \uCC28\uC9C0\uD569\uB2C8\uB2E4.
+en: After an update, old graphics files of earlier versions are now removed by themselves. They took about 95 MB of disk space each time.
+ko: \uC5C5\uB370\uC774\uD2B8 \uD6C4 \uC774\uC804 \uBC84\uC804\uC758 \uC624\uB798\uB41C \uADF8\uB798\uD53D \uD30C\uC77C\uC774 \uC774\uC81C \uC790\uB3D9\uC73C\uB85C \uC0AD\uC81C\uB429\uB2C8\uB2E4. \uB9E4\uBC88 \uC57D 95MB\uC758 \uB514\uC2A4\uD06C \uACF5\uAC04\uC744 \uCC28\uC9C0\uD588\uC2B5\uB2C8\uB2E4.
 
 [2027-01-05.2]
 en: Fixed: the game could close by itself after entering a map or when monsters appeared, on NVIDIA and AMD graphics.
