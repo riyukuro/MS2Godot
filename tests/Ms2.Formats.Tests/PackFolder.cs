@@ -15,6 +15,8 @@ public sealed class PackFolder : IDisposable
     public readonly JsonObject List;
     /// <summary>A last change to the written list, for what the JSON writer refuses to write.</summary>
     public Func<string, string> Edit = text => text;
+    /// <summary>The path of nif.xml, for a pack with models.</summary>
+    public Func<string> NifXml;
     readonly JsonArray files = [];
 
     public PackFolder(string region = "KMS")
@@ -50,7 +52,7 @@ public sealed class PackFolder : IDisposable
     public ServerPack Open()
     {
         File.WriteAllText(Path.Combine(Dir, ServerPack.ListName), Edit(List.ToJsonString()));
-        return ServerPack.Open(Dir, line => { lock (Log) Log.Add(line); });
+        return ServerPack.Open(Dir, line => { lock (Log) Log.Add(line); }, NifXml);
     }
 
     /// <summary>A PNG of one grey pixel per <paramref name="wide"/> and <paramref name="high"/>.</summary>

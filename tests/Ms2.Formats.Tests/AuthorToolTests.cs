@@ -137,12 +137,12 @@ public class AuthorToolTests
         Assert.That(Directory.GetFileSystemEntries(a.Folder), Has.Length.EqualTo(2));
     }
 
-    [TestCase(), TestCase("check"), TestCase("check", "x"), TestCase("check", "x", "--data"), TestCase("compare", "x", "--out", "y"), TestCase("build", "x", "--data", "y", "--force")]
+    [TestCase(), TestCase("check"), TestCase("check", "x"), TestCase("check", "x", "--data"), TestCase("compare", "x", "--out", "y"), TestCase("build", "x", "--data", "y", "--force"), TestCase("check", "x", "--data", "y", "--nifxml")]
     public void A_wrong_command_line_shows_the_right_ones(params string[] args)
     {
         var (code, text) = Run(args);
         Assert.That(code, Is.EqualTo(2));
-        Assert.That(text, Does.Contain("server-data compare <game folder> <changed folder> --out <folder>"));
+        Assert.That(text, Does.Contain("server-data compare <game folder> <changed folder> --out <folder> [--nifxml <file>]"));
     }
 
     [Test]

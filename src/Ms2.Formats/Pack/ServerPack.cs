@@ -49,8 +49,9 @@ public sealed class ServerPack
 
     /// <summary>Opens the pack in <paramref name="folder"/> and checks all of it. <paramref name="log"/> is told, on any thread, what of the
     /// pack does not fit the player's files.</summary>
+    /// <param name="nifXml">Gives the path of the description of the model files (nif.xml); asked for a pack with models only.</param>
     /// <exception cref="ServerPackException">It breaks a rule, or a file is missing or damaged: nothing of it is used.</exception>
-    public static ServerPack Open(string folder, Action<string> log = null)
+    public static ServerPack Open(string folder, Action<string> log = null, Func<string> nifXml = null)
     {
         var pack = new ServerPack(folder, log);
         try
@@ -58,7 +59,7 @@ public sealed class ServerPack
             var list = ReadFile(Path.Combine(folder, ListName), ServerPackRules.MaxList, "the list");
             pack.Hash = Convert.ToHexString(SHA256.HashData(list)).ToLowerInvariant();
             pack.ReadList(list);
-            pack.ReadFiles();
+            pack.ReadFiles(nifXml);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new ServerPackException("it can not be read: " + e.Message, e); }
         return pack;
@@ -167,17 +168,34 @@ public sealed class ServerPack
         }
     }
 
-    void ReadFiles()
+    // files over this size are checked one after the other: what a check holds is a multiple of the file
+    const int Large = 1 << 20;
+
+    void ReadFiles(Func<string> nifXml)
     {
+        var models = files.Any(f => !f.Rows && ServerPackRules.IsModel(f.Name)) ? ModelFiles(nifXml) : null;
         var changes = new List<RowChange>();
+        var small = new List<int>();
         for (int i = 0; i < files.Length; i++)
         {
-            byte[] b;
-            try { b = Read(i); }
-            catch (InvalidDataException e) { throw new ServerPackException(e.Message, e); }
+            if (!files[i].Rows && files[i].Size <= Large) { small.Add(i); continue; }
+            var b = ReadChecked(i);
             if (files[i].Rows) RowChange.Parse(files[i].ToString(), b, changes);
-            else ServerPackRules.CheckContent(files[i].Name, b);
+            else ServerPackRules.CheckContent(files[i].Name, b, models);
         }
+        // of several faults the first one of the list is told, however the threads run
+        ServerPackException fault = null;
+        int first = int.MaxValue;
+        Parallel.For(0, small.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 4) }, (k, loop) =>
+        {
+            try { ServerPackRules.CheckContent(files[small[k]].Name, ReadChecked(small[k]), models); }
+            catch (Exception e)
+            {
+                loop.Break();
+                lock (small) if (k < first) (first, fault) = (k, e as ServerPackException ?? new ServerPackException($"{files[small[k]]}: {e.Message}", e));
+            }
+        });
+        if (fault != null) throw fault;
         foreach (var c in changes)
         {
             if (!Tables.TryGetValue(c.File, out var of))
@@ -187,6 +205,20 @@ public sealed class ServerPack
             }
             of.Add(c);
         }
+    }
+
+    static Nif.NifSpec ModelFiles(Func<string> nifXml)
+    {
+        const string missing = "the description of the model files (nif.xml) to check its models with ";
+        if (nifXml?.Invoke() is not { Length: > 0 } path) throw new ServerPackException(missing + "is missing");
+        try { return new(path); }
+        catch (Exception e) { throw new ServerPackException(missing + "can not be read: " + e.Message, e); }
+    }
+
+    byte[] ReadChecked(int file)
+    {
+        try { return Read(file); }
+        catch (InvalidDataException e) { throw new ServerPackException(e.Message, e); }
     }
 
     string PathOf(int file) => Path.Combine(Folder, FilesFolder, files[file].Hash);

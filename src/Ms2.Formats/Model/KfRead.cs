@@ -27,6 +27,8 @@ public sealed partial class KfAnimation
     /// differs), a block whose size is not what was read, a referenced block of a type it does not expect, a key or
     /// rotation type the generic path rejects, or any read past the end. The generic path then decides, including the
     /// exceptions it throws. Blocks the sequence does not use are not read, so a bad unused block does not fail here.
+    /// A damaged file that names the same keys or the same long name again and again is an <see cref="InvalidDataException"/>
+    /// here already (<see cref="KfDirect.Spend"/>).
     /// </summary>
     public static KfAnimation ReadDirect(NifSpec spec, byte[] bytes, string sequenceName = null)
     {
@@ -78,8 +80,18 @@ public sealed partial class KfAnimation
         int nb, ns, nt, idxAt, sizesAt;
         int[] off, str;
         KfKind[] kinds;
+        long left;
 
-        public KfDirect(byte[] bytes) { b = bytes; }
+        public KfDirect(byte[] bytes) { b = bytes; left = Budget(bytes.Length); }
+
+        /// <summary>The bytes of keys and names a file may have read, counting those that several evaluators name as often as they are
+        /// named: each is made again for every one of them. The game's files need at most 0.72 times their length.</summary>
+        static long Budget(int length) => (1 << 20) + 16L * length;
+
+        void Spend(long bytes)
+        {
+            if ((left -= bytes) < 0) throw new InvalidDataException("a damaged kf: it names its keys more often than any animation");
+        }
 
         public void Return()
         {
@@ -103,6 +115,7 @@ public sealed partial class KfAnimation
         {
             if (i == 0xFFFFFFFF || i >= (uint)ns) return null;
             int at = str[i];
+            Spend(U32(at));
             return Encoding.Latin1.GetString(b, at + 4, (int)U32(at));
         }
 
@@ -119,37 +132,40 @@ public sealed partial class KfAnimation
         /// <summary>The header, as <see cref="NifFile.Load"/> reads it; false for one this reader does not take.</summary>
         bool Header()
         {
+            // past a table of n items, which has to lie in the file: the position never goes back
+            int Past(int at, uint n, int size) => n <= (uint)Math.Max(0, b.Length - at) / (uint)size ? at + (int)n * size : throw new ArgumentException("a table past the end of the file");
             int nl = Array.IndexOf(b, (byte)'\n');
             if (nl < 0) return false;
             int o = nl + 1;
             uint version = U32(o); o += 4;
             o += 1 + 4;                                  // endian, user version
-            nb = (int)U32(o); o += 4;
-            if (nb < 0) return false;
-            if (version >= 0x14090001u) o += 4 + (int)U32(o);  // metadata
+            uint blocks = U32(o); o += 4;
+            if (version >= 0x14090001u) o = Past(o + 4, U32(o), 1);  // metadata
             nt = BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(o, 2)); o += 2;
             kinds = new KfKind[nt];
             for (int i = 0; i < nt; i++)
             {
-                int len = (int)U32(o); o += 4;
+                uint size = U32(o); o += 4;
+                int next = Past(o, size, 1), len = (int)size;
                 var name = b.AsSpan(o, len);
                 int cut = name.IndexOf((byte)1);
                 if (cut >= 0) name = name[..cut];
                 foreach (var (n, k) in KfKinds) if (name.SequenceEqual(n)) { kinds[i] = k; break; }
-                o += len;
+                o = next;
             }
-            idxAt = o; o += 2 * nb;
-            sizesAt = o; o += 4 * nb;
-            ns = (int)U32(o); o += 4;
-            if (ns < 0) return false;
+            idxAt = o; o = Past(o, blocks, 2);
+            sizesAt = o; o = Past(o, blocks, 4);
+            nb = (int)blocks;
+            uint strings = U32(o); o += 4;
             o += 4;                                      // max string length
+            Past(o, strings, 4);
+            ns = (int)strings;
             str = ArrayPool<int>.Shared.Rent(ns);
-            for (int i = 0; i < ns; i++) { str[i] = o; o += 4 + (int)U32(o); }
-            int ng = (int)U32(o); o += 4;
-            o += 4 * ng;
+            for (int i = 0; i < ns; i++) { str[i] = o; o = Past(o + 4, U32(o), 1); }
+            o = Past(o + 4, U32(o), 4);                  // groups
             off = ArrayPool<int>.Shared.Rent(nb);
-            for (int i = 0; i < nb; i++) { off[i] = o; o += Size(i); }
-            return o <= b.Length;
+            for (int i = 0; i < nb; i++) { off[i] = o; o = Past(o, (uint)Size(i), 1); }
+            return true;
         }
 
         public KfAnimation Read(string sequenceName)
@@ -434,6 +450,7 @@ public sealed partial class KfAnimation
                 bt = new BoolTrack { Pose = v };
                 return true;
             }
+            Spend(5L * n);
             var times = new double[n];
             var vals = new bool[n];
             for (int i = 0; i < n; i++)
@@ -468,6 +485,7 @@ public sealed partial class KfAnimation
                     int per = rt == 3 ? 32 : 20;
                     if (nrk > (uint)(end - c) / (uint)per) return false;
                     int n = (int)nrk;
+                    Spend((long)per * n);
                     var keys = new QuatKeys { Time = new float[n], Q = new float[4 * n] };
                     var tbc = rt == 3 ? new float[3 * n] : null;
                     for (int i = 0; i < n; i++)
@@ -497,6 +515,7 @@ public sealed partial class KfAnimation
             int per = 4 + 4 * dim + (it == 2 ? 8 * dim : 0) + (it == 3 ? 12 : 0);
             if (nk > (uint)Math.Max(0, end - c) / (uint)per) return false;
             int n = (int)nk;
+            Spend((long)per * n);
             keys = new Keys { Dim = dim, Time = new float[n], V = new float[n * dim] };
             if (it == 2 || it == 3) { keys.Fwd = new double[n * dim]; keys.Bwd = new double[n * dim]; }
             var tbc = it == 3 ? new float[3 * n] : null;

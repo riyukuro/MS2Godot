@@ -11,7 +11,7 @@ static class FolderCompare
 {
     const int LargestRowFile = 16 << 20;
 
-    public static void Run(string game, string changed, string output, Report report)
+    public static void Run(string game, string changed, string output, ModelFiles models, Report report)
     {
         output = Path.GetFullPath(output);
         if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any()) throw new ToolException($"{output} has things in it: name an empty folder");
@@ -71,7 +71,7 @@ static class FolderCompare
             File.WriteAllLines(Path.Combine(output, AuthorFolder.LeftOut), lost.Distinct().Order().Select(l => $"{l.What}: {l.Why}"));
             report.Note($"{AuthorFolder.LeftOut} names all that can not be in a pack");
         }
-        AuthorFolder.Read(output, report).Check(a, report);
+        AuthorFolder.Read(output, models, report).Check(a, report);
         report.Note($"written to {output}; {AuthorFolder.Head} has the names to fill in");
     }
 

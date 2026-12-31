@@ -179,6 +179,9 @@ public class ServerPackTests
         yield return Case("a size too large", "at most", f => { f.Add("Xml", "a.xml", "<a/>"); f.List["files"]![0]!["size"] = 1L << 40; });
         yield return Case("a hash with a path in it", "\"sha256\"", f => { f.Add("Xml", "a.xml", "<a/>"); f.List["files"]![0]!["sha256"] = "../../x"; });
         yield return Case("content of another kind", "no PNG", f => f.Add("Resource/Image", "a.png", "<a/>"));
+        yield return Case("an XML of another encoding", "another encoding", f => f.Add("Xml", "a.xml", "<?xml version='1.0' encoding='utf-16'?><a/>"));
+        yield return Case("a model and no description of models", "nif.xml", f => f.Add("Resource/Model/Item", "a.kfm", ";Gamebryo KFM File Version 2.2.0.0b\n"));
+        yield return Case("two faults, the first is told", "server/1.png", f => { for (int i = 1; i < 40; i++) f.Add("Resource/Image", $"server/{i}.png", $"no picture {i}"); });
         yield return Case("a web address", "web address", f => f.Add("Xml", "a.xml", "<a b='http://x'/>"));
         yield return Case("a table in an optional pack", "every player needs", f => { f.Add("Xml", "a.xml", "<a/>"); f.List["needed"] = false; });
         yield return Case("rows in an optional pack", "every player needs", f => { f.Rows(Name("a.xml", "1", "x")); f.List["needed"] = false; });

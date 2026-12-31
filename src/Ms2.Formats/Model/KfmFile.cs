@@ -171,11 +171,15 @@ public sealed class KfmFile
                 if (type == TransitionType.DefaultNonSync) continue;
                 if (type == TransitionType.DefaultSync) { k.transitions[(id, dest)] = k.DefaultSync; continue; }
                 float dur = r.F();
-                int pairs = (int)r.U();
+                int pairs = r.Count();
                 for (int c = 0; c < pairs; c++) { r.SkipString(); r.SkipString(); }      // start key, target key
-                int chain = (int)r.U();
-                var links = chain == 0 ? Array.Empty<(int, float)>() : new (int, float)[chain];
-                for (int c = 0; c < chain; c++) links[c] = ((int)r.U(), r.F());   // sequence id, duration
+                int chain = r.Count();
+                var links = chain == 0 ? Array.Empty<(int, float)>() : new (int, float)[Math.Min(chain, 1024)];
+                for (int c = 0; c < chain; c++)
+                {
+                    if (c == links.Length) Array.Resize(ref links, (int)Math.Min(chain, 2L * c));      // a damaged count takes no more than the file has
+                    links[c] = ((int)r.U(), r.F());      // sequence id, duration
+                }
                 k.transitions[(id, dest)] = new Transition(type, dur, pairs, chain) { Chain = links };
             }
             k.Sequences.Add(new Sequence(id, kf, name));
@@ -207,8 +211,14 @@ public sealed class KfmFile
         }
         public uint U() { Need(4); at += 4; return BitConverter.ToUInt32(buf, at - 4); }
         public float F() { Need(4); at += 4; return BitConverter.ToSingle(buf, at - 4); }
-        public string S() { int n = (int)U(); Need(n); at += n; return Encoding.Latin1.GetString(buf, at - n, n); }
-        public void SkipString() => Skip((int)U());
+        /// <summary>A length or a number of rows; a negative one is a damaged file, and would go back in it.</summary>
+        public int Count()
+        {
+            int n = (int)U();
+            return n >= 0 ? n : throw new InvalidDataException($"a KFM count of {n}");
+        }
+        public string S() { int n = Count(); Need(n); at += n; return Encoding.Latin1.GetString(buf, at - n, n); }
+        public void SkipString() => Skip(Count());
         public void Skip(int n)
         {
             while (n > 0) { Need(Math.Min(n, buf.Length)); int m = Math.Min(n, end - at); at += m; n -= m; }

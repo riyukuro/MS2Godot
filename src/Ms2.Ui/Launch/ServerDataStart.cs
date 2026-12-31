@@ -22,12 +22,13 @@ public static class ServerDataStart
     /// <summary>Lays the pack over the game files in <paramref name="dataDir"/> for this run; it comes before anything reads them. Null
     /// when it is done, else why not: the run is then with the files alone.</summary>
     /// <param name="log">gets one line for each thing of the pack that does not fit the files, on any thread</param>
-    public static string Lay(string folder, string dataDir, Action<string> log)
+    /// <param name="nifXml">gives the path of nif.xml, asked for a pack with models only</param>
+    public static string Lay(string folder, string dataDir, Action<string> log, Func<string> nifXml = null)
     {
         if (string.IsNullOrEmpty(dataDir)) return "there are no game files yet";
         try
         {
-            var pack = ServerPack.Open(folder, log);
+            var pack = ServerPack.Open(folder, log, nifXml);
             using (var plain = new PackSet(dataDir))
                 if (pack.Fits(plain) is { } wrong) return wrong;
             PackSet.Lay(pack, dataDir);

@@ -181,8 +181,8 @@ All others are refused: `Resource/Gfx` (movies with code), `Resource/Shaders`, `
 
 | Kind | Endings | Checked |
 |---|---|---|
-| XML | `.xml`, `.flat`, `.xblock` | Well-formed UTF-8, no DOCTYPE, no own entities, depth, no web address |
-| Model | `.nif`, `.kf`, `.kfm` | Header of a version the client reads, block and string counts against the file's size |
+| XML | `.xml`, `.flat`, `.xblock` | Well-formed UTF-8 that names no other encoding, no DOCTYPE, no own entities, depth, no web address |
+| Model | `.nif`, `.kf`, `.kfm` | Header of a version the client reads, block and string counts against the file's size. Then the whole file as the game reads it, and the sizes, counts and lengths it asks for against limits above the largest of the game's own models |
 | Picture | `.png`, `.dds` | Header, size in pixels, bytes against the size |
 | Animated texture list | `.ifl` | Plain text, file names without folders |
 | Sound | `.fsb`, `.fev`, only as loose files in `Sound/` | Header, lengths against the file's size |
@@ -328,12 +328,15 @@ The last two are left out of the players' pack. The tool says how many there are
 
 | Command | Does |
 |---|---|
-| `check <folder> --data <game folder> [--all]` | All rules of the client, and every row change against the game's data |
-| `build <folder> --data <game folder> --out <folder> [--all]` | Checks, then writes `list.json` and `files/` |
-| `compare <game folder> <changed folder> --out <folder>` | Writes an author's folder from the differences of two game folders: row changes for tables, whole files for the rest. It lists what a pack cannot carry |
+| `check <folder> --data <game folder> [--all] [--nifxml <file>]` | All rules of the client, and every row change against the game's data |
+| `build <folder> --data <game folder> --out <folder> [--all] [--nifxml <file>]` | Checks, then writes `list.json` and `files/` |
+| `compare <game folder> <changed folder> --out <folder> [--nifxml <file>]` | Writes an author's folder from the differences of two game folders: row changes for tables, whole files for the rest. It lists what a pack cannot carry |
 
 Many files of one folder with the same fault take one line; `check` and `build` with `--all` have a line for each. For the files that
 can not be in a pack, `compare` writes `left-out.txt` into the new folder, which names them all and is no part of a pack.
+
+Models are checked with `nif.xml`, the description of the model files that the client has too. The tool takes the one of `--nifxml`, else the one
+the variable `MS2_NIFXML` names, else the copy beside itself. A pack with models that cannot be checked is refused, by the tool and by the client.
 
 `tools/server-data/example` has a small author's folder for each of the two data sets: a potion with another name, a new item with an own icon,
 and a small map laid out by us from parts the game has. The map file names those parts and holds nothing of them.

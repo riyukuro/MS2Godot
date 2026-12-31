@@ -101,9 +101,13 @@ public static class ServerPackRules
 
     static readonly UTF8Encoding strict = new(false, true);
 
+    /// <summary>A file that only <see cref="ModelCheck"/> can tell the use of, which needs the description of the model files.</summary>
+    internal static bool IsModel(string name) => KindOf(name) is Kind.Model or Kind.Animation or Kind.ModelList;
+
     /// <summary>Refuses a file whose content is not what its ending says.</summary>
+    /// <param name="models">The description of the model files. Without it a model is only looked at from outside: enough for no pack.</param>
     /// <exception cref="ServerPackException"/>
-    public static void CheckContent(string name, byte[] b)
+    public static void CheckContent(string name, byte[] b, Nif.NifSpec models = null)
     {
         string fault;
         try
@@ -123,6 +127,9 @@ public static class ServerPackRules
         }
         catch (ArgumentOutOfRangeException) { fault = "it is cut off"; }
         if (fault != null) throw new ServerPackException($"{name}: {fault}");
+        if (models == null || !IsModel(name)) return;
+        try { ModelCheck.Check(models, name, b); }
+        catch (InvalidDataException e) { throw new ServerPackException($"{name}: {e.Message}", e); }
     }
 
     static string XmlFault(byte[] b)
@@ -134,6 +141,9 @@ public static class ServerPackRules
             while (x.Read())
             {
                 if (x.Depth > MaxXmlDepth) return $"it is more than {MaxXmlDepth} elements deep";
+                // the readers of the game obey the declaration
+                if (x.NodeType == XmlNodeType.XmlDeclaration && x.GetAttribute("encoding") is { } other && !other.Equals("utf-8", StringComparison.OrdinalIgnoreCase))
+                    return "it names another encoding than UTF-8";
                 if (x.NodeType is XmlNodeType.EntityReference or XmlNodeType.DocumentType) return "it has a document type or an entity of its own";
                 if (HasAddress(x.Value)) return "it has a web address in it";
                 if (x.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) texts.Append(x.Value);
@@ -194,7 +204,7 @@ public static class ServerPackRules
         if (line < 0 || !b.StartsWith("Gamebryo File Format"u8)) return "it is no model";
         long at = line + 1;
         uint version = U32(b, at);
-        if (version is < 0x14000000 or > 0x1e000003) return $"a model of version {version:x8}, which this client does not read";
+        if (version is < 0x14000000 or > 0x1e020003) return $"a model of version {version:x8}, which this client does not read";
         if (at + 4 >= b.Length || b[(int)at + 4] != 1) return "a model for another kind of machine";
         long blocks = U32(b, at + 9);
         at += 13;

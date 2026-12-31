@@ -51,7 +51,7 @@ public static class RunFiles
     /// <summary>Every read of the game files asks for their folder first, so the pack lies over them before anything of them is read.</summary>
     static void LayData(string data)
     {
-        string problem = ServerDataStart.Lay(data, DataFolderLookup.ForRun(folder, static () => Settings.CommonDataDir), static line => EngineCalls.Print("server data: " + line));
+        string problem = ServerDataStart.Lay(data, DataFolderLookup.ForRun(folder, static () => Settings.CommonDataDir), static line => EngineCalls.Print("server data: " + line), static () => Settings.NifXml);
         if (problem != null) EngineCalls.Warn("server data: not used: " + problem);
     }
 

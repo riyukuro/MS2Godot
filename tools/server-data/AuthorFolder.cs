@@ -20,16 +20,17 @@ sealed class AuthorFolder
     sealed record Source(string Path, string Shown, string Archive, string Name, int Size, string Hash);
 
     readonly string folder;
+    readonly ModelFiles models;
     JsonObject head;
     List<Source> files = [];
     readonly List<string> changes = [];         // where each row change of the pack stands, by its order
 
-    AuthorFolder(string folder) => this.folder = Path.GetFullPath(folder);
+    AuthorFolder(string folder, ModelFiles models) => (this.folder, this.models) = (Path.GetFullPath(folder), models);
 
-    public static AuthorFolder Read(string folder, Report report)
+    public static AuthorFolder Read(string folder, ModelFiles models, Report report)
     {
         if (!Directory.Exists(folder)) throw new ToolException($"{folder}: there is no such folder");
-        var a = new AuthorFolder(folder);
+        var a = new AuthorFolder(folder, models);
         a.ReadHead(report);
         a.Gather(report);
         return a;
@@ -102,7 +103,11 @@ sealed class AuthorFolder
             byte[] b = File.ReadAllBytes(path);
             try
             {
-                if (name != null) ServerPackRules.CheckContent(rel, b);
+                if (name != null)
+                {
+                    ServerPackRules.CheckContent(rel, b);
+                    if (ServerPackRules.IsModel(rel)) ServerPackRules.CheckContent(rel, b, models.Spec);
+                }
                 else ReadRows(rel, b, report);
                 files.Add(new(path, rel, archive, name, b.Length, Convert.ToHexString(SHA256.HashData(b)).ToLowerInvariant()));
             }
@@ -134,7 +139,7 @@ sealed class AuthorFolder
         {
             Write(stage, link: true);
             ServerPack pack;
-            try { pack = ServerPack.Open(stage, report.Error); }
+            try { pack = ServerPack.Open(stage, report.Error, () => models.Path); }
             catch (ServerPackException e)
             {
                 report.Error(e.Message.StartsWith(ServerPack.ListName, StringComparison.Ordinal) ? Head + e.Message[ServerPack.ListName.Length..] : e.Message);

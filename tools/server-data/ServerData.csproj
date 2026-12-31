@@ -10,4 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Ms2.Formats/Ms2.Formats.csproj" />
   </ItemGroup>
+  <ItemGroup Condition="Exists('../../external/nifxml/nif.xml')">
+    <None Include="../../external/nifxml/nif.xml;../../external/nifxml/LICENSE" LinkBase="nifxml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
