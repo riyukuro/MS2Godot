@@ -138,7 +138,7 @@ Client to server:
 
 | Kind | Fields | Meaning |
 |---|---|---|
-| 0 Hello | u8 format, str language, u8 n, n times str part name | The answer to the first Offer of a connection: the kinds of part it draws. No window is sent before it. |
+| 0 Hello | u8 format, str language, u8 n, n times str part name | The answer to the first Offer of a connection: the kinds of part it draws. No window is sent before it. It comes at once, while the client still loads its field: a server that takes no requests before the player is in the field must take this one all the same, for it is not sent again. |
 | 1 Ask | u32 act, str entry | The player chose a menu entry. |
 | 2 Press | u32 act, u32 window, u32 revision, str part, str row, str button, u8 n, n times (str part, i32 value) | A button. The part is `foot` for a foot button; the row is empty outside a list. Then the value of every `number` and `choice` of the window, a choice as the place of its option from 0. |
 | 3 Closed | u32 window | The player closed it, or the client did not take it. |

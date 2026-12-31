@@ -278,6 +278,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
                     parts.Add(field);
                     break;
                 case ServerPieceKind.Option:
+                    box = new(box.X + M.Rim, box.Y, box.W - 2 * M.Rim, box.H);      // the list ends at the column's edge: room for the frame of the chosen one
                     last = Card("option " + b.Part + " " + Id(p.Index), box, () => View.Press(b, p), p.Chosen ? PhoneLook.CellOn : PhoneLook.Cell);
                     last.Chosen = p.Chosen;
                     Kit.Put(last, p.Text, letters.Size(p.Ink), PhoneKit.White, box.X + M.Gap, box.Y + box.H / 2, box.W - 2 * M.Gap, cut: true);

@@ -43,6 +43,18 @@ sealed class ServerWindowCase : TableCase
 
     public override void Open() => Show(ServerWindowFixture.Board);
 
+    /// <summary>The player asks for the window: of those a server opens by itself only a few a minute are shown.</summary>
+    public override void OpenAgain()
+    {
+        state.Ask("board");
+        ServerWindowFixture.Open(state, ++number, ServerWindowFixture.Board, D.Sent.OfType<ServerWindowAsk>().Last().Act);
+        D.Call("TickServerWindows");
+        D.Sent.Clear();
+    }
+
+    // the signs of an amount end where its column does, which stands in the middle of the page
+    public override System.Text.RegularExpressions.Regex Beside => new(@"main / less .*: margins of \d+ left and \d+ right$");
+
     /// <summary>The server opens a window by itself, and the player presses its line.</summary>
     void Show(string json)
     {
@@ -89,8 +101,10 @@ sealed class ServerWindowCase : TableCase
         d.Check(false, $"no {kind} {index}");
     }
 
-    const string HuntDone = """{"parts":[{"id":"goals","rows":[{"id":"hunt","value":30,"button":{"id":"claim","text":"Claim"}}]}]}""";
-    const string DungeonTaken = """{"text":"The reward is in your bag.","parts":[{"id":"goals","rows":[{"id":"dungeon","button":{"id":"claim","text":"Claim","on":false,"why":"The reward was taken"}}]}]}""";
+    bool Claims(string goal) => state.Shown.Now.Button("goals", goal, "claim") is { On: true };
+
+    const string HuntDone = """{"set":[{"id":"goals/hunt","value":30,"button":{"id":"claim","text":"Claim"}}]}""";
+    const string DungeonTaken = """{"set":[{"id":"goals/dungeon","mark":false,"button":{"id":"claim","text":"Claim","on":false,"why":"The reward was taken"}}]}""";
 
     public override async Task Mouse(PlacedWindow window)
     {
@@ -101,10 +115,13 @@ sealed class ServerWindowCase : TableCase
         await Press(D, w, "goals", "dungeon", "claim", 2);
         D.Check(D.Sent.Count == 1 && IsPress(D.Sent[0], "goals", "dungeon", "claim"), "two presses on a reward ask for it once");
         await D.Look("waiting");
-        ServerWindowFixture.Answer(state, number, Act, true, DungeonTaken);
+        ServerWindowFixture.Change(state, number, 2, DungeonTaken);
+        ServerWindowFixture.Answer(state, number, Act, true, """{"text":"The reward is in your bag."}""");
+        D.Check(!Claims("dungeon"), "the reward that was taken is no more to be had");
         await D.Look("taken");
         D.Sent.Clear();
-        ServerWindowFixture.Change(state, number, 2, HuntDone);
+        ServerWindowFixture.Change(state, number, 3, HuntDone);
+        D.Check(Claims("hunt"), "the goal that was reached gives its reward");
         await D.Look("goal-done");
         D.Nothing("a change asks for nothing");
         for (int i = 0; i < 3; i++) await D.Roll(true);
@@ -139,10 +156,13 @@ sealed class ServerWindowCase : TableCase
         await D.Look("board");
         await D.Tap(w.Main, "button goals/dungeon/claim", 2);
         D.Check(D.Sent.Count == 1 && IsPress(D.Sent[0], "goals", "dungeon", "claim"), "two taps on a reward ask for it once");
-        ServerWindowFixture.Answer(state, number, Act, true, DungeonTaken);
+        ServerWindowFixture.Change(state, number, 2, DungeonTaken);
+        ServerWindowFixture.Answer(state, number, Act, true, """{"text":"The reward is in your bag."}""");
+        D.Check(!Claims("dungeon"), "the reward that was taken is no more to be had");
         await D.Look("taken");
         D.Sent.Clear();
-        ServerWindowFixture.Change(state, number, 2, HuntDone);
+        ServerWindowFixture.Change(state, number, 3, HuntDone);
+        D.Check(Claims("hunt"), "the goal that was reached gives its reward");
         await D.Swipe(w.Main, 1500);
         await D.Look("swiped");
         await D.Tap(w.Main, "tab 1");

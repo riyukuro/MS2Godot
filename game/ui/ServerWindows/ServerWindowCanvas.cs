@@ -14,7 +14,7 @@ public sealed partial class ServerWindowCanvas : PlacedCanvas, IServerWindowInk
     static readonly StringName NodeName = "ServerWindowCanvas";
     static readonly Func<string, string, bool> tabParts = static (n, _) => n is null or TextField;
     static readonly Color white = Colors.White, gold = new(0xffcf4aff), soft = new(0xc8c8c8ff), own = new(0x8fc8ffff), good = new(0x7be04aff),
-        rowGround = new(0x00000050), marked = new(0xffc40030), groove = new(0x00000090), done = new(0x3f86c8ff), knob = new(0xe8e8e8ff), answer = new(0x20262ef4);
+        rowGround = new(0x00000050), marked = new(0xffc40030), groove = new(0x00000090), done = new(0x3f86c8ff), knob = new(0xe8e8e8ff), answer = new(0x20262eff);
 
     readonly ServerWindow win;
     readonly ServerWindowView view;
