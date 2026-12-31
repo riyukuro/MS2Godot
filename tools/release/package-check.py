@@ -125,7 +125,7 @@ LINKED_NOTICE_WINDOWS = {
     "mingw-w64": ["Copyright (c) 2011 mingw-w64 project", "Neither the name of Lockless Inc. nor the names of its contributors",
                   "Copyright (c) 2009, 2010, 2011, 2012, 2013 by the mingw-w64 project"],
 }
-DATA_DIR = {"linux": "data_MS2Godot_linuxbsd_x86_64", "windows": "data_MS2Godot_windows_x86_64"}
+DATA_DIR = update_pack.DATA_DIR
 
 # the .NET folder: the runtime (framework assemblies and native libraries), our assemblies and their packages
 OURS = ["MS2Godot.dll", "MS2Godot.deps.json", "MS2Godot.runtimeconfig.json", "GodotSharp.dll",

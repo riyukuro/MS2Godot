@@ -69,6 +69,16 @@ public static class NodeFade
     // a blended mesh under a fade: put in the instance form when its fade started (one UseInstanceParams a fade, not one a frame)
     static readonly StringName Fading = "node_fade_on";
 
+    // the copies more than one mesh draws (Out, Set with a table): a writer of one mesh's puts a copy of its own on first
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ShaderMaterial, object> shares = new();
+    static readonly object Yes = new();
+
+    /// <summary><paramref name="copy"/> is drawn by every mesh whose fade takes it from a table.</summary>
+    internal static void Shares(ShaderMaterial copy) { if (copy != null) shares.AddOrUpdate(copy, Yes); }
+
+    /// <summary>Whether <paramref name="m"/> is a fade's copy other bodies may draw too: not to be written or freed for one.</summary>
+    internal static bool IsShared(ShaderMaterial m) => m != null && shares.TryGetValue(m, out _);
+
     /// <summary>A fade is on <paramref name="mi"/> (its instance form or its blended override): a body moving between the
     /// skeleton and the posed route takes it off first and puts it on again after (RemotePoses).</summary>
     public static bool Active(MeshInstance3D mi) => mi.HasMeta(Fading) || mi.HasMeta(Override) || mi.HasMeta(CastTaken)
@@ -101,7 +111,8 @@ public static class NodeFade
 
     /// <summary>Puts <paramref name="m"/> on as the glow twin's material outside the fade: under a fade it is kept for the
     /// restore and the twin draws a new fade copy of it (its form kept), else it is the override. The fade copy it replaces
-    /// is disposed (its only holders are the metas and ActorSeqEffects' slot, which reads GlowFadeCopy again right after).
+    /// is disposed (its only holders are the metas and ActorSeqEffects' slot, which reads GlowFadeCopy again right after),
+    /// except one other bodies draw (<see cref="IsShared"/>).
     /// Under a fade with a null <paramref name="m"/> or one with no glow form, the fade state goes: no copy, no kept material,
     /// node_alpha 1, and <paramref name="m"/> is the override (the fade's next step makes a copy of it again if it can).</summary>
     public static void SetGlowBase(MeshInstance3D g, ShaderMaterial m)
@@ -121,7 +132,7 @@ public static class NodeFade
             g.MaterialOverride = m;
             g.SetInstanceShaderParameter(ShaderParam.NodeAlpha, 1f);
         }
-        if (!ReferenceEquals(old, m)) old?.Dispose();
+        if (!ReferenceEquals(old, m) && !IsShared(old)) old?.Dispose();
         BoostMaterials.Swapped(g);
     }
 
@@ -130,7 +141,14 @@ public static class NodeFade
     public static void GlowParam(MeshInstance3D g, StringName name, Variant value)
     {
         GlowBase(g)?.SetShaderParameter(name, value);
-        GlowFadeCopy(g)?.SetShaderParameter(name, value);
+        var copy = GlowFadeCopy(g);
+        if (IsShared(copy))
+        {
+            copy = MaterialCopy.Of(copy);
+            g.SetMeta(GlowCopy, copy);
+            g.MaterialOverride = copy;
+        }
+        copy?.SetShaderParameter(name, value);
     }
 
     /// <summary>The blended copy a running fade draws an opaque mesh with (its material override over every surface), null
@@ -153,9 +171,10 @@ public static class NodeFade
         mi.GetSurfaceOverrideMaterial(0) is ShaderMaterial o && ModelBuilder.IsCharacterShader(o.Shader) ? o : own;
 
     /// <summary>The fade's blended copy of what surface 0 of <paramref name="mi"/> draws (<see cref="Source"/>).</summary>
-    static ShaderMaterial MakeCopy(MeshInstance3D mi, ShaderMaterial own)
+    static ShaderMaterial MakeCopy(MeshInstance3D mi, ShaderMaterial own) => MakeCopy(mi, own, Source(mi, own));
+
+    static ShaderMaterial MakeCopy(MeshInstance3D mi, ShaderMaterial own, ShaderMaterial src)
     {
-        var src = Source(mi, own);
         var copy = MaterialCopy.Of(src);
         // a hit flash's scale written on the source when the fade starts is not kept: the flash's ticks write the
         // materials it took at its start, not this copy, so a kept scale would stay lit until the restore
@@ -170,7 +189,7 @@ public static class NodeFade
     /// mesh; one material has one form, the mesh build gives both).</summary>
     static ShaderMaterial SharedCopy(MeshInstance3D mi, ShaderMaterial own, Dictionary<ShaderMaterial, ShaderMaterial> shared)
     {
-        if (!shared.TryGetValue(own, out var copy)) shared[own] = copy = MakeCopy(mi, own);
+        if (!shared.TryGetValue(own, out var copy)) { shared[own] = copy = MakeCopy(mi, own, own); Shares(copy); }
         return copy;
     }
 
@@ -178,10 +197,17 @@ public static class NodeFade
     /// decal, a face frame, a texture override put on or taken off): the fade's blended copy takes every parameter of the
     /// new <see cref="Source"/> but its color_boost, in place, so it shows at once (SetNodeAlpha only scales the alpha) and
     /// a hit flash that holds the copy keeps writing the material drawn. Nothing without a fade copy; no new material (a
-    /// texture's Variant per parameter, disposed).</summary>
+    /// texture's Variant per parameter, disposed) but for a mesh that drew a copy other bodies draw too
+    /// (<see cref="IsShared"/>), which takes one of its own.</summary>
     public static void Resync(MeshInstance3D mi)
     {
         if (SwapOverride(mi) is not { } copy || mi.Mesh?.SurfaceGetMaterial(0) is not ShaderMaterial own) return;
+        if (IsShared(copy))
+        {
+            mi.MaterialOverride = MakeCopy(mi, own);
+            BoostMaterials.Swapped(mi);
+            return;
+        }
         var src = Source(mi, own);
         // the copy's names: one the source does not hold goes back to its default (Nil)
         foreach (var name in MaterialCopy.UniformNames(copy.Shader))
@@ -243,7 +269,7 @@ public static class NodeFade
     }
 
     /// <summary>SetNodeAlpha on the meshes <see cref="Collect"/> took, for a fade that only ends with the tree freed (a removed
-    /// drop's): the copies the fade draws with, blended, instance form and glow, are <paramref name="copies"/>', one per
+    /// drop's or npc's): the copies the fade draws with, blended, instance form and glow, are <paramref name="copies"/>', one per
     /// material for every tree that fades out with that table, as the alpha is each mesh's own.</summary>
     public static void Out(List<MeshInstance3D> meshes, float alpha, Dictionary<ShaderMaterial, ShaderMaterial> copies)
     {
@@ -313,7 +339,10 @@ public static class NodeFade
         }
         if (mi.HasMeta(Swap) && !mi.HasMeta(Override) && mi.Mesh?.SurfaceGetMaterial(0) is ShaderMaterial own)
         {
-            mi.MaterialOverride = shared == null || Source(mi, own) != own ? MakeCopy(mi, own) : SharedCopy(mi, own, shared);
+            // a hit flash's copy of the mesh's material is that material here: the fade's copy does not keep its color_boost
+            var src = Source(mi, own);
+            bool plain = src == own || shared != null && BoostMaterials.SourceOf(src) == own;
+            mi.MaterialOverride = shared != null && plain ? SharedCopy(mi, own, shared) : MakeCopy(mi, own, src);
             mi.SetMeta(Override, true);
             CharacterAlphaSort.Join(mi);
             BoostMaterials.Swapped(mi);   // a colour boost writes the fade's copy now
@@ -351,7 +380,7 @@ public static class NodeFade
             if (g.MaterialOverride is not ShaderMaterial own) return;
             ShaderMaterial copy;
             if (shared == null) copy = FadeCopy(g, own);
-            else if (!shared.TryGetValue(own, out copy)) shared[own] = copy = FadeCopy(g, own);
+            else if (!shared.TryGetValue(own, out copy)) { shared[own] = copy = FadeCopy(g, own); Shares(copy); }
             if (copy == null) return;
             g.SetMeta(GlowOwn, own);
             g.SetMeta(GlowCopy, copy);

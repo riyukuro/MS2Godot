@@ -223,6 +223,9 @@ public sealed class EmotionTable
         catch { groups.TryRemove(new(id, g)); throw; }   // a read that failed is asked again
     }
 
+    /// <summary>Whether <see cref="Group"/> of the id reads no file; any thread.</summary>
+    public bool Has(uint id) => groups.TryGetValue(id, out var g) && g.IsValueCreated;
+
     /// <summary>ReadEmotionGroup (@0x1411be610, :349-385).</summary>
     EmotionGroup ReadGroup(uint id)
     {

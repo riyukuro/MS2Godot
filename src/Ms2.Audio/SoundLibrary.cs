@@ -32,12 +32,33 @@ public sealed class SoundClip
 
     readonly object payloadLock = new();
 
+    /// <summary>The size of <see cref="Mp3"/>, known without reading it.</summary>
+    public long PayloadBytes => mp3?.Length ?? payloadSample?.DataSize ?? 0;
+
     /// <summary>The clip's <see cref="Mp3"/> is <paramref name="s"/>'s payload in <paramref name="bank"/>, read when first asked for.</summary>
     internal void PayloadFrom(Fsb5 bank, FsbSample s) { mp3 = null; payloadBank = bank; payloadSample = s; BankFile = bank.FileName; }
     /// <summary>The file name of the bank the clip's payload is in (null for a clip made from its mp3 alone).</summary>
     public string BankFile { get; private set; }
+    /// <summary>The channels of the clip's bank sound, null until something has measured them. They stay with the sound in its
+    /// opened bank: every clip of it has them, and a sound of the same name in another bank or another data folder has its own.
+    /// A clip made from its mp3 alone keeps none. Any thread.</summary>
+    public StereoChannels? MeasuredChannels
+    {
+        get => payloadSample?.Measured?.Channels;
+        set { if (payloadSample is { } s) s.Measured = value is { } v ? new(v) : null; }
+    }
     /// <summary>The clip's payload has been read (or it was given its mp3).</summary>
     internal bool PayloadRead => mp3 != null;
+    /// <summary>Any thread: brings the payload into the system's file cache through <paramref name="buffer"/>
+    /// (<see cref="Fsb5.ReadThrough"/>) without keeping it, so the first <see cref="Mp3"/> does not wait for the disk. The bytes read;
+    /// 0 when the clip has its payload already.</summary>
+    public long ReadThrough(byte[] buffer)
+    {
+        Fsb5 bank;
+        FsbSample sample;
+        lock (payloadLock) { bank = payloadBank; sample = payloadSample; }
+        return mp3 != null || bank == null || sample == null ? 0 : bank.ReadThrough(sample, buffer);
+    }
     public int Frequency;
     public int Channels;
     public double Seconds;

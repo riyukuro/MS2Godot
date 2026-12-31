@@ -256,7 +256,12 @@ field's load, and keeps nothing: `Xml.m2d`, the UI's layouts and `Character.m2d`
   16 MB. It is then left alone while a field loads, and for three quarters of the time otherwise. After 15 s of reading the rest is given up. This
   is checked with a clock of the test's own (`FileCacheWarmerTests`) and was not measured on a real hard disk, nor on Windows.
 - **The log says it**, one line at the start and one for each field: `file cache: 503 files, 222 MB read ahead in 340 ms (room 512 MB)`, or why nothing was read.
-- **`MS2_FILE_CACHE=0`** in the environment turns it off.
+- **Emotions of other players** follow the same rules (`game/net/RemoteLayer.EmotionPrefetch.cs`, `SparingReads`): the voices of each gender and job that is
+  in view are read once in a field and not kept, about 2 MB each and 35 to 43 MB when every job is there, up to a sixteenth of the free memory of their own.
+  The read stops between two files while a field loads or a new player's skills are made ready, and on a slow drive also for a new player's gear.
+- **The own player's emotions** go through the same worker when the player is bound to the field: its voices and sequences are read once and none is
+  held ready, so the first play still parses its own sequence. What was read for it is not read again for others of its gender.
+- **`MS2_FILE_CACHE=0`** in the environment turns it off, that of the emotions' voices too.
 
 ## No pipeline compiled in play
 
@@ -273,8 +278,8 @@ ground, a crowd): the load readied the models it knew, and these were not among 
 | the same hit, on the player's body | 3 pipelines | the glow twin that a hit's chaos light layer makes for each mesh was readied for portraits only, and nothing readied a body the main thread reads itself (the own player) |
 
 **The list.** `res://tests/shader_form_scan.tscn` reads every model, effect and item of a data set and writes each shader form it can
-draw in to `game/shaders/shader_forms.txt`: 763 forms (149 field, 258 character, 291 effect, 65 glow; 1,874 with their vertex formats)
-from 29,262 files of the Korean data; the 746 of the Global data are all among them. A scan takes 13-15 s and fails on a form the list lacks.
+draw in to `game/shaders/shader_forms.txt`: 784 forms (170 field, 258 character, 291 effect, 65 glow; 1,895 with their vertex formats)
+from 29,262 files of the Korean data; the 767 of the Global data are all among them. A scan takes 13-15 s and fails on a form the list lacks.
 A vertex format counts as part of a form: the engine gives every surface with normals a tangent too, and a list without it compiled the
 field's forms for a layout no mesh has.
 `shader_compile` draws every one of them.
@@ -323,6 +328,9 @@ appear: 0, was one for each new glow form; then two bosses in the game's own lay
 ones beside the drawing; each of the twelve is also given the chaos light layer of a hit, four are read before the glow pass is there, as the character list does, and the own player is dressed on the main thread and hit: 0), `npc_skill_pipelines` (the effects of an npc's skills
 play as the client plays them, the turned ones mirrored too: 0, was 4 for npc 23000101; `-- --fields all --together 16 --part i/n` takes
 every npc the fields can spawn). The stall recorder's last column has the pipelines of a frame by kind, for its sum counts those too.
+`effect_build` (every effect file built and played beside one that writes everything: a new material is given only what differs from its
+shader's defaults, 87,038 values for 197,924, and draws the same), `drop_still` (a dropped item's model without its unused nodes: 321 nodes for
+579) and `npc_fade_share` (monsters that fade out together: one blended copy a material, not one a body) count what a crowd's death makes.
 
 **In the engine**, for its next release: the 8-bit target of the see-through surfaces had another usage than a buffer in display colours, so a
 view without display colours (a portrait, a character window, HDR output) compiled every see-through form at its first draw.

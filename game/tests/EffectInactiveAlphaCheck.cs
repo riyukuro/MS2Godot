@@ -74,7 +74,7 @@ public partial class EffectInactiveAlphaCheck : Node3D
                         // a mesh that is not drawn writes no material values; the step that draws it again brings them up (EffectInstance.Idle)
                         if (!n.Visible) { undrawn++; continue; }
                         string name = n.Name.ToString();
-                        float a = (float)sm.GetShaderParameter("alpha");
+                        float a = (float)ShaderDefault.Get(sm, "alpha");
                         if (still.TryGetValue(name, out var want))
                         {
                             if (started)

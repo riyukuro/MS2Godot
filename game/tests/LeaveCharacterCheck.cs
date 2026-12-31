@@ -44,9 +44,11 @@ public partial class LeaveCharacterCheck : Node
             int sent = 0;
             OpenDialogs(session, () => sent++);
             WearAndSummon(session);
+            var steps = UndoOnItsWay(session);
             typeof(LiveSession).GetMethod(method, Any, Type.EmptyTypes)!.Invoke(session, null);
             Dialogs(session, tag);
             ClosetAndPet(session, tag);
+            Check(session.BuildSteps != steps && !session.BuildSteps.Busy, $"{tag}: an undo of the last character's building is still on its way");
             Check(sent == 0, $"{tag}: {sent} packet(s) sent by the leave");
         }
         finally
@@ -70,6 +72,16 @@ public partial class LeaveCharacterCheck : Node
         s.BreakManager.Send = _ => onSend();
         s.EnchantBook.Send = _ => onSend();
         s.ScrollBook.Send = _ => onSend();
+    }
+
+    /// <summary>A building step that waits for the server while it holds another piece than the build tool.</summary>
+    static BuildHistory UndoOnItsWay(LiveSession s)
+    {
+        var steps = s.BuildSteps;
+        var phase = typeof(BuildHistory).GetField("phase", Any)!;
+        phase.SetValue(steps, Enum.Parse(phase.FieldType, "Restore"));
+        typeof(BuildHistory).GetField("handChanged", Any)!.SetValue(steps, true);
+        return steps;
     }
 
     void Dialogs(LiveSession s, string tag)

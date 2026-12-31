@@ -3127,6 +3127,42 @@
   <data name="$s_ms2godot_opt_default_off_off_the_originals_straight" xml:space="preserve">
     <value>初期値：オフ。オフにすると原作の直線的な音量です。</value>
   </data>
+  <data name="$s_ms2godot_say_build_again_gone" xml:space="preserve">
+    <value>スキップ：その家具はもう家具倉庫にありません。元に戻す・やり直しで購入することはありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_again_paid" xml:space="preserve">
+    <value>スキップ：やり直すと家の予算から支払われます。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_bought" xml:space="preserve">
+    <value>購入した家具は家具倉庫に入りました。代金は戻りません。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_final" xml:space="preserve">
+    <value>この変更は元に戻せません：家具の中身や設定が失われるためです。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_no_answer" xml:space="preserve">
+    <value>サーバーから応答がありません。建築手順の一覧は最初からになります。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_other_now" xml:space="preserve">
+    <value>スキップ：この場所はすでに変わっています。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_key" xml:space="preserve">
+    <value>やり直し（建築）</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_none" xml:space="preserve">
+    <value>やり直せる建築手順はありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_tip" xml:space="preserve">
+    <value>建築手順をやり直す</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_key" xml:space="preserve">
+    <value>元に戻す（建築）</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_none" xml:space="preserve">
+    <value>元に戻せる建築手順はありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_tip" xml:space="preserve">
+    <value>最後の建築手順を元に戻す</value>
+  </data>
   <data name="$s_ms2godot_say_check_the_trade_before_you_confirm" xml:space="preserve">
     <value>確定する前に取引の内容を確認してください。</value>
   </data>

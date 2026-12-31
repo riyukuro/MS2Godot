@@ -3126,6 +3126,42 @@
   <data name="$s_ms2godot_opt_default_off_off_the_originals_straight" xml:space="preserve">
     <value>默认：关闭。关闭后为原版的直线音量曲线。</value>
   </data>
+  <data name="$s_ms2godot_say_build_again_gone" xml:space="preserve">
+    <value>已跳过：该家具已不在家具仓库中，撤销和重做不会购买家具。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_again_paid" xml:space="preserve">
+    <value>已跳过：重做会花费房屋的预算。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_bought" xml:space="preserve">
+    <value>购买的家具已放入家具仓库，花费的钱不会退还。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_final" xml:space="preserve">
+    <value>此更改无法撤销：家具的内容或设置会丢失。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_no_answer" xml:space="preserve">
+    <value>服务器没有回应。建造步骤列表已重新开始。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_other_now" xml:space="preserve">
+    <value>已跳过：此处已经发生变化。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_key" xml:space="preserve">
+    <value>重做（建造）</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_none" xml:space="preserve">
+    <value>没有可重做的建造步骤。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_tip" xml:space="preserve">
+    <value>重做建造步骤</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_key" xml:space="preserve">
+    <value>撤销（建造）</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_none" xml:space="preserve">
+    <value>没有可撤销的建造步骤。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_tip" xml:space="preserve">
+    <value>撤销上一个建造步骤</value>
+  </data>
   <data name="$s_ms2godot_say_check_the_trade_before_you_confirm" xml:space="preserve">
     <value>确认前请检查交易内容。</value>
   </data>

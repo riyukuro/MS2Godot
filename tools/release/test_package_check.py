@@ -528,10 +528,18 @@ class PackageCheckTest(unittest.TestCase):
             os.mkdir(exp)
             with open(os.path.join(exp, exe), "wb") as f:
                 f.write(PE if platform == "windows" else ELF)
-            for repository in ("a/b", None):
+            dll = os.path.join(exp, {"linux": "data_MS2Godot_linuxbsd_x86_64", "windows": "data_MS2Godot_windows_x86_64"}[platform], "MS2Godot.dll")
+            os.mkdir(os.path.dirname(dll))
+            for repository, stamp in (("a/b", b""), ("a/b", up.stamp(made)), (None, b"")):
+                with open(dll, "wb") as f:
+                    f.write(PE + stamp)
                 env = {k: v for k, v in os.environ.items() if k != "MS2_RELEASE_REPOSITORY"} | ({"MS2_RELEASE_REPOSITORY": repository} if repository else {})
                 r = subprocess.run([sys.executable, "-I", os.path.join(here, "package.py"), platform, exp, os.path.join(self.root, "out"), sha],
                                    capture_output=True, text=True, env=env)
+                if repository and not stamp:  # a release whose game could never be signed is not made
+                    self.assertEqual(1, r.returncode)
+                    self.assertIn(f"does not name the time of commit {sha}", r.stderr)
+                    continue
                 self.assertEqual(0, r.returncode, r.stderr)
                 es = {e.path: e for e in pc.entries(r.stdout.strip())}
                 text = es.pop(up.LIST).data()
