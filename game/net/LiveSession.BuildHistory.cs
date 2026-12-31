@@ -100,7 +100,7 @@ public partial class LiveSession
         if (buildHistory is not { } h) return apply();
         if (error != 0)
         {
-            if (own) h.Refused(mode);
+            if (own) h.Refused(mode, error);
             return apply();
         }
         var before = h.Before(cell);

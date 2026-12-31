@@ -536,10 +536,18 @@ public sealed class BuildHistory
     }
 
     /// <summary>An error answer for the own pc: it names no cell. The run stops there and the step stays on its list; the
-    /// caller shows the server's own text.</summary>
-    public void Refused(byte mode)
+    /// caller shows the server's own text. A place's error without a text is no refusal: the piece was bought, and the
+    /// place's own answer follows.</summary>
+    public void Refused(byte mode, int error)
     {
         if (!Follow()) return;
+        if (mode == ResponseCubePlace.ModePlace && error == ResponseCubePlace.ErrorNoText)
+        {
+            int sold = asked.FindIndex(a => a.Kind == Edit.Place);
+            if (sold >= 0) asked[sold] = asked[sold] with { Bought = true };
+            else if (phase == Phase.Answer) StopAfterThis();    // a run buys nothing: if a server sells all the same, no further step
+            return;
+        }
         if (phase == Phase.Hold) { late = null; Stop(); return; }
         if (phase == Phase.Answer)
         {

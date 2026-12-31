@@ -46,6 +46,8 @@ public class BuildHistoryTests
         public CubeItemInfo Held;
         /// <summary>Runs before a hold is answered.</summary>
         public Action AtHold;
+        /// <summary>Runs before a place is answered.</summary>
+        public Action AtPlace;
         public readonly List<(long At, string What)> Times = new();
         readonly Queue<IOutPacket> inbox = new();
         long nextUid = 1000;
@@ -102,6 +104,9 @@ public class BuildHistoryTests
             else Stock.Apply(new FurnishingStorage(7, 0, 0, uid, 0, 0, null, s.Count - 1));
         }
 
+        /// <summary>Takes one stored piece away, as another client of the account would.</summary>
+        public void Empty() => Take(Stock.StorageItems.First(s => s.Count > 0).Uid);
+
         bool Planner => Map.PlotMode is 1 or 3 || Room;
 
         /// <summary>A room where the server builds for free.</summary>
@@ -155,7 +160,7 @@ public class BuildHistoryTests
         bool Refused(byte mode)
         {
             if (Refuse == 0) return false;
-            History.Refused(mode);
+            History.Refused(mode, Refuse);
             return true;
         }
 
@@ -175,11 +180,17 @@ public class BuildHistoryTests
                 case CubePlaceRequest c:
                 {
                     if (Refused(c.Mode)) break;
+                    AtPlace?.Invoke();
                     Assert.That(Held?.ItemId, Is.EqualTo(c.Item.ItemId), "the server places what it holds");
                     if (!Planner)
                     {
                         if (Stock.StorageItems.FirstOrDefault(s => s.ItemId == Held.ItemId && (s.Look?.Uid ?? 0) == (Held.Look?.Uid ?? 0) && s.Count > 0) is { } free) Take(free.Uid);
-                        else Mesos -= 100;
+                        else
+                        {
+                            Mesos -= 100;
+                            // a sale has its own answer first, with 0xa for a replace as well
+                            History.Refused(ResponseCubePlace.ModePlace, ResponseCubePlace.ErrorNoText);
+                        }
                         if (c.Mode == CubePlaceRequest.ReplaceMode) Back(c.CellKey);
                     }
                     PlaceAnswer(Self, c.CellKey, new CubeItemInfo { ItemId = Held.ItemId, InstanceId = nextUid++, Count = 1, Look = Held.Look }, c.Yaw, c.Mode);
@@ -439,6 +450,49 @@ public class BuildHistoryTests
     }
 
     [Test]
+    public void ABoughtReplacementIsOneStep()
+    {
+        var w = Stored(1);
+        w.Place(Key(0), 90);
+        string before = w.Cells();
+        w.HoldByHand(Table, 0);
+        w.Place(Key(0), 90, CubePlaceRequest.ReplaceMode);
+        Assert.That((w.Mesos, w.History.UndoCount), Is.EqualTo((900L, 2)));
+        string after = w.Cells();
+        w.Undo();
+        Assert.That((w.Cells(), w.Mesos), Is.EqualTo((before, 900L)));
+        Assert.That(w.Notes, Is.EqualTo(new[] { BuildHistoryNote.BoughtStays }));
+        w.Redo();
+        Assert.That((w.Cells(), w.Mesos), Is.EqualTo((after, 900L)));
+    }
+
+    [Test]
+    public void ASaleTheListDidNotExpectIsStillSaidAsBought()
+    {
+        var w = Stored(1);
+        var ask = new CubePlaceRequest(Key(0), w.Held, 0, CubePlaceRequest.PlaceMode);
+        w.History.Sent(ask);
+        w.History.Refused(ResponseCubePlace.ModePlace, ResponseCubePlace.ErrorNoText);
+        w.PlaceAnswer(Self, Key(0), Info(Chair, 900), 0, CubePlaceRequest.PlaceMode);
+        Assert.That(w.History.UndoCount, Is.EqualTo(1));
+        w.Undo();
+        Assert.That(w.Notes, Is.EqualTo(new[] { BuildHistoryNote.BoughtStays }));
+    }
+
+    [Test]
+    public void ARunThatIsSoldSomethingStopsAfterThatStep()
+    {
+        var w = Stored(3);
+        for (int i = 0; i < 3; i++) w.Place(Key(i));
+        for (int i = 0; i < 3; i++) w.Undo();
+        w.AtPlace = () => { while (w.Stock.StorageItems.Any(s => s.Count > 0)) w.Empty(); };
+        for (int i = 0; i < 3; i++) w.History.Redo();
+        w.Run();
+        Assert.That(w.Mesos, Is.EqualTo(900), "one, by a storage that changed on the way");
+        Assert.That((w.History.UndoCount, w.History.RedoCount, w.History.Busy), Is.EqualTo((1, 2, false)));
+    }
+
+    [Test]
     public void ItNeverBuysAPieceThatLeftTheStorage()
     {
         var w = Stored(1);
@@ -554,7 +608,7 @@ public class BuildHistoryTests
     {
         var w = Stored();
         w.Place(Key(0));
-        w.Refuse = 1;
+        w.Refuse = 4;
         if (mode == ResponseCubeRemove.Mode) w.Remove(Key(0));
         else if (mode == ResponseCubeRotate.Mode) w.Turn(Key(0));
         else w.Place(Key(1));
@@ -569,7 +623,7 @@ public class BuildHistoryTests
     {
         var w = Stored();
         for (int i = 0; i < 3; i++) w.Place(Key(i));
-        w.Refuse = 1;
+        w.Refuse = 4;
         w.History.Undo();
         w.History.Undo();
         w.Undo();
@@ -587,7 +641,7 @@ public class BuildHistoryTests
         w.Place(Key(0));
         w.Remove(Key(0));
         w.HoldByHand(Table, 1001);
-        w.Refuse = 1;
+        w.Refuse = 4;
         w.Undo();
         Assert.That((w.Held.ItemId, w.Craft.Current.Item.ItemId, w.History.UndoCount), Is.EqualTo((Table, Table, 2)));
     }
