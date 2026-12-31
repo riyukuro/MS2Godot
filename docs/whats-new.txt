@@ -13,6 +13,8 @@ en: Defeating many monsters at once again and again stutters less.
 ko: \uB9CE\uC740 \uBAAC\uC2A4\uD130\uB97C \uD55C\uAEBC\uBC88\uC5D0 \uBC18\uBCF5\uD574\uC11C \uCC98\uCE58\uD560 \uB54C \uD654\uBA74\uC774 \uB354 \uBD80\uB4DC\uB7FD\uAC8C \uC6C0\uC9C1\uC785\uB2C8\uB2E4.
 en: Players who put on or change gear, and effects worn on the body, cause fewer slow frames.
 ko: \uB2E4\uB978 \uD50C\uB808\uC774\uC5B4\uAC00 \uC7A5\uBE44\uB97C \uBC14\uAFB8\uAC70\uB098 \uBAB8\uC5D0 \uB2E4\uB294 \uD6A8\uACFC\uB97C \uCF24 \uB54C \uB04A\uAE40\uC774 \uC904\uC5C8\uC2B5\uB2C8\uB2E4.
+en: Building at home: Ctrl+Z takes your last change back, Ctrl+Y does it again. Two buttons in the furnishing window do the same. It never buys anything.
+ko: \uC9D1 \uAFB8\uBBF8\uAE30: Ctrl+Z\uB85C \uB9C8\uC9C0\uB9C9 \uBCC0\uACBD\uC744 \uB418\uB3CC\uB9AC\uACE0 Ctrl+Y\uB85C \uB2E4\uC2DC \uC2E4\uD589\uD569\uB2C8\uB2E4. \uAC00\uAD6C \uCC3D\uC758 \uB450 \uBC84\uD2BC\uC73C\uB85C\uB3C4 \uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uC544\uBB34\uAC83\uB3C4 \uAD6C\uB9E4\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 
 [2027-01-04]
 en: Windows and Linux: a new version has an Update button. It downloads and checks the version and starts it; your files and settings stay.

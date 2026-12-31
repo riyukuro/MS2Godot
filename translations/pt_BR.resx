@@ -3128,6 +3128,42 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_opt_default_off_off_the_originals_straight" xml:space="preserve">
     <value>Padrão: desligado. Desligado = a linha reta do original.</value>
   </data>
+  <data name="$s_ms2godot_say_build_again_gone" xml:space="preserve">
+    <value>Ignorado: a peça não está mais no seu depósito de móveis, e desfazer e refazer nunca compram nada.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_again_paid" xml:space="preserve">
+    <value>Ignorado: refazer isto seria pago com o orçamento da casa.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_bought" xml:space="preserve">
+    <value>A peça comprada está agora no seu depósito de móveis. O dinheiro não volta.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_final" xml:space="preserve">
+    <value>Esta mudança é definitiva: o conteúdo ou os ajustes do móvel seriam perdidos.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_no_answer" xml:space="preserve">
+    <value>O servidor não respondeu. A lista de passos de construção recomeça.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_other_now" xml:space="preserve">
+    <value>Ignorado: este lugar já mudou desde então.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_key" xml:space="preserve">
+    <value>Refazer (construção)</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_none" xml:space="preserve">
+    <value>Não há passo de construção desfeito para refazer.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_tip" xml:space="preserve">
+    <value>Refazer o passo de construção</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_key" xml:space="preserve">
+    <value>Desfazer (construção)</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_none" xml:space="preserve">
+    <value>Não há passo de construção para desfazer.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_tip" xml:space="preserve">
+    <value>Desfazer o último passo de construção</value>
+  </data>
   <data name="$s_ms2godot_say_check_the_trade_before_you_confirm" xml:space="preserve">
     <value>Confira a troca antes de confirmar.</value>
   </data>

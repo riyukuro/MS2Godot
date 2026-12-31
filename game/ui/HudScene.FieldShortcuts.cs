@@ -122,7 +122,7 @@ public partial class HudScene
     void MinimapKey(InputEvent e)
     {
         if (minimapSide == null || e is not InputEventKey { Echo: false } k) return;
-        if (!hudModel.Keys.IsKeyBoundToAction(IdOfKey(k), FieldShortcuts.MinimapExtendViewAction)) return;
+        if (!hudModel.Keys.IsKeyBoundToAction(IdOfKey(k), FieldShortcuts.MinimapExtendViewAction) || IsBuildStepPress(k)) return;
         bool typing = UiFocus.IsTyping || InputBlock.TextFieldFocused();
         bool inField = MovieLayerHost.Layers.InFieldScene;
         minimapSide.TabKeyPoll(k.Pressed && !InputBlock.SceneHeld && inField && ViewShown(minimap), !k.Pressed, typing, Ms2Godot.Movement.MoveInput.IsAppActive);
@@ -181,6 +181,7 @@ public partial class HudScene
             RendererSettings.SetWindowActivity(false, minimized);
             SoundBuses.AppFocus(false);
             keySides.Clear();
+            takenKeys.Clear();
             ReleaseWheelKey();              // a wheel key down goes up now (HudScene.MouseKeys)
             skillCompact?.ClearHeldPrefix();
             ClearHeldActionKeys();
