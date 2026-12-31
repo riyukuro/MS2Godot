@@ -9,6 +9,8 @@ en: Windows and Linux: a new version has an Update button. It downloads and chec
 ko: Windows, Linux: \uC0C8 \uBC84\uC804 \uC54C\uB9BC\uC5D0 \uC5C5\uB370\uC774\uD2B8 \uBC84\uD2BC\uC774 \uC0DD\uACBC\uC2B5\uB2C8\uB2E4. \uBC1B\uC544\uC11C \uD655\uC778\uD55C \uB4A4 \uC0C8 \uBC84\uC804\uC744 \uC2DC\uC791\uD558\uBA70, \uD30C\uC77C\uACFC \uC124\uC815\uC740 \uADF8\uB300\uB85C \uB0A8\uC2B5\uB2C8\uB2E4.
 en: The game now looks for a new version once a day. The options turn it off: Backup & Support, Check for client updates.
 ko: \uC774\uC81C \uD558\uB8E8\uC5D0 \uD55C \uBC88 \uC0C8 \uBC84\uC804\uC774 \uC788\uB294\uC9C0 \uD655\uC778\uD569\uB2C8\uB2E4. \uC635\uC158\uC758 \uBC31\uC5C5 \uBC0F \uC9C0\uC6D0 > \uD074\uB77C\uC774\uC5B8\uD2B8 \uC5C5\uB370\uC774\uD2B8 \uD655\uC778\uC5D0\uC11C \uB04C \uC218 \uC788\uC2B5\uB2C8\uB2E4.
+en: Building at home: Ctrl+Z takes your last change back, Ctrl+Y does it again. Two buttons in the furnishing window do the same. It never buys anything.
+ko: \uC9D1 \uAFB8\uBBF8\uAE30: Ctrl+Z\uB85C \uB9C8\uC9C0\uB9C9 \uBCC0\uACBD\uC744 \uB418\uB3CC\uB9AC\uACE0 Ctrl+Y\uB85C \uB2E4\uC2DC \uC2E4\uD589\uD569\uB2C8\uB2E4. \uAC00\uAD6C \uCC3D\uC758 \uB450 \uBC84\uD2BC\uC73C\uB85C\uB3C4 \uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uC544\uBB34\uAC83\uB3C4 \uAD6C\uB9E4\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 
 [2027-01-03]
 en: Mailbox: a new button, Collect All Mail, takes the items and money of the letters on all pages. Offers and wedding invitations stay (#265).
@@ -43,8 +45,6 @@ en: Mail: the letter you write shows a line more, and its text has the dark edge
 ko: \uC6B0\uD3B8: \uD3B8\uC9C0\uB97C \uC4F8 \uB54C \uB0B4\uC6A9\uC774 \uD55C \uC904 \uB354 \uBCF4\uC774\uACE0, \uAE00\uC790\uC5D0 \uC6D0\uB798\uC758 \uC5B4\uB450\uC6B4 \uD14C\uB450\uB9AC\uAC00 \uC0DD\uACBC\uC2B5\uB2C8\uB2E4.
 en: Meret Market: the cart, recipe and favorite buttons have their original sounds.
 ko: \uBA54\uB7FF \uB9C8\uCF13: \uC7A5\uBC14\uAD6C\uB2C8, \uC81C\uC791\uBC95, \uCC1C \uBC84\uD2BC\uC5D0\uC11C \uC6D0\uB798 \uC18C\uB9AC\uAC00 \uB0A9\uB2C8\uB2E4.
-en: Building at home: Ctrl+Z takes your last change back, Ctrl+Y does it again. Two buttons in the furnishing window do the same. It never buys anything.
-ko: \uC9D1 \uAFB8\uBBF8\uAE30: Ctrl+Z\uB85C \uB9C8\uC9C0\uB9C9 \uBCC0\uACBD\uC744 \uB418\uB3CC\uB9AC\uACE0 Ctrl+Y\uB85C \uB2E4\uC2DC \uC2E4\uD589\uD569\uB2C8\uB2E4. \uAC00\uAD6C \uCC3D\uC758 \uB450 \uBC84\uD2BC\uC73C\uB85C\uB3C4 \uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4. \uC544\uBB34\uAC83\uB3C4 \uAD6C\uB9E4\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.
 
 [2027-01-02]
 en: Phones: the game starts, logs in and enters the first map faster.
