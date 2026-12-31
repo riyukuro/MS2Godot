@@ -79,7 +79,7 @@ public sealed partial class EffectInstance : Node3D
         // a clone of an animated master mesh (EachOwn): its values are its instance's (Put), its material the one of its
         // flipbook frame (UseFrame); the renderer's instances of its node and of its glow twin's (Twin)
         public CloneShare Each; public Rid At3D, TwinAt3D;
-        public Vector4 LastTint = Vector4.One; public Vector3 LastAmb, LastDif, LastSpec; public float LastAlpha;
+        public Vector4 LastTint = Vector4.One; public Vector3 LastAmb, LastDif = Vector3.One, LastSpec; public float LastAlpha = 1f;   // the shader's defaults until set (Start)
         public double[] Spec;                                     // a lit surface's specular colour (Specular), or null for none
         // base r0 r1, glow r0 r1, detail r0 r1, normal r0 r1, dark r0 r1, decal r0 r1, gloss r0 r1 (the shader defaults)
         public Vector3[] LastRows = { new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0), new(1, 0, 0), new(0, 1, 0),
@@ -173,6 +173,7 @@ public sealed partial class EffectInstance : Node3D
     readonly Transform3D[] world; readonly bool[] done;
     // each node's file transform in Godot form, with its orthonormal basis and X scale (the animated pose's rest parts)
     readonly Transform3D[] rest; readonly Basis[] restBasis; readonly float[] restScale;
+    // (the scene's, read only: Still)
     int[] dynNodes;                      // the nodes whose world transform changes over time (an animated, billboard, or actor-skeleton node on the way to the root)
     // each node's hidden state on this frame (Hidden) and whether it is worked out yet; visDyn: a node has a vis track, so
     // the states are worked out again each frame (else once)
@@ -515,7 +516,31 @@ public sealed partial class EffectInstance : Node3D
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModelMesh, ArrayMesh> builtLines = new();
     // the same with their bone indices and weights, for the skinned meshes drawn on their bones (FollowBones)
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<EffectMesh, ArrayMesh> builtSkinMeshes = new();
-    readonly Dictionary<FlipAnim, (Texture2D[] T, Variant[] V)> flips = new();   // each flipbook's frames and their Variants (SetupFlips)
+    // each flipbook's frames and their Variants (SetupFlips): the effects of one builder share them, as they share its
+    // textures. A builder that drops what a screen no longer uses (ModelBuilder.Keeps) has none here: its effects make
+    // their own (ownFlips) and drop them as they go
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModelBuilder, System.Runtime.CompilerServices.ConditionalWeakTable<FlipAnim, FlipFrames>> builtFlips = new();
+    Dictionary<FlipAnim, FlipFrames> ownFlips;
+
+    sealed class FlipFrames
+    {
+        public readonly Texture2D[] T; public readonly Variant[] V;
+        public FlipFrames(ModelBuilder mb, FlipAnim f)
+        {
+            var src = f.Sources;
+            T = new Texture2D[src.Length]; V = new Variant[src.Length];
+            for (int k = 0; k < src.Length; k++)
+                if (src[k] != null && (T[k] = mb.Texture(src[k])) != null) V[k] = Variant.From(T[k]);
+        }
+    }
+
+    FlipFrames FramesOf(FlipAnim f)
+    {
+        if (!mb.Keeps) return builtFlips.GetOrCreateValue(mb).GetValue(f, f => new FlipFrames(mb, f));
+        ownFlips ??= new();
+        if (!ownFlips.TryGetValue(f, out var own)) ownFlips[f] = own = new FlipFrames(mb, f);
+        return own;
+    }
     // Textures and colours are taken raw (no source_color): the colour buffer holds gamma values (field_lit.gdshader).
     static readonly string MeshCode = @"shader_type spatial;
 render_mode unshaded, MESHSTATE, BLEND;
@@ -1774,6 +1799,38 @@ void fragment() {
 
     static float Rad(float x) => x;
 
+    /// <summary>What a scene's nodes and systems give every effect of it, worked out for the first one and read only.</summary>
+    sealed class Still
+    {
+        public readonly Transform3D[] Rest; public readonly Basis[] RestBasis; public readonly float[] RestScale;
+        public readonly bool[] Dyn; public readonly int[] DynNodes;
+        public readonly bool NeedCam, NeedAxes, AnyWorld, VisDyn;
+
+        public Still(EffectScene scene)
+        {
+            int count = scene.Nodes.Count;
+            Rest = new Transform3D[count]; RestBasis = new Basis[count]; RestScale = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                Rest[i] = ModelBuilder.ToGodot(scene.Nodes[i].Local);
+                // a nif node whose stored transform is not finite (the pink bean guitar's play effect has one) keeps it: a NaN matrix draws
+                // nothing, and Basis.Scale throws on it, so its rest basis and scale are taken without that call (the stored S for the scale)
+                if (Rest[i].IsFinite()) { RestBasis[i] = Rest[i].Basis.Orthonormalized(); RestScale[i] = Rest[i].Basis.Scale.X; }
+                else { RestBasis[i] = Rest[i].Basis; RestScale[i] = (float)scene.Nodes[i].Local.S; }
+            }
+            var dyn = new bool?[count];
+            bool Moves(int i) => i >= 0 && (dyn[i] ??= scene.Nodes[i].Anim != null || scene.Nodes[i].Billboard || Moves(scene.Nodes[i].Parent));
+            Dyn = Enumerable.Range(0, count).Select(Moves).ToArray();
+            DynNodes = Enumerable.Range(0, count).Where(i => Dyn[i]).ToArray();
+            NeedCam = scene.Nodes.Any(n => n.Billboard) || scene.Systems.Any(d => d.Emitters.Count > 0 && !d.MeshParticles);
+            NeedAxes = scene.Systems.Any(d => d.Aligned || (d.MeshParticles && d.WorldSpace));
+            AnyWorld = scene.Systems.Any(d => d.WorldSpace && d.Emitters.Count > 0);
+            VisDyn = scene.Nodes.Any(n => n.Vis != null);
+        }
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<EffectScene, Still> stills = new();
+
     /// <param name="useLighting">The part's &lt;attachInfo useLighting&gt; (EffectPart.UseLighting): false draws every block
     /// unlit (EffectMesh.PartLightForm).</param>
     /// <param name="effectLod">The effect is a CNifEffect (an effect part of type nif): its model's Eff_LOD tags cull the nodes
@@ -1793,24 +1850,14 @@ void fragment() {
     {
         this.scene = scene; this.mb = mb; this.useLighting = useLighting; this.cycleLit = cycleLit; this.danger = danger; this.opacityGroup = opacityGroup; this.leads = leads; rng = new Random(seed); turbulence = ParticleForces.RandomState(seed);
         world = new Transform3D[scene.Nodes.Count]; done = new bool[scene.Nodes.Count];
-        hidden = new bool[scene.Nodes.Count]; hidDone = new bool[scene.Nodes.Count]; visDyn = scene.Nodes.Any(n => n.Vis != null);
+        hidden = new bool[scene.Nodes.Count]; hidDone = new bool[scene.Nodes.Count];
         if (effectLod && scene.AnyLod) { lodCulled = new bool[scene.Nodes.Count]; ApplyLod(); }
         SetLife(duration, partDuration0);
-        rest = new Transform3D[scene.Nodes.Count]; restBasis = new Basis[scene.Nodes.Count]; restScale = new float[scene.Nodes.Count];
-        for (int i = 0; i < scene.Nodes.Count; i++)
-        {
-            rest[i] = ModelBuilder.ToGodot(scene.Nodes[i].Local);
-            // a nif node whose stored transform is not finite (the pink bean guitar's play effect has one) keeps it: a NaN matrix draws
-            // nothing, and Basis.Scale throws on it, so its rest basis and scale are taken without that call (the stored S for the scale)
-            if (rest[i].IsFinite()) { restBasis[i] = rest[i].Basis.Orthonormalized(); restScale[i] = rest[i].Basis.Scale.X; }
-            else { restBasis[i] = rest[i].Basis; restScale[i] = (float)scene.Nodes[i].Local.S; }
-        }
-        var dyn = new bool?[scene.Nodes.Count];
-        bool Dyn(int i) => i >= 0 && (dyn[i] ??= scene.Nodes[i].Anim != null || scene.Nodes[i].Billboard || Dyn(scene.Nodes[i].Parent));
-        dynNodes = Enumerable.Range(0, scene.Nodes.Count).Where(Dyn).ToArray();
-        needCam = scene.Nodes.Any(n => n.Billboard) || scene.Systems.Any(d => d.Emitters.Count > 0 && !d.MeshParticles);
-        needAxes = scene.Systems.Any(d => d.Aligned || (d.MeshParticles && d.WorldSpace));
-        anyWorld = scene.Systems.Any(d => d.WorldSpace && d.Emitters.Count > 0);
+        var still = stills.GetValue(scene, static s => new Still(s));
+        rest = still.Rest; restBasis = still.RestBasis; restScale = still.RestScale;
+        bool Dyn(int i) => i >= 0 && still.Dyn[i];
+        dynNodes = still.DynNodes;
+        needCam = still.NeedCam; needAxes = still.NeedAxes; anyWorld = still.AnyWorld; visDyn = still.VisDyn;
         // every skinned emitter source's matrix cache is made here: an emitter with several refs picks one per particle, so
         // a ref first picked late would otherwise make its cache (and grow the table) inside a frame
         foreach (var d in scene.Systems)
@@ -1881,7 +1928,7 @@ void fragment() {
             ps.Keyed = !d.Material.Mesh.NoSort && !d.Material.Mesh.Shimmer && d.Material.Mesh.Blend != BlendForm.Opaque
                        && (d.HasBoundUpdater || d.Bound != null);
             var tex = d.Texture != null ? mb.Texture(d.Texture) : null;
-            if (ps.Tex.On) mat.SetShaderParameter(FxParam.Frames, new Vector2(d.FramesAcross, d.FramesDown));
+            if (ps.Tex.On) Start(mat, FxParam.Frames, new Vector2(d.FramesAcross, d.FramesDown), Vector2.One);
             ps.Mat = mat;
             // the base and detail maps' transforms and clamp modes (ParticleSystemDef.Material's Maps; ReadSystem)
             var pm = d.Material.Mesh;
@@ -1895,7 +1942,7 @@ void fragment() {
             }
             else
             {
-                mat.SetShaderParameter(FxParam.HasTex, tex != null);
+                Start(mat, FxParam.HasTex, tex != null, true);
                 if (DestOne(d.AlphaFlags)) mat.SetShaderParameter(FxParam.HeightFog, false);
                 if (tex != null) SetTexture(mat, FxParam.Tex, tex);
                 var detailMap = pm.Maps.GetValueOrDefault("detail");
@@ -1933,11 +1980,11 @@ void fragment() {
                 // object's "SoftDepth" number, else the attribute's default 400 (ms2materiallibrary.cpp:297-307)
                 if (SoftParticles && d.Material.SoftParticles && pm.ExtraFloats.TryGetValue("SoftDepth", out float sd)) mat.SetShaderParameter(FxParam.SoftDepth, sd);
                 ps.Shading = new MeshState { Def = d.Material, Mat = mat, Base = tex, BaseKey = baseKey, BaseMap = baseMap, GlowMap = glowMap, DetailMap = detailMap, DarkMap = darkMap, DecalMap = decalMap };
-                SetRows(ps.Shading, baseMap?.Transform, 0, true);
-                SetRows(ps.Shading, glowMap?.Transform, 1, true);
-                SetRows(ps.Shading, detailMap?.Transform, 2, true);
-                SetRows(ps.Shading, darkMap?.Transform, 4, true);
-                SetRows(ps.Shading, decalMap?.Transform, 5, true);
+                SetRows(ps.Shading, baseMap?.Transform, 0, WriteDefaults);
+                SetRows(ps.Shading, glowMap?.Transform, 1, WriteDefaults);
+                SetRows(ps.Shading, detailMap?.Transform, 2, WriteDefaults);
+                SetRows(ps.Shading, darkMap?.Transform, 4, WriteDefaults);
+                SetRows(ps.Shading, decalMap?.Transform, 5, WriteDefaults);
                 var vcu = d.Material.VertexColors;
                 if (vcu.Emissive) mat.SetShaderParameter(FxParam.VcEmi, true);
                 if (vcu.Diffuse) mat.SetShaderParameter(FxParam.VcDif, true);
@@ -1946,8 +1993,8 @@ void fragment() {
                 if (d.Material.AlphaBoost) mat.SetShaderParameter(FxParam.AlphaBoost, true);
                 LightSetup(mat, d.Material);
                 if (cycleLit) mat.SetShaderParameter(FxParam.CycleLit, true);
-                Shade(ps.Shading, 0, false, true);
-                mat.SetShaderParameter(FxParam.Alpha, ps.Shading.LastAlpha = (float)d.Material.Opacity(0, false));
+                Shade(ps.Shading, 0, false, WriteDefaults);
+                Start(mat, FxParam.Alpha, ps.Shading.LastAlpha = (float)d.Material.Opacity(0, false), 1f);
             }
             // the texture transform controllers on the system's maps (NiTextureTransformController::SetInternalMap takes the
             // property's map or shader map at its slot, NiTextureTransformController.inl:37-62, whatever geometry owns the
@@ -2180,7 +2227,7 @@ void fragment() {
         if (ms.Ho != null) HoSetup(ms, m);
         else
         {
-            mat.SetShaderParameter(FxParam.HasTex, ms.Base != null);
+            Start(mat, FxParam.HasTex, ms.Base != null, true);
             if (DestOne(m.AlphaFlags)) mat.SetShaderParameter(FxParam.HeightFog, false);
             if (ms.Base != null) SetTexture(mat, FxParam.Tex, ms.Base);
             if (MapTexture(em, "glow") is { } gt)
@@ -2212,11 +2259,11 @@ void fragment() {
             MapSetup(mat, ms.DetailMap, m, FxParam.DetailUv2, FxParam.DetailClamp, FxParam.DetailFilter);
             MapSetup(mat, ms.DarkMap, m, FxParam.DarkUv2, FxParam.DarkClamp, FxParam.DarkFilter);
             MapSetup(mat, ms.DecalMap, m, FxParam.DecalUv2, FxParam.DecalClamp, FxParam.DecalFilter);
-            SetRows(ms, ms.BaseMap?.Transform, 0, true);
-            SetRows(ms, ms.GlowMap?.Transform, 1, true);
-            SetRows(ms, ms.DetailMap?.Transform, 2, true);
-            SetRows(ms, ms.DarkMap?.Transform, 4, true);
-            SetRows(ms, ms.DecalMap?.Transform, 5, true);
+            SetRows(ms, ms.BaseMap?.Transform, 0, WriteDefaults);
+            SetRows(ms, ms.GlowMap?.Transform, 1, WriteDefaults);
+            SetRows(ms, ms.DetailMap?.Transform, 2, WriteDefaults);
+            SetRows(ms, ms.DarkMap?.Transform, 4, WriteDefaults);
+            SetRows(ms, ms.DecalMap?.Transform, 5, WriteDefaults);
             var vcu = em.VertexColors;
             if (vcu.Emissive) mat.SetShaderParameter(FxParam.VcEmi, true);
             if (vcu.Diffuse) mat.SetShaderParameter(FxParam.VcDif, true);
@@ -2226,14 +2273,14 @@ void fragment() {
             // the alpha test (MeshShader, WithAlphaTest), as HoSetup's
             if (AlphaTest(m.AlphaFlags) is var test and >= 0)
             {
-                mat.SetShaderParameter(FxParam.AlphaTest, test); mat.SetShaderParameter(FxParam.AlphaRef, m.AlphaThreshold / 255f);
+                mat.SetShaderParameter(FxParam.AlphaTest, test); Start(mat, FxParam.AlphaRef, m.AlphaThreshold / 255f, 0f);
             }
             LightSetup(mat, em);
             if (em.Surface) SurfaceSetup(ms, em);
             if (cycleLit) mat.SetShaderParameter(FxParam.CycleLit, true);
             if (!m.HasNormals) mat.SetShaderParameter(FxParam.LitNormals, false);
-            Shade(ms, 0, false, true);
-            mat.SetShaderParameter(FxParam.Alpha, ms.LastAlpha = (float)em.Opacity(0, false));   // the static material alpha (portal meshes are 0.05-0.75)
+            Shade(ms, 0, false, WriteDefaults);
+            Start(mat, FxParam.Alpha, ms.LastAlpha = (float)em.Opacity(0, false), 1f);   // the static material alpha (portal meshes are 0.05-0.75)
             ms.ClearAtZero = ClearsAtZero(em);
         }
         SetupFlips(ms);
@@ -2244,7 +2291,7 @@ void fragment() {
         // STILL-OPEN: a field entity's EffectMesh graph is flagged a caster like any entity graph (WorldService::
         // SetShadowEnabled, @0x141bd30f0), and the shadow pass draws a flagged mesh solid whatever its blend
         // (NiDirectionalShadowWriteMaterial.cpp:405-409); here the field's blended meshes cast none (FieldBuilder).
-        if (ms.Morph != null) SetMorphWeights(ms, 0, true);
+        if (ms.Morph != null) SetMorphWeights(ms, 0, WriteDefaults);
         var built = SharedMesh(mb, em, skin, ms.Morph?.Anim);
         ms.Node = Own(new MeshInstance3D { Mesh = built, MaterialOverride = mat, Name = NodeName(m.Name ?? "mesh"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         // a shimmer mesh (MeshShader's shimmer form) draws only on the shimmer layer, which only ShimmerPass draws
@@ -2256,13 +2303,13 @@ void fragment() {
     /// ColorBoost with the client's defaults, as ModelBuilder's character material).</summary>
     void LightSetup(ShaderMaterial mat, EffectMesh em)
     {
-        mat.SetShaderParameter(FxParam.LightForm, em.Unlit ? 0 : EffectMesh.PartLightForm(em.LightForm, useLighting));
+        Start(mat, FxParam.LightForm, em.Unlit ? 0 : EffectMesh.PartLightForm(em.LightForm, useLighting), 1);
         // ColorBoost counts without the lights as well: a part with useLighting off, LIGHTING_E
         if (!em.CharacterMaterial) return;
         var x = em.Mesh.ExtraFloats;
-        mat.SetShaderParameter(FxParam.FresnelBoost, x.GetValueOrDefault("FresnelBoost", 5f));
-        mat.SetShaderParameter(FxParam.FresnelExponent, x.GetValueOrDefault("FresnelExponent", 4f));
-        mat.SetShaderParameter(FxParam.ColorBoost, x.GetValueOrDefault("ColorBoost", 1f));
+        Start(mat, FxParam.FresnelBoost, x.GetValueOrDefault("FresnelBoost", 5f), 5f);
+        Start(mat, FxParam.FresnelExponent, x.GetValueOrDefault("FresnelExponent", 4f), 4f);
+        Start(mat, FxParam.ColorBoost, x.GetValueOrDefault("ColorBoost", 1f), 1f);
         if (ModelData.StandardMaterialType(em.ActiveMaterial) == 2) mat.SetShaderParameter(FxParam.SkinBand, true);
     }
 
@@ -2278,22 +2325,22 @@ void fragment() {
             Put(FxParam.HasNormal, FxParam.NormalTex, nt);
             ms.NormalMap = m.Maps.GetValueOrDefault("normal");
             if (ms.NormalMap != null) MapModes(mat, ms.NormalMap, FxParam.NormalClamp, FxParam.NormalFilter);
-            SetRows(ms, ms.NormalMap?.Transform, 3, true);
+            SetRows(ms, ms.NormalMap?.Transform, 3, WriteDefaults);
         }
         if (em.SpecularLit)
         {
             mat.SetShaderParameter(FxParam.SpecularOn, true);
-            mat.SetShaderParameter(FxParam.SpecPower, m.Glossiness > 0 ? m.Glossiness : 1f);
+            Start(mat, FxParam.SpecPower, m.Glossiness > 0 ? m.Glossiness : 1f, 1f);
             ms.Spec = new double[3];
-            Specular(ms, 0, false, true);
+            Specular(ms, 0, false, WriteDefaults);
             if (em.HairMaterial && m.HasTangents && Map("shader1") is { } hair) Put(FxParam.HasHair, FxParam.HairTex, hair);
         }
         bool env = em.EnvLit && mb.Texture(m.EnvMap) is { } e && SetEnv(e);
         bool SetEnv(Texture2D t)
         {
             Put(FxParam.HasEnv, FxParam.EnvTex, t);
-            mat.SetShaderParameter(FxParam.EnvU, new Vector3(m.EnvU[0], m.EnvU[1], m.EnvU[2]));
-            mat.SetShaderParameter(FxParam.EnvV, new Vector3(m.EnvV[0], m.EnvV[1], m.EnvV[2]));
+            Start(mat, FxParam.EnvU, new Vector3(m.EnvU[0], m.EnvU[1], m.EnvU[2]), Vector3.Right);
+            Start(mat, FxParam.EnvV, new Vector3(m.EnvV[0], m.EnvV[1], m.EnvV[2]), Vector3.Up);
             return true;
         }
         if ((em.SpecularLit || env) && Map("gloss") is { } gl)
@@ -2302,7 +2349,7 @@ void fragment() {
             ms.GlossMap = m.Maps.GetValueOrDefault("gloss");
             if (ms.GlossMap != null) MapModes(mat, ms.GlossMap, FxParam.GlossClamp, FxParam.GlossFilter);
             ms.GlossT = new TexTransform();
-            SetRows(ms, ms.GlossMap?.Transform, 6, true);
+            SetRows(ms, ms.GlossMap?.Transform, 6, WriteDefaults);
         }
         if (em.CharacterMaterial)
         {
@@ -2311,7 +2358,7 @@ void fragment() {
             {
                 Put(FxParam.HasCtrl, FxParam.CtrlTex, ct);
                 for (int i = 0; i < 3; i++)
-                    if (m.ExtraColors.TryGetValue("OverrideColor" + i, out var c)) mat.SetShaderParameter(FxParam.DyeColor[i], new Vector3(c[0], c[1], c[2]));
+                    if (m.ExtraColors.TryGetValue("OverrideColor" + i, out var c)) Start(mat, FxParam.DyeColor[i], new Vector3(c[0], c[1], c[2]), new Vector3(i == 0 ? 1 : 0, i == 1 ? 1 : 0, i == 2 ? 1 : 0));
             }
         }
         if (em.GlassMaterial) mat.SetShaderParameter(FxParam.Glass, true);
@@ -2353,8 +2400,8 @@ void fragment() {
     /// <summary>The flipbooks of a built mesh state, each on the map its "Texture Slot" names (FlipAnim.Slot): the frame
     /// replaces that map's texture (NiFlipController::UpdateValue, NiFlipController.cpp:167-210), so it goes to that map's
     /// shader parameter (FlipParam). A flipbook on a map the shader does not draw is left out (EffectMesh.DrawsMap names the drawn maps).
-    /// The frames are Variants made once: converting a Texture2D at each SetShaderParameter allocates (112 B); a mesh
-    /// particle's clones share their master's (flips).</summary>
+    /// The frames are Variants made once: converting a Texture2D at each SetShaderParameter allocates (112 B); every
+    /// effect with the flipbook shares them (FramesOf).</summary>
     void SetupFlips(MeshState ms)
     {
         var fs = ms.Def.Flips;
@@ -2365,14 +2412,7 @@ void fragment() {
         {
             var (param, twin) = FlipParam(ms, f.Slot);
             if (param == null) continue;
-            if (!flips.TryGetValue(f, out var fl))
-            {
-                var src = f.Sources;
-                fl = (new Texture2D[src.Length], new Variant[src.Length]);
-                for (int k = 0; k < src.Length; k++)
-                    if (src[k] != null && (fl.T[k] = mb.Texture(src[k])) != null) fl.V[k] = Variant.From(fl.T[k]);
-                flips[f] = fl;
-            }
+            var fl = FramesOf(f);
             if (fl.T.Length == 0) continue;
             arr[n++] = new FlipState { Def = f, T = fl.T, V = fl.V, Param = param, Twin = twin, Last = param == FxParam.Tex ? ms.Base : null };
         }
@@ -2523,16 +2563,17 @@ void fragment() {
         else
         {
             if (Map("normal") is { } nt) { SetTexture(mat, FxParam.NormalTex, nt); ms.NormalMap = m.Maps.GetValueOrDefault("normal"); }
-            mat.SetShaderParameter(FxParam.HoPower, m.Emissive != null ? m.Glossiness : 4f);
+            Start(mat, FxParam.HoPower, m.Emissive != null ? m.Glossiness : 4f, 0f);
         }
         if (h.Glow && Map("glow") is { } gt) { SetTexture(mat, FxParam.GlowTex, gt); ms.GlowMap = m.Maps.GetValueOrDefault("glow"); }
         int test = AlphaTest(m.AlphaFlags);
-        if (test >= 0) { mat.SetShaderParameter(FxParam.AlphaTest, test); mat.SetShaderParameter(FxParam.AlphaRef, m.AlphaThreshold / 255f); }
-        SetRows(ms, ms.BaseMap?.Transform, 0, true);
-        SetRows(ms, ms.GlowMap?.Transform, 1, true);
-        SetRows(ms, ms.DetailMap?.Transform, 2, true);
-        SetRows(ms, ms.NormalMap?.Transform, 3, true);
-        HoShade(ms, 0, false, true);
+        if (test >= 0) { mat.SetShaderParameter(FxParam.AlphaTest, test); Start(mat, FxParam.AlphaRef, m.AlphaThreshold / 255f, 0f); }
+        SetRows(ms, ms.BaseMap?.Transform, 0, WriteDefaults);
+        SetRows(ms, ms.GlowMap?.Transform, 1, WriteDefaults);
+        SetRows(ms, ms.DetailMap?.Transform, 2, WriteDefaults);
+        SetRows(ms, ms.NormalMap?.Transform, 3, WriteDefaults);
+        ms.LastTint = new Vector4(0, 0, 0, 1);   // ho_emi's default
+        HoShade(ms, 0, false, WriteDefaults);
     }
 
     /// <summary>An _HO block's c0 (the emissive with the opacity: ho_emi) and c1 (the specular: ho_spec, under a glow
@@ -2864,7 +2905,7 @@ void fragment() {
 
     /// <summary>Drops this effect's own wrappers as it is freed: a node's wrapper lets go of the node (the engine frees it
     /// with this effect, or already did for a clone it replaced), a resource's wrapper drops its reference (the node using it
-    /// still holds it until it goes), and the flipbook frames' Variants drop their textures.</summary>
+    /// still holds it until it goes), and the Variants of flipbook frames it does not share drop their textures.</summary>
     void Released()
     {
         foreach (var o in owned) o.Dispose();
@@ -2872,9 +2913,10 @@ void fragment() {
         foreach (var ps in systems)
             if (ps.Clones != null)
                 foreach (var cl in ps.Clones) if (cl != null) FreeClone(cl);
-        foreach (var fl in flips.Values)
-            for (int k = 0; k < fl.V.Length; k++) fl.V[k].Dispose();
-        flips.Clear();
+        if (ownFlips != null)
+            foreach (var fl in ownFlips.Values)
+                for (int k = 0; k < fl.V.Length; k++) fl.V[k].Dispose();
+        ownFlips = null;
         z.Dispose();
     }
 
@@ -3089,7 +3131,7 @@ void fragment() {
         if (ms.Behind) WriteValues(ms);
     }
 #if !MS2_TESTHOOKS
-    const bool WriteIdle = false;
+    const bool WriteIdle = false, WriteDefaults = false;
 #endif
 
 #if MS2_TESTHOOKS
@@ -3097,6 +3139,8 @@ void fragment() {
     internal static bool ClearDrawn;
     /// <summary>The checks: a mesh or system that is not drawn writes its material's values too.</summary>
     internal static bool WriteIdle;
+    /// <summary>The checks: a new material's values are all set, those at the shader's defaults too (<see cref="Start(ShaderMaterial, StringName, float, float)"/>).</summary>
+    internal static bool WriteDefaults;
     internal void RedrawClear()
     {
         foreach (var ms in meshes) Draw(ms);
@@ -3488,7 +3532,7 @@ void fragment() {
     static void MapSetup(ShaderMaterial mat, TexMap map, ModelMesh m, StringName uv2, StringName clamp, StringName filter)
     {
         if (map == null) return;
-        mat.SetShaderParameter(uv2, map.UvSet == 1 && m.HasUvs1);
+        Start(mat, uv2, map.UvSet == 1 && m.HasUvs1, false);
         MapModes(mat, map, clamp, filter);
     }
 
@@ -3519,7 +3563,17 @@ void fragment() {
         return false;
     }
 
-    // a map's clamp and filter modes (MapDecl)
+    /// <summary>
+    /// A value a new material starts with: set only when it is not <paramref name="unset"/>, the default the shader declares
+    /// for it, which the material draws with until the first set. The first set of a parameter on a material is the dear one
+    /// (the engine puts its property name together and files it), and most of a mesh's forty are at their defaults.
+    /// </summary>
+    static void Start(ShaderMaterial mat, StringName name, float v, float unset) { if (v != unset || WriteDefaults) mat.SetShaderParameter(name, v); }
+    static void Start(ShaderMaterial mat, StringName name, int v, int unset) { if (v != unset || WriteDefaults) mat.SetShaderParameter(name, v); }
+    static void Start(ShaderMaterial mat, StringName name, Vector2 v, Vector2 unset) { if (v != unset || WriteDefaults) mat.SetShaderParameter(name, v); }
+    static void Start(ShaderMaterial mat, StringName name, Vector3 v, Vector3 unset) { if (v != unset || WriteDefaults) mat.SetShaderParameter(name, v); }
+    static void Start(ShaderMaterial mat, StringName name, bool v, bool unset) { if (v != unset || WriteDefaults) mat.SetShaderParameter(name, v); }
+
     /// <summary>Sets a texture parameter through a Variant disposed at once: the implicit conversion's Variant registers a
     /// disposer with GodotSharp's tracker that stays until a GC, several per effect built (the material keeps its own reference).</summary>
     static void SetTexture(ShaderMaterial mat, StringName param, Texture2D tex)
@@ -3536,8 +3590,8 @@ void fragment() {
 
     static void MapModes(ShaderMaterial mat, TexMap map, StringName clamp, StringName filter)
     {
-        mat.SetShaderParameter(clamp, (map.ClampS ? 1 : 0) | (map.ClampT ? 2 : 0));
-        mat.SetShaderParameter(filter, map.Filter);
+        Start(mat, clamp, (map.ClampS ? 1 : 0) | (map.ClampT ? 2 : 0), 0);
+        Start(mat, filter, map.Filter, 1);
     }
 
     /// <summary>The gravity, bomb and drag forces on this step, in the effect's space (see Step).</summary>

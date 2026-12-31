@@ -67,8 +67,7 @@ public partial class EffectReplayCheck : Node3D
         row.Append(" shader=").Append(s.Shader.GetInstanceId()).Append(" order=").Append(s.RenderPriority);
         foreach (var (name, text) in names)
         {
-            using var v = s.GetShaderParameter(name);
-            if (v.VariantType == Variant.Type.Nil && text == "fx_opacity_group") { row.Append(" fx_opacity_group=0"); continue; }   // the shader's own default
+            using var v = ShaderDefault.Get(s, text);
             switch (v.VariantType)
             {
                 case Variant.Type.Nil: break;
