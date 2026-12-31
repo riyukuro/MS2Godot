@@ -45,6 +45,12 @@ public sealed class CutSceneMovieController : UiController
     /// <summary>Raised at onSwfStop, after Exit ran.</summary>
     public event Action SwfStopped;
 
+    /// <summary>The pane drawn by the engine, null while its movie shows it (a usm always has the movie).</summary>
+    public NativeCutSceneFilm Native { get; private set; }
+    /// <summary>The clock of the pane's own motions, in milliseconds.</summary>
+    public Func<uint> TickMs = static () => (uint)Environment.TickCount;
+
+    double resume;              // where a film goes on that changed from one form of the pane to the other
     string pending;
     bool introWaits;            // the intro story's skip button has not shown yet
     readonly Func<bool> gamepad;
@@ -62,11 +68,12 @@ public sealed class CutSceneMovieController : UiController
     }
 
     /// <summary>m_exit's visibility (ASDisplayObject::GetVisible): false until the movie is loaded and ShowSkipButton ran.</summary>
-    bool ExitButtonVisible() => Host?.Entity != null && Host.Child("m_exit") is { } exit && Rt.ToBoolean(Host.Get(exit, "visible"));
+    bool ExitButtonVisible() => Native != null ? Native.PromptOn : Host?.Entity != null && Host.Child("m_exit") is { } exit && Rt.ToBoolean(Host.Get(exit, "visible"));
 
     /// <summary>OnMessage's yes (@0x14190f980, :315-318): m_exit->vfunc_3(1) (SetVisible(true)) and vfunc_13("hide") (gotoAndPlay "hide").</summary>
     void OnExitAnswered()
     {
+        if (Native != null) { Native.HidePrompt(); return; }
         if (Host?.Entity == null || Host.Child("m_exit") is not { } exit) return;
         Host.SetVisible(exit, true);
         Host.Invoke(exit, "gotoAndPlay", "hide");
@@ -80,13 +87,13 @@ public sealed class CutSceneMovieController : UiController
     public double SwfClock { get; private set; }
     /// <summary>The Loader's content is up and its clock runs (from the first step that sees it): the stream sound starts with it,
     /// as the client's starts with the content's first frame (sfr_gfx_08e.cpp:404-411).</summary>
-    public bool SwfContentUp => swfContent != null;
+    public bool SwfContentUp => Native != null ? nativeUp : swfContent != null;
     /// <summary>The content's frame follows <see cref="SwfClock"/>, so the clock is the picture.</summary>
     public bool SwfDriven => swfDriven;
 
     Ms2.Avm2.Flash.AsLoader swfLoader;
     Ms2.Avm2.Flash.AsMovieClip swfContent;
-    bool swfDriven;
+    bool swfDriven, nativeUp, swfOver;
 
     /// <summary>
     /// Deviation from the client: the loaded swf runs at its own frame rate on the real clock, synced to its stream sound.
@@ -108,6 +115,7 @@ public sealed class CutSceneMovieController : UiController
     public void StepSwf(double seconds, double soundSeconds = -1)
     {
         if (!Loaded || Playing == null || CutSceneMovie.IsUsm(Playing)) return;
+        if (Native != null) { StepNative(seconds, soundSeconds); return; }
         swfLoader ??= Host.Get(Host.Entity, "m_swfLoader") as Ms2.Avm2.Flash.AsLoader;
         var content = swfLoader != null && swfLoader.Children.Count > 0 ? swfLoader.Children[0] as Ms2.Avm2.Flash.AsMovieClip : null;
         if (content != swfContent)
@@ -115,12 +123,12 @@ public sealed class CutSceneMovieController : UiController
             // a new movie: its first frame is up now; its clock starts here, the drive once the rate is known
             swfContent = content;
             swfDriven = false;
-            SwfClock = 0;
-            return;
+            SwfClock = resume;
+            if (content == null || resume <= 0) return;
+            (resume, seconds) = (0, 0);     // it goes on: its first frames are not seen again
         }
         if (content == null) return;
-        SwfClock += seconds;
-        if (soundSeconds >= 0 && soundSeconds - SwfClock > 0.1) SwfClock = soundSeconds;     // the sound leads: the picture catches up
+        Clock(seconds, soundSeconds);
         if (!swfDriven)
         {
             if (SwfFrameRate <= 0 || !content.isPlaying || content.totalFrames < 2) return;
@@ -129,6 +137,33 @@ public sealed class CutSceneMovieController : UiController
         }
         int target = Math.Min(content.totalFrames - 1, (int)(SwfClock * SwfFrameRate + 1e-6));
         if (target > content.Frame) Host.Player.GotoFrame(content, target);
+    }
+
+    void Clock(double seconds, double soundSeconds)
+    {
+        SwfClock += seconds;
+        if (soundSeconds >= 0 && soundSeconds - SwfClock > 0.1) SwfClock = soundSeconds;     // the sound leads: the picture catches up
+    }
+
+    /// <summary>The same for the film the engine draws; the pane's own motions go on with it.</summary>
+    void StepNative(double seconds, double soundSeconds)
+    {
+        Native.Step();
+        if (Hiding && Native.Gone) { Finish(); return; }
+        int frames = Native.FilmFrames;
+        if (frames == 0) return;
+        if (!nativeUp)
+        {
+            (nativeUp, SwfClock, resume) = (true, resume, 0);
+            if (SwfClock <= 0) return;
+            seconds = 0;
+        }
+        Clock(seconds, soundSeconds);
+        if (SwfFrameRate <= 0) return;
+        swfDriven = true;
+        int target = Math.Min(frames - 1, (int)(SwfClock * SwfFrameRate + 1e-6));
+        if (target > Native.Frame) Native.ShowFrame(target);
+        else if (target == frames - 1 && !swfOver) OnCallback("onSwfStop", null);     // the step after the last frame, as the movie
     }
 
     /// <summary>The host frees this pane (its movie is unloaded): the cut scene state stops reading this pane's m_exit and running its
@@ -146,14 +181,28 @@ public sealed class CutSceneMovieController : UiController
     public override void OnLoadComplete()
     {
         if (Host.Entity == null) return;
+        if (PartHost != null)
+        {
+            Native = new NativeCutSceneFilm(Host, PartHost.Entity, () => TickMs()) { Skip = State.AskExit };
+            Native.Stand(Host.Player.StageW, Host.Player.StageH);
+        }
+        else Native = null;
         // OnLoadInit (@0x14190f400, :232-238): setStageSize gets m_videoPlayer's FUN_1422c1500/FUN_1422c1530, which are the stage's size
         // (ASDisplayObject @0x1422c1500 / @0x1422c1530: vfunc_5()->GetStageWidth/GetStageHeight), not the player clip's own size; the
         // movie's setStageSize sizes the subtitle field to that width and puts it at 80% of that height.
-        if (Host.Child("m_videoPlayer") is not null && Host.Player is { } stage)
+        if (Native == null && Host.Child("m_videoPlayer") is not null && Host.Player is { } stage)
             Host.Invoke("setStageSize", (object)(int)stage.StageW, (int)stage.StageH);
         if (CutSceneMovie.IsIntroStory(State.Path)) introWaits = true;      // OnLoadComplete (:118-139): the intro story's button waits for vfunc_15
         else ShowSkipButton();
         if (pending != null) { var p = pending; pending = null; Play(p); }
+        else if (Playing != null && !Hiding)
+        {
+            // the pane changed its form while a film plays: it goes on where it was
+            resume = SwfClock;
+            bool over = swfOver;
+            Play(Playing);
+            (SwfClock, swfOver) = (resume, over);
+        }
     }
 
     /// <summary>The seconds of video after which the intro story's skip button shows (<see cref="CutSceneMovie.IntroSkipTimeKey"/>),
@@ -178,6 +227,11 @@ public sealed class CutSceneMovieController : UiController
     /// </summary>
     public override void Layout(double stageW, double stageH)
     {
+        if (PartHost != null)
+        {
+            Native?.Stand(stageW, stageH);      // none yet while it loads (OnLoadComplete)
+            return;
+        }
         base.Layout(stageW, stageH);
         if (Host.Entity != null) Host.Invoke("setStageSize", (object)(int)stageW, (int)stageH);
     }
@@ -186,11 +240,12 @@ public sealed class CutSceneMovieController : UiController
     /// text and the skip label (the gamepad's action key name when the gamepad is on).</summary>
     void ShowSkipButton()
     {
+        string key = "$s_cutscene_skip_key";
+        if (gamepad?.Invoke() == true && gamepadKeyName?.Invoke() is { } name) key = name;
+        if (Native != null) { Native.ShowPrompt(key, "$s_cutscene_skip"); return; }
         if (Host.Child("m_exit") is not { } exit) return;
         Host.SetVisible(exit, true);
         Host.Invoke(exit, "gotoAndPlay", "show");
-        string key = "$s_cutscene_skip_key";
-        if (gamepad?.Invoke() == true && gamepadKeyName?.Invoke() is { } name) key = name;
         Host.Invoke("setSkipKey", (object)key, "$s_cutscene_skip");
     }
 
@@ -201,10 +256,11 @@ public sealed class CutSceneMovieController : UiController
         Playing = path;
         Hiding = false;
         swfContent = null;
-        swfDriven = false;
+        swfDriven = nativeUp = swfOver = false;
         SwfClock = 0;
         if (!Loaded) { pending = path; return; }
         if (CutSceneMovie.IsUsm(path)) PlayUsm();
+        else if (Native != null) Native.Begin();
         else Host.Invoke(Host.Entity, "playSwfMovie", path);
     }
 
@@ -241,7 +297,9 @@ public sealed class CutSceneMovieController : UiController
         pending = null;
         if (Playing == null) return;
         Hiding = true;
-        if (Loaded) Host.Invoke("hide"); else Finish();
+        if (!Loaded) Finish();
+        else if (Native != null) Native.Leave();
+        else Host.Invoke("hide");
     }
 
     void Finish()
@@ -273,6 +331,8 @@ public sealed class CutSceneMovieController : UiController
                 if (args is { Length: > 0 } && Str(args[0]) == "end") Stop();
                 return true;
             case "onSwfStop":
+                if (swfOver) return false;      // the server was asked before the pane changed its form
+                swfOver = true;
                 SwfStops++;
                 State.Exit();
                 SwfStopped?.Invoke();

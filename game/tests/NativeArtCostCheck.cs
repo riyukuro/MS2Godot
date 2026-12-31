@@ -212,6 +212,8 @@ public partial class NativeArtCostCheck : Node
         ("a guide's name", BirdSignArt.Movie, BirdSignArt.Ask, 40),
         ("pointer", PointerCanvas.Movie, PointerCanvas.Ask, 600),
         ("cut scene", CutSceneCanvas.Movie, CutSceneCanvas.Ask, 600),
+        ("a film's pane", CutSceneFilmCanvas.Movie, CutSceneFilmCanvas.Ask, 40),
+        ("a film", "ProphecyofFall", CutSceneFilmCanvas.AskFilm, 120),
         ("a field's mask", "BG_mask_shadow", ScreenMaskCanvas.Ask, 1100),
         ("a feeling over an npc", "Emo_angry", EmoteFilmArt.Ask, 600),
         ("tomb gauges", TombSignArt.Movie, TombSignArt.Ask, 380),

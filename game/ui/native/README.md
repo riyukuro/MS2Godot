@@ -51,12 +51,20 @@ also while playing. A part whose pictures are not in the player's files falls ba
   prompt). Its state follows the controller's calls, not the pictures: a scene that is skipped, ends with a warp or is followed by another leaves
   no bar behind. A field's dark edge is `ScreenMaskCanvas`, one picture of the mask's own file over the whole window (`NativeArt.OnStage`: the
   only clip on a movie's stage); it belongs to its field and goes with it.
+- The films of a cut scene (movie files of their own, up to 75 seconds long) are played by `CutSceneFilmCanvas` (`NativeCutSceneFilm`). A
+  film's whole main timeline is one clip for a `NoticeFilm`: `NativeArt.Stage` ("##") names it. Its pictures are read on the workers before
+  the first frame and let go with the pane. `CutSceneMovieController.StepSwf` gives both forms the frame by the same clock, which follows the
+  sound. A frame that no part of the picture changes in costs nothing. A film the pictures do not cover (`NativePictures.Broken`) is played
+  by its movie, and so are the films that are videos.
 - The pointer is `PointerCanvas` (`CursorFace`): a move is one position in the same frame.
 - `tests/kill_cast_look.tscn` and `tests/target_bar_look.tscn` step a movie and its canvas by one clock and compare the pixels.
   `tests/main_bar_look.tscn` puts both forms into the same state and compares the pictures (`--only a,b`, `--out DIR`, `--allow N`).
   `tests/notice_look.tscn` does the same for the lines and notices, frame by frame.
   `tests/meter_look.tscn` and `tests/fight_bar_look.tscn` do it for the fight meters and bars, `--phone` shows the form of a phone.
   `tests/cut_scene_look.tscn`, `tests/screen_mask_look.tscn` and `tests/pointer_look.tscn` do it for the cut scene, the mask and the pointer.
+  `tests/cut_scene_film.tscn` plays each film in both forms and compares them at fixed frames (`--only 3,8-12`, `--steps N`, `--size WxH`,
+  `--language XX`); `--costs` counts the time and the bytes of its
+  frames, `--memory ours|movie` what it holds, `--times N` takes whole frames.
   `tests/main_bar_cost.tscn` counts what a change draws again, and the time and the memory of a frame.
 
 ## A window and the gamepad

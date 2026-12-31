@@ -191,7 +191,11 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         running.Clear();
         add?.Dispose();
         add = null;
+        Freed();
     }
+
+    /// <summary>The canvas is freed, and its layers with it.</summary>
+    protected virtual void Freed() { }
 
     protected void Wake() { if (!LetGo) SetProcess(true); }
 
@@ -446,7 +450,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     }
 
     /// <summary>A text without markup, for the calls that read markup.</summary>
-    protected static string Plain(string s) => (s ?? "").Replace("&", "&amp;").Replace("<", "&lt;");
+    protected internal static string Plain(string s) => (s ?? "").Replace("&", "&amp;").Replace("<", "&lt;");
 
     /// <summary><see cref="DrawText"/> for a field that breaks long lines: the words that find no room go to the next line, and only
     /// the lines the field has the height for show. <paramref name="whole"/>: a text the text size option made too high for its field
@@ -612,7 +616,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
 
     /// <summary>The width the movie's field says its text has, for what the movie places behind a text. It is measured finer than
     /// the drawn glyphs' pixels (<see cref="TextWidth"/>), up to half a pixel apart from them.</summary>
-    protected double FieldWidth(PictureText t, string s)
+    protected internal double FieldWidth(PictureText t, string s)
     {
         var style = StyleOf(t);
         return TextMeasure.Width(style.FontClass, style.Size * t.Scale.Y, s);
