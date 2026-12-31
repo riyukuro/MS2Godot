@@ -338,10 +338,13 @@ public sealed class ItemTooltipLayout
     /// <summary>The frame on the icon of an item with a design or of its template, a look for each kind of item.</summary>
     public const string DesignFrame = "m_designBorder";
 
+    /// <summary>The mark of an item from an internet cafe. It comes from the shared library, so the symbol's own children do not list it.</summary>
+    public const string PcBangMark = "m_pcbang";
+
     /// <summary>The names of the marks on the icon and the members that show them.</summary>
     static readonly (string Child, string Member)[] Marks =
     {
-        ("m_cash", "itemCash"), ("m_skin", "itemSkin"), ("export_icon_pcbang", "itemPcBang"), ("m_vip", "itemVIP"), ("m_wedding", "itemWedding"),
+        ("m_cash", "itemCash"), ("m_skin", "itemSkin"), (PcBangMark, "itemPcBang"), ("m_vip", "itemVIP"), ("m_wedding", "itemWedding"),
         ("m_piece", "itemPiece"), ("m_pet", "itemPet"), ("m_questBeginAble", "questBeginAble"), ("m_questProgress", "questProgress"),
         ("m_itemIconLock", "itemIconLock"), ("m_itemIconUnLock", "itemIconUnLock"),
     };

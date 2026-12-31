@@ -554,14 +554,14 @@ public sealed partial class ItemTooltipCanvas : Node2D, ITooltipParts
 
     // ---- the parts the layout asks for ----
 
-    const string Unnamed = "*", PcBang = "export_icon_pcbang";
+    const string Unnamed = "*", PcBang = ItemTooltipLayout.PcBangMark;
 
     static string PartKey(string child) => child == "" ? Unnamed : child;
 
     Func<string, string, bool> Keep(string child) => keeps.TryGetValue(child, out var k) ? k : keeps[child] = Kept(child);
 
     static Func<string, string, bool> Kept(string child) =>
-        child == "" ? static (n, c) => n == null && c != PcBang : (n, c) => n == child || n == null && c == child;
+        child == "" ? static (n, c) => n == null : (n, c) => n == child || n == null && c == child;
 
     PictureText FieldOf(string symbol, string child, int frame)
     {

@@ -49,7 +49,7 @@ public partial class NativeArtCostCheck : Node
         ("bag", "uiinventorydialog", BagCanvas.Ask, 1050),
         ("character", CharacterCanvas.Movie, CharacterCanvas.Ask, 2650),
         ("skill", SkillCanvas.Movie, SkillCanvas.Ask, 4400),
-        ("item tooltip", "CommonTooltip", ItemTooltipCanvas.Ask, 230),
+        ("item tooltip", "CommonTooltip", ItemTooltipCanvas.Ask, 660),
         ("npc talk", TalkCanvas.Movie, TalkCanvas.Ask, 1800),
         ("small npc talk", PopupTalkCanvas.Movie, PopupTalkCanvas.Ask, 330),
         ("npc talk at the side", SidePopupCanvas.Movie, SidePopupCanvas.Ask, 1000),
