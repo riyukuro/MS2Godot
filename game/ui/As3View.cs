@@ -1862,7 +1862,7 @@ public partial class As3View : Node2D
         if (!(Player.Dragging && Player.DraggedSprite is { OnStage: true }) && !(Player.TextMouseCaptured && Player.TextCapture.OnStage)) return;
         // the dispatch can change the scene and take this view out of the tree: the viewport is taken before it
         var vp = GetViewport();
-        if (ev is InputEventMouse me) Player.ModifierKeys(me.ShiftPressed, me.CtrlPressed, me.AltPressed);
+        if (ev is InputEventMouse me) { Player.ModifierKeys(me.ShiftPressed, me.CtrlPressed, me.AltPressed); Player.ByFinger = FingerMouse != null; }
         switch (ev)
         {
             // the button came up where this window did not see it (focus lost: Godot releases the pressed buttons, or another
@@ -1933,7 +1933,7 @@ public partial class As3View : Node2D
         // the dispatch (AS3 -> controller -> scene change) can take this view out of the tree: the viewport is taken before it
         var vp = GetViewport();
         // the mouse event's Shift, Control and Alt keys, which the movie's own key events may not have seen
-        if (ev is InputEventMouse me) Player.ModifierKeys(me.ShiftPressed, me.CtrlPressed, me.AltPressed);
+        if (ev is InputEventMouse me) { Player.ModifierKeys(me.ShiftPressed, me.CtrlPressed, me.AltPressed); Player.ByFinger = FingerMouse != null; }
         switch (ev)
         {
             case InputEventMouseMotion mm:

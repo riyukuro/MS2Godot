@@ -242,6 +242,7 @@ public sealed partial class RemakeWindow : RemakeWindowState, IDrawnWindow
 
     void SetHover(RemakeHit to)
     {
+        to = Lights.Of(to, pressed, default);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -261,6 +262,8 @@ public sealed partial class RemakeWindow : RemakeWindowState, IDrawnWindow
     {
         if ((PartDirty(a.Part) | PartDirty(b.Part)) is not RemakeDirty.None and var what) Mark(what);
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

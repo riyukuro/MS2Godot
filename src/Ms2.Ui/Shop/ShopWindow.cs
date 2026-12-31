@@ -568,6 +568,7 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
     }
     void SetHover(ShopHit to)
     {
+        to = Lights.Of(to, pressed, default);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -621,6 +622,8 @@ public sealed partial class ShopWindow : IShopWindow, IDrawnWindow
         ShopPart.ScrollDown => Scroll.First < Scroll.Last,
         _ => true,
     };
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

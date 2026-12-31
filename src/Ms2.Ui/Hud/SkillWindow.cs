@@ -364,6 +364,7 @@ public sealed partial class SkillWindow : ISkillWindow, IDrawnWindow
 
     void SetHover(SkillWindowHit to)
     {
+        to = Lights.Of(to, Pressed, default);
         uint skill = SkillOf(to);
         if (to == Hover && skill == hoverSkill) return;
         var from = Hover;
@@ -389,6 +390,8 @@ public sealed partial class SkillWindow : ISkillWindow, IDrawnWindow
         MarkHit(from);
         MarkHit(to);
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

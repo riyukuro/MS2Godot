@@ -183,6 +183,7 @@ public class TalkWindow : TalkStage, ITalkWindow, IDrawnWindow
 
     void SetHover(TalkHit hit)
     {
+        hit = Lights.Of(hit, Pressed, default);
         if (hit == Hover) return;
         var from = Hover;
         strayed |= from == Pressed;
@@ -191,6 +192,8 @@ public class TalkWindow : TalkStage, ITalkWindow, IDrawnWindow
         Mark(TalkDirty.Hover);
         Hovered?.Invoke(from, hit);
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

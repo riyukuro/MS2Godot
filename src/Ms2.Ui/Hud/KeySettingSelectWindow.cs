@@ -76,10 +76,13 @@ public sealed partial class KeySettingSelectWindow : IDrawnWindow
 
     void Look(KeySettingSelectHit hover, KeySettingSelectHit pressed)
     {
+        hover = Lights.Of(hover, pressed, default);
         if (Hover == hover && Pressed == pressed) return;
         (Hover, Pressed) = (hover, pressed);
         Mark(KeySettingSelectDirty.Look);
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y) => Look(HitTest(x, y), Pressed);
     public void MouseGone() { LetGo(); Look(default, default); }

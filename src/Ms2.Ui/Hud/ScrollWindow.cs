@@ -188,6 +188,7 @@ public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, I
 
     void SetHover(ScrollHit to)
     {
+        to = Lights.Of(to, pressed, default);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -204,6 +205,8 @@ public sealed partial class ScrollWindow(ScrollPlan plan) : ScrollWindowState, I
     }
 
     long ItemOf(ScrollHit h) => BindingOf(h) is { } name ? ItemAt(name) : 0;
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

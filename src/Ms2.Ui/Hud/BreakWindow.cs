@@ -289,6 +289,7 @@ public sealed partial class BreakWindow : BreakWindowState, IDrawnWindow
 
     void SetHover(BreakHit to)
     {
+        to = Lights.Of(to, pressed, default);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -310,6 +311,8 @@ public sealed partial class BreakWindow : BreakWindowState, IDrawnWindow
     }
 
     ListScroll Dragged => Array.Find(scrolls, static s => s.Dragging);
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

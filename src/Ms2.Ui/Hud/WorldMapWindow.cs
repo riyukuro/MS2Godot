@@ -280,6 +280,7 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
 
     void SetHover(WorldMapHit to)
     {
+        to = Lights.Of(to, pressed, WorldMapHit.None);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -312,6 +313,8 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
         last = null;
         if (hover.Part == WorldMapSpot.Map) SetHover(new(WorldMapSpot.Map, -1));
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

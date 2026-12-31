@@ -332,6 +332,7 @@ public sealed partial class PartySearchWindow : PartySearchState, IDrawnWindow
 
     void SetHover(PartyHit to)
     {
+        to = Lights.Of(to, pressed, default);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -363,6 +364,8 @@ public sealed partial class PartySearchWindow : PartySearchState, IDrawnWindow
         PartySpot.Join => h.Index < Rows.Count && CanJoin(Rows[h.Index]),
         _ => true,
     };
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

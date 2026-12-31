@@ -533,12 +533,15 @@ public partial class MessageBoxWindow : IMessageBoxForm, IDrawnWindow
 
     void SetHover(BoxHit hit)
     {
+        hit = Lights.Of(hit, Pressed, default);
         if (hit == Hover) return;
         var from = Hover;
         Hover = hit;
         Mark(BoxDirty.Hover);
         Hovered?.Invoke(from, hit);
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

@@ -439,6 +439,7 @@ public sealed class ChatWindow : IChatView, IDrawnWindow
 
     void SetHover(ChatHit h)
     {
+        h = Lights.Of(h, Pressed, default);
         HoverLinkOf(h);
         if (h == Hover) return;
         var old = Hover;
@@ -457,6 +458,8 @@ public sealed class ChatWindow : IChatView, IDrawnWindow
     /// <summary>A button's look: 0 up, 1 over, 2 down. What is pulled along stays down wherever the mouse goes.</summary>
     public int StateOf(ChatPart part, int index = 0) =>
         Pressed == new ChatHit(part, index) && (Hover == Pressed || part is ChatPart.ScrollThumb or ChatPart.Resize) ? 2 : Hover == new ChatHit(part, index) ? 1 : 0;
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

@@ -699,6 +699,7 @@ public sealed partial class GuildWindow : GuildWindowState, IDrawnWindow
 
     void SetHover(GuildHit to)
     {
+        to = Lights.Of(to, pressed, GuildHit.None);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -712,6 +713,8 @@ public sealed partial class GuildWindow : GuildWindowState, IDrawnWindow
         pressed = to;
         Mark(GuildDirty.Look);
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

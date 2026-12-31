@@ -313,6 +313,7 @@ public sealed partial class CommunityWindow : IDrawnWindow
 
     void SetHover(CommunityHit h)
     {
+        h = Lights.Of(h, Pressed, default);
         if (h == Hover) return;
         var from = Hover;
         noteRests &= h.Part is CommunityPart.Input or CommunityPart.Memo && h.Index == from.Index;
@@ -365,6 +366,8 @@ public sealed partial class CommunityWindow : IDrawnWindow
     }
 
     static readonly string[] Looks = { "up", "over", "down" };
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

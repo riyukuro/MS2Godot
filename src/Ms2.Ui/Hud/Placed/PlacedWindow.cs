@@ -204,6 +204,7 @@ public abstract class PlacedWindow : IDrawnWindow
 
     void SetHover(PlaceHit to)
     {
+        to = Lights.Of(to, pressed, default);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -228,6 +229,8 @@ public abstract class PlacedWindow : IDrawnWindow
     }
 
     public virtual string PressSound(double x, double y) => HitTest(x, y) is var h && Enabled(h) ? Sounds[h.Part] : null;
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

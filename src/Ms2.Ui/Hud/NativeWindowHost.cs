@@ -6,6 +6,24 @@ using Ms2.Ui.Touch;
 
 namespace Ms2.Ui.Hud;
 
+/// <summary>Which of a window's parts light up under the mouse now.</summary>
+public enum LitParts
+{
+    /// <summary>The part under the mouse, also while the button is held on another one.</summary>
+    All,
+    /// <summary>A finger is the mouse and holds a part: that part alone, for a finger that wanders points at nothing.</summary>
+    Held,
+    /// <summary>No part: the button is held here, and the mouse is over another window or beside this one.</summary>
+    None,
+}
+
+public static class LitPart
+{
+    /// <summary>What is lit of the part under the mouse.</summary>
+    public static T Of<T>(this LitParts lit, T under, T held, T none) where T : struct =>
+        lit == LitParts.All || lit == LitParts.Held && EqualityComparer<T>.Default.Equals(under, held) ? under : none;
+}
+
 /// <summary>What a window drawn by the engine takes from its <see cref="NativeWindowHost"/>: the mouse in its own units, and time.</summary>
 public interface INativeWindow
 {
@@ -25,6 +43,9 @@ public interface INativeWindow
     /// <summary>Has the window drawn again, or its running parts looked at.</summary>
     void Wake();
 
+    /// <summary>What lights up under the mouse: told before each of its moves, so that a window need not know what covers it or
+    /// that a finger moves it. A window without parts that light up has no use for it.</summary>
+    LitParts Lights { get => LitParts.All; set { } }
     void MouseMove(double x, double y);
     void MouseGone();
     void MouseDown(double x, double y);
@@ -294,15 +315,22 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
     void Move(AsMouseEvent ev)
     {
         if (padOn || DragBinding != null && !HoversInDrag) return;
-        if (!Over(ev) && !window.Pressing) { window.MouseGone(); return; }
+        bool over = Over(ev);
+        if (!over && !window.Pressing) { window.MouseGone(); return; }
+        // what is held follows the mouse everywhere; the other parts light up only where the mouse could press them
+        LightsUp(!over ? LitParts.None : window.Pressing && Player.ByFinger ? LitParts.Held : LitParts.All);
         if (dropSeen) { dropSeen = false; window.MouseGone(); }   // what lies there now explains itself with the mouse's next move
         var (x, y) = At();
         window.MouseMove(x, y);
     }
 
+    LitParts lights;
+    void LightsUp(LitParts what) => window.Lights = lights = what;
+
     void Down(AsMouseEvent ev)
     {
         if (!Over(ev)) { window.PressedOutside(); return; }
+        LightsUp(LitParts.All);
         dropSeen = false;   // the press is the part's: the mouse's next move does not take it back
         if (!window.KeepsTooltip) HideTooltip();
         if (RaisedByPress) Send("OnTopMostLayer");
@@ -317,6 +345,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         if (DragBinding != null) { EndSlotDrag(); return; }
         var (x, y) = At();
         if (!Over(ev)) { LetGoBeside(x, y); return; }
+        window.Lights = LitParts.All;   // nothing is held any more: a finger that moved on its button has pressed it all the same
         window.MouseUp(x, y, Player.ShiftKeyDown);
     }
 
@@ -426,7 +455,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         HideTooltip();
         if (samePart && !padOn && !TellsNext && uid != 0 && hoverUid != 0 && uid != hoverUid) return false;
         hoverUid = dropped ? -1 : uid;
-        return !dropped && Host != null && DragBinding == null && !window.TooltipWaits;
+        return !dropped && Host != null && DragBinding == null && lights == LitParts.All && !window.TooltipWaits;
     }
 
     /// <param name="offDelay">How long it stays in ms; null: as long as the tooltip layer keeps one by itself.</param>
@@ -606,6 +635,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         }
         dropSeen = false;
         window.MouseGone();
+        LightsUp(LitParts.All);
         HideTooltip();
     }
 

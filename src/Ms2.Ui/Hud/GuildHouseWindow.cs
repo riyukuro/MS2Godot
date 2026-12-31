@@ -118,10 +118,13 @@ public sealed partial class GuildHouseWindow : IDrawnWindow
 
     void Look(GuildHouseHit hover, GuildHouseHit pressed)
     {
+        hover = Lights.Of(hover, pressed, default);
         if (hover == Hover && pressed == Pressed) return;
         (Hover, Pressed) = (hover, pressed);
         Mark(GuildHouseDirty.Look);
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

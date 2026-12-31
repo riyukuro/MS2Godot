@@ -217,6 +217,7 @@ public sealed partial class BoardWindow : BoardWindowState, IDrawnWindow
 
     void SetHover(BoardHit to)
     {
+        to = Lights.Of(to, pressed, default);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -236,6 +237,8 @@ public sealed partial class BoardWindow : BoardWindowState, IDrawnWindow
     {
         if ((PartDirty(a.Part) | PartDirty(b.Part)) is not BoardDirty.None and var what) Mark(what);
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

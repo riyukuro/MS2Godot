@@ -176,4 +176,87 @@ public abstract partial class MovablePartsTests
         }
         return bars.Count > 0;
     });
+
+    static bool Lit(INativeWindow w) => HoverOf(w) is { } h && (h is int kind ? kind >= 0 : Convert.ToInt32(h is Enum ? h : h.GetType().GetProperty("Part")?.GetValue(h) ?? 0) != 0);
+
+    /// <summary>With a part held, the ones the mouse could not press stay dark and without a tooltip: those under another window, and for a
+    /// finger that wanders all but the held one. Where the mouse is on the window again they light up.</summary>
+    [Test, GameData]
+    public void WhatTheMouseCannotPressStaysDark() => Sweep(r => r.Native && (r.Moves != "part" || r.Controller == "Messenger"), 8, (row, bad) =>
+    {
+        if (Open(row, true) is not { } s || WindowIn(s) is not { } w) return false;
+        Lengthen(s, w);
+        if (SpotsOf(s, w) is not { } spots) return false;
+        var p = s.H.Player;
+        var tips = 0;
+        var call = p.External;
+        p.External = (name, args) => { if (name == "Tooltip" && args is ["createTooltip", ..]) tips++; return call?.Invoke(name, args); };
+        bool seen = false;
+        foreach (var held in spots.Where(b => !b.Part.Contains("Bar")).GroupBy(b => b.Part).Select(g => g.First()))
+        {
+            if (s.Gone || s.C.IsClosed) break;
+            var at = s.At;
+            void To(Spot b, bool covered = false) => p.MouseMove(at.X + b.Middle.X, at.Y + (b == held ? HeldY(b) : b.Middle.Y), covered);
+            p.ByFinger = false;
+            // a place of the window that lets the mouse through lights nothing up, held or not
+            var others = spots.Where(b => b.Part != held.Part).Where(b => { To(b); return s.At == at && Equals(HoverOf(w), HitAt(w, b.Middle)); }).ToList();
+            To(held);
+            // a list that went on under an earlier press has another part there by now
+            if (!Equals(HitAt(w, (held.Middle.X, HeldY(held))), held.Hit)) continue;
+            p.MouseButton(true);
+            if (w.Pressing && s.At == at)
+            {
+                foreach (var b in others)
+                {
+                    if (s.Gone || !w.Pressing || s.At != at) break;
+                    seen = true;
+                    tips = 0;
+                    To(b, covered: true);
+                    if (Lit(w)) bad.Add($"with {held.Hit} held, {b.Hit} is {HoverOf(w)} under another window");
+                    if (tips > 0) bad.Add($"with {held.Hit} held, {b.Hit} has a tooltip under another window");
+                    To(b);
+                    if (w.Pressing && s.At == at && !Equals(HoverOf(w), HitAt(w, b.Middle))) bad.Add($"with {held.Hit} held, {b.Hit} stays dark after the other window");
+                    if (s.Gone || !w.Pressing || s.At != at) break;   // an item that was pulled out of its slot is not held here
+                    p.ByFinger = true;
+                    tips = 0;
+                    To(b);
+                    if (Lit(w) && !Equals(HoverOf(w), held.Hit)) bad.Add($"with {held.Hit} held by a finger, {b.Hit} is {HoverOf(w)}");
+                    if (tips > 0) bad.Add($"with {held.Hit} held by a finger, {b.Hit} has a tooltip");
+                    p.ByFinger = false;
+                }
+            }
+            p.MouseButton(false, covered: true);
+            p.CancelDrag();
+            s.Wait(1);
+            if (s.At != at) break;
+        }
+        s.H.PointerGone();
+        return seen;
+    });
+
+    /// <summary>A finger that moves on the part it is on before it lets go has pressed it, as one that stayed still.</summary>
+    [Test, GameData]
+    public void AFingerThatMovesOnAPartPressesIt() => Sweep(r => r.Native && (r.Moves != "part" || r.Controller == "Messenger"), 8, (row, bad) =>
+    {
+        if (Open(row, true) is not { } s || WindowIn(s) is not { } w || SpotsOf(s, w) is not { } spots) return false;
+        var p = s.H.Player;
+        p.ByFinger = true;
+        bool seen = false;
+        foreach (var b in spots.GroupBy(b => b.Part).Select(g => g.First()))
+        {
+            if (s.Gone || s.C.IsClosed || w.Pressing) break;
+            var at = s.At;
+            p.MouseMove(at.X + b.Middle.X, at.Y + b.Middle.Y);
+            p.MouseButton(true);
+            bool pressed = w.Pressing;
+            p.MouseMove(at.X + b.Middle.X + 1, at.Y + b.Middle.Y);
+            if (s.Gone || s.At != at || !Equals(HitAt(w, (b.Middle.X + 1, b.Middle.Y)), b.Hit)) { p.MouseButton(false, covered: true); continue; }   // it went along
+            p.MouseButton(false);
+            if (!pressed || s.Gone || s.C.IsClosed) continue;
+            seen = true;
+            if (w.Lights != LitParts.All) bad.Add($"{b.Hit} is not under the finger any more when it is let go");
+        }
+        s.H.PointerGone();
+        return seen;
+    });
 }

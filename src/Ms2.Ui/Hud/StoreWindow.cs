@@ -426,6 +426,7 @@ public sealed partial class StoreWindow : IStoreWindow, IDrawnWindow
 
     void SetHover(StoreHit to)
     {
+        to = Lights.Of(to, pressed, StoreHit.None);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -469,6 +470,8 @@ public sealed partial class StoreWindow : IStoreWindow, IDrawnWindow
         StorePart.CandidateDown => List.First < List.Last,
         _ => true,
     };
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

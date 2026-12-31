@@ -253,6 +253,7 @@ public sealed partial class MergeWindow : MergeWindowState, IDrawnWindow
 
     void SetHover(MergeHit to)
     {
+        to = Lights.Of(to, pressed, default);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -272,6 +273,8 @@ public sealed partial class MergeWindow : MergeWindowState, IDrawnWindow
     {
         if ((PartDirty(a) | PartDirty(b)) is not MergeDirty.None and var what) Mark(what);
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

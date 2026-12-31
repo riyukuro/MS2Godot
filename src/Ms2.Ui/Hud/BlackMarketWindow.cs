@@ -271,6 +271,7 @@ public sealed partial class BlackMarketWindow : BlackMarketWindowState, IDrawnWi
 
     void SetHover(MarketHit to)
     {
+        to = Lights.Of(to, pressed, MarketHit.None);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -287,6 +288,8 @@ public sealed partial class BlackMarketWindow : BlackMarketWindowState, IDrawnWi
     }
 
     double FieldPlace(MarketField f, double x) => x - BoxOf(f).X - FieldX - TextInset;
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

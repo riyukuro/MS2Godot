@@ -108,6 +108,7 @@ public sealed class HighlightBar : IDrawnWindow
 
     void SetHover(int kind)
     {
+        kind = Lights.Of(kind, Pressed, -1);
         if (kind == Hover) return;
         Hover = kind;
         MarkAll();
@@ -120,6 +121,8 @@ public sealed class HighlightBar : IDrawnWindow
         Pressed = -1;
         MarkAll();
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y) => SetHover(KindAt(x, y));
     public void MouseGone() { SetHover(-1); EndPress(); }

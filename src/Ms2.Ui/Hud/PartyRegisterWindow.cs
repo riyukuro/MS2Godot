@@ -201,6 +201,7 @@ public sealed partial class PartyRegisterWindow : PartyRegisterState, IDrawnWind
 
     void SetHover(RegisterHit to)
     {
+        to = Lights.Of(to, pressed, default);
         if (to == hover) return;
         Mark(PartDirty(hover) | PartDirty(to));
         hover = to;
@@ -219,6 +220,8 @@ public sealed partial class PartyRegisterWindow : PartyRegisterState, IDrawnWind
     public string PressSound(double x, double y) => HitTest(x, y) is var h && Enabled(h) ? PartSounds[(int)h.Part] : null;
 
     public bool Enabled(RegisterHit h) => !Listed || h.Part is not (RegisterSpot.Title or RegisterSpot.Counts or RegisterSpot.CountRow or RegisterSpot.Check);
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {

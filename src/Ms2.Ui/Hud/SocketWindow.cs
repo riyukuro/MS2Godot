@@ -277,6 +277,7 @@ public sealed partial class SocketWindow : SocketWindowState, IDrawnWindow
 
     void SetHover(SocketHit to)
     {
+        to = Lights.Of(to, pressed, default);
         if (to == hover) return;
         var from = hover;
         hover = to;
@@ -296,6 +297,8 @@ public sealed partial class SocketWindow : SocketWindowState, IDrawnWindow
     {
         if ((PartDirty(a.Part) | PartDirty(b.Part)) is not SocketDirty.None and var what) Mark(what);
     }
+
+    public LitParts Lights { get; set; }
 
     public void MouseMove(double x, double y)
     {
