@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Ms2.Net.Packets;
 using Ms2.Ui.ServerWindows;
 using NUnit.Framework;
 
@@ -14,8 +15,8 @@ public class ServerWindowReaderTests
         public string Item(int id) => id == 1 ? null : "item " + id;
         public string Npc(int id) => "npc " + id;
         public string Map(int id) => "map " + id;
-        public string Number(long value) => value.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
         public string Player(string name) => "player " + name;
+        public string Number(long value) => value.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
         public string Pack(string key) => key == "here" ? "own" : null;
     }
 
@@ -63,8 +64,8 @@ public class ServerWindowReaderTests
             Assert.That(Shown("""{"key":"s_gone"}"""), Is.EqualTo("s_gone"));
             Assert.That(Shown("""{"item":1}"""), Is.EqualTo("1"));
             Assert.That(Shown("""{"npc":3}"""), Is.EqualTo("npc 3"));
-            Assert.That(Shown("""{"map":4}"""), Is.EqualTo("map 4"));
             Assert.That(Shown("""{"player":"Anna"}"""), Is.EqualTo("player Anna"));
+            Assert.That(Shown("""{"map":4}"""), Is.EqualTo("map 4"));
             Assert.That(Shown("""{"pack":"here","plain":"p"}"""), Is.EqualTo("own"));
             Assert.That(Shown("""{"pack":"there","plain":"p"}"""), Is.EqualTo("p"));
             Assert.That(new ServerText.Plain("a\nb").Line(new Names()), Is.EqualTo("a b"));
@@ -72,6 +73,76 @@ public class ServerWindowReaderTests
         Assert.That(WindowLimits.Cut("abcdef", 4), Is.EqualTo("abc…"));
         Assert.That(WindowLimits.Cut("😀😀😀😀", 4), Is.EqualTo("😀😀😀😀"), "a pair is one character");
         Assert.That(WindowLimits.Cut("😀😀😀😀😀", 4), Is.EqualTo("😀😀😀…"));
+    }
+
+    /// <summary>A window with everything the page has, written from the page alone, and a change of it: both are taken as they are.</summary>
+    const string Harvest = """
+        {
+          "title": "Harvest exchange",
+          "needs": ["table", "choice"],
+          "tab": "give",
+          "parts": [
+            { "part": "countdown", "id": "end", "text": "Closes in", "seconds": 86400, "over": "The exchange is closed." },
+            { "part": "bar", "id": "server.total", "text": "All players together", "value": 41250, "of": 100000 }
+          ],
+          "tabs": [
+            { "id": "give", "title": "Hand in", "parts": [
+              { "part": "text", "style": "heading", "text": "Hand in crops" },
+              { "part": "text", "id": "have", "text": { "key": "s_harvest_have", "args": [ { "item": 20000027 }, { "number": 1200 } ] } },
+              { "part": "choice", "id": "crop", "text": "Crop", "value": "wheat", "options": [
+                { "id": "wheat", "text": "Wheat" }, { "id": "corn", "text": "Corn" }, { "id": "item", "text": { "item": 20000028 } } ] },
+              { "part": "number", "id": "amount", "text": "Bundles", "min": 0, "max": 500, "value": 10, "step": 10 },
+              { "part": "buttons", "id": "do", "buttons": [
+                { "id": "give", "text": "Hand in", "cost": { "mesos": 100, "times": "amount" }, "ask": "Handed in crops do not come back." },
+                { "id": "all", "text": "Hand in all", "on": false, "why": "Your bag holds no crops." } ] }
+            ] },
+            { "id": "rank", "title": { "pack": "harvest.rank", "plain": "Best farmers" }, "parts": [
+              { "part": "table", "id": "top", "empty": "Nobody yet.", "columns": [
+                { "title": "Place", "side": "right" }, { "title": "Name", "wide": 3 }, { "title": "Home", "wide": 2 }, { "title": "Bundles", "side": "right" } ],
+                "rows": [
+                  { "id": "p1", "cells": [ { "number": 1 }, "Anna", { "map": 2000023 }, { "number": 8100 } ] },
+                  { "id": "p2", "cells": [ { "number": 2 }, "Ben", "", { "number": 700 } ], "mark": true } ] },
+              { "part": "text", "style": "small", "text": "The list is made anew every hour.\nTies: the earlier one stands first." }
+            ] },
+            { "id": "prize", "title": "Prizes", "parts": [
+              { "part": "picture", "picture": { "pack": "harvest/cart.png" }, "text": "First prize" },
+              { "part": "items", "items": [ { "item": 20000027, "rank": 3, "count": 50 }, { "item": 20000028 } ] },
+              { "part": "list", "id": "steps", "rows": [
+                { "id": "s1", "picture": { "sign": "lock" }, "title": "50 bundles", "text": "Everybody who hands in 50", "value": 10, "of": 50, "seconds": 3600, "items": [ { "item": 20000027 } ],
+                  "button": { "id": "take", "text": "Take", "on": false, "why": "40 bundles are missing" } },
+                { "id": "s2", "title": "Just being here", "button": { "id": "take", "text": "Take" }, "mark": true } ] }
+            ] }
+          ],
+          "foot": [ { "id": "help", "text": "How it works" } ]
+        }
+        """;
+    const string HarvestChange = """
+        { "remove": ["steps/s2"], "set": [ { "id": "steps/s1", "value": 50, "seconds": null, "mark": true, "button": { "id": "take", "text": "Take" } }, { "id": "server.total", "value": 41260 }, { "id": "end", "seconds": 86000 }, { "id": "top/p2", "cells": [ { "number": 2 }, "Ben", "", { "number": 710 } ] }, { "id": "foot", "buttons": [] }, { "id": "window", "title": "Harvest exchange, day 2" }, { "id": "amount", "max": 50, "value": 20 }, { "id": "rank", "title": "Farmers" } ],
+          "add": [ { "to": "steps", "at": 1, "row": { "id": "s2", "title": "Again tomorrow" } }, { "to": "top", "row": { "id": "p3", "cells": [ "3", "Cleo", "", "5" ] } } ] }
+        """;
+
+    [Test]
+    public void AWindowWrittenFromThePageAloneIsTaken()
+    {
+        var sent = new List<object>();
+        var state = new ServerWindowState(sent.Add, () => "en", () => 100) { Covered = () => false, Engaged = () => false };
+        ServerWindowFixture.Connect(state);
+        state.Take(new ServerWindowMessage.Offer(1, Encoding.UTF8.GetBytes("""{"entries":[{"id":"harvest","title":"Harvest"}]}""")));
+        state.Ask("harvest");
+        sent.Clear();
+        state.Take(new ServerWindowMessage.Open(7, 1, ServerWindowCause.Act, 1, Encoding.UTF8.GetBytes(Harvest)));
+        Assert.That(state.Shown, Is.Not.Null, state.TakeTrouble());
+        var w = state.Shown.Now;
+        Assert.That((w.Unknown, w.Lacks, w.Tabs.Count), Is.EqualTo((false, (string) null, 3)));
+        Assert.That(w.Button("do", "", "give").Cost, Is.EqualTo(new ServerCost(ServerCostKind.Mesos, 0, 100, "amount")));
+        state.Take(new ServerWindowMessage.Change(7, 2, Encoding.UTF8.GetBytes(HarvestChange)));
+        Assert.That(state.TakeTrouble(), Is.Null);
+        w = state.Shown.Now;
+        Assert.That(w.Title.Line(new Names(), 40), Is.EqualTo("Harvest exchange, day 2"));
+        Assert.That(w.Button("steps", "s1", "take").On, Is.True);
+        Assert.That(w.All.OfType<ServerPart.List>().Single(l => l.Id == "steps").Rows.Select(r => r.Id), Is.EqualTo(new[] { "s1", "s2" }));
+        Assert.That(w.Foot, Is.Empty);
+        Assert.That(sent, Is.Empty, "neither Closed nor Again");
     }
 
     static string Parts(string parts) => $$"""{"title":"t","parts":[{{parts}}]}""";
@@ -101,6 +172,9 @@ public class ServerWindowReaderTests
         yield return Case("a tab character", """{"title":"a\tb"}""");
         yield return Case("a turn of the writing", """{"title":"a\u202eb"}""");
         yield return Case("half a pair", """{"title":"a\ud800"}""");
+        yield return Case("a player without a name", """{"title":{"player":"\u200b"}}""");
+        yield return Case("a player's name of two lines", """{"title":{"player":"a\nb"}}""");
+        yield return Case("a player's name over the limit", $$$"""{"title":{"player":"{{{new string('a', WindowLimits.ShortText + 1)}}}"}}""");
         yield return Case("a tower of marks", """{"title":"a\u0301\u0301\u0301\u0301\u0301"}""");
         yield return Case("a part without a kind", Parts("""{"text":"a"}"""));
         yield return Case("a text of 501", Parts($$"""{"part":"text","text":"{{new string('a', 501)}}"}"""));
@@ -172,9 +246,6 @@ public class ServerWindowReaderTests
 
     [Test]
     public void AnOfferHoldsEightEntries()
-        yield return Case("a player without a name", """{"title":{"player":"\u200b"}}""");
-        yield return Case("a player's name of two lines", """{"title":{"player":"a\nb"}}""");
-        yield return Case("a player's name over the limit", $$$"""{"title":{"player":"{{{new string('a', WindowLimits.ShortText + 1)}}}"}}""");
     {
         static byte[] Offer(int n) => Encoding.UTF8.GetBytes("""{"entries":[""" + Many(n, i => $$"""{"id":"e{{i}}","title":"E{{i}}"}""") + "]}");
         Assert.That(WindowReader.Offer(Offer(8)).Select(e => e.Id), Is.EqualTo(Enumerable.Range(0, 8).Select(i => "e" + i)));

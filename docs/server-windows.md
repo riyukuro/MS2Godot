@@ -35,7 +35,7 @@ Another kill sends only `{ "set": [ { "id": "kills", "value": 4 } ] }`.
 
 ## The parts
 
-A window is one JSON object (UTF-8):
+A window is one JSON object (UTF-8, without a byte order mark). Whole numbers are written without a point or an exponent: `5`, not `5.0`.
 
 | Field | Meaning |
 |---|---|
@@ -44,7 +44,7 @@ A window is one JSON object (UTF-8):
 | `tabs` | Up to 6 of `{ "id", "title", "parts" }`. The client changes tabs by itself and sends nothing. |
 | `tab` | The id of the tab shown first; without it the first one. |
 | `foot` | Up to 3 buttons that stay at the bottom while the rest scrolls. |
-| `needs` | Names of parts without which the window makes no sense (see [versions](#versions-and-other-servers)). |
+| `needs` | Names of parts without which the window makes no sense (see [versions](#versions-and-other-servers)), up to 40. |
 
 Every part has `part`, its kind, and may have an `id`. A part that is changed later, or that holds something to press or to enter, needs one.
 
@@ -52,14 +52,14 @@ Every part has `part`, its kind, and may have an `id`. A part that is changed la
 |---|---|
 | `text` | `text`; `style`: `normal` (default), `heading` or `small`; another name is drawn as `normal` |
 | `picture` | `picture`; `text` under it, optional |
-| `items` | `items`: up to 8 item cells `{ "item": id, "rank": 1, "count": 1 }`. Each has the game's own item tooltip. |
-| `bar` | `value`, `of`; `text` before it, optional. The numbers stand on the bar. |
+| `items` | `items`: up to 8 item cells `{ "item": id, "rank": 1, "count": 1 }`. Each has the game's own item tooltip. `rank` is 1 to 6, `count` from 1. |
+| `bar` | `value`, `of` (from 1); `text` before it, optional. The numbers stand on the bar. |
 | `countdown` | `seconds` left when it is sent; `text` before it and `over`, the text at zero, both optional. The client counts by itself. |
 | `buttons` | `buttons`: up to 3 side by side |
 | `list` | `rows`; `empty`, the text shown when there are none |
 | `table` | `columns`: up to 5 of `{ "title", "side": "left" or "right", "wide": 1 to 4 }`; `rows`; `empty` |
 | `choice` | `options`: 2 to 20 of `{ "id", "text" }`; `value`, the id chosen first; `text` before it |
-| `number` | `min`, `max`, `value`, `step` (1 without it); `text` before it. Whole numbers from 0 to 2147483647. |
+| `number` | `min`, `max`, `value`, `step` (1 without it); `text` before it. Whole numbers from 0 to 2147483647; `value` is `min` plus a whole number of steps. |
 
 A **row of a list** has an `id` and any of `picture`, `title`, `text`, `items`, `value` with `of` (a bar), `seconds` (a countdown), `button`
 and `mark` (true: drawn as the player's own or the chosen one). A **row of a table** has an `id`, `cells` (one text per column) and `mark`.
@@ -90,8 +90,10 @@ A text is a string, or one of these objects, which the client puts in the player
 | `{ "pack": key, "plain": "..." }` | A text of the server's data pack, `plain` where the client does not have it |
 
 A string is shown as it is: no markup, no links, no colours. A line break is `\n`; a place of one line (a title, a tab, a column, a table
-cell, a button) shows it as a space. An address in a text is only text: nothing opens it.
-The client names its language when it says hello, so a server can send its own texts translated.
+cell, a button) shows it as a space. An item, npc or map this client does not know shows its id, a key its name. An address in a text is
+only text: nothing opens it.
+The client names its language when it says hello, so a server can send its own texts translated. It says so once for
+a connection: after a player has changed the language, the server's own texts follow at the next login.
 
 A picture is `{ "item": id }`, `{ "npc": id }` (its portrait), `{ "sign": name }` or `{ "pack": name }`. The signs are `quest`, `done`,
 `gift`, `mesos`, `merets`, `star`, `lock` and `clock`. A picture that does not exist leaves its place empty, and the texts beside it are
@@ -143,8 +145,8 @@ Client to server:
 
 | Kind | Fields | Meaning |
 |---|---|---|
-| 0 Hello | u8 format, str language, u8 n, n times str part name | The answer to the first Offer of a connection: the kinds of part it draws. No window is sent before it. It comes at once, while the client still loads its field: a server that takes no requests before the player is in the field must take this one all the same, for it is not sent again. |
-| 1 Ask | u32 act, str entry | The player chose a menu entry. |
+| 0 Hello | u8 format, str language, u8 n, n times str part name | The answer to the first Offer of a connection: the kinds of part it draws. No window is sent before it. It comes at once, while the client still loads its field: a server that takes no requests before the player is in the field must take this one all the same, for it is not sent again. The language is `kr`, `en`, `jp`, `cn`, `fr`, `de`, `pt` or `es`. |
+| 1 Ask | u32 act, str entry | The player chose a menu entry. The answer is an Open with cause 1 and this `act`. A server that has nothing to show sends nothing; the entry can be chosen again after 5 seconds. |
 | 2 Press | u32 act, u32 window, u32 revision, str part, str row, str button, u8 n, n times (str part, i32 value) | A button. The part is `foot` for a foot button; the row is empty outside a list. Then the value of every `number` and `choice` of the window, a choice as the place of its option from 0. |
 | 3 Closed | u32 window | The player closed it, or the client did not take it. |
 | 4 Again | u32 window | A change did not fit. The server sends Open with the same number and the current revision. |
@@ -156,6 +158,7 @@ Client to server:
 ```
 
 done in this order. `list/row` names a row; `window` (its `title`) and `foot` (its `buttons`) are names of their own, so no part may use them.
+`to` names a list or a table, and without `at` a row goes to its end. A change adds rows only, never parts.
 `set` replaces exactly the fields it names, and `null` takes one away. `part` and `id` cannot be changed. A place in the list, a chosen tab, a
 number the player entered and an open question all stay through a change, unless their own part or button is gone, or the change names the
 `value` of that number or choice itself. Of a tab, a change can set the `title` or remove it; other parts for a tab come with a new Open
@@ -212,7 +215,7 @@ the window that went, so a server has at most two open: the one shown and the on
 | Body, unpacked | 65536 bytes, 16 levels deep |
 | Parts | 40 in `parts` and in each tab |
 | Rows | 200 in the window |
-| Texts | 40 characters for a title, tab, column or button, 500 for any other; a character outside the basic plane counts as one. A text from the game or a pack is cut there. The title of a window, a tab or a menu entry and the text of a button or an option need something to see: not only spaces or characters without a picture. |
+| Texts | 40 characters for a title, tab, column or button, 500 for any other, the title of a row too; a character outside the basic plane counts as one. A text from the game or a pack is cut there. The title of a window, a tab or a menu entry and the text of a button or an option need something to see: not only spaces or characters without a picture. |
 | Names | 64 characters for a `key` with up to 8 `args`, 200 of `a-z`, `0-9`, `_`, `-`, `.` and `/` for a pack's picture |
 | Numbers and choices | 20 in the window |
 | Values | 0 to 9007199254740991, a cost from 1 |
@@ -228,7 +231,7 @@ server sends here ends the connection or stops the client.
   does each yes/no question of such a window and each notice. The server's title has its own place and is cut there.
 - There is no part to enter text in, hidden or not. A window with a `number` part always shows the client's line "Never enter a password or PIN here."
 - There are no links, and no server window opens a web address.
-- It never covers a login, purchase or trade window, and none of those can be opened by a press in it.
+- It does not open over a login, purchase or trade window, and none of those can be opened by a press in it.
 - Control characters, characters that turn the direction of writing and more than 4 combining marks in a row make a text invalid.
 
 A server owns its players' items and mesos anyway; `cost` is what an honest server says about a button. It does not limit what a server can do.
