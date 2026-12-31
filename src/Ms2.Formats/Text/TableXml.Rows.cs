@@ -75,7 +75,7 @@ public sealed partial class TableXml
         internal RowReader(Stream file, int window = Window)
         {
             this.file = file;
-            x = new() { text = ArrayPool<byte>.Shared.Rent(window), rented = true };
+            x = new() { text = ArrayPool<byte>.Shared.Rent(window), rented = true, watch = Cache.LoadTrace.In("table") };
         }
 
         /// <summary>The row at hand.</summary>

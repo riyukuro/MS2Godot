@@ -3,6 +3,7 @@ using Godot;
 using Ms2.Formats.Model;
 using Ms2.Formats.Nif;
 using Ms2.Formats.Pack;
+using LoadTrace = Ms2.Formats.Cache.LoadTrace;
 
 namespace Ms2Godot;
 
@@ -3321,7 +3322,8 @@ public sealed partial class ModelBuilder
         try
         {
             var img = pixels.Make(entry);
-            if (img != null && texture) uploaded.AddOrUpdate(img, ImageTexture.CreateFromImage(img));
+            if (img != null && texture)
+                using (LoadTrace.In("upload")) uploaded.AddOrUpdate(img, ImageTexture.CreateFromImage(img));
             return img;
         }
         finally { EngineCalls.Leave(); }
@@ -3334,6 +3336,7 @@ public sealed partial class ModelBuilder
     static ImageTexture TextureOf(Image img)
     {
         using (img)
+        using (LoadTrace.In("upload"))
             return uploaded.TryGetValue(img, out var made) && uploaded.Remove(img) ? made : ImageTexture.CreateFromImage(img);
     }
 

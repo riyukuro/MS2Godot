@@ -11,6 +11,7 @@ using Maple2.File.IO.Crypto;
 using Maple2.File.IO.Crypto.Common;
 using Maple2.File.IO.Crypto.Keys;
 using Maple2.File.IO.Crypto.Stream;
+using LoadTrace = Ms2.Formats.Cache.LoadTrace;
 
 namespace Ms2.Formats.Pack;
 
@@ -358,6 +359,10 @@ public sealed class PackSet : IDisposable
         public void Dispose() => watch?.End();
     }
 
+    /// <summary>The trace's row of a whole entry.</summary>
+    static LoadTrace.Span Entry(string archive, string entry, in PackIndex.Head e) =>
+        LoadTrace.On ? LoadTrace.In("entry", archive + "|" + entry, e.EncodedFileSize) with { Out = (long)e.FileSize } : default;
+
     /// <summary>More than a deflated byte can inflate to (a match of 258 bytes takes two bits or more: under 1032).</summary>
     internal const ulong MaxInflate = 1032;
 
@@ -365,6 +370,7 @@ public sealed class PackSet : IDisposable
     {
         using var watched = new Watched(archive, entry);
         var e = Find(archive, entry, out var a);
+        using var whole = Entry(archive, entry, e);
         if (((uint)e.BufferFlag & XorFlag) == XorFlag) return ReadXor(a, e);
         return ReadPlain(a, e);
     }
@@ -377,6 +383,7 @@ public sealed class PackSet : IDisposable
     {
         using var watched = new Watched(archive, entry);
         var e = Find(archive, entry, out var a);
+        using var whole = Entry(archive, entry, e);
         rented = false;
         if (((uint)e.BufferFlag & XorFlag) != XorFlag && e.FileSize > 0 && e.FileSize <= MaxRented && RentPlain(a, e) is { } got)
         {
@@ -398,6 +405,7 @@ public sealed class PackSet : IDisposable
     {
         using var watched = new Watched(archive, entry);
         var e = Find(archive, entry, out var a);
+        using var whole = Entry(archive, entry, e);
         if (((uint)e.BufferFlag & XorFlag) != XorFlag && ((uint)e.BufferFlag & ZlibFlag) == ZlibFlag && e.FileSize is > 0 and <= int.MaxValue)
         {
             int size = (int)e.FileSize;
@@ -408,6 +416,7 @@ public sealed class PackSet : IDisposable
                 plain = Decrypted(a, e, out int length, out pooled);
                 if (plain != null)
                 {
+                    using var step = LoadTrace.In("inflate", null, length) with { Out = size };
                     if (buffer == null || buffer.Length < size) buffer = GC.AllocateUninitializedArray<byte>(size);
                     using var z = new ZLibStream(new MemoryStream(plain, 0, length, false), CompressionMode.Decompress);
                     z.ReadExactly(buffer.AsSpan(0, size));
@@ -445,6 +454,7 @@ public sealed class PackSet : IDisposable
                 var r = plain; plain = null;
                 return r;
             }
+            using var step = LoadTrace.In("inflate", null, length) with { Out = size };
             output = Buffers.Rent(size);
             using (var z = new ZLibStream(new MemoryStream(plain, 0, length, false), CompressionMode.Decompress))
             {
@@ -471,6 +481,7 @@ public sealed class PackSet : IDisposable
     {
         using var watched = new Watched(archive, entry);
         var e = Find(archive, entry, out var a);
+        using var whole = Entry(archive, entry, e);
         if (((uint)e.BufferFlag & XorFlag) == XorFlag && ((uint)e.BufferFlag & ZlibFlag) != ZlibFlag)
             return new XorStream(HandleOf(a, e), e.Version, (long)e.Offset, (long)e.EncodedFileSize);
         if (((uint)e.BufferFlag & XorFlag) != XorFlag && ((uint)e.BufferFlag & ZlibFlag) == ZlibFlag && Decrypted(a, e, out int length, out bool pooled) is { } plain)
@@ -533,7 +544,8 @@ public sealed class PackSet : IDisposable
         public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
         public override int Read(Span<byte> buffer)
         {
-            int n = z.Read(buffer);
+            int n;
+            using (LoadTrace.In("inflate stream")) n = z.Read(buffer);
             read += n;
             if (read > size || (n == 0 && buffer.Length > 0 && read != size)) throw new InvalidDataException($"inflated {read} bytes of an entry of {size}");
             return n;
@@ -607,7 +619,10 @@ public sealed class PackSet : IDisposable
             CipherKeys.GetKeyAndIV(version, (uint)packed, out var key, out var iv);
             if (key == null || iv == null || iv.Length != 16 || (key.Length != 16 && key.Length != 24 && key.Length != 32)) return Miss();
             decoded = true;
-            if (Base64.DecodeFromUtf8InPlace(src, out int written) != System.Buffers.OperationStatus.Done) return Miss();
+            int written;
+            using (LoadTrace.In("base64", null, src.Length))
+                if (Base64.DecodeFromUtf8InPlace(src, out written) != System.Buffers.OperationStatus.Done) return Miss();
+            using var step = LoadTrace.In("aes", null, written);
             using var aes = Aes.Create();
             aes.Key = key;
             int piece = Math.Min(KeystreamPiece, (written + 15) / 16 * 16);
@@ -657,6 +672,7 @@ public sealed class PackSet : IDisposable
                 {
                     if (((uint)h.BufferFlag & ZlibFlag) != ZlibFlag)
                         return length != (int)h.FileSize ? Fallback(a, e) : !pooled && length == plain.Length ? plain : plain.AsSpan(0, length).ToArray();
+                    using var step = LoadTrace.In("inflate", null, length) with { Out = (long)h.FileSize };
                     var output = new byte[(int)h.FileSize];
                     using var z = new ZLibStream(new MemoryStream(plain, 0, length, false), CompressionMode.Decompress);
                     z.ReadExactly(output);
@@ -723,6 +739,7 @@ public sealed class PackSet : IDisposable
     bool ReadEncoded(Archive a, in PackIndex.Head h, Span<byte> buf)
     {
         Interlocked.Increment(ref EncodedReads);
+        using var step = LoadTrace.In("read", LoadTrace.On ? $"{a.Path}@{h.Offset}" : null, buf.Length);
         return RandomAccess.Read(HandleOf(a, h), buf, (long)h.Offset) == buf.Length;
     }
 

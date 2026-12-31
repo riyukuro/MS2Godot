@@ -5,6 +5,7 @@ using Godot;
 using Ms2.Formats.Cache;
 using Ms2.Formats.Pack;
 using Ms2.Formats.Pixels;
+using LoadTrace = Ms2.Formats.Cache.LoadTrace;
 
 namespace Ms2Godot;
 
@@ -110,6 +111,7 @@ public static class DeviceTextures
         origin = default;
         if (!convert.IsValueCreated || !convert.Value) return null;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        using var step = LoadTrace.In("kept texture", LoadTrace.On ? archive + "|" + entry : null);
         if (packs.StampOf(archive, entry) is not { } stamp) return null;
         origin = new Origin(stamp, halved);
         if (links.Value.Find(stamp, halved) is not { } link || store.Value.Rent(link.Key) is not { } kept) return null;
@@ -150,7 +152,9 @@ public static class DeviceTextures
             default: return;
         }
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        var key = TextureStore.KeyOf(file);
+        string key;
+        using (LoadTrace.In("texture key", null, file.Length)) key = TextureStore.KeyOf(file);
+        using var step = LoadTrace.In("device texture", null, file.Length);
         if (store.Value.Rent(key) is { } kept)
             using (kept)
                 if (kept.Width == w && kept.Height == h && kept.Mipmaps == image.HasMipmaps() && kept.Layout == layout)
@@ -161,7 +165,8 @@ public static class DeviceTextures
                     if (origin.Known && links.Value.Add(origin.Stamp, origin.Halved, TextureLinks.Link.Of(key, dropped))) Task.Run(WriteLinks);
                     return;
                 }
-        var bytes = Etc2FromBc.Convert(image.GetData(), from);
+        byte[] bytes;
+        using (LoadTrace.In("convert", null, file.Length)) bytes = Etc2FromBc.Convert(image.GetData(), from);
         Interlocked.Increment(ref Converted);
         var made = new TextureStore.Texture(w, h, image.HasMipmaps(), layout, bytes);
         Set(image, w, h, made.Mipmaps, layout, bytes);

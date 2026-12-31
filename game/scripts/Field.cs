@@ -5,6 +5,7 @@ using Ms2.Formats.Model;
 using Ms2.Formats.Nif;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
+using LoadTrace = Ms2.Formats.Cache.LoadTrace;
 
 namespace Ms2Godot;
 
@@ -311,6 +312,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             _ = UiCode.RootPath;
             var loadTask = System.Threading.Tasks.Task.Run(() =>
             {
+                using var step = LoadTrace.In("read map");
                 var f = new FlatLibrary(packs);
                 var m = FieldMap.Load(packs, f, fieldName);
                 return (AssetIndex.For(packs), f, m);   // last: a session's first field reads the catalog beside this (the prefetch above)
@@ -994,6 +996,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     async System.Threading.Tasks.Task NextFrame()
     {
         HideLayers();
+        using var step = LoadTrace.In("frame");
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         // the awaiter belongs to the tree, not to the field: a field freed meanwhile (its scene changed) stops its load here
         if (!IsInstanceValid(this) || !IsInsideTree()) throw new OperationCanceledException();

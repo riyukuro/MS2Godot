@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using Godot;
 using Godot.NativeInterop;
+using LoadTrace = Ms2.Formats.Cache.LoadTrace;
 
 namespace Ms2Godot;
 
@@ -41,7 +42,8 @@ public static class PackedBytes
             if (Ms2.Formats.Pixels.DdsMipChain.IsShort(bytes)) full = Ms2.Formats.Pixels.DdsMipChain.Complete(bytes);
         }
         using var v = Of(full ?? (ReadOnlySpan<byte>)bytes);
-        var err = (Error)image.Call(png ? Image.MethodName.LoadPngFromBuffer : Image.MethodName.LoadDdsFromBuffer, v).AsInt32();
+        Error err;
+        using (LoadTrace.In("engine image", null, bytes.Length)) err = (Error)image.Call(png ? Image.MethodName.LoadPngFromBuffer : Image.MethodName.LoadDdsFromBuffer, v).AsInt32();
         if (err == Error.Ok && image.IsEmpty()) return Error.FileCorrupt;
         if (err == Error.Ok && !png) DeviceTextures.Fit(image, bytes, origin, dropped);
         return err;

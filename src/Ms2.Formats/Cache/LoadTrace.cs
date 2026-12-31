@@ -1,0 +1,105 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+
+namespace Ms2.Formats.Cache;
+
+/// <summary>
+/// Diagnostic, off unless <see cref="Start"/> was called (MS2_LOADTRACE=&lt;tsv path&gt;): what a load does with the game's files, a row
+/// for each step on the thread that does it:
+/// <code>start us  wall us  thread CPU us  thread  main 0/1  step  bytes in  bytes out  allocated bytes  name</code>
+/// Steps inside others are rows of their own: what a step took alone is its time without the rows inside it on the same thread.
+/// Off, a step costs the test of a static field.
+/// </summary>
+public static class LoadTrace
+{
+    static List<Row> rows;
+    static StreamWriter file;
+    static int main;
+    static Timer timer;
+    static readonly object gate = new();
+
+    struct Row { public long At, Wall, Cpu, In, Out, Alloc; public int Thread; public string Step, Name; }
+
+    public static bool On => rows != null;
+
+    /// <summary>Begins to write into <paramref name="path"/>; the caller's thread counts as the main one.</summary>
+    public static void Start(string path)
+    {
+        file = new StreamWriter(path, false, new UTF8Encoding(false), 1 << 16);
+        main = Environment.CurrentManagedThreadId;
+        rows = new List<Row>(1 << 16);
+        timer = new Timer(static _ => Flush(), null, 1000, 1000);
+    }
+
+    /// <summary>A moment of the load, with no length.</summary>
+    public static void Mark(string name)
+    {
+        if (rows == null) return;
+        Add(new Row { At = Stopwatch.GetTimestamp(), Step = "mark", Name = name, Thread = Environment.CurrentManagedThreadId });
+    }
+
+    public static Span In(string step, string name = null, long bytesIn = 0) => rows == null ? default : new Span(step, name, bytesIn);
+
+    public struct Span : IDisposable
+    {
+        readonly string step, name;
+        readonly long at, cpu, alloc, bytesIn;
+        /// <summary>The bytes the step gave.</summary>
+        public long Out;
+
+        internal Span(string step, string name, long bytesIn)
+        {
+            (this.step, this.name, this.bytesIn) = (step, name, bytesIn);
+            Out = 0;
+            alloc = GC.GetAllocatedBytesForCurrentThread();
+            cpu = ThreadCpu();
+            at = Stopwatch.GetTimestamp();
+        }
+
+        public void Dispose()
+        {
+            if (step == null) return;
+            long end = Stopwatch.GetTimestamp();
+            Add(new Row
+            {
+                At = at, Wall = end - at, Cpu = ThreadCpu() - cpu, In = bytesIn, Out = Out, Alloc = GC.GetAllocatedBytesForCurrentThread() - alloc,
+                Thread = Environment.CurrentManagedThreadId, Step = step, Name = name,
+            });
+        }
+    }
+
+    static void Add(in Row r) { lock (gate) rows.Add(r); }
+
+    static void Flush()
+    {
+        Row[] take;
+        lock (gate) { take = rows.ToArray(); rows.Clear(); }
+        lock (file)
+        {
+            double us = 1e6 / Stopwatch.Frequency;
+            foreach (var r in take)
+                file.Write(string.Create(CultureInfo.InvariantCulture,
+                    $"{r.At * us:F0}\t{r.Wall * us:F0}\t{r.Cpu / 1000}\t{r.Thread}\t{(r.Thread == main ? 1 : 0)}\t{r.Step}\t{r.In}\t{r.Out}\t{r.Alloc}\t{r.Name}\n"));
+            file.Flush();
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct TimeSpec { public nint Seconds, Nanoseconds; }
+
+    [DllImport("libc", EntryPoint = "clock_gettime")]
+    static extern int ClockGetTime(int clock, out TimeSpec time);
+
+    /// <summary>What this thread ran on a processor so far, in nanoseconds (0 where the system does not say).</summary>
+    static long ThreadCpu()
+    {
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsAndroid()) return 0;
+        return ClockGetTime(3, out var t) == 0 ? t.Seconds * 1000000000L + t.Nanoseconds : 0;   // CLOCK_THREAD_CPUTIME_ID
+    }
+}
