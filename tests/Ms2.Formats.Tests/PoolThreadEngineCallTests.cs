@@ -32,7 +32,7 @@ public class PoolThreadEngineCallTests
             "sink.Closed is unset (closed on uncarried _ExitTree, DropCarriedMusic, and MusicCarrier._ExitTree); the segment goes to the main thread"),
         new("audio/FieldAudio.cs", "if (!System.Threading.Volatile.Read(ref poolClosed)) result = work();", null,
             "OnPool, PredecodeHitSounds' attack materials read ahead (SkillDamageTable.AttackMaterials, Ms2.Ui, its load under " +
-            "the table's lock), and OpenBank's stereo sound measured at its first play (the payload read, MpegStream and its decode, " +
+            "the table's lock), and TakeChannels' stereo sound measured at its first 3D play (the payload read, MpegStream and its decode, " +
             "Ms2.Audio, the result published on the bank's sound), no engine; skipped once _ExitTree sets poolClosed; the warning goes through EngineCalls and the " +
             "result goes to the main thread (its queue, drained in _Process)"),
         new("audio/FieldAudio.cs", "MusicLongPause.Measure(ready ?? lib.ResolveSegment(seg))", null,

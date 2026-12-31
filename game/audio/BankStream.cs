@@ -51,7 +51,7 @@ static class BankStream
         return new EventWave
         {
             Stream = s, Loops = clip.Loops, Begin = clip.Loops ? fade : 0, End = clip.Loops ? fade + frames : frames, Rate = rate,
-            Stereo = stereo ? StereoChannels.Unmeasured : StereoChannels.Mono,
+            Stereo = stereo ? StereoChannels.Unmeasured : StereoChannels.Mono, NeedsChannels = stereo,
         };
     }
 
@@ -86,6 +86,8 @@ sealed class EventWave
     public int Rate { get; init; }
     /// <summary>The sound's channels for the 3D gain (<see cref="Player3DOutput.Channels(Pcm16)"/>).</summary>
     public StereoChannels Stereo { get; set; }
+    /// <summary>A stereo bank sound whose channels nobody has asked for yet (<see cref="FieldAudio.TakeChannels"/>).</summary>
+    public bool NeedsChannels { get; set; }
 
     /// <summary>A decoded wave (<see cref="FieldAudio.EventStream(Pcm16, SoundClip)"/>), whose loop is its own.</summary>
     public static EventWave Of(AudioStreamWav wav, StereoChannels stereo) => new()

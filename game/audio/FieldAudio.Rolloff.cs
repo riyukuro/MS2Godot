@@ -171,6 +171,12 @@ public partial class FieldAudio
     /// <summary>The volume a voice was last given by its curve (dB; NaN before the first), for the live check.</summary>
     public float RolloffDbOf(int slot) => gains3d.AppliedDb(slot);
 
+    /// <summary>The channels <paramref name="voice"/>'s sound has now, null for a voice that is no longer held (for the checks).</summary>
+    internal StereoChannels? ChannelsOf(int voice) => ui != null && ui.EventLimits.SlotOf(voice) is >= 0 and var slot ? waves3d[slot]?.Stereo : null;
+
+    /// <summary>Whether <paramref name="clip"/>'s sound is kept already, read ahead or played (for the checks).</summary>
+    internal bool SoundOpened(SoundClip clip) => decoded.ContainsKey((clip.Name, clip.Event?.FadeIn ?? 0, clip.Loops));
+
     /// <summary>The gain of the falloff before the curves: Godot's inverse distance (unit size <paramref name="unit"/>, its
     /// 3 dB ceiling) heard from the camera, silent past <paramref name="max"/>.</summary>
     public static float OldFalloff(float d, float unit, float max) =>
