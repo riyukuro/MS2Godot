@@ -2963,7 +2963,11 @@ public sealed partial class ModelBuilder
 
     /// <summary>An effect flipbook's files as one array (null when they cannot be one, remembered as that) and the layer of
     /// each of its sources; a file named twice has one layer.</summary>
-    internal sealed class FlipBook { public Texture2DArray Array; public int[] Layer; }
+    internal sealed class FlipBook : NifCache.IDrawn
+    {
+        public Texture2DArray Array; public int[] Layer;
+        public bool Drawn => Array != null && GodotObject.IsInstanceValid(Array) && Array.GetReferenceCount() > 1;
+    }
 
     /// <summary>The cache's key of a flipbook's array, its files each once and each source's layer; null when a file is
     /// missing. Any thread (<see cref="FindQuiet"/>).</summary>

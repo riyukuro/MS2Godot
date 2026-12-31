@@ -16,7 +16,8 @@ namespace Ms2Godot.Tests;
 /// MS2_DATA, MS2_NIFXML). Every n-th effect file with a flipbook (MS2_FLIP_EVERY, default 4; 1: all) plays forty steps: no mesh in
 /// the standard technique whose frames have one size and format may be given another texture. On a renderer the first effects
 /// (MS2_FLIP_SHOTS, default 40) also play beside a copy that is given each frame's own texture, and the pictures are compared; the
-/// copy with a wrong frame must show a difference, or the comparison sees nothing. Quits with 0.
+/// copy with a wrong frame must show a difference, or the comparison sees nothing. Before that: an array something draws stays
+/// in the cache past its lifetime and over field loads, and goes when nothing draws it. Quits with 0.
 /// </summary>
 public partial class EffectFlipArrayCheck : Node3D
 {
@@ -65,6 +66,20 @@ public partial class EffectFlipArrayCheck : Node3D
             int Env(string n, int d) => int.TryParse(System.Environment.GetEnvironmentVariable(n), out int e) ? e : d;
             int every = Env("MS2_FLIP_EVERY", 4), want = DisplayServer.GetName() == "headless" ? 0 : Env("MS2_FLIP_SHOTS", 40);
             var list = packs.List(Archive).Where(n => n.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).ToList();
+            bool stays = false;
+            for (int k = 0; k < list.Count && !stays; k++)
+            {
+                EffectScene sc;
+                try { sc = EffectScene.Load(NifFile.Load(spec, packs.Read(Archive, list[k]))); }
+                catch (Exception) { continue; }
+                if (sc.Meshes.Find(static m => EffectInstance.FlipForm(m)) is not { } em) continue;
+                var sources = em.Flips.Find(f => EffectInstance.ArrayFlip(em, f)).Sources;
+                if (new ModelBuilder(spec, packs).EffectFlips(sources) == null) continue;
+                stays = true;
+                Stays(new ModelBuilder(spec, packs), sources);
+            }
+            if (!stays) fails.Add("no flipbook with an array to look at");
+            NifCache.Clear();
             for (int k = 0; k < list.Count; k += every)
             {
                 EffectScene scene;
@@ -123,6 +138,34 @@ public partial class EffectFlipArrayCheck : Node3D
         foreach (var f in fails.Take(20)) GD.PrintErr("effect flip array: FAIL " + f);
         GD.Print(fails.Count == 0 ? "effect flip array: PASS" : $"effect flip array: FAIL ({fails.Count})");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+    /// <summary>The array a material draws is the one the next effect gets, however long ago it was asked for.</summary>
+    void Stays(ModelBuilder mb, string[] sources)
+    {
+        var clock = NifCache.Clock;
+        double now = clock();
+        NifCache.Clock = () => now;
+        try
+        {
+            NifCache.Clear();
+            using var m = new ShaderMaterial();
+            void Draw() { using var v = Variant.From(mb.EffectFlips(sources).Array); m.SetShaderParameter("tex_flip", v); }
+            bool Same() { ulong id = Id(m, "tex_flip"); return NifCache.Count.Models == 1 && mb.EffectFlips(sources).Array.GetInstanceId() == id; }
+            Draw();
+            now += NifCache.LifetimeSec * 2;
+            NifCache.Sweep(now);
+            if (!Same()) fails.Add("an array still drawn left the cache after its lifetime: the next effect makes a second one");
+            NifCache.Clear();
+            Draw();
+            for (int i = 0; i < 4; i++) NifCache.FieldLoaded();
+            if (!Same()) fails.Add("an array still drawn left the cache at a field load: the next effect makes a second one");
+            m.SetShaderParameter("tex_flip", default);
+            now += NifCache.LifetimeSec * 2;
+            NifCache.Sweep(now);
+            if (NifCache.Count.Models != 0) fails.Add("an array nothing draws stays in the cache");
+        }
+        finally { NifCache.Clear(); NifCache.Clock = clock; }
     }
 
     /// <summary>The effect at three times beside its copy with the frames' own textures: the largest difference of a pixel's
