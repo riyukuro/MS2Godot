@@ -286,23 +286,31 @@ public class PoolThreadEngineCallTests
             "OffscreenAnimation.Reach over the model's bones and meshes, which nothing changes after the load; Ms2.Formats, no " +
             "engine) and the clips' bytes into the pose module (AnimBake.AddClip: NativePoses.Model, plain memory of the module, no " +
             "scene object, one worker per model); its warnings are kept in the result and pushed by the main thread when it takes the clips (TakeClipRead)"),
-        new("net/EquipApplier.Prep.cs", "Task.Run(() => ReadGear(batch))", null,
+        new("net/EquipApplier.Prep.cs", "Work(p, () => ReadGear(batch))", null,
             "entering players' worn models ahead of the dress, each model once for every prep that lists it: KfmFile, NifFile and " +
             "ModelData from PackSet reads (ModelBuilder.ReadModelOff, Ms2.Formats, no engine; the load warnings are kept in the " +
             "model and pushed by the main thread in its first Take) and ModelBuilder.FindQuiet (PackSet lookups, no warning), the " +
             "worn items' effect files and nifs (EffectTable, EffectNif.ReadOff) and the ridden mount's files (Mount.ReadOff), read " +
             "the same way; the main thread only reads a model after the task ends; the engine meshes (NativeMeshes.Ahead) and shaders " +
             "(ModelBuilder.ReadyShaders, EffectInstance.ReadyShaders) made between EngineCalls.Enter and Leave, which the quit waits for"),
-        new("net/EquipApplier.Prep.cs", "Task.Run(() => MakeMorphs(make))", null,
+        new("net/EquipApplier.Prep.cs", "Work(p, () => MakeMorphs(make))", null,
             "a worn hair's and cap's meshes at the player's own weights: ModelMesh.AtWeight (Ms2.Formats arrays, or " +
             "the engine reader's own memory), then NativeMeshes.Ahead (its ArrayMesh made under EngineCalls.Enter); the count is Interlocked, a " +
             "failure's line goes through EngineCalls, and the main thread takes the finished copy (MorphMesh)"),
+        new("net/EquipApplier.Prep.cs", "TaskCreationOptions.LongRunning", null,
+            "the start of the work the player's own gear change needs, on a thread of its own so that it does not queue behind a " +
+            "crowd's: it runs only what Work is given, and each of those four calls has its own row here"),
+        new("net/EquipApplier.Prep.cs", "Task.Run(work)", null,
+            "the same start in the pool, for everyone else's gear"),
+        new("net/EquipApplier.Prep.cs", "t.RunSynchronously(TaskScheduler.Default)", null,
+            "the own gear change's item table files, the reads of the row below one after the other on its thread; one that throws " +
+            "keeps the exception in its task, which the lookup on the main thread reads again"),
         new("net/EquipApplier.Prep.cs", "Task.Run(read)", null,
             "the item table files of entering players' gear ahead of the models' list, each file once for every prep that needs it: " +
             "PackSet lookups, and the itemdata and itemmodel files parsed into a result of the read's own (ReadItems, ReadItem, " +
             "ReadModels; PackXml, no engine), which the main thread puts into the tables after the task ends; or ItemDataTable.Get, " +
-            "which any thread may ask (each file read once behind its Lazy)"),
-        new("net/EquipApplier.Prep.cs", "Task.Run(() => DecodeGear(decode))", null,
+            "which any thread may ask (each file read once behind its Lazy); or the emotion group of a new face (FaceTexture.ItemGroup)"),
+        new("net/EquipApplier.Prep.cs", "Work(p, () => DecodeGear(decode))", null,
             "entering players' texture pixels ahead of the dress, each texture once for every prep that needs it: ModelBuilder." +
             "DecodeOffThread reads the entry, then builds and loads the Image under EngineCalls.Gate while the quit has not closed " +
             "it, and sets it on the texture under the same gate; a texture every prep let go meanwhile (its players or the layer " +
@@ -553,6 +561,9 @@ public class PoolThreadEngineCallTests
         new("tests/PlayerFilesCheck.cs", "using var client = listener.AcceptTcpClient()", null,
             "the web answer check's own loopback server: it accepts one connection and writes the answer (System.Net.Sockets, no " +
             "engine), and the check waits for it before it goes on"),
+        new("tests/RemoteGearChangeCheck.cs", "free.Wait()", null,
+            "the gear change check: a thousand tasks that only wait, so that the pool is busy on purpose; the check lets them go " +
+            "in its finally before it goes on"),
         new("tests/NativeEventsCheck.cs", "var xml = KfCompanionKeys.Load(packs, archive, KfCompanionKeys.XmlEntry(e))", null,
             "the animation event check scene's reading of the kfm and kf files: KfmFile, KfAnimation and KfCompanionKeys (Ms2.Formats, " +
             "PackSet reads), the key texts as plain objects in a concurrent bag; the clips and the engine's players are made on the main " +
@@ -607,9 +618,10 @@ public class PoolThreadEngineCallTests
             "the collector beside the same check's third part, garbage collections only, no engine; joined before the check goes on"),
     };
 
+    // Work(p, ...) is EquipApplier's own start of a worker: what it is given is reviewed where it is called
     static readonly Regex Entry = new(
         @"Task\.Run\(|Task\.Factory\.StartNew\(|\.ContinueWith\(|new (System\.Threading\.)?Thread\(|ThreadPool\.\w*QueueUserWorkItem\(|" +
-        @"Parallel\.(For|ForEach|Invoke)\w*\(|WorkerThreadPool\.\w+\(|\.ConfigureAwait\(false\)|new (System\.Threading\.)?Timer\(");
+        @"Parallel\.(For|ForEach|Invoke)\w*\(|WorkerThreadPool\.\w+\(|\.ConfigureAwait\(false\)|new (System\.Threading\.)?Timer\(|(?<![\w.])Work\(p, ");
 
     static readonly Regex EngineCall = new(
         @"\b(GD|ProjectSettings|OS|Engine|ResourceLoader|RenderingServer|DisplayServer|AudioServer|PhysicsServer[23]D|Input|Time)\.\w+|" +
@@ -654,6 +666,18 @@ public class PoolThreadEngineCallTests
 
         Assert.That(found, Has.Count.EqualTo(Reviewed.Length), string.Join("\n", problems));
         Assert.That(problems, Is.Empty, string.Join("\n", problems));
+    }
+
+    /// <summary>What asks which thread it is on may run on a worker, after the quit too: it asks EngineCalls.OnMainThread, not the engine.</summary>
+    [Test]
+    public void NoCodeAsksTheEngineWhichThreadItIsOn()
+    {
+        var game = GameDir();
+        var asks = Directory.EnumerateFiles(game, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !Path.GetRelativePath(game, f).StartsWith(".godot", StringComparison.Ordinal))
+            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"\bOS\.Get(ThreadCallerId|MainThreadId)\b"))
+            .Select(f => Path.GetRelativePath(game, f)).ToList();
+        Assert.That(asks, Is.Empty);
     }
 
     /// <summary>The tables that follow the string language are read on a worker (LanguageTable, whose Task.Run stands in src): their

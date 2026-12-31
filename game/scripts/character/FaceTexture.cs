@@ -320,6 +320,18 @@ public sealed class FaceTexture : IFaceTexture
 
     /// <summary>The emotion group of a face item, null when it has none; any thread (the first ask reads the group's file, and for
     /// the first group every common one).</summary>
-    public static EmotionGroup ItemGroup(PackSet packs, int faceItem) =>
-        ItemEmotions.GetValue(packs, p => new EmotionTable(p, EmotionTable.Item)).Group((uint)faceItem);
+    public static EmotionGroup ItemGroup(PackSet packs, int faceItem)
+    {
+        var table = ItemTable(packs);
+        if (!table.Has((uint)faceItem) && EngineCalls.OnMainThread) GroupMainReads++;
+        return table.Group((uint)faceItem);
+    }
+
+    /// <summary>Whether <see cref="ItemGroup"/> of the face item reads no file.</summary>
+    public static bool HasItemGroup(PackSet packs, int faceItem) => ItemTable(packs).Has((uint)faceItem);
+
+    static EmotionTable ItemTable(PackSet packs) => ItemEmotions.GetValue(packs, static p => new EmotionTable(p, EmotionTable.Item));
+
+    /// <summary>Face items' emotion groups read on the main thread (the test's view).</summary>
+    public static int GroupMainReads;
 }

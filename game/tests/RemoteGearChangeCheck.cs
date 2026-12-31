@@ -14,12 +14,13 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Headless check (res://tests/remote_gear_change.tscn) of a gear change in view (RemoteLayer.GearChange, LiveSession.OwnGear):
 /// - a shown player puts on a weapon whose model is not here: its lists change with the packet, it is drawn in the old look until the
-///   workers are done, and the change reads no model and decodes no texture on the main thread (the shape before reads them there);
+///   workers are done, and the change reads no item row, no model and decodes no texture on the main thread (the shape before reads them there);
 /// - it draws what the change without the wait draws; a put-off is there with its packet;
 /// - its moves run meanwhile, a cast and what follows it wait and run after the change;
 /// - a second change before the first is drawn ends in the second's look, and change upon change holds no body longer than one may;
 ///   a player who leaves first is gone;
-/// - the own body follows the same way, its portrait's event with it, and wears a change still being read when it casts.
+/// - the own body follows the same way, its portrait's event with it, and wears a change still being read when it casts;
+/// - the own change does not queue behind other work in the thread pool.
 /// MS2_GEAR_CHANGE_NOW=1 runs it without the wait (the shape before): it fails. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class RemoteGearChangeCheck : Node3D
@@ -87,6 +88,17 @@ public partial class RemoteGearChangeCheck : Node3D
         return w;
     }
 
+    /// <summary>A face item of the data whose emotion group nobody read yet.</summary>
+    EquipItem NewFace()
+    {
+        for (int id = 10300001; id < 10301000; id++)
+        {
+            if (Look.FaceTexture.HasItemGroup(packs, id) || !packs.Exists("Xml", $"emotion/item/{id:D8}.xml")) continue;
+            return new EquipItem { Id = id, Slot = EquipSlot.FA, Uid = 7100, Rarity = 1 };
+        }
+        return null;
+    }
+
     static int Built(RemoteLayer l, int id, EquipSlot slot)
     {
         var equip = (EquipApplier)typeof(RemoteLayer).GetField("equip", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(l);
@@ -122,7 +134,7 @@ public partial class RemoteGearChangeCheck : Node3D
 
         // a weapon nobody wore yet, with a move, a cast and a move behind the cast
         var w = Weapon(20, 7001);
-        int reads = EquipApplier.GearMainReads, off = EquipApplier.GearReadOff, held = RemoteLayer.GearChangesHeld;
+        int reads = EquipApplier.GearMainReads, tables = EquipApplier.TableMainReads, off = EquipApplier.GearReadOff, held = RemoteLayer.GearChangesHeld;
         mb.DecodedKeys = new();
         RemoteLayer.GearPrepPaused = true;
         Check(PutOn(layer, 20, w), $"the put-on of {w.Id} was not taken");
@@ -141,11 +153,12 @@ public partial class RemoteGearChangeCheck : Node3D
         Check(waiting == 2, $"{waiting} events wait behind the cast's, 2 expected");
         RemoteLayer.GearPrepPaused = false;
         await Settle(layer);
-        reads = EquipApplier.GearMainReads - reads; off = EquipApplier.GearReadOff - off;
+        reads = EquipApplier.GearMainReads - reads; tables = EquipApplier.TableMainReads - tables; off = EquipApplier.GearReadOff - off;
         int decodes = Decodes(mb);
-        GD.Print($"remote gear change: {first} -> {w.Id}: held {RemoteLayer.GearChangesHeld - held}, workers read {off} models; main thread {reads} models, {decodes} textures");
+        GD.Print($"remote gear change: {first} -> {w.Id}: held {RemoteLayer.GearChangesHeld - held}, workers read {off} models; main thread {tables} item tables, {reads} models, {decodes} textures");
         Check(Built(layer, 20, EquipSlot.RH) == w.Id, $"player 20 wears {Built(layer, 20, EquipSlot.RH)}, {w.Id} expected");
         Check(reads == 0 && decodes == 0, $"the change read {reads} models and decoded {decodes} textures on the main thread (0 expected)");
+        Check(tables == 0, $"the change read {tables} files of the item tables on the main thread (0 expected)");
         Check(off > 0, "the workers read no model of the change");
         Check(mb.StagedCount == 0, $"{mb.StagedCount} worker pixels left staged");
         RemoteLayer.GearPrepOff = true;
@@ -289,14 +302,56 @@ public partial class RemoteGearChangeCheck : Node3D
             int first = Look.PlayerLook.BuiltItem(pc, EquipSlot.RH);
             live.Me.Equips = worn.Where(i => i.Slot != EquipSlot.RH).Append(w).ToList();
             int reads = EquipApplier.GearMainReads;
+            RemoteLayer.GearPrepPaused = !now;   // or a quick worker is done before the look at the held change
             redress.Invoke(live, new object[] { null });
             Check(Look.PlayerLook.BuiltItem(pc, EquipSlot.RH) == first && changed == 0, "the own body changed before its model was read");
+            RemoteLayer.GearPrepPaused = false;
             ulong until = Time.GetTicksMsec() + 20000;
             while (prep.GetValue(live) != null && Time.GetTicksMsec() < until) { await Frame(); if (prep.GetValue(live) != null) take.Invoke(live, null); }
             reads = EquipApplier.GearMainReads - reads;
             GD.Print($"remote gear change: own {first} -> {w.Id}: main thread {reads} models, look event {changed}");
             Check(Look.PlayerLook.BuiltItem(pc, EquipSlot.RH) == w.Id && changed == 1, $"the own body wears {Look.PlayerLook.BuiltItem(pc, EquipSlot.RH)}, {w.Id} expected; {changed} look events, 1 expected");
             Check(reads == 0, $"the own change read {reads} models on the main thread (0 expected)");
+            // a new face: its emotion group is read by the workers too
+            var face = NewFace();
+            pc.SetFace(Look.FaceTexture.For(visual, builder, packs, pc.Gender));
+            worn = worn.Where(i => i.Slot != EquipSlot.FA).Append(face).ToList();
+            live.Me.Equips = worn.Where(i => i.Slot != EquipSlot.RH).Append(w).ToList();
+            Check(!Look.FaceTexture.HasItemGroup(packs, face.Id), $"the emotions of {face.Id} were read before anyone wore it");
+            int groups = Look.FaceTexture.GroupMainReads, tables = EquipApplier.TableMainReads;
+            redress.Invoke(live, new object[] { null });
+            until = Time.GetTicksMsec() + 20000;
+            while (prep.GetValue(live) != null && Time.GetTicksMsec() < until) { await Frame(); if (prep.GetValue(live) != null) take.Invoke(live, null); }
+            groups = Look.FaceTexture.GroupMainReads - groups; tables = EquipApplier.TableMainReads - tables;
+            GD.Print($"remote gear change: own face {face.Id}: main thread {groups} emotion groups, {tables} item tables, look event {changed}");
+            Check(Look.PlayerLook.BuiltItem(pc, EquipSlot.FA) == face.Id && Look.FaceTexture.HasItemGroup(packs, face.Id), $"the own body wears the face {Look.PlayerLook.BuiltItem(pc, EquipSlot.FA)}, {face.Id} expected");
+            Check(groups == 0 && tables == 0, $"the own face change read {groups} emotion groups and {tables} item tables on the main thread (0 expected)");
+            changed = 1;
+            // every thread of the pool is taken and more work is queued (a crowd comes into view): the own change still comes
+            if (!now)
+            {
+                w = Weapon(80, 7007);
+                using var free = new System.Threading.ManualResetEventSlim();
+                var busy = Enumerable.Range(0, 1000).Select(_ => System.Threading.Tasks.Task.Run(() => free.Wait())).ToArray();
+                try
+                {
+                    live.Me.Equips = worn.Where(i => i.Slot != EquipSlot.RH).Append(w).ToList();
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    int frames = 0;
+                    RemoteLayer.GearPrepPaused = true;
+                    redress.Invoke(live, new object[] { null });
+                    Check(prep.GetValue(live) != null, $"the weapon {w.Id} was here already: the busy pool is not tried");
+                    RemoteLayer.GearPrepPaused = false;
+                    for (; prep.GetValue(live) != null && clock.ElapsedMilliseconds < 5000; frames++) { await Frame(); if (prep.GetValue(live) != null) take.Invoke(live, null); }
+                    GD.Print($"remote gear change: own {w.Id} with the pool busy: after {frames} frames, {clock.ElapsedMilliseconds} ms");
+                    Check(prep.GetValue(live) == null && Look.PlayerLook.BuiltItem(pc, EquipSlot.RH) == w.Id, $"with the pool busy the own change is not there after {clock.ElapsedMilliseconds} ms");
+                }
+                finally { free.Set(); }
+                await System.Threading.Tasks.Task.WhenAll(busy);
+                until = Time.GetTicksMsec() + 20000;
+                while (prep.GetValue(live) != null && Time.GetTicksMsec() < until) { await Frame(); if (prep.GetValue(live) != null) take.Invoke(live, null); }
+                changed = 1;
+            }
             // a cast while a change is read: worn before the cast's weapon effects are made
             if (!now)
             {
