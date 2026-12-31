@@ -48,6 +48,7 @@ public partial class KillBurstCheck : Node
     int[] mobs = { 10, 30, 60 };
     float[] place;
     double wait = 15;
+    int unread;   // frames waited for the effects' reading ahead
     bool items = true, mesos = true;
     Field field;
     Net.RemoteLayer layer;
@@ -117,6 +118,7 @@ public partial class KillBurstCheck : Node
         if (wait > 0)
         {
             if (Net.EffectPreload.Queued == 0) wait -= Stopwatch.GetElapsedTime(frameAt, now).TotalSeconds;   // read ahead first
+            else if (++unread > 60 * 600) { GD.Print($"kill burst: FAIL {Net.EffectPreload.Queued} effects are still not read ahead"); GetTree().Quit(2); return; }
             frameAt = now;
             if (wait <= 0) { partFrom = now; round = 0; size = -1; }
             return;
@@ -270,7 +272,9 @@ public partial class KillBurstCheck : Node
         if (outFile != null)
             File.WriteAllLines(outFile, rows.Select(static r => string.Create(CultureInfo.InvariantCulture, $"{r.Round}\t{r.Mobs}\t{r.Part}\t{r.Frame}\t{r.Wall:0.000}\t{r.Main:0.000}\t{r.Render:0.000}\t{r.Bytes}\t{r.Collections}\t{r.From}"))
                 .Prepend("round\tmobs\tpart\tframe\twall\tmain\trender\tbytes\tgcs\tfrom"));
-        GetTree().Quit(0);
+        bool none = picked == 0 && pickAFrame > 0 && (mesos || items);
+        if (none) GD.Print("kill burst: FAIL no monster dropped anything: the field or the monsters are not there");
+        GetTree().Quit(none ? 2 : 0);
     }
 
     static T Under<T>(Node n) where T : Node
