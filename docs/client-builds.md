@@ -32,7 +32,8 @@ python3 tools/release/release_name.py before-push   # exit code 1: main on GitHu
 
 The workflow asks `publish.sh check` before it builds. It fails when a release of another commit has the same number or a higher one, so two
 releases never share one. Only releases that are out count: when a build failed, its number is still free, and the next push passes
-with the same number or the next one. A second run of the same commit makes the same names. How the tag, the title and the files are named
+with the same number or the next one. Its commit has to be a later one, too, by the time it was made: the games are offered only what was
+committed after their own client. A commit made with a wrong clock is refused; make a new one. A second run of the same commit makes the same names. How the tag, the title and the files are named
 is in one place, `tools/release/release_name.py`; `ReleaseName.cs` reads the same names for the game.
 
 **The way over for older games.** Games from before the numbers know only releases named `client-<commit>`, and pass over a tag such as

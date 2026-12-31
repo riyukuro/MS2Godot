@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import unittest
 import zipfile
 
@@ -60,8 +61,10 @@ class Case(unittest.TestCase):
                               env={"PATH": os.environ["PATH"], "HOME": self.tmp, "TMPDIR": self.tmp, **env})
 
     def git(self, *a, repo="repo"):
+        """Each commit is a minute after the one before it, as releases are."""
+        self.clock = getattr(self, "clock", int(time.time()) - 86400) + 60 * (a[0] == "commit")
         return subprocess.run(["git", "-C", self.path(repo), "-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false", *a],
-                              check=True, capture_output=True, text=True).stdout.strip()
+                              check=True, capture_output=True, text=True, env={**os.environ, "GIT_COMMITTER_DATE": f"{self.clock} +0000"}).stdout.strip()
 
 
 class AndroidToolsTest(Case):
@@ -775,6 +778,14 @@ esac
         """client-* releases of these commits, the newest first."""
         write(self.path("all"), "".join(f"client-{c[:9]}\n" for c in commits))
         write(self.path("commits"), "".join(f"{c}\n" for c in commits))
+
+    def test_a_commit_with_an_earlier_time_publishes_nothing(self):
+        """Made on another clock: the games of the release that is out would never be offered it."""
+        first = self.sha
+        self.clock -= 3600
+        self.numbered("0.827", "client")
+        self.is_out(self.by_commit(first))
+        self.assertIn("make a new commit", self.publishes_nothing(1))
 
     def test_a_late_run_of_an_older_commit_publishes_nothing(self):
         """Its APK has a lower version code than the one that is out: Android refuses it."""
