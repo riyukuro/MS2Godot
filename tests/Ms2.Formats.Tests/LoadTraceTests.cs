@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using Ms2.Formats.Cache;
+using Ms2Godot.Tests;
 using NUnit.Framework;
 
 namespace Ms2.Formats.Tests;
@@ -15,10 +16,7 @@ public class LoadTraceTests
     public void OffAStepAllocatesNothing()
     {
         Assert.That(LoadTrace.On, Is.False);
-        Steps(10);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Steps(10_000);
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        Assert.That(Alloc.Least(() => Steps(10_000)), Is.Zero);
     }
 
     static void Steps(int n)
