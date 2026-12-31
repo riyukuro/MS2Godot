@@ -19,6 +19,9 @@ sealed class PaletteCase : HouseCase
     public override string ControllerField => "cubePalette";
     public override bool EscapeCloses => false;
     public override float PastRight => 4;
+    /// <summary>The movie has nothing between its two checks, so a long label of the first one runs on there. Here undo and redo stand
+    /// in that gap and the label is made to end before them.</summary>
+    public override Rect2? Unlike => new((float)CubePaletteWindow.UsableX, (float)CubePaletteWindow.StepY, (float)(CubePaletteWindow.RedoX + CubePaletteWindow.StepWidth - CubePaletteWindow.UsableX), (float)CubePaletteWindow.StepHigh);
     UgcCubePaletteDialogController C => (UgcCubePaletteDialogController)D.Controller;
     bool helps;
 
@@ -54,6 +57,38 @@ sealed class PaletteCase : HouseCase
         await D.Seconds(0.6);
     }
 
+    /// <summary>The two buttons of the original's gap: grey with nothing to take back, and each asks for its own step, once for a click.</summary>
+    async Task UndoAndRedo()
+    {
+        const double undo = CubePaletteWindow.UndoX + CubePaletteWindow.StepWidth / 2, redo = CubePaletteWindow.RedoX + CubePaletteWindow.StepWidth / 2, y = CubePaletteWindow.StepY + CubePaletteWindow.StepHigh / 2;
+        var c = C;
+        var was = (c.CanUndoStep, c.CanRedoStep, c.UndoStep, c.RedoStep);
+        int back = 0, again = 0;
+        bool can = false;
+        (c.CanUndoStep, c.CanRedoStep, c.UndoStep, c.RedoStep) = (() => can, () => can, () => back++, () => again++);
+        async Task Click(int undone, int redone, string what)
+        {
+            (back, again) = (0, 0);
+            await D.On(undo, y, true);
+            await D.On(redo, y, true);
+            D.Check((back, again) == (undone, redone), $"undo and redo {what}: {back} and {again} steps, {undone} and {redone} expected");
+        }
+        c.Native.StepsChanged();
+        await Click(0, 0, "with nothing to take back");
+        await D.Look("steps-none");
+        can = true;
+        c.Native.StepsChanged();
+        await D.Look("steps");
+        await D.On(undo, y);
+        await D.Look("undo-over", aside: false);
+        await D.On(redo, y);
+        await D.Look("redo-over", aside: false);
+        await Click(1, 1, "clicked once each");
+        (c.CanUndoStep, c.CanRedoStep, c.UndoStep, c.RedoStep) = was;
+        c.Native.StepsChanged();
+        await D.Aside();
+    }
+
     void Own(int row, int count) => House.Stock(C.Holder, row, count);
 
     async Task Step(string name, bool aside = true) { await Answer(); await D.Look(name, aside: aside); }
@@ -87,6 +122,7 @@ sealed class PaletteCase : HouseCase
         C.RefreshCubeList(true);
         await D.Aside();
         await Step("first");
+        if (C.Native != null) await UndoAndRedo();
         if (!D.WalksAlong) return;
         await D.On(420, 90);
         await D.Look("over-piece", aside: false);

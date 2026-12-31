@@ -512,6 +512,7 @@ public sealed class PhoneArt
     Kept Made(string name)
     {
         if (name == Eye) return new(EyeShape());
+        if (name is StepSign.Undo or StepSign.Redo) return new(StepSign.Shape(name, 256));
         string s = Names.GetValueOrDefault(name, name);
         if (string.IsNullOrEmpty(s) || !Owns(s)) return null;
         if (s.IndexOf('#') < 0)

@@ -75,7 +75,7 @@ public sealed partial class TableXml
         internal RowReader(Stream file, int window = Window)
         {
             this.file = file;
-            x = new() { text = ArrayPool<byte>.Shared.Rent(window), rented = true };
+            x = new() { text = ArrayPool<byte>.Shared.Rent(window), rented = true, watch = Cache.LoadTrace.In("table") };
         }
 
         /// <summary>The row at hand.</summary>
@@ -83,6 +83,8 @@ public sealed partial class TableXml
         /// <summary>Where the row's text lies in the file (<see cref="Parts"/>).</summary>
         public int Start { get; private set; }
         public int Length { get; private set; }
+        /// <summary>The row's text, good as long as the row.</summary>
+        internal ReadOnlySpan<byte> Text => x.text.AsSpan(Start - moved, Length);
 
         /// <summary>
         /// The rows ended because the file is not plain here. What <see cref="Read(PackSet, string, string)"/> makes of it then counts for

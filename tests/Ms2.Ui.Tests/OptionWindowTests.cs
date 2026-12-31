@@ -364,6 +364,38 @@ public partial class OptionWindowTests
         Assert.That(bad, Is.Empty, string.Join("\n", bad));
     }
 
+    /// <summary>The key lists and the pages share one scroll bar in the movie: after any key page a longer page of ours beside them
+    /// scrolls to its end, and the key page opened again has the bar for its list.</summary>
+    [Test, GameData]
+    public void APageAfterAKeyPageScrollsToItsEndInTheMovie()
+    {
+        var b = Open(features: false);
+        var h = b.P.H;
+        var (ox, oy) = b.Origin;
+        var keys = new List<int>();
+        foreach (int tab in b.P.Tabs.Keys.ToList()) { b.Show(tab); if (b.W.OnKeys) keys.Add(tab); }
+        int group = b.P.Tabs[keys[0]].Opt, seen = 0;
+        Assert.Multiple(() =>
+        {
+            foreach (int key in keys)
+                foreach (int page in b.P.Tabs.Where(t => t.Value.Opt == group && !keys.Contains(t.Key)).Select(t => t.Key).ToList())
+                {
+                    b.Show(key);
+                    b.Show(page);
+                    if (b.W.Scroll.Last <= 0) continue;
+                    seen++;
+                    b.Move(ox + 630, oy + 300);
+                    for (int i = 0; i < 40; i++) b.Wheel(-1);
+                    Assert.That(b.MovieOffset, Is.EqualTo(b.W.Scroll.Last).Within(10), $"key page {key}, then page {page}");
+                    b.Show(key);
+                    var list = (AsObject)h.Invoke(h.Entity, "getTabChild", "m_keyList", key);
+                    // the movie gives a list of up to 15 rows no bar
+                    if (Rt.ToInt32(h.Get(h.Get(list, "dataProvider"), "length")) > 15) Assert.That(h.Get(list, "scrollBar"), Is.SameAs(h.Get(h.Entity, "m_scrollBar")), $"key page {key} again");
+                }
+        });
+        Assert.That(seen, Is.GreaterThan(0));
+    }
+
     /// <summary>Every row of every page pressed at its left end, in its middle and at its right end, the page wheeled to it.</summary>
     [Test, GameData]
     public void TheMouseDoesWhatItDoesInTheMovie([Values] bool features)

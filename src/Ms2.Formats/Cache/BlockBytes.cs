@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using K4os.Compression.LZ4;
 
@@ -79,6 +80,77 @@ public sealed class BlockBytes
         var packed = room.AsSpan(0, start + at).ToArray();
         Rooms.Return(room);
         return packed;
+    }
+
+    /// <summary>
+    /// Packs bytes that come one part after the other, as <see cref="Pack"/> with its fast form does: only the block at hand is held as it
+    /// is, never the whole.
+    /// </summary>
+    public sealed class Writer : IDisposable
+    {
+        const int PieceLength = 1 << 16;
+        readonly List<byte[]> pieces = new();    // the data part so far, each full but the last
+        readonly List<int> ends = new();
+        byte[] raw = ArrayPool<byte>.Shared.Rent(BlockLength), one = ArrayPool<byte>.Shared.Rent(LZ4Codec.MaximumOutputSize(BlockLength));
+        int filled, stored;
+
+        /// <summary>How many bytes were written.</summary>
+        public int Length { get; private set; }
+
+        public void Write(ReadOnlySpan<byte> bytes)
+        {
+            Length = checked(Length + bytes.Length);
+            while (bytes.Length > 0)
+            {
+                int n = Math.Min(bytes.Length, BlockLength - filled);
+                bytes[..n].CopyTo(raw.AsSpan(filled));
+                filled += n;
+                bytes = bytes[n..];
+                if (filled == BlockLength) EndBlock();
+            }
+        }
+
+        void EndBlock()
+        {
+            var whole = raw.AsSpan(0, filled);
+            int n = LZ4Codec.Encode(whole, one, LZ4Level.L00_FAST);
+            var block = n > 0 && n < filled ? one.AsSpan(0, n) : whole;
+            while (block.Length > 0)
+            {
+                int at = stored % PieceLength;
+                if (at == 0) pieces.Add(ArrayPool<byte>.Shared.Rent(PieceLength));
+                int part = Math.Min(block.Length, PieceLength - at);
+                block[..part].CopyTo(pieces[^1].AsSpan(at));
+                stored += part;
+                block = block[part..];
+            }
+            ends.Add(stored);
+            filled = 0;
+        }
+
+        /// <summary>The blocks of all that was written; the last call to this writer.</summary>
+        public BlockBytes ToBlocks()
+        {
+            if (filled > 0) EndBlock();
+            int start = HeadLength + ends.Count * 4;
+            var packed = new byte[start + stored];
+            BinaryPrimitives.WriteInt32LittleEndian(packed, Length);
+            BinaryPrimitives.WriteInt32LittleEndian(packed.AsSpan(4), BlockLength);
+            for (int i = 0; i < ends.Count; i++) BinaryPrimitives.WriteInt32LittleEndian(packed.AsSpan(HeadLength + i * 4), ends[i]);
+            for (int i = 0, at = 0; at < stored; i++, at += PieceLength)
+                pieces[i].AsSpan(0, Math.Min(PieceLength, stored - at)).CopyTo(packed.AsSpan(start + at));
+            return new(packed);
+        }
+
+        public void Dispose()
+        {
+            foreach (var piece in pieces) ArrayPool<byte>.Shared.Return(piece);
+            pieces.Clear();
+            if (raw == null) return;
+            ArrayPool<byte>.Shared.Return(raw);
+            ArrayPool<byte>.Shared.Return(one);
+            raw = one = null;
+        }
     }
 
     int End(int i) => i < 0 ? 0 : BinaryPrimitives.ReadInt32LittleEndian(packed.AsSpan(HeadLength + i * 4));

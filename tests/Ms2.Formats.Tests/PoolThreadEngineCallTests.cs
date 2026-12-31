@@ -100,8 +100,12 @@ public class PoolThreadEngineCallTests
             "deletes, no engine); the folder's path is made before the task starts; the warning goes through EngineCalls"),
         new("scripts/DeviceTextures.cs", "store.Value.Write(key, t)", null,
             "Keep, one converted texture written: TextureStore.Write is Ms2.Formats (LZ4 and a file, no engine) over a byte array " +
-            "nobody writes to; the store, whose opening calls the engine, was opened by Fit's read of the same key before the task " +
-            "starts; the count is Interlocked and the warning goes through EngineCalls"),
+            "nobody writes to; the store was opened by Fit's read of the same key before the task starts, its folder's path made " +
+            "with the question what the device can show; then the texture's row in TextureLinks (Ms2.Formats, under its lock, a " +
+            "file); the count is Interlocked and the warnings go through EngineCalls"),
+        new("scripts/DeviceTextures.cs", "Task.Run(WriteLinks)", null,
+            "Fit, the row of a texture found by its content: TextureLinks.Write is Ms2.Formats (its lock and a file, no engine), " +
+            "the folder's path is made with the question what the device can show; the warning goes through EngineCalls"),
         new("scripts/SetupScreen.cs", "UiCode.Build(data, servers, progress)", null,
             "the setup build: UiGenerator, crossgen2, src tables; the folders are read on the main thread first (UiCode.RootPath, " +
             "UiCode.ServerFolders, " +
@@ -246,6 +250,10 @@ public class PoolThreadEngineCallTests
             "and loads the Image under EngineCalls.Gate while the quit has not closed it (its warning goes through EngineCalls); a " +
             "preload that left the tree has the worker dispose its images under the same gate; the textures are made on the main " +
             "thread (ModelBuilder.Dds)"),
+        new("net/EffectPreload.cs", "Task.Run(() => ReadChain(packs, skills, row))", null,
+            "the skill and buff rows of an npc that comes in play: SkillTable and the additional table's Ahead and row reads " +
+            "(PackSet, Ms2.Formats and Ms2.Ui under the tables' own locks), the string language a plain option value, no engine; the " +
+            "effect files they name are listed on the main thread the frame after (ListRead)"),
         new("net/EffectInstance.Glow.cs", "GlowTexels.Emitted(packs.Read(archive, entry), alpha, 1f)", null,
             "a glowing effect part's texture emission under the path tracer (the effect glow option): ModelBuilder.FindTexture " +
             "with no warning (PackSet lookups), the archive read (PackSet) and GlowTexels.Emitted (Ms2.Formats pixels): no " +
@@ -321,10 +329,11 @@ public class PoolThreadEngineCallTests
             "no engine; the load warnings are pushed by the main thread when it takes the model) and ModelBuilder.FindQuiet (PackSet " +
             "lookups, no warning); the layer's kfm index is only read after its constructor; the engine meshes (NativeMeshes.Ahead) and " +
             "shaders (ModelBuilder.ReadyShaders) made between EngineCalls.Enter and Leave, which the quit waits for"),
-        new("net/NpcLayer.Prep.cs", "Task.Run(() => DecodeTextures(p))", null,
-            "a field npc model's texture pixels ahead of its prep step or spawn: ModelBuilder.DecodeOffThread reads the entry, then " +
-            "builds and loads the Image under EngineCalls.Gate while the quit has not closed it; a layer whose field left has the " +
-            "worker dispose its images under the same gate; the textures are made on the main thread (ModelBuilder.Dds)"),
+        new("net/NpcLayer.Prep.cs", "Task.Run(() => DecodeTextures(p, wanted))", null,
+            "a field npc model's texture pixels ahead of its prep step or spawn, each by the one worker that comes to it first (Begun, " +
+            "Interlocked): ModelBuilder.DecodeOffThread reads the entry, then builds and loads the Image under EngineCalls.Gate while " +
+            "the quit has not closed it; a layer whose field left, or a texture no row wants any more, has the worker dispose the " +
+            "image under the same gate; the textures are made on the main thread (ModelBuilder.Dds)"),
         new("scripts/ModelBuilder.cs", "ReadyDraws(ReadyShaders(md, plain, baked, FormUse.Later))", null,
             "the shaders and pipelines a model may draw with later (a fade, a sequence's texture transform), after the ones it draws " +
             "first: ShaderStore makes them between EngineCalls.Enter and Leave, which the quit waits for; nothing waits for the task"),
@@ -357,6 +366,10 @@ public class PoolThreadEngineCallTests
             "for; the device lets any thread translate a shader and make it and its pipeline, the ids are freed on the render thread"),
         new("scripts/Ms2Bloom.cs", "MakeOnce(rd, own, System.Linq.Enumerable.SelectMany", null,
             "the passes of a field's steps, after those every effect makes at its start: the same way"),
+        new("scripts/Ms2Bloom.cs", "TranslateDraws(rd, own)", null,
+            "the Mobile renderer's draws translated ahead of the render thread (DrawVertexCode, DrawFragmentCode: the device lets any " +
+            "thread translate a shader): each draw between EngineCalls.Enter and Leave, which the quit waits for; " +
+            "their code goes into files, and no id is made"),
         new("scripts/PipelineWarmup.cs", "f.Make(rd, seed)", null,
             "the six small pipelines that have the engine save its cache: each between EngineCalls.Enter and Leave, which the quit waits " +
             "for; the device lets any thread make them, the ids are freed on the render thread"),
@@ -396,6 +409,12 @@ public class PoolThreadEngineCallTests
         new("net/RemoteLayer.CastPrefetch.cs", "Task.Run(() => ListCasts(ask))", null,
             "the casts an entering player can make and their effect files' names: the pack's tables and a concurrent dictionary, no " +
             "engine object; the main thread takes the list only once the task completed (HandCasts)"),
+        new("net/RemoteLayer.EmotionPrefetch.cs", "Task.Run(() => ListEmotions(ask))", null,
+            "the emotions an entering player can play: the pack's tables and the serial lists of this one task, no engine object; the main " +
+            "thread takes the list only once the task completed (HandEmotions)"),
+        new("net/RemoteLayer.EmotionPrefetch.cs", "Task.Run(() => ReadEmotions(ask))", null,
+            "the emotions' voices and sequences read through a buffer and not kept: files only, a failed read warns through EngineCalls.Warn, " +
+            "and it ends with the field (FieldAudio.poolClosed, emotionsDropped); it stops between two files for a load or waiting casts"),
         new("net/PlayTables.cs", "Try(() => _ = StateEffects);", null,
             "the tables the first players ask in play: each behind its Lazy or its lock, PackSet reads, no engine but the warning " +
             "of a special ability table that does not read"),
@@ -581,12 +600,24 @@ public class PoolThreadEngineCallTests
         new("tests/NativeMeshCheck.cs", "ModelData.Load(NifFile.Load(spec, packs.Read(archive, batch.Span[i])))", null,
             "the mesh reader's check: 64 models at a time read by both readers (PackSet, NifFile, ModelData and the mesh module's " +
             "own geometry, no scene object); the main thread waits for them and makes the meshes itself"),
+        new("tests/TextureUploadTurnsCheck.cs", "ModelBuilder.InTurn(0, _ => { began.Set()", null,
+            "the upload turns' check: a worker that holds the turn on purpose (two events, no engine) while the main thread takes " +
+            "its own; the scene joins it"),
+        new("tests/TextureUploadTurnsCheck.cs", "each(i)", null,
+            "the upload turns' check: threads that decode textures (ModelBuilder.DecodeOffThread, its Image and texture under " +
+            "EngineCalls' gate as the effect preload's worker) and make meshes ahead (NativeMeshes.Ahead, as the npc preparation's " +
+            "worker); the scene joins them all before it goes on, so none is left at the quit"),
         new("tests/UiAssetsShareCheck.cs", "new Ui.Native.NativeArt(new UiAssets(packs))).Symbol(movie", null,
             "the shared layout check: four readers on purpose at once, as NativeWindowArt's worker reads (UiAssets.ReadLayout under " +
             "its lock, LayoutSymbols; pack reads and JSON, no engine); the check waits for all four"),
         new("tests/OptionNativeCheck.cs", "copy.SavePng(path)", null,
             "the options window check: packs a picture into its file from a copy of the bytes that only the worker has; the check " +
             "waits for all of them before it quits, and one that could not be written fails it"),
+        new("tests/EffectSameCheck.cs", "has[k] = sc.Meshes", null,
+            "an effect file read into plain data (EffectScene) on a worker, its kinds of mesh kept as texts, a place of the array each"),
+        new("tests/InstanceBudgetCheck.cs", "blocks.Add((Ms2.Formats.Model.EffectScene.Load", null,
+            "an effect file read into plain data, its meshes counted by EffectInstance.DrawsSame, which reads fields only: the class, whose " +
+            "start asks the engine for the renderer, is started on the main thread before"),
         new("tests/ClipKeysCheck.cs", "Kfm(packs, spec, w.Archive, w.Entry)", null,
             "the sweep's readers: PackSet reads, KfmFile, KfAnimation and ModelData (no engine), the curves of SampledClip, and " +
             "NativeClips.Read, whose calls into the pose module make no engine object; the clips it puts on an Animation are its own"),

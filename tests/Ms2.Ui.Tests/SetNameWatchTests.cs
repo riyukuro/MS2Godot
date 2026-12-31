@@ -183,7 +183,7 @@ public class SetNameWatchDataTests
     public void EveryMotionSetNamesThePcAndTheTickDropsItOnExpiry()
     {
         var sets = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en").SetItems;
-        var motion = sets.All.Where(s => s.Parts.Any(p => p.Key <= s.ItemIds.Count && p.Value.AnimationPrefix.Length > 0 && p.Value.SetEffect.Length > 0)).ToList();
+        var motion = sets.All.Where(s => s.Parts.Any(p => p.Count <= s.ItemIds.Length && p.AnimationPrefix.Length > 0 && p.SetEffect.Length > 0)).ToList();
         Assert.That(motion, Is.Not.Empty, "no set part with an animation prefix and a set effect");
         var unnamed = new List<int>();
         var kept = new List<int>();
@@ -193,7 +193,7 @@ public class SetNameWatchDataTests
             for (int pass = 0; pass < 2; pass++)
             {
                 w.Begin();
-                for (int i = 0; i < set.ItemIds.Count; i++) w.Add(set.ItemIds[i], 1000 + i, 1, pass == 1);
+                for (int i = 0; i < set.ItemIds.Length; i++) w.Add(set.ItemIds[i], 1000 + i, 1, pass == 1);
                 w.Commit(sets);
                 if (pass == 0 && w.Name.Length == 0) unnamed.Add(set.Id);
                 if (pass == 1 && w.Name.Length != 0) kept.Add(set.Id);

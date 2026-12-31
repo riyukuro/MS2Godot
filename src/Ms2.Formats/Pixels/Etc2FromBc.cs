@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 
 namespace Ms2.Formats.Pixels;
@@ -28,6 +29,9 @@ public static class Etc2FromBc
     static readonly int[] Distances = { 3, 6, 11, 16, 23, 32, 41, 64 };
     static readonly int[] Small = { 2, 5, 9, 13, 18, 24, 33, 47 }, Large = { 8, 17, 29, 42, 60, 80, 106, 183 };
 
+    /// <summary>For three values together: where a table's two steps meet, and how far each is from there (both doubled).</summary>
+    static readonly int[] Middle = { 30, 66, 114, 165, 234, 312, 417, 690 }, Reach = { 18, 36, 60, 87, 126, 168, 219, 408 };
+
     /// <summary>The steps of the alpha block's 16 tables, before its multiplier; each row's fourth is its lowest, its last its highest.</summary>
     static readonly sbyte[] AlphaSteps =
     {
@@ -36,6 +40,31 @@ public static class Etc2FromBc
         -2, -6, -8, -10, 1, 5, 7, 9,     -2, -5, -8, -10, 1, 4, 7, 9,     -2, -4, -8, -10, 1, 3, 7, 9,     -2, -5, -7, -10, 1, 4, 6, 9,
         -3, -4, -7, -10, 2, 3, 6, 9,     -1, -2, -3, -10, 0, 1, 2, 9,     -4, -6, -8, -9, 3, 5, 7, 8,      -3, -5, -7, -9, 2, 4, 6, 8,
     };
+
+    /// <summary>A row of <see cref="AlphaSteps"/> from its lowest step to its highest.</summary>
+    static readonly int[] Upward = { 3, 2, 1, 0, 4, 5, 6, 7 };
+
+    /// <summary>The indices of a BC3 alpha block from the lowest value to the highest: the first end above the second, and not (the seventh is 0, the eighth 255).</summary>
+    static readonly int[] EightUp = { 1, 7, 6, 5, 4, 3, 2, 0 }, SixUp = { 6, 0, 2, 3, 4, 5, 1, 7 };
+
+    /// <summary>The nearest of a planar block's 6 or 7 bit values to each of 0..255.</summary>
+    static readonly byte[] Near6 = NearOf(6), Near7 = NearOf(7);
+
+    static byte[] NearOf(int bits)
+    {
+        var near = new byte[256];
+        int max = (1 << bits) - 1;
+        for (int v = 0; v < 256; v++)
+        {
+            int e = (v * max + 127) / 255, off = int.MaxValue;
+            for (int t = Math.Max(0, e - 1); t <= Math.Min(max, e + 1); t++)
+            {
+                int d = Abs((t << (8 - bits) | t >> (2 * bits - 8)) - v);
+                if (d < off) { off = d; near[v] = (byte)t; }
+            }
+        }
+        return near;
+    }
 
     /// <summary>The ETC2 blocks of <paramref name="bc"/>, every mip level: both formats keep their blocks in the same order and of the same size.</summary>
     public static byte[] Convert(byte[] bc, Source from)
@@ -65,10 +94,10 @@ public static class Etc2FromBc
     /// <summary>An alpha block: a base, a multiplier and one of 16 step tables. A block of one value, or of 0 and 255, is exact.</summary>
     static void Alpha(ReadOnlySpan<byte> bc, Span<byte> etc, bool explicitAlpha)
     {
-        Span<int> value = stackalloc int[16], count = stackalloc int[16], step = stackalloc int[8], pick = stackalloc int[16], bestPick = stackalloc int[16];
+        Span<int> value = stackalloc int[16], count = stackalloc int[16], step = stackalloc int[8], pick = stackalloc int[16];
         value.Clear();
         count.Clear();
-        bestPick.Clear();
+        pick.Clear();
         ulong idx = BinaryPrimitives.ReadUInt64LittleEndian(bc);
         int bits = explicitAlpha ? 4 : 3, kinds = 1 << bits;
         if (explicitAlpha) for (int k = 0; k < 16; k++) value[k] = k * 17;
@@ -99,35 +128,57 @@ public static class Etc2FromBc
             BinaryPrimitives.WriteUInt64BigEndian(etc, (ulong)low << 56 | 1UL << 52 | 13UL << 48 | 0x924924924924UL);
             return;
         }
+        // the values in use, upwards: with the steps upwards too, one walk along both finds every value's nearest step
+        ReadOnlySpan<int> order = explicitAlpha ? default : bc[0] > bc[1] ? EightUp : SixUp;
+        Span<int> have = stackalloc int[16], times = stackalloc int[16];
+        int used = 0;
+        for (int i = 0; i < kinds; i++)
+        {
+            int k = explicitAlpha ? i : order[i];
+            if (count[k] == 0) continue;
+            have[used] = value[k];
+            times[used++] = count[k];
+        }
         int best = int.MaxValue, bestBase = 0, bestMul = 1, bestTable = 0;
         for (int t = 0; t < 16 && best > 0; t++)
         {
-            int down = AlphaSteps[t * 8 + 3], up = AlphaSteps[t * 8 + 7], first = Math.Clamp((high - low) / (up - down), 1, 15);
+            var row = AlphaSteps.AsSpan(t * 8, 8);
+            int down = row[3], up = row[7], first = Math.Clamp((high - low) / (up - down), 1, 15);
             for (int mul = first; mul <= Math.Min(15, first + 1) && best > 0; mul++)
             {
                 int b = Clamp(low + high - mul * (up + down) + 1 >> 1);
-                for (int j = 0; j < 8; j++) step[j] = Clamp(b + mul * AlphaSteps[t * 8 + j]);
-                int sum = 0;
-                for (int k = 0; k < kinds && sum < best; k++)
+                for (int j = 0; j < 8; j++) step[j] = Clamp(b + mul * row[Upward[j]]);
+                int sum = 0, at = 0, here = step[0], next = step[1];
+                for (int i = 0; i < used && sum < best; i++)
                 {
-                    if (count[k] == 0) continue;
-                    int near = int.MaxValue;
-                    for (int j = 0; j < 8; j++)
+                    int v = have[i];
+                    while (next <= v)
                     {
-                        int d = step[j] - value[k];
-                        if (d * d < near) { near = d * d; pick[k] = j; }
+                        here = next;
+                        next = ++at < 7 ? step[at + 1] : int.MaxValue;
                     }
-                    sum += near * count[k];
+                    int d = Math.Min(Abs(v - here), next - v);
+                    sum += d * d * times[i];
                 }
                 if (sum >= best) continue;
                 best = sum;
                 (bestBase, bestMul, bestTable) = (b, mul, t);
-                pick.CopyTo(bestPick);
+            }
+        }
+        for (int j = 0; j < 8; j++) step[j] = Clamp(bestBase + bestMul * AlphaSteps[bestTable * 8 + j]);
+        for (int k = 0; k < kinds; k++)
+        {
+            if (count[k] == 0) continue;
+            int near = int.MaxValue;
+            for (int j = 0; j < 8; j++)
+            {
+                int d = Abs(step[j] - value[k]);
+                if (d < near) { near = d; pick[k] = j; }
             }
         }
         ulong o = (ulong)bestBase << 56 | (ulong)bestMul << 52 | (ulong)bestTable << 48;
         for (int i = 0; i < 16; i++)
-            o |= (ulong)bestPick[(int)(idx >> (bits * i)) & (kinds - 1)] << (45 - 3 * ((i & 3) * 4 + (i >> 2)));   // down the columns
+            o |= (ulong)pick[(int)(idx >> (bits * i)) & (kinds - 1)] << (45 - 3 * ((i & 3) * 4 + (i >> 2)));   // down the columns
         BinaryPrimitives.WriteUInt64BigEndian(etc, o);
     }
 
@@ -150,15 +201,19 @@ public static class Etc2FromBc
         }
         int best = int.MaxValue;
         ulong block = 0;
-        TwoHalves(pal, idx, ref best, ref block);
+        Span<int> won = stackalloc int[8];
+        TwoHalves(pal, idx, won, out int wonFlip, out int wonBits, ref best);
+        int halves = best;
         if (best > Seen) Slope(pal, idx, ref best, ref block);
         if (best > Visible)
         {
             // the end colours, and each with the third nearest the other: a block that uses three of the four
-            TwoColours(pal, count, idx, pal[..3], pal[3..6], ref best, ref block);
-            TwoColours(pal, count, idx, pal[3..6], pal[..3], ref best, ref block);
-            TwoColours(pal, count, idx, pal[..3], pal[9..12], ref best, ref block);
-            TwoColours(pal, count, idx, pal[3..6], pal[6..9], ref best, ref block);
+            Span<int> tried = stackalloc int[5];
+            tried.Fill(-1);
+            TwoColours(pal, count, idx, pal[..3], pal[3..6], tried, 0, ref best, ref block);
+            TwoColours(pal, count, idx, pal[3..6], pal[..3], tried, 1, ref best, ref block);
+            TwoColours(pal, count, idx, pal[..3], pal[9..12], tried, 2, ref best, ref block);
+            TwoColours(pal, count, idx, pal[3..6], pal[6..9], tried, 3, ref best, ref block);
             // and the means of the two colours at each end
             Span<int> mid = stackalloc int[6];
             for (int c = 0; c < 3; c++)
@@ -166,8 +221,9 @@ public static class Etc2FromBc
                 mid[c] = Mean(count[0], pal[c], count[2], pal[6 + c]);
                 mid[3 + c] = Mean(count[1], pal[3 + c], count[3], pal[9 + c]);
             }
-            TwoColours(pal, count, idx, mid[..3], mid[3..6], ref best, ref block);
+            TwoColours(pal, count, idx, mid[..3], mid[3..6], tried, 4, ref best, ref block);
         }
+        if (best == halves) block = Steps(pal, idx, wonFlip, wonBits, won[..6], won[6..8]);
         BinaryPrimitives.WriteUInt64BigEndian(etc, block);
     }
 
@@ -175,9 +231,10 @@ public static class Etc2FromBc
 
     /// <summary>
     /// The usual modes: the block's left and right or upper and lower half, each one colour and a table of four steps that move its three
-    /// values together. The two colours have 5 bits a value when they are near each other, else 4.
+    /// values together. The two colours have 5 bits a value when they are near each other, else 4. The two colours and tables of the
+    /// nearest block go to <paramref name="won"/>; <see cref="Steps"/> writes it when no other mode is nearer.
     /// </summary>
-    static void TwoHalves(ReadOnlySpan<int> pal, uint idx, ref int best, ref ulong block)
+    static void TwoHalves(ReadOnlySpan<int> pal, uint idx, Span<int> won, out int wonFlip, out int wonBits, ref int best)
     {
         Span<int> count = stackalloc int[16], q = stackalloc int[12], table = stackalloc int[4];
         count.Clear();
@@ -187,29 +244,35 @@ public static class Etc2FromBc
             count[(i >> 1 & 1) * 4 + k]++;
             count[8 + (i >> 3) * 4 + k]++;
         }
+        wonFlip = wonBits = 0;
         for (int flip = 0; flip < 2; flip++)
         {
             var c0 = count.Slice(flip * 8, 4);
             var c1 = count.Slice(flip * 8 + 4, 4);
-            int e = Fit(pal, c0, 5, q[..3], out table[0]) + Fit(pal, c1, 5, q[3..6], out table[1]);
-            bool near = true;
-            for (int k = 0; k < 3; k++) near &= q[3 + k] - q[k] is >= -4 and <= 3;
-            if (near && e < best)
+            int e = Fit(pal, c0, 5, q[..3], out table[0]);
+            // a first half that is no better alone, and no reason to leave the other form out, needs no second
+            if (e < best || e <= Seen)
             {
-                ulong d = 1UL << 33;
-                for (int k = 0; k < 3; k++) d |= (ulong)q[k] << (59 - 8 * k) | (ulong)(q[3 + k] - q[k] & 7) << (56 - 8 * k);
-                best = e;
-                block = Steps(pal, idx, d, flip, 5, q[..6], table[..2]);
+                e += Fit(pal, c1, 5, q[3..6], out table[1]);
+                bool near = true;
+                for (int k = 0; k < 3; k++) near &= q[3 + k] - q[k] is >= -4 and <= 3;
+                if (near && e < best)
+                {
+                    best = e;
+                    (wonFlip, wonBits) = (flip, 5);
+                    q[..6].CopyTo(won);
+                    table[..2].CopyTo(won[6..]);
+                }
+                if (near && e <= Seen) continue;
             }
-            if (near && e <= Seen) continue;
-            e = Fit(pal, c0, 4, q[6..9], out table[2]) + Fit(pal, c1, 4, q[9..12], out table[3]);
-            if (e < best)
-            {
-                ulong d = 0;
-                for (int k = 0; k < 3; k++) d |= (ulong)q[6 + k] << (60 - 8 * k) | (ulong)q[9 + k] << (56 - 8 * k);
-                best = e;
-                block = Steps(pal, idx, d, flip, 4, q[6..12], table[2..4]);
-            }
+            e = Fit(pal, c0, 4, q[6..9], out table[2]);
+            if (e >= best) continue;
+            e += Fit(pal, c1, 4, q[9..12], out table[3]);
+            if (e >= best) continue;
+            best = e;
+            (wonFlip, wonBits) = (flip, 4);
+            q[6..12].CopyTo(won);
+            table[2..4].CopyTo(won[6..]);
         }
     }
 
@@ -221,53 +284,71 @@ public static class Etc2FromBc
     /// </summary>
     static int Fit(ReadOnlySpan<int> pal, ReadOnlySpan<int> count, int bits, Span<int> q, out int table)
     {
-        Span<int> want = stackalloc int[3], step = stackalloc int[4], now = stackalloc int[3];
-        int max = (1 << bits) - 1, best = int.MaxValue;
+        // the half's colours: how many pixels, the three values, and their sum
+        Span<int> have = stackalloc int[20];
+        int used = 0, sumR = 0, sumG = 0, sumB = 0;
+        for (int k = 0; k < 4; k++)
+        {
+            int n = count[k];
+            if (n == 0) continue;
+            int r = pal[k * 3], g = pal[k * 3 + 1], b = pal[k * 3 + 2];
+            have[used] = n; have[used + 1] = r; have[used + 2] = g; have[used + 3] = b; have[used + 4] = r + g + b;
+            used += 5;
+            sumR += n * r; sumG += n * g; sumB += n * b;
+        }
+        int max = (1 << bits) - 1, best = int.MaxValue, steps = 0;
         table = 0;
-        step.Clear();
+        int n0 = have[0], n1 = used > 5 ? have[5] : 0, n2 = used > 10 ? have[10] : 0, n3 = used > 15 ? have[15] : 0;
+        int s0 = have[4], s1 = n1 == 0 ? 0 : have[9], s2 = n2 == 0 ? 0 : have[14], s3 = n3 == 0 ? 0 : have[19];
+        var middle = Middle;
+        var reach = Reach;
         for (int turn = 0; turn < 3; turn++)
         {
             // the mean of what the colour must be under the steps of the last turn
-            want.Clear();
-            for (int k = 0; k < 4; k++)
-                for (int c = 0; c < 3; c++) want[c] += count[k] * (pal[k * 3 + c] - step[k]);
-            bool same = turn > 0;
-            for (int c = 0; c < 3; c++)
+            int nr = Math.Clamp(((sumR - steps) * max + 4 * 255) / (8 * 255), 0, max);
+            int ng = Math.Clamp(((sumG - steps) * max + 4 * 255) / (8 * 255), 0, max);
+            int nb = Math.Clamp(((sumB - steps) * max + 4 * 255) / (8 * 255), 0, max);
+            if (turn > 0 && nr == q[0] && ng == q[1] && nb == q[2]) break;
+            int r = Wide(nr, bits), g = Wide(ng, bits), b = Wide(nb, bits), tone = r + g + b, least = int.MaxValue, t = 0;
+            int m0 = 2 * Abs(s0 - tone), m1 = 2 * Abs(s1 - tone), m2 = 2 * Abs(s2 - tone), m3 = 2 * Abs(s3 - tone);
+            for (int i = 0; i < middle.Length; i++)
             {
-                int v = Math.Clamp((want[c] * max + 4 * 255) / (8 * 255), 0, max);
-                same &= v == q[c];
-                now[c] = v;
-            }
-            if (same) break;
-            int least = int.MaxValue, t = 0;
-            Span<int> mean = stackalloc int[4];
-            for (int k = 0; k < 4; k++)
-            {
-                mean[k] = 0;
-                for (int c = 0; c < 3; c++) mean[k] += pal[k * 3 + c] - Wide(now[c], bits);
-            }
-            for (int i = 0; i < 8; i++)
-            {
-                int sum = 0;
-                for (int k = 0; k < 4; k++)
-                {
-                    if (count[k] == 0) continue;
-                    int m = Math.Abs(mean[k]), a = m - 3 * Small[i], b = m - 3 * Large[i];
-                    sum += count[k] * Math.Min(a * a, b * b);
-                }
+                // how far each colour is from the nearer step
+                int mid = middle[i], half = reach[i], x = Abs(m0 - mid) - half, sum = n0 * x * x;
+                if (n1 != 0) { x = Abs(m1 - mid) - half; sum += n1 * x * x; }
+                if (n2 != 0) { x = Abs(m2 - mid) - half; sum += n2 * x * x; }
+                if (n3 != 0) { x = Abs(m3 - mid) - half; sum += n3 * x * x; }
                 if (sum < least) { least = sum; t = i; }
             }
-            int e = 0;
-            for (int k = 0; k < 4; k++)
-            {
-                if (count[k] == 0) continue;
-                e += count[k] * Nearest(pal.Slice(k * 3, 3), now, bits, t, out int s);
-                step[k] = StepOf(t, s);
-            }
+            int e = 0, low = Small[t], high = Large[t];
+            steps = 0;
+            if (Math.Min(r, Math.Min(g, b)) >= high && Math.Max(r, Math.Max(g, b)) + high <= 255)
+                // no step is cut at 0 or 255: the difference's sign is the step's, and the nearer of the two is known
+                for (int k = 0; k < used; k += 5)
+                {
+                    int dr = have[k + 1] - r, dg = have[k + 2] - g, db = have[k + 3] - b, mean = dr + dg + db, m = Abs(mean);
+                    int x = 3 * low * low - 2 * low * m, y = 3 * high * high - 2 * high * m, s = low;
+                    if (y < x) { x = y; s = high; }
+                    e += have[k] * (dr * dr + dg * dg + db * db + x);
+                    steps += have[k] * (mean < 0 ? -s : s);
+                }
+            else
+                for (int k = 0; k < used; k += 5)
+                {
+                    int near = int.MaxValue, step = 0;
+                    for (int s = 0; s < 4; s++)
+                    {
+                        int m = StepOf(t, s), dr = Clamp(r + m) - have[k + 1], dg = Clamp(g + m) - have[k + 2], db = Clamp(b + m) - have[k + 3];
+                        int d = dr * dr + dg * dg + db * db;
+                        if (d < near) { near = d; step = m; }
+                    }
+                    e += have[k] * near;
+                    steps += have[k] * step;
+                }
             if (e >= best) break;
             best = e;
             table = t;
-            now.CopyTo(q);
+            q[0] = nr; q[1] = ng; q[2] = nb;
             if (e == 0) break;
         }
         return best;
@@ -289,16 +370,24 @@ public static class Etc2FromBc
         return near;
     }
 
-    /// <summary>The block <paramref name="d"/> with its tables, its halves' direction and every pixel's step.</summary>
-    static ulong Steps(ReadOnlySpan<int> pal, uint idx, ulong d, int flip, int bits, ReadOnlySpan<int> q, ReadOnlySpan<int> table)
+    /// <summary>The two-halves block of these colours and tables, with every pixel's step.</summary>
+    static ulong Steps(ReadOnlySpan<int> pal, uint idx, int flip, int bits, ReadOnlySpan<int> q, ReadOnlySpan<int> table)
     {
-        Span<int> s = stackalloc int[8];
-        for (int k = 0; k < 8; k++) Nearest(pal.Slice((k & 3) * 3, 3), q.Slice((k >> 2) * 3, 3), bits, table[k >> 2], out s[k]);
+        ulong d = 0;
+        if (bits == 5)
+        {
+            d = 1UL << 33;
+            for (int k = 0; k < 3; k++) d |= (ulong)q[k] << (59 - 8 * k) | (ulong)(q[3 + k] - q[k] & 7) << (56 - 8 * k);
+        }
+        else for (int k = 0; k < 3; k++) d |= (ulong)q[k] << (60 - 8 * k) | (ulong)q[3 + k] << (56 - 8 * k);
         d |= (ulong)table[0] << 37 | (ulong)table[1] << 34 | (ulong)flip << 32;
+        Span<int> s = stackalloc int[8];
+        s.Fill(-1);
         for (int i = 0; i < 16; i++)
         {
-            int half = flip == 1 ? i >> 3 : i >> 1 & 1;
-            d |= Select(i, s[half * 4 + (int)(idx >> (2 * i) & 3)]);
+            int half = flip == 1 ? i >> 3 : i >> 1 & 1, c = (int)(idx >> (2 * i) & 3), k = half * 4 + c;
+            if (s[k] < 0) Nearest(pal.Slice(c * 3, 3), q.Slice(half * 3, 3), bits, table[half], out s[k]);
+            d |= Select(i, s[k]);
         }
         return d;
     }
@@ -313,7 +402,7 @@ public static class Etc2FromBc
     /// <summary>Tries a planar block: the plane nearest to the pixels, by least squares.</summary>
     static void Slope(ReadOnlySpan<int> pal, uint idx, ref int best, ref ulong block)
     {
-        Span<int> o = stackalloc int[3], h = stackalloc int[3], v = stackalloc int[3], px = stackalloc int[48];
+        Span<int> o = stackalloc int[3], h = stackalloc int[3], v = stackalloc int[3];
         for (int c = 0; c < 3; c++)
         {
             int sum = 0, across = 0, down = 0;
@@ -329,19 +418,27 @@ public static class Etc2FromBc
             h[c] = Clamp((int)MathF.Round(sum / 16f + (across * 2.5f - down * 1.5f) / 40f));
             v[c] = Clamp((int)MathF.Round(sum / 16f + (down * 2.5f - across * 1.5f) / 40f));
         }
-        ulong made = Planar(o, h, v);
-        Span<byte> b = stackalloc byte[8];
-        BinaryPrimitives.WriteUInt64BigEndian(b, made);
-        Decode(b, px);
         int e = 0;
-        for (int i = 0; i < 16 && e < best; i++)
+        for (int c = 0; c < 3; c++)
         {
-            int k = (int)(idx >> (2 * i) & 3) * 3;
-            for (int c = 0; c < 3; c++) { int d = px[i * 3 + c] - pal[k + c]; e += d * d; }
+            // the value as the block holds it, 6 or 7 bits widened to 8
+            int x = Held(o[c], c), across = Held(h[c], c) - x, down = Held(v[c], c) - x;
+            for (int i = 0; i < 16; i++)
+            {
+                int d = Clamp((i & 3) * across + (i >> 2) * down + 4 * x + 2 >> 2) - pal[(int)(idx >> (2 * i) & 3) * 3 + c];
+                e += d * d;
+            }
+            if (e >= best) return;
         }
-        if (e >= best) return;
         best = e;
-        block = made;
+        block = Planar(o, h, v);
+    }
+
+    static int Held(int v, int c)
+    {
+        if (c == 1) { int g = Near7[v]; return g << 1 | g >> 6; }
+        int n = Near6[v];
+        return n << 2 | n >> 4;
     }
 
     /// <summary>The four colours of a BC colour block; BC1's three-colour form has black as the fourth.</summary>
@@ -361,6 +458,11 @@ public static class Etc2FromBc
         }
     }
 
+    /// <summary>Math.Abs without its test for the lowest number: the phones' runtime makes a call of it.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    static int Abs(int v) => (v ^ v >> 31) - (v >> 31);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     static int Clamp(int v) => v < 0 ? 0 : v > 255 ? 255 : v;
 
     /// <summary>A three-bit difference with its sign.</summary>
@@ -384,16 +486,7 @@ public static class Etc2FromBc
     /// <summary>A planar block, at 6, 7 and 6 bits: its first pixel's colour, and those four pixels right of it and below it.</summary>
     static ulong Planar(ReadOnlySpan<int> o, ReadOnlySpan<int> h, ReadOnlySpan<int> v)
     {
-        static ulong Near(int v, int bits)
-        {
-            int max = (1 << bits) - 1, e = (v * max + 127) / 255, best = e, off = int.MaxValue;
-            for (int t = Math.Max(0, e - 1); t <= Math.Min(max, e + 1); t++)
-            {
-                int d = Math.Abs((t << (8 - bits) | t >> (2 * bits - 8)) - v);
-                if (d < off) { off = d; best = t; }
-            }
-            return (ulong)best;
-        }
+        static ulong Near(int v, int bits) => bits == 6 ? Near6[v] : Near7[v];
         ulong r = Near(o[0], 6), g = Near(o[1], 7), b = Near(o[2], 6), hr = Near(h[0], 6);
         ulong d = r << 57 | (g >> 6) << 56 | (g & 63) << 49 | (b >> 5) << 48 | (b >> 3 & 3) << 43 | (b & 7) << 39
                 | (hr >> 1) << 34 | 1UL << 33 | (hr & 1) << 32 | Near(h[1], 7) << 25 | Near(h[2], 6) << 19
@@ -404,40 +497,91 @@ public static class Etc2FromBc
         return Overflowing(d, 45, 40);
     }
 
-    /// <summary>Tries the T and H blocks of two colours at every distance; the nearest one below <paramref name="best"/> goes to <paramref name="block"/>.</summary>
-    static void TwoColours(ReadOnlySpan<int> pal, ReadOnlySpan<int> count, uint idx, ReadOnlySpan<int> a, ReadOnlySpan<int> b, ref int best, ref ulong block)
+    /// <summary>Tries the T and H blocks of two colours at every distance; the nearest one below <paramref name="best"/> goes to
+    /// <paramref name="block"/>. A pair whose four-bit colours were <paramref name="tried"/> before cannot win; an H block is the same in either order.</summary>
+    static void TwoColours(ReadOnlySpan<int> pal, ReadOnlySpan<int> count, uint idx, ReadOnlySpan<int> a, ReadOnlySpan<int> b, Span<int> tried, int turn, ref int best, ref ulong block)
     {
-        Span<int> qa = stackalloc int[3], qb = stackalloc int[3], p = stackalloc int[12], at = stackalloc int[4];
-        for (int k = 0; k < 3; k++) { qa[k] = (a[k] * 15 + 127) / 255; qb[k] = (b[k] * 15 + 127) / 255; }
-        for (int mode = 0; mode < 2; mode++)
-            for (int di = 0; di < 8; di++)
+        Span<int> qa = stackalloc int[3], qb = stackalloc int[3], off = stackalloc int[4], pair = stackalloc int[32];
+        int ca = 0, cb = 0;
+        for (int k = 0; k < 3; k++)
+        {
+            qa[k] = (a[k] * 15 + 127) / 255;
+            qb[k] = (b[k] * 15 + 127) / 255;
+            ca = ca << 4 | qa[k];
+            cb = cb << 4 | qb[k];
+        }
+        int code = ca << 12 | cb, back = cb << 12 | ca;
+        bool h = true;
+        for (int i = 0; i < turn; i++)
+        {
+            if (tried[i] == code) return;
+            h &= tried[i] != back;
+        }
+        tried[turn] = code;
+        int xr = qa[0] * 17, xg = qa[1] * 17, xb = qa[2] * 17, yr = qb[0] * 17, yg = qb[1] * 17, yb = qb[2] * 17;
+        for (int k = 0; k < 4; k++)
+            if (count[k] != 0) off[k] = Math.Min(Off(pal, k, xr, xg, xb), Off(pal, k, yr, yg, yb));
+        for (int di = 0; di < 8; di++)
+        {
+            int dist = Distances[di], e = 0;
+            Both(pal, count, yr, yg, yb, dist, pair.Slice(di * 4, 4));
+            for (int k = 0; k < 4; k++)
+                if (count[k] != 0) e += count[k] * Math.Min(off[k], pair[di * 4 + k]);
+            if (e < best) Take(pal, count, idx, qa, qb, 0, di, e, ref best, ref block);
+        }
+        if (!h) return;
+        for (int di = 0; di < 8; di++)
+        {
+            int e = 0;
+            Both(pal, count, xr, xg, xb, Distances[di], off);
+            for (int k = 0; k < 4; k++)
+                if (count[k] != 0) e += count[k] * Math.Min(off[k], pair[di * 4 + k]);
+            if (e < best) Take(pal, count, idx, qa, qb, 1, di, e, ref best, ref block);
+        }
+    }
+
+    /// <summary>The squared distance of a palette colour from a colour.</summary>
+    static int Off(ReadOnlySpan<int> pal, int k, int r, int g, int b)
+    {
+        int dr = pal[k * 3] - r, dg = pal[k * 3 + 1] - g, db = pal[k * 3 + 2] - b;
+        return dr * dr + dg * dg + db * db;
+    }
+
+    /// <summary>For each colour in use, the squared distance from the nearer of a colour <paramref name="dist"/> up and down.</summary>
+    static void Both(ReadOnlySpan<int> pal, ReadOnlySpan<int> count, int r, int g, int b, int dist, Span<int> off)
+    {
+        int ur = Clamp(r + dist), ug = Clamp(g + dist), ub = Clamp(b + dist), lr = Clamp(r - dist), lg = Clamp(g - dist), lb = Clamp(b - dist);
+        for (int k = 0; k < 4; k++)
+            if (count[k] != 0) off[k] = Math.Min(Off(pal, k, ur, ug, ub), Off(pal, k, lr, lg, lb));
+    }
+
+    /// <summary>Writes the T (<paramref name="mode"/> 0) or H block of error <paramref name="e"/>, unless there is no such block.</summary>
+    static void Take(ReadOnlySpan<int> pal, ReadOnlySpan<int> count, uint idx, ReadOnlySpan<int> qa, ReadOnlySpan<int> qb, int mode, int di, int e, ref int best, ref ulong block)
+    {
+        Span<int> p = stackalloc int[12], at = stackalloc int[4];
+        int dist = Distances[di];
+        for (int k = 0; k < 3; k++)
+        {
+            int x = qa[k] * 17, y = qb[k] * 17;
+            if (mode == 0) { p[k] = x; p[3 + k] = Clamp(y + dist); p[6 + k] = y; p[9 + k] = Clamp(y - dist); }
+            else { p[k] = Clamp(x + dist); p[3 + k] = Clamp(x - dist); p[6 + k] = Clamp(y + dist); p[9 + k] = Clamp(y - dist); }
+        }
+        for (int k = 0; k < 4; k++)
+        {
+            if (count[k] == 0) continue;
+            int near = int.MaxValue;
+            for (int j = 0; j < 4; j++)
             {
-                int dist = Distances[di], e = 0;
-                for (int k = 0; k < 3; k++)
-                {
-                    int x = qa[k] * 17, y = qb[k] * 17;
-                    if (mode == 0) { p[k] = x; p[3 + k] = Clamp(y + dist); p[6 + k] = y; p[9 + k] = Clamp(y - dist); }
-                    else { p[k] = Clamp(x + dist); p[3 + k] = Clamp(x - dist); p[6 + k] = Clamp(y + dist); p[9 + k] = Clamp(y - dist); }
-                }
-                for (int k = 0; k < 4 && e < best; k++)
-                {
-                    if (count[k] == 0) continue;
-                    int near = int.MaxValue;
-                    for (int j = 0; j < 4; j++)
-                    {
-                        int dr = pal[k * 3] - p[j * 3], dg = pal[k * 3 + 1] - p[j * 3 + 1], db = pal[k * 3 + 2] - p[j * 3 + 2], d = dr * dr + dg * dg + db * db;
-                        if (d < near) { near = d; at[k] = j; }
-                    }
-                    e += count[k] * near;
-                }
-                if (e >= best) continue;
-                uint sel = 0;
-                for (int i = 0; i < 16; i++) sel |= Select(i, at[(int)(idx >> (2 * i) & 3)]);
-                ulong made = mode == 0 ? T(qa, qb, di, sel) : H(qa, qb, di, sel);
-                if (made == 0) continue;
-                best = e;
-                block = made;
+                int d = Off(pal, k, p[j * 3], p[j * 3 + 1], p[j * 3 + 2]);
+                if (d < near) { near = d; at[k] = j; }
             }
+        }
+        uint sel = 0;
+        for (int i = 0; i < 16; i++) sel |= Select(i, at[(int)(idx >> (2 * i) & 3)]);
+        ulong made = mode == 0 ? T(qa, qb, di, sel) : H(qa, qb, di, sel);
+        if (made == 0) return;
+        best = e;
+        block = made;
     }
 
     static ulong T(ReadOnlySpan<int> a, ReadOnlySpan<int> b, int di, uint sel)

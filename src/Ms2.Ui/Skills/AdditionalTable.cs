@@ -597,12 +597,24 @@ public sealed class AdditionalTable
         }
     }
 
+    /// <summary>For a reader that is about to ask for these effects: the texts of those not read yet, in one pass over each file
+    /// (<see cref="RowFiles.Ahead"/>). Nothing over files of one effect each.</summary>
+    public void Ahead(IEnumerable<uint> ids)
+    {
+        Open();
+        if (rows == null) return;
+        List<uint> unread;
+        lock (data) unread = ids.Where(id => !data.ContainsKey(id)).ToList();
+        rows.Ahead(unread);
+    }
+
     /// <summary>Every effect (the data checks).</summary>
     internal IEnumerable<AdditionalData> LoadAll()
     {
         Open();
         var ids = rows != null ? rows.Ids : gms2Files.Keys.Where(k => uint.TryParse(k, NumberStyles.None, CultureInfo.InvariantCulture, out _))
             .Select(k => uint.Parse(k, CultureInfo.InvariantCulture)).ToList();
+        using var sweep = rows?.Sweep();
         lock (data) return ids.Select(Get).Where(d => d != null).ToList();
     }
 

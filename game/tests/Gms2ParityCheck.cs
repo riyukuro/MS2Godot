@@ -194,7 +194,7 @@ public partial class Gms2ParityCheck : Node3D
 
             if (isGms2)
             {
-                var bossSet = tables.SetItems.All.FirstOrDefault(s => !s.DisableTooltip && s.Parts.Values.Any(p => p.Specials.ContainsKey(12)) && s.ItemIds.Any(id => tables.Items.Get(id) != null));
+                var bossSet = tables.SetItems.All.FirstOrDefault(s => !s.DisableTooltip && s.Parts.Any(p => p.Specials.ContainsKey(12)) && s.ItemIds.Any(id => tables.Items.Get(id) != null));
                 Check(bossSet != null, "1292 no gms2 boss-damage set");
                 if (bossSet != null)
                 {
@@ -205,7 +205,7 @@ public partial class Gms2ParityCheck : Node3D
                     Check(text.Contains(bossPrefix, StringComparison.Ordinal), $"1292 boss set {bossSet.Id} tooltip missing '{bossPrefix}'");
                     GD.Print($"gms2 parity: 1292 gms2 boss set {bossSet.Id} item {bossItem.ItemId} bossLine={text.Contains(bossPrefix, StringComparison.Ordinal)}");
                 }
-                var totalSet = tables.SetItems.All.FirstOrDefault(s => !s.DisableTooltip && s.Parts.Values.Any(p => p.Specials.ContainsKey(7)) && s.ItemIds.Any(id => tables.Items.Get(id) != null));
+                var totalSet = tables.SetItems.All.FirstOrDefault(s => !s.DisableTooltip && s.Parts.Any(p => p.Specials.ContainsKey(7)) && s.ItemIds.Any(id => tables.Items.Get(id) != null));
                 Check(totalSet != null, "1292 no gms2 total-damage set");
                 if (totalSet != null)
                 {
@@ -219,7 +219,7 @@ public partial class Gms2ParityCheck : Node3D
             }
             else
             {
-                var kmsSet = tables.SetItems.All.FirstOrDefault(s => !s.DisableTooltip && s.Parts.Count > 0 && s.ItemIds.Any(id => tables.Items.Get(id) != null));
+                var kmsSet = tables.SetItems.All.FirstOrDefault(s => !s.DisableTooltip && s.Parts.Length > 0 && s.ItemIds.Any(id => tables.Items.Get(id) != null));
                 Check(kmsSet != null, "1292 no kms set");
                 if (kmsSet != null)
                 {

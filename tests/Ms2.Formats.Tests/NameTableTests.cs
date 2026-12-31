@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Ms2.Formats.Pack;
+using Maple2.File.IO.Crypto.Common;
 using Ms2Godot.Tests;
 using NUnit.Framework;
 
@@ -35,6 +36,27 @@ public class NameTableTests
         Assert.That(t.FindFile("0/"), Is.EqualTo(t.Find("x/")), "an empty file name is one as well");
         Assert.That(t.FindFile("c.xml"), Is.EqualTo(-1));
         Assert.That(Table(Array.Empty<string>()).Find("a"), Is.EqualTo(-1));
+    }
+
+    /// <summary>Each header reads as it was given: past 4 GB, of several parts, flags and versions, where a name comes twice and where none does.</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void EveryHeaderReadsAsItWasGiven(bool twice)
+    {
+        var entries = Enumerable.Range(0, 40).Select(i => new PackIndex.Entry
+        {
+            Name = twice && i == 30 ? "A/3.xml" : $"a/{i}.xml", Ordinal = i, Version = (PackVersion)(i % 3 == 0 ? PackIndex.MagicV1 : PackIndex.MagicV4),
+            BufferFlag = (Encryption)(i % 4 == 0 ? 0xee000009 : 0), Offset = (ulong)i << 30 | 5, EncodedFileSize = uint.MaxValue - (uint)i,
+            CompressedFileSize = (ulong)i + 7, FileSize = i == 9 ? ulong.MaxValue : (ulong)i + 8,
+        }).ToArray();
+        var part = entries.Select((_, i) => i % 5).ToArray();
+        var t = new NameTable(entries, part);
+        Assert.That(t.Count, Is.EqualTo(twice ? 39 : 40));
+        for (int i = 0; i < entries.Length; i++)
+            Assert.That(t[t.Find(entries[i].Name)], Is.EqualTo(new PackIndex.Head(entries[twice && i == 3 ? 30 : i], part[twice && i == 3 ? 30 : i])), $"{i}");
+        t[7] = t[7] with { BufferFlag = (Encryption)0x1234 };
+        Assert.That(t[7], Is.EqualTo(new PackIndex.Head(entries[7], part[7]) with { BufferFlag = (Encryption)0x1234 }));
+        Assert.That(t[6], Is.EqualTo(new PackIndex.Head(entries[6], part[6])), "no other row");
     }
 
     /// <summary>Every character equals the ones <see cref="StringComparison.OrdinalIgnoreCase"/> has it equal to.</summary>
@@ -74,7 +96,7 @@ public class NameTableTests
         Assert.That(bytes, Is.Zero, $"{n}");
     }
 
-    /// <summary>The open archives of the client's data hold about half of what the names took as strings in a dictionary and a set (155 bytes
+    /// <summary>The open archives of the client's data hold less than half of what the names took as strings in a dictionary and a set (155 bytes
     /// an entry), and are found as fast.</summary>
     [Test]
     [GameData]
@@ -83,12 +105,14 @@ public class NameTableTests
         using var packs = new PackSet(DataSets.Dir());
         var archives = PackIndex.Archives(packs.DataDir).ToList();
         static long Held() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return GC.GetTotalMemory(true); }
+        // in a call of its own: a debug build keeps the list, with every name as a string, to the end of the method it is made in
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static int Entries(PackSet packs, IEnumerable<string> archives) => archives.Sum(a => packs.List(a).Count());
         packs.Exists(archives[0], "x");
         long before = Held();
-        int first = packs.List(archives[0]).Count();
         foreach (var a in archives) packs.Exists(a, "x");
         long held = Held() - before;
-        int entries = archives.Sum(a => packs.List(a).Count()) - first;
+        int entries = Entries(packs, archives.Skip(1));
         var some = archives.SelectMany(a => packs.List(a).Where((_, i) => i % 50 == 0).Select(n => (a, n))).ToList();
         var old = archives.ToDictionary(a => a, a => packs.List(a).ToHashSet(StringComparer.OrdinalIgnoreCase));
         int found = 0, files = 0;
@@ -97,7 +121,7 @@ public class NameTableTests
         double strings = Each(() => { foreach (var (a, n) in some) if (old[a].Contains(n.Replace('\\', '/'))) found++; });
         TestContext.Out.WriteLine($"{entries} entries, {held / 1048576.0:f1} MB held, {(double)held / entries:f0} bytes each; a name {names:f0} ns, a file name {fileNames:f0} ns, a set of strings {strings:f0} ns");
         Assert.That((found, files), Is.EqualTo((some.Count * 40, some.Count * 20)));
-        Assert.That((double)held / entries, Is.LessThan(100));
+        Assert.That((double)held / entries, Is.LessThan(72));
 
         // the time of one of some, the best of twenty rounds
         double Each(Action all)

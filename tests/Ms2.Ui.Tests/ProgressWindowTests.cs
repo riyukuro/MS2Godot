@@ -602,8 +602,8 @@ public class ProgressWindowTests
             guide.OnQuestUpdated(path[0].Id);      // fills the way anew
             foreach (var x in path.Rewards)
             {
-                var fits = guide.Table.Quest(x.Id).Complete.ChoiceRewards.LastOrDefault(c => c.ItemId != 0 && model.Tables.Items.Get(c.ItemId)?.IsJobRecommended(job) == true);
-                Assert.That(x.Reward?.Item.ItemId ?? 0, Is.EqualTo(fits?.ItemId ?? 0), $"quest {x.Id}, job {job}");
+                var fits = guide.Table.Quest(x.Id).Complete.ChoiceRewards.ToArray().LastOrDefault(c => c.ItemId != 0 && model.Tables.Items.Get(c.ItemId)?.IsJobRecommended(job) == true);
+                Assert.That(x.Reward?.Item.ItemId ?? 0, Is.EqualTo(fits.ItemId), $"quest {x.Id}, job {job}");
             }
         }
     }
@@ -634,8 +634,8 @@ public class ProgressWindowTests
         var shown = c.Native.Path.Rewards.Take(9).ToList();
         foreach (var r in shown)
         {
-            var fits = c.Table.Quest(r.Id).Complete.ChoiceRewards.LastOrDefault(x => x.ItemId != 0 && items.Get(x.ItemId)?.IsJobRecommended(30) == true);
-            Assert.That(r.Reward?.Item.ItemId ?? 0, Is.EqualTo(fits?.ItemId ?? 0), $"quest {r.Id}");
+            var fits = c.Table.Quest(r.Id).Complete.ChoiceRewards.ToArray().LastOrDefault(x => x.ItemId != 0 && items.Get(x.ItemId)?.IsJobRecommended(30) == true);
+            Assert.That(r.Reward?.Item.ItemId ?? 0, Is.EqualTo(fits.ItemId), $"quest {r.Id}");
         }
         Assert.That(shown.Count(static r => r.Reward != null), Is.Positive);
         Assert.That(items.FileLoads, Is.EqualTo(files), "the window reads none itself");
@@ -976,8 +976,8 @@ public class ProgressWindowTests
         Read();
         foreach (var r in c.Native.Path.Rewards)
         {
-            var fits = c.Table.Quest(r.Id).Complete.ChoiceRewards.LastOrDefault(x => x.ItemId != 0 && items.Get(x.ItemId)?.IsJobRecommended(10) == true);
-            Assert.That(r.Reward?.Item.ItemId ?? 0, Is.EqualTo(fits?.ItemId ?? 0), $"quest {r.Id}");
+            var fits = c.Table.Quest(r.Id).Complete.ChoiceRewards.ToArray().LastOrDefault(x => x.ItemId != 0 && items.Get(x.ItemId)?.IsJobRecommended(10) == true);
+            Assert.That(r.Reward?.Item.ItemId ?? 0, Is.EqualTo(fits.ItemId), $"quest {r.Id}");
         }
 
         void Read()

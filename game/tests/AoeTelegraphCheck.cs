@@ -173,7 +173,7 @@ public partial class AoeTelegraphCheck : Node3D
         AddCube(terrain, new Vector3(600, 75, -50), new Vector3(150, 150, 600), stoneCol * 0.90f);
         AddCube(terrain, new Vector3(750, 100, -50), new Vector3(150, 200, 600), stoneCol * 0.85f);
 
-        var cam = new Camera3D { Far = 100000, Fov = 46 };
+        var cam = new Camera3D { Near = 10, Far = 100000, Fov = 46 };
         AddChild(cam);
         cam.LookAtFromPosition(new Vector3(80, 920, 1280), new Vector3(40, 80, -40));
         cam.Current = true;

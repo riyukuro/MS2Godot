@@ -34,7 +34,7 @@ public sealed partial class PipelineWarmup : Node
     /// stamp: the next start warms up again.</summary>
     const double UndrawnCapMs = 60000;
     const double LabelEveryMs = 500;
-    internal const string LabelText = "Preparing the graphics for this device (once)...", OpeningText = "Opening the game's windows",
+    internal const string LabelText = "Preparing the graphics (at the first start and after some updates)...", OpeningText = "Opening the game's windows",
         FieldText = "Loading the field", FormsText = "Compiling the graphics: {0} of {1}", FramesText = "Compiling the field's graphics: {0} frames so far";
     // the texts of the client's files, for the cover's lines
     System.Collections.Generic.Dictionary<string, string> words;

@@ -239,7 +239,8 @@ numbers. The rule classes are the same for both ways; only what draws is swapped
   the old way and raises it in the new one. `HeadSignArt` holds the pictures, read once on a worker for all layers of the kind.
   A first sign that comes in play never waits for them: `GaugeSigns.Start` begins to read the atlases and gives the controller its signs
   before one of the next frames (`Unread` till then; a controller that would drop what it is told meanwhile holds an `UnreadSign`). `StartNow`,
-  which waits, is for what a field is built with. NativeArtSiteTests lists who may wait.
+  which waits, is for what a field is built with. NativeArtSiteTests lists who may wait. The health bar over a monster's head must show in
+  the frame it is told, so its layer reads the pictures when it comes into the tree, behind the loading picture (`HpBarSigns.Hold`).
 - **One layer for all**: a sign is a `DrawLayer` (a canvas item, no node) below the layer's one host node. At rest nothing is issued; moving
   a sign is one transform. `LayerTree` and `LayerTrack` play the parts of a clip (`NativePictures.Tracks`): the pictures are issued once, a
   frame changes places and colours.

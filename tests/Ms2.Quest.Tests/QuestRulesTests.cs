@@ -216,8 +216,7 @@ public class QuestRulesTests
     public void CompleteNeedsEveryGoal()
     {
         var q = new QuestData { Id = 1 };
-        q.Conditions.Add(new QuestCondition { Goal = 3 });
-        q.Conditions.Add(new QuestCondition { Goal = 1 });
+        q.Conditions = [new QuestCondition { Goal = 3 }, new QuestCondition { Goal = 1 }];
         Assert.That(QuestRules.IsComplete(q, 1, new long[] { 3, 1 }), Is.True);
         Assert.That(QuestRules.IsComplete(q, 1, new long[] { 2, 1 }), Is.False);
         Assert.That(QuestRules.IsComplete(q, 2, new long[] { 3, 1 }), Is.False);
@@ -239,7 +238,7 @@ public class QuestRulesTests
         Assert.That(QuestCondition.Load(XElement.Parse("<condition type=\"npc\" code=\"7\" value=\" 2x\" />")).Goal, Is.EqualTo(2), "sscanf reads the leading number");
         Assert.That(new QuestCondition().Goal, Is.EqualTo(1), "a trophy grade without a condition element (achievedata.cpp:701)");
         var q = new QuestData { Id = 50001670 };
-        q.Conditions.Add(c);
+        q.Conditions = [c];
         Assert.That(QuestRules.IsComplete(q, 1, new long[] { 0 }), Is.False, "taken, the object not used yet");
         Assert.That(QuestRules.IsComplete(q, 1, new long[] { 1 }), Is.True);
     }

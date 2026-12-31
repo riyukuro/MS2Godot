@@ -10,8 +10,10 @@ namespace Ms2Godot.Tests;
 /// EffectInstance is not given a value that is the shader's default.</summary>
 static class ShaderDefault
 {
-    static readonly Regex Uniform = new(@"^\s*uniform\s+(\w+)\s+(\w+)\s*(?::[^=;]*)?(?:=\s*([^;]+))?;", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+    static readonly Regex Uniform = new(@"^\s*(?:instance\s+)?uniform\s+(\w+)\s+(\w+)\s*(?::[^=;]*)?(?:=\s*([^;]+))?;", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+    static readonly Regex Instance = new(@"^\s*instance\s+uniform\s+\w+\s+(\w+)", RegexOptions.Multiline | RegexOptions.CultureInvariant);
     static readonly Dictionary<Shader, Dictionary<string, Variant>> known = new();
+    static readonly Dictionary<Shader, string[]> instances = new();
 
     /// <summary>The defaults a shader text declares, by name; a sampler is not among them, one without a default has zeros.</summary>
     public static Dictionary<string, Variant> Of(string code)
@@ -38,6 +40,20 @@ static class ShaderDefault
     {
         if (!known.TryGetValue(shader, out var res)) known[shader] = res = Of(shader.Code);
         return res;
+    }
+
+    /// <summary>The values a shader reads from the instance it draws, not from the material: Godot leaves them out of its list of the uniforms.</summary>
+    public static string[] OnInstance(Shader shader)
+    {
+        if (!instances.TryGetValue(shader, out var res)) instances[shader] = res = Instance.Matches(shader.Code).Select(static m => m.Groups[1].Value).ToArray();
+        return res;
+    }
+
+    /// <summary>The value <paramref name="drawn"/> is drawn with: its own where the shader reads one, else the material's.</summary>
+    public static Variant Get(GeometryInstance3D drawn, ShaderMaterial mat, string name)
+    {
+        var v = RenderingServer.InstanceGeometryGetShaderParameter(drawn.GetInstance(), name);
+        return v.VariantType == Variant.Type.Nil ? Get(mat, name) : v;
     }
 
     /// <summary>The value <paramref name="mat"/> draws with; Nil for an unset texture and for a name its shader does not have.</summary>

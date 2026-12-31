@@ -64,7 +64,9 @@ public partial class EffectNodeAlphaCheck : Node3D
     {
         var t = ms.GetType();
         var mat = (ShaderMaterial)t.GetField("Mat", Any).GetValue(ms);
-        return t.GetField("Ho", Any).GetValue(ms) != null ? ShaderDefault.Get(mat, "ho_emi").AsVector4().W : ShaderDefault.Get(mat, "alpha").AsSingle();
+        var node = (GeometryInstance3D)t.GetField("Node", Any).GetValue(ms);   // none for the material of a particle system
+        Variant Of(string name) => node == null ? ShaderDefault.Get(mat, name) : ShaderDefault.Get(node, mat, name);
+        return t.GetField("Ho", Any).GetValue(ms) != null ? Of("ho_emi").AsVector4().W : Of("alpha").AsSingle();
     }
 
     static bool Controlled(object ms) => ((EffectMesh)ms.GetType().GetField("Def", Any).GetValue(ms)).Alpha != null;

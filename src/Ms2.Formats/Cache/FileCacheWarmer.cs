@@ -74,79 +74,104 @@ public static class FileCacheWarmer
     /// <param name="Sleep">The pause in ms; a test's own.</param>
     public sealed record Manners(Func<bool>? Stop = null, Func<bool>? Hold = null, Func<double>? NowMs = null, Action<int>? Sleep = null);
 
+    /// <summary>What the reads of a drive took so far and what follows for the next one: the one rule for a slow drive, also for the
+    /// readers of parts of files (<see cref="SparingReads"/>). One reader at a time.</summary>
+    /// <param name="slow">What an earlier reader found: this one starts with it.</param>
+    public sealed class Pace(bool slow = false)
+    {
+        long sampled;
+        int opened;
+        double spent, sample, longest, owed;
+
+        /// <summary>The drive is left alone for most of the time.</summary>
+        public bool Slow { get; private set; } = slow;
+        /// <summary>The reads took so long that the rest is not worth it.</summary>
+        public bool GaveUp => spent > MostMs;
+
+        /// <summary>A file is about to be opened.</summary>
+        public void Opens() => opened++;
+        /// <summary>A read ended in an error after <paramref name="ms"/>.</summary>
+        public void Failed(double ms) => spent += ms;
+
+        /// <summary>A read gave <paramref name="bytes"/> in <paramref name="ms"/>. The whole ms the drive is now to be left alone for.</summary>
+        public int Took(long bytes, double ms)
+        {
+            spent += ms;
+            if (Slow)
+            {
+                owed += ms * Rest;
+                int pause = (int)owed;
+                owed -= pause;
+                return pause;
+            }
+            // the longest wait of a sample does not count: an SSD that slept takes up to 60 ms for its first read
+            sample += ms;
+            longest = Math.Max(longest, ms);
+            if ((sampled += bytes) < Sample) return 0;
+            Slow = sample - longest > SlowSampleMs + opened * OpenMs;
+            (sampled, sample, longest, opened) = (0, 0, 0, 0);
+            return 0;
+        }
+    }
+
     /// <summary>Reads the files one after the other, start to end. One that cannot be read is passed over: its reader reports it. No
     /// sequential hint is given: Windows lets the pages of such a read go first.</summary>
-    public static Result Read(IEnumerable<string> files, Manners? manners = null)
+    public static Result Read(IEnumerable<string> files, Manners? manners = null, Pace? pace = null)
     {
         var stop = manners?.Stop;
         var hold = manners?.Hold;
         var now = manners?.NowMs ?? (static () => System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
         var sleep = manners?.Sleep ?? Thread.Sleep;
         var piece = GC.AllocateUninitializedArray<byte>(Piece);
-        long all = 0, sampled = 0;
-        int opened = 0;
-        double spent = 0, sample = 0, longest = 0, owed = 0;
-        bool slow = false;
+        long all = 0;
+        pace ??= new();
         foreach (var path in files)
         {
             SafeFileHandle? h = null;
             double from = double.NaN;
-            opened++;
+            pace.Opens();
             try
             {
                 long at = 0;
                 for (int n = 1; n > 0; at += n)
                 {
-                    if (stop?.Invoke() == true) return new(all, slow, false);
-                    if (slow && hold != null)
+                    if (stop?.Invoke() == true) return new(all, pace.Slow, false);
+                    if (pace.Slow && hold != null)
                         for (int held = 0; hold(); held += HoldStepMs)
                         {
-                            if (stop?.Invoke() == true) return new(all, slow, false);
-                            if (held >= MostHoldMs) return new(all, slow, true);
+                            if (stop?.Invoke() == true) return new(all, pace.Slow, false);
+                            if (held >= MostHoldMs) return new(all, pace.Slow, true);
                             sleep(HoldStepMs);
                         }
-                    if (spent > MostMs) return new(all, slow, true);
+                    if (pace.GaveUp) return new(all, pace.Slow, true);
                     from = now();
                     h ??= File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                     n = RandomAccess.Read(h, piece, at);
                     double took = now() - from;
                     from = double.NaN;
                     all += n;
-                    spent += took;
-                    if (slow)
-                    {
-                        owed += took * Rest;
-                        if (owed < 1) continue;
-                        sleep((int)owed);
-                        owed -= (int)owed;
-                        continue;
-                    }
-                    // the longest wait of a sample does not count: an SSD that slept takes up to 60 ms for its first read
-                    sample += took;
-                    longest = Math.Max(longest, took);
-                    if ((sampled += n) < Sample) continue;
-                    slow = sample - longest > SlowSampleMs + opened * OpenMs;
-                    (sampled, sample, longest, opened) = (0, 0, 0, 0);
+                    int pause = pace.Took(n, took);
+                    if (pause > 0) sleep(pause);
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 // a network folder that is gone takes its time to say so, for each file
-                if (!double.IsNaN(from)) spent += now() - from;
+                if (!double.IsNaN(from)) pace.Failed(now() - from);
             }
             finally { h?.Dispose(); }
         }
-        return new(all, slow, false);
+        return new(all, pace.Slow, false);
     }
 
     /// <summary>Chooses and reads, and says what was done in one line for the log.</summary>
-    public static string Run(IEnumerable<IReadOnlyList<string>> groups, long room, Manners? manners = null)
+    public static string Run(IEnumerable<IReadOnlyList<string>> groups, long room, Manners? manners = null, Pace? pace = null)
     {
         if (room <= 0) return "nothing read ahead, the free memory is not known";
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var files = Choose(groups, room);
         if (files.Count == 0) return $"nothing read ahead, no file fits into the {room >> 20} MB there is room for";
-        var r = Read(files, manners);
+        var r = Read(files, manners, pace);
         return $"{files.Count} files, {r.Bytes >> 20} MB read ahead in {clock.ElapsedMilliseconds} ms (room {room >> 20} MB)"
             + (r.Slow ? ", slowly: the drive is slow or busy" : "") + (r.GaveUp ? "; given up before the end" : "");
     }
