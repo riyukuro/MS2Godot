@@ -318,6 +318,8 @@ public static class WindowReader
         if (o["item"] != null) return new ServerText.Item(Int(o, "item", 1, int.MaxValue));
         if (o["npc"] != null) return new ServerText.Npc(Int(o, "npc", 1, int.MaxValue));
         if (o["map"] != null) return new ServerText.Map(Int(o, "map", 1, int.MaxValue));
+        if (o["player"] is { } player)
+            return String(player) is { } called && !Blank(called) && !called.Contains('\n') ? new ServerText.Player(Plain(called, Math.Min(most, WindowLimits.ShortText))) : throw Bad("a player without a name");
         if (o["number"] != null) return new ServerText.Number(Long(o, "number", 0));
         if (o["pack"] is { } pack)
             return new ServerText.Pack(Name(pack), Plain(String(o["plain"]) ?? throw Bad("a text of a pack without a plain one"), most));

@@ -50,6 +50,9 @@ public sealed class ServerNoticeController : UiController
 
     HeldWindow titled;
     int titledAt;
+    /// <summary>The players' names are drawn in another way: the title is written anew.</summary>
+    public void Again() => titled = null;
+
     string title = "";
     string TitleOf(HeldWindow window)
     {

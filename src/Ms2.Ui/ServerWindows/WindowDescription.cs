@@ -11,6 +11,8 @@ public interface IServerWindowNames
     string Item(int id);
     string Npc(int id);
     string Map(int id);
+    /// <summary>A player's name as this player may see it: streamer mode puts a label in its place.</summary>
+    string Player(string name);
     string Number(long value);
     /// <summary>A text of the server's data pack.</summary>
     string Pack(string key);
@@ -24,6 +26,7 @@ public abstract record ServerText
     public sealed record Item(int Id) : ServerText;
     public sealed record Npc(int Id) : ServerText;
     public sealed record Map(int Id) : ServerText;
+    public sealed record Player(string Name) : ServerText;
     public sealed record Number(long Value) : ServerText;
     public sealed record Pack(string Name, string Fallback) : ServerText;
 
@@ -36,6 +39,7 @@ public abstract record ServerText
         Item i => names.Item(i.Id) ?? i.Id.ToString(),
         Npc n => names.Npc(n.Id) ?? n.Id.ToString(),
         Map m => names.Map(m.Id) ?? m.Id.ToString(),
+        Player p => names.Player(p.Name) ?? p.Name,
         Number n => names.Number(n.Value) ?? n.Value.ToString(),
         Pack p => names.Pack(p.Name) is { Length: > 0 } own ? own : p.Fallback,
         _ => "",

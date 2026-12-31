@@ -422,6 +422,7 @@ public partial class HudScene : Node, IUiStageHost
         ChatLog.RefreshStreamerMode();
         Ms2Godot.Net.LiveSession.Instance?.Mails.ResolveAgain();   // before the mail list draws them
         offlineMails?.ResolveAgain();
+        RenameServerWindows();
         if (whisperNotifyMovie != null && IsInstanceValid(whisperNotifyMovie)) whisperNotifyMovie.Visible = !on;
         for (int i = 0; i < MovieDialog.Live.Count; i++) MovieDialog.Live[i].OnStreamerModeChanged();
     }

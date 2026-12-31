@@ -62,6 +62,20 @@ public class ServerNoticeTests
         r.Away();
     }
 
+    /// <summary>Streamer mode put on while a notice stands hides the player's name in its title.</summary>
+    [Test, GameData]
+    public void APlayersNameInTheTitleFollowsStreamerMode()
+    {
+        var r = new Rig();
+        r.Open(4, """{"title":{"player":"Anna"}}""");
+        Assert.That(r.C.Native.Text, Is.EqualTo("Anna"));
+        ((ServerWindowNames) r.C.Names).ShownName = static _ => "Player 1";
+        r.C.Again();
+        r.Frame();
+        Assert.That(r.C.Native.Text, Is.EqualTo("Player 1"));
+        r.Away();
+    }
+
     [Test, GameData]
     public void TheCrossPutsItAwayAndTellsTheServerOnce()
     {

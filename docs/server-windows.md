@@ -85,7 +85,8 @@ A text is a string, or one of these objects, which the client puts in the player
 |---|---|
 | `{ "key": "s_...", "args": [ ... ] }` | A text of the game's string tables; the args are texts themselves |
 | `{ "item": id }`, `{ "npc": id }`, `{ "map": id }` | The name of the item, npc or map |
-| `{ "number": n }` | The number as the player's language writes it |
+| `{ "player": "Anna" }` | A player's name: use it wherever a name stands alone, as in a ranking. A player in streamer mode sees a label in its place. At most 40 characters, no line break |
+| `{ "number": n }` | The number as the game writes numbers: 18,250 |
 | `{ "pack": key, "plain": "..." }` | A text of the server's data pack, `plain` where the client does not have it |
 
 A string is shown as it is: no markup, no links, no colours. A line break is `\n`; a place of one line (a title, a tab, a column, a table
@@ -330,8 +331,8 @@ named `number` part is not in the window, the description is not valid.
     { "part": "table", "id": "top", "empty": "Nobody has caught anything yet.",
       "columns": [ { "title": "Rank", "side": "right" }, { "title": "Name", "wide": 3 }, { "title": "Points", "side": "right", "wide": 2 } ],
       "rows": [
-        { "id": "1", "cells": [ "1", "Anna", { "number": 18250 } ] },
-        { "id": "2", "cells": [ "2", "Ben", { "number": 9120 } ], "mark": true }
+        { "id": "1", "cells": [ "1", { "player": "Anna" }, { "number": 18250 } ] },
+        { "id": "2", "cells": [ "2", { "player": "Ben" }, { "number": 9120 } ], "mark": true }
       ] }
   ],
   "foot": [ { "id": "back", "text": "Back", "on": false }, { "id": "next", "text": "Next" } ]

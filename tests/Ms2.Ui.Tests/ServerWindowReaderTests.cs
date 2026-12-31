@@ -15,6 +15,7 @@ public class ServerWindowReaderTests
         public string Npc(int id) => "npc " + id;
         public string Map(int id) => "map " + id;
         public string Number(long value) => value.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+        public string Player(string name) => "player " + name;
         public string Pack(string key) => key == "here" ? "own" : null;
     }
 
@@ -63,6 +64,7 @@ public class ServerWindowReaderTests
             Assert.That(Shown("""{"item":1}"""), Is.EqualTo("1"));
             Assert.That(Shown("""{"npc":3}"""), Is.EqualTo("npc 3"));
             Assert.That(Shown("""{"map":4}"""), Is.EqualTo("map 4"));
+            Assert.That(Shown("""{"player":"Anna"}"""), Is.EqualTo("player Anna"));
             Assert.That(Shown("""{"pack":"here","plain":"p"}"""), Is.EqualTo("own"));
             Assert.That(Shown("""{"pack":"there","plain":"p"}"""), Is.EqualTo("p"));
             Assert.That(new ServerText.Plain("a\nb").Line(new Names()), Is.EqualTo("a b"));
@@ -170,6 +172,9 @@ public class ServerWindowReaderTests
 
     [Test]
     public void AnOfferHoldsEightEntries()
+        yield return Case("a player without a name", """{"title":{"player":"\u200b"}}""");
+        yield return Case("a player's name of two lines", """{"title":{"player":"a\nb"}}""");
+        yield return Case("a player's name over the limit", $$$"""{"title":{"player":"{{{new string('a', WindowLimits.ShortText + 1)}}}"}}""");
     {
         static byte[] Offer(int n) => Encoding.UTF8.GetBytes("""{"entries":[""" + Many(n, i => $$"""{"id":"e{{i}}","title":"E{{i}}"}""") + "]}");
         Assert.That(WindowReader.Offer(Offer(8)).Select(e => e.Id), Is.EqualTo(Enumerable.Range(0, 8).Select(i => "e" + i)));

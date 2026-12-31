@@ -527,6 +527,21 @@ public class ServerWindowTests
         foreach (string of in new[] { "Before", "Ends in", "Colour", "Amount" }) Assert.That(Begin(of), Is.EqualTo(row).Within(1), of);
     }
 
+    /// <summary>A ranking shows the names of players: with streamer mode put on while it is open their labels stand there.</summary>
+    [Test, GameData]
+    public void PlayersNamesFollowStreamerMode([Values] bool phone)
+    {
+        var r = new Rig(phone, """
+            {"title":"T","parts":[{"part":"table","id":"t","columns":[{"title":"Place"},{"title":"Name"}],"rows":[{"id":"1","cells":["1",{"player":"Anna"}]},{"id":"2","cells":["2","Anna"]}]}]}
+            """);
+        int Shown(string text) => phone ? ((PhoneServerWindow) r.Hand.Page).Main.List.Parts.SelectMany(p => p.Texts).Count(t => t.Text == text) : r.Column.Blocks.SelectMany(b => b.Pieces).Count(p => p.Text == text);
+        Assert.That(Shown("Anna"), Is.EqualTo(2));
+        ((ServerWindowNames) r.C.Names).ShownName = static _ => "Player 1";
+        r.View.Again();
+        r.Later(0);
+        Assert.That((Shown("Player 1"), Shown("Anna")), Is.EqualTo((1, 1)), "a plain text stays as the server wrote it");
+    }
+
     /// <summary>Letters as the game's: a text ends at a whole pixel, so its words one by one are wider than the text.</summary>
     sealed class WholePixels : IPhoneInk
     {
@@ -581,7 +596,7 @@ public class ServerWindowTests
         T One<T>(params T[] of) => of[random.Next(of.Length)];
         string Id(string of) => One(of, of + ".-_", new string('z', 30)) + n++;
         long Number() => One(0, 1, 7, 86399, 2147483648, WindowLimits.Most);
-        JsonNode Words(int most, bool seen = false) => random.Next(12) switch
+        JsonNode Words(int most, bool seen = false) => random.Next(13) switch
         {
             0 => new string('W', most),
             1 => string.Concat(Enumerable.Repeat("\U0001F600", most)),
@@ -593,6 +608,7 @@ public class ServerWindowTests
             7 => new JsonObject { ["npc"] = One(1, AnNpc, int.MaxValue) },
             8 => new JsonObject { ["number"] = Number() },
             9 => new JsonObject { ["pack"] = "a..b", ["plain"] = seen ? "p" : "" },
+            11 => new JsonObject { ["player"] = new string('W', Math.Min(most, WindowLimits.ShortText)) },
             10 => new JsonObject { ["key"] = One("s_gone", "s_word_enable", "s_quest_error_accept_fail"), ["args"] = new JsonArray("{0}", "") },
             _ => "a\u0301\u0301\u0301\u0301 " + One("b", "\uac00", "\u0e01"),
         };

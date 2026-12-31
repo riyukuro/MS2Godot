@@ -79,9 +79,16 @@ public partial class HudScene
     }
 
     /// <summary>The names of the game's own things in a server's texts.</summary>
-    ServerWindowNames ServerNames => serverWindowNames ??= new(hudModel.Tables);
+    ServerWindowNames ServerNames => serverWindowNames ??= new(hudModel.Tables) { ShownName = name => hudModel.ShownName(name) };
 
     /// <summary>The item data the server's windows need.</summary>
+    /// <summary>Streamer mode went on or off: the players' names in what stands are written anew.</summary>
+    void RenameServerWindows()
+    {
+        serverMenuShown = -1;
+        serverNotice?.Again();
+        serverWindow?.Native?.Again();
+    }
     ServerItemReads ServerItems => serverItemReads ??= new(hudModel.Tables, ids => hudModel.Tables.PrefetchItems(ids));
     ServerItemReads serverItemReads;
 

@@ -26,7 +26,7 @@ public static class ServerWindowFixture
       { "id": "top", "title": "Ranking", "parts": [
         { "part": "table", "id": "best", "empty": "Nobody yet.",
           "columns": [ { "title": "Rank", "side": "right" }, { "title": "Name", "wide": 3 }, { "title": "Points", "side": "right", "wide": 2 } ],
-          "rows": [ { "id": "1", "cells": [ "1", "Anna", { "number": 18250 } ] }, { "id": "2", "cells": [ "2", "Ben", { "number": 9120 } ], "mark": true } ] } ] } ],
+          "rows": [ { "id": "1", "cells": [ "1", { "player": "Anna" }, { "number": 18250 } ] }, { "id": "2", "cells": [ "2", { "player": "Ben" }, { "number": 9120 } ], "mark": true } ] } ] } ],
       "foot": [ { "id": "help", "text": "How it works" } ] }
     """;
 
