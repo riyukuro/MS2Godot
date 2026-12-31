@@ -83,6 +83,8 @@ public sealed partial class VipGoodsShopCanvas : PlacedCanvas
         base.Make();
         sparks = NewLayer(true);
         RenderingServer.CanvasItemSetTransform(sparks.Id, new Transform2D(new Vector2(SparksBy, 0), new Vector2(0, SparksBy), SparksAt));
+        // every frame of the film goes to the renderer, which then plays it: once, not with every new content
+        pics.Sweep(Sparks).Draw(sparks);
         Pose();
     }
 
@@ -145,11 +147,10 @@ public sealed partial class VipGoodsShopCanvas : PlacedCanvas
 
     protected override void DrawGround(DrawLayer back, DrawLayer front)
     {
-        boards.Clear(); sparks.Clear();
+        boards.Clear();
         DrawPicture(boards, Boards(pics), Vector2.Zero);
         LightCards(view.End - view.First);
         if (view.EffectIcon.Length > 0) GroundIcon(Box(41, 128, 60, 60), view.EffectIcon); else DrawPicture(back, Only(pics, Dialog, Effect), Vector2.Zero);
-        pics.Sweep(Sparks).Draw(sparks);
         foreach (string s in texts)
         {
             var t = s[0] == '$' ? TextsOf(pics).Texts.Find(x => x.Initial == s) : Named(Only(pics, Dialog, s), s);
