@@ -126,6 +126,14 @@ public sealed class HeldWindow
         return part.Value;
     }
 
+    /// <summary>Whether the window has a number or a choice with this id.</summary>
+    public bool Has(string part)
+    {
+        for (int i = 0; i < Now.Entries.Count; i++)
+            if (Now.Entries[i].Id == part) return true;
+        return false;
+    }
+
     /// <summary>The player enters a number or chooses an option by its place; nothing is sent before a press.</summary>
     public void Enter(string part, long value)
     {

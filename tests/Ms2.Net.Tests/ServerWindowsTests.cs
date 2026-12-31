@@ -86,6 +86,7 @@ public class ServerWindowsTests {
     [Test] public void DamagedPacketsNeverDoMore() {
         var random = new Random(1796);
         var good = Open(Body("""{"title":"a","parts":[{"part":"text","text":"hello hello hello"}]}""", true));
+        // alloc-window: 20000 different packets in one pass, and the limit is what one of them may take on average, not 0
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 20000; i++) {
             var bytes = good.ToArray();
@@ -94,6 +95,7 @@ public class ServerWindowsTests {
             try { ServerWindowMessage.Accept(Agreed, Packet(bytes)); }
             catch (Exception ex) when (ex is InvalidDataException or PacketLayoutException or IndexOutOfRangeException or ArgumentException or EndOfStreamException) { }
         }
+        // alloc-window: the end of the same pass
         Assert.That((GC.GetAllocatedBytesForCurrentThread() - before) / 20000, Is.LessThan(ServerWindowMessage.MaxBody + 32768));
     }
 }

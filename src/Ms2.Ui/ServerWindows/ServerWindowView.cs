@@ -71,7 +71,7 @@ public sealed class ServerWindowView : WindowView
         if (Held == null || !anew && version == Held.Version) return;
         bool other = anew || tab != Held.Tab;
         (version, tab) = (Held.Version, Held.Tab);
-        if (other || open != null && !Held.Now.Entries.Any(e => e.Id == open)) open = null;
+        if (other || open != null && !Held.Has(open)) open = null;
         Moved(other);
     }
 
