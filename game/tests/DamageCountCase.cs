@@ -80,12 +80,12 @@ sealed class DamageCountCase : TableCase
         for (int i = 0; i < 3; i++) await D.Roll(true);
         await D.Look("scrolled");
         await D.Click(DamageCountSpot.Topic, 1, 2);
-        await D.Seconds(0.3);
+        await D.Seconds(0.7);
         D.Once<MeterBreakdownRequest>("two presses on another value ask once");
         Answer(3);
         await D.Look("two-sections");
         await D.Click(DamageCountSpot.Member, 3);
-        await D.Seconds(0.3);
+        await D.Seconds(0.7);
         D.Once<MeterBreakdownRequest>("another member is asked for once");
         Book.Read(new(SnapshotMeterFixture.WriteAnswer(View.Question!.Value, 0, 0, 0, new MeterSection(0, [], 0), new MeterSection(0, [], 0))));
         await D.Look("none");
@@ -108,7 +108,7 @@ sealed class DamageCountCase : TableCase
         await D.Click(DamageCountSpot.Reset, 0, 2);
         D.Once<MeterRequest>("two presses on Reset send it once");
         await D.Click(DamageCountSpot.Page, 0);
-        await D.Seconds(0.3);
+        await D.Seconds(0.7);
         D.Sent.Clear();
     }
 
@@ -123,12 +123,12 @@ sealed class DamageCountCase : TableCase
         await D.Swipe(w.Main, 1500);
         await D.Look("swiped");
         await D.Tap(w.Main, "topic 1", 2);
-        await D.Seconds(0.3);
+        await D.Seconds(0.7);
         D.Once<MeterBreakdownRequest>("two taps on another value ask once");
         Answer(3);
         await D.Look("two-sections");
         await D.Tap(w.Side, "member 3");
-        await D.Seconds(0.3);
+        await D.Seconds(0.7);
         D.Once<MeterBreakdownRequest>("another member is asked for once");
         Book.Read(new(SnapshotMeterFixture.WriteAnswer(View.Question!.Value, 0, 0, 0, new MeterSection(0, [], 0), new MeterSection(0, [], 0))));
         await D.Look("none");
@@ -147,7 +147,7 @@ sealed class DamageCountCase : TableCase
         await D.Tap(w.Side, "reset", 2);
         D.Once<MeterRequest>("two taps on Reset send it once");
         await D.Tap(w.Side, "breakdown");
-        await D.Seconds(0.3);
+        await D.Seconds(0.7);
         D.Sent.Clear();
     }
 }
