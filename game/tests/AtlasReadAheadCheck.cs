@@ -18,6 +18,8 @@ namespace Ms2Godot.Tests;
 /// Atlas of a dropped file reads it on the main thread, the same pixels), and MS2_UICACHE=off reads nothing ahead;</item>
 /// <item>many opens at once read on <see cref="UiAssets.AtlasReaders"/> shared readers at most, not one each (the former
 /// shape ran a pool task per open);</item>
+/// <item>an atlas that stands behind the ones a window not drawn yet holds is read for the next dialog that names it (the
+/// bag's, queued for the message box made ahead: the main thread read it at the bag's first open);</item>
 /// <item>a dialog that opens hidden (the casting bar, hidden at load) reads nothing ahead and lets go of nothing, and the
 /// same movie opened shown reads ahead what it draws, all of it taken by its first sync (the former shape read the
 /// layout's every atlas for both, and let go of the hidden one's at its second frame).</item>
@@ -129,6 +131,22 @@ public partial class AtlasReadAheadCheck : Node
         Is(AllRead(), $"the readers read every open's first atlases ({many.Sum(r => r.Read)})");
         Is(UiAssets.AtlasReadsPeak is > 0 and <= UiAssets.AtlasReaders,
             $"{many.Count} opens read {UiAssets.AtlasReadsPeak} atlases at once (readers {UiAssets.AtlasReaders})");
+        // one that no reader comes to before its dialog is drawn, named by another dialog
+        var held = many.Find(r => r.Waiting == UiAssets.AtlasesWaiting && r.Files.Exists(f => f.State == 0));
+        Is(held != null, "no open holds its first atlases with one queued behind them");
+        if (held != null)
+        {
+            var behind = held.Files.Find(f => f.State == 0).File;
+            int named = UiAssets.AtlasReadsNamed, main = UiAssets.AtlasMainReads, waiting = held.Waiting;
+            var next = assets.ReadAtlases(new[] { behind }, "next");
+            if (next != null) UiAssets.WaitRead(next);
+            var tex = assets.Atlas(behind);
+            Is(next is { Taken: 1 } && UiAssets.AtlasMainReads == main, $"{behind}, queued for {held.Name}: the main thread read it for the next dialog");
+            Is(tex != null && tex.GetImage().GetData().AsSpan().SequenceEqual(Ms2.Formats.Pixels.DdsPixels.ToRgba(packs.Read("Resource/Gfx", packs.FindByFileName("Resource/Gfx", behind)), out _, out _)),
+                $"{behind}: read for the next dialog, its pixels differ");
+            Is(held.Waiting == waiting && UiAssets.AtlasReadsNamed == named, $"{held.Name}: {held.Waiting} of {waiting} atlases still wait, {UiAssets.AtlasReadsNamed - named} named twice");
+            UiAssets.DropAtlasReads(next);
+        }
         foreach (var r in many) UiAssets.DropAtlasReads(r);
         GD.Print($"atlas read-ahead: {many.Count} opens at once, at most {UiAssets.AtlasReadsPeak} read at once");
 
