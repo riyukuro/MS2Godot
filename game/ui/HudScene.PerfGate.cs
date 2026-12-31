@@ -70,6 +70,7 @@ public partial class HudScene
     int gateCloseHeld;                       // the frames the kept-object read waited for the release queue
     int gateArtHeld;                         // the frames the close waited for the open window's pictures
     const int GateCloseHoldMax = 600;
+    const int GateMapStay = 120;             // of them, the ones the world map's first open always takes
     readonly JsonObject gateOut = new();
     readonly JsonArray gateOpens = new();
     GateMark gateOpen, gateIdle;
@@ -227,6 +228,8 @@ public partial class HudScene
             // the field music's segment switches follow the audio clock (wall time), so they would land in whichever
             // window is running then: the gate holds the playing segment (FieldAudio.GateHoldMusic)
             FieldAudio.Instance?.GateHoldMusic();
+            // a window's art queued before its open is a worker's: a busy machine's main thread would make it now and then
+            Ms2.Ui.AheadTask.WaitForWorker = true;
             // the 3D sounds' playback objects end by the same clock, in whichever window that is: the engine plays none
             FieldAudio.Instance?.GateHold3d();
             // MS2_PERF_GATE_TOUCH=1 (off by default, not for baselines): the on-screen touch controls are on in every window
@@ -249,9 +252,11 @@ public partial class HudScene
         {
             string d = GateDialogs[i];
             int k = s / 100, r = s % 100;   // k = 0: the first open; 1..GateRepeats: repeats; each 100 frames: open, close at 50
-            // the world map's field pictures come from workers: the gate stays on the frame before the close until all are
-            // there, so the open keeps the same objects however fast the readers were
-            if (r == 49 && worldMap?.View?.Native is Native.WorldMapCanvas { Map.Complete: false } && gateArtHeld < GateCloseHoldMax) { gateArtHeld++; gateFrame--; return; }
+            // the world map's field pictures come from workers: the gate stays on the frame before its first close until all are
+            // there, so the open keeps the same objects however fast the readers were. As many frames each time: the field goes on
+            // meanwhile, and the windows after it would else meet it at another moment in each session
+            if (r == 49 && k == 0 && gateArtHeld < GateCloseHoldMax && worldMap?.View?.Native is Native.WorldMapCanvas c
+                && (gateArtHeld < GateMapStay || !c.Map.Complete)) { gateArtHeld++; gateFrame--; return; }
             if (r == 0) gateArtHeld = 0;
             // each open starts GateQuiet frames after a collection (the previous open's kept-objects one, or the idle's):
             // the engine objects that collection's finalizers queued are freed by then, outside the window
