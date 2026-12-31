@@ -529,15 +529,25 @@ public sealed partial class EffectInstance : Node3D
     // the same with their bone indices and weights, for the skinned meshes drawn on their bones (FollowBones)
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<EffectMesh, ArrayMesh> builtSkinMeshes = new();
     // each flipbook's frames and their Variants (SetupFlips): the effects of one builder share them, as they share its
-    // textures. A builder that drops what a screen no longer uses (ModelBuilder.Keeps) has none here: its effects make
-    // their own (ownFlips) and drop them as they go
+    // textures, and the last one to go lets go of them (FlipFrames.Users): the cache drops a texture nothing draws. A builder
+    // that drops what a screen no longer uses (ModelBuilder.Keeps) has none here: its effects make their own
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModelBuilder, System.Runtime.CompilerServices.ConditionalWeakTable<FlipAnim, FlipFrames>> builtFlips = new();
-    Dictionary<FlipAnim, FlipFrames> ownFlips;
+    List<(FlipAnim Def, FlipFrames Frames)> usedFlips;   // those this effect draws with, each counted once
 
     sealed class FlipFrames
     {
         public Texture2D[] T; public Variant[] V;
         ModelBuilder.FlipBook book; bool asked;
+        /// <summary>The effects that draw with them.</summary>
+        public int Users;
+
+        /// <summary>An effect that drew with them goes; after the last one nothing is held, and the next one asks again.</summary>
+        public void Leave()
+        {
+            if (--Users > 0) return;
+            if (V != null) for (int k = 0; k < V.Length; k++) V[k].Dispose();
+            T = null; V = null; book = null; asked = false;
+        }
 
         /// <summary>All frames in one array, null when they cannot be.</summary>
         public ModelBuilder.FlipBook Book(ModelBuilder mb, FlipAnim f)
@@ -560,10 +570,12 @@ public sealed partial class EffectInstance : Node3D
 
     FlipFrames FramesOf(FlipAnim f)
     {
-        if (!mb.Keeps) return builtFlips.GetOrCreateValue(mb).GetValue(f, static _ => new FlipFrames());
-        ownFlips ??= new();
-        if (!ownFlips.TryGetValue(f, out var own)) ownFlips[f] = own = new FlipFrames();
-        return own;
+        usedFlips ??= new();
+        foreach (var (def, used) in usedFlips) if (def == f) return used;
+        var fl = mb.Keeps ? new FlipFrames() : builtFlips.GetOrCreateValue(mb).GetValue(f, static _ => new FlipFrames());
+        fl.Users++;
+        usedFlips.Add((f, fl));
+        return fl;
     }
     // Textures and colours are taken raw (no source_color): the colour buffer holds gamma values (field_lit.gdshader).
     static readonly string MeshCode = @"shader_type spatial;
@@ -2958,7 +2970,7 @@ void fragment() {
 
     /// <summary>Drops this effect's own wrappers as it is freed: a node's wrapper lets go of the node (the engine frees it
     /// with this effect, or already did for a clone it replaced), a resource's wrapper drops its reference (the node using it
-    /// still holds it until it goes), and the Variants of flipbook frames it does not share drop their textures.</summary>
+    /// still holds it until it goes), and the flipbook frames no other effect draws with drop their textures.</summary>
     void Released()
     {
         foreach (var o in owned) o.Dispose();
@@ -2966,10 +2978,8 @@ void fragment() {
         foreach (var ps in systems)
             if (ps.Clones != null)
                 foreach (var cl in ps.Clones) if (cl != null) FreeClone(cl);
-        if (ownFlips != null)
-            foreach (var fl in ownFlips.Values)
-                for (int k = 0; k < fl.V.Length; k++) fl.V[k].Dispose();
-        ownFlips = null;
+        if (usedFlips != null) foreach (var (_, fl) in usedFlips) fl.Leave();
+        usedFlips = null;
         z.Dispose();
     }
 
