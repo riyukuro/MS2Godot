@@ -3438,6 +3438,7 @@ public partial class LiveSession : Node
         remote.OwnDamaged = () => OwnDamaged?.Invoke();
         remote.OwnLevel = () => Me.User?.Level ?? 0;
         remote.PcShown += pc => FieldPcShown?.Invoke(pc);
+        PrefetchOwnEmotions();
         remote.PcLeft += id => FieldPcLeft?.Invoke(id);
         remote.ChannelOf = id => Extended.Ghosts.ChannelOf(id);
         remote.PcRemoved += id => Extended.Ghosts.Forget(id);
@@ -4114,6 +4115,7 @@ public partial class LiveSession : Node
         }
         player.EnterLoadFall();
         PrefetchOwnCasts(triggerFieldOf(this));   // the book listed before the body was built
+        PrefetchOwnEmotions();
         OwnPlayerBound?.Invoke();
     }
 

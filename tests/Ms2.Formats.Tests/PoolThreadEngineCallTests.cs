@@ -396,6 +396,12 @@ public class PoolThreadEngineCallTests
         new("net/RemoteLayer.CastPrefetch.cs", "Task.Run(() => ListCasts(ask))", null,
             "the casts an entering player can make and their effect files' names: the pack's tables and a concurrent dictionary, no " +
             "engine object; the main thread takes the list only once the task completed (HandCasts)"),
+        new("net/RemoteLayer.EmotionPrefetch.cs", "Task.Run(() => ListEmotions(ask))", null,
+            "the emotions an entering player can play: the pack's tables and the serial lists of this one task, no engine object; the main " +
+            "thread takes the list only once the task completed (HandEmotions)"),
+        new("net/RemoteLayer.EmotionPrefetch.cs", "Task.Run(() => ReadEmotions(ask))", null,
+            "the emotions' voices and sequences read through a buffer and not kept: files only, a failed read warns through EngineCalls.Warn, " +
+            "and it ends with the field (FieldAudio.poolClosed, emotionsDropped); it stops between two files for a load or waiting casts"),
         new("net/PlayTables.cs", "Try(() => _ = StateEffects);", null,
             "the tables the first players ask in play: each behind its Lazy or its lock, PackSet reads, no engine but the warning " +
             "of a special ability table that does not read"),
