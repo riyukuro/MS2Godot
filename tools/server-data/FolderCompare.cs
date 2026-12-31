@@ -79,7 +79,7 @@ static class FolderCompare
     static bool Whole(string shown, string archive, string name, byte[] b, Action<string, string> lost)
     {
         string fault = ServerPackRules.PlaceFault(archive, name) ?? (b.Length is < 1 or > ServerPackRules.MaxFile ? $"a file of {b.Length} bytes" : null);
-        try { if (fault == null) ServerPackRules.CheckContent(name, b); }
+        try { if (fault == null) ServerPackRules.CheckContent(name, b, null, archive + "/" + name); }
         catch (ServerPackException e) { fault = e.Message[(name.Length + 2)..]; }
         if (fault != null) lost(shown, fault);
         return fault == null;

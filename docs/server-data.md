@@ -203,7 +203,8 @@ the disk are named by their hash only, so no name from a pack ever becomes a pat
 | Row changes | 200,000, all files with row changes together 64 MB, one change 4 MB |
 | Different tables with row changes | 20,000 |
 | XML depth | 64 |
-| A picture | 4096 x 4096 |
+| A picture | 4096 x 4096 for a model, 2048 x 2048 in `Resource/Image`, 1024 x 1024 in its `item/` |
+| Pixels of a PNG over 4 MB (four bytes each, eight with 16 bits a colour) | 256 times the file's size |
 | Free disk space after the download | 1 GB must be left |
 
 **Web addresses.** The game's tables hold addresses that a button opens in the browser. A value with a web address in it is refused, in a row change

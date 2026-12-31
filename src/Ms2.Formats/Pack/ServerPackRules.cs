@@ -107,7 +107,7 @@ public static class ServerPackRules
     /// <summary>Refuses a file whose content is not what its ending says.</summary>
     /// <param name="models">The description of the model files. Without it a model is only looked at from outside: enough for no pack.</param>
     /// <exception cref="ServerPackException"/>
-    public static void CheckContent(string name, byte[] b, Nif.NifSpec models = null)
+    public static void CheckContent(string name, byte[] b, Nif.NifSpec models = null, string place = null)
     {
         string fault;
         try
@@ -117,8 +117,8 @@ public static class ServerPackRules
                 Kind.Xml => XmlFault(b),
                 Kind.Model or Kind.Animation => ModelFault(b),
                 Kind.ModelList => b.AsSpan().StartsWith(";Gamebryo KFM File Version "u8) ? null : "it is no model list",
-                Kind.Png => PngFault(b),
-                Kind.Dds => DdsFault(b),
+                Kind.Png => PngFault(b, PictureSide(place ?? name)),
+                Kind.Dds => DdsFault(b, PictureSide(place ?? name)),
                 Kind.TextureList => TextureListFault(b),
                 Kind.SoundBank => SoundBankFault(b),
                 Kind.SoundProject => b.Length > 12 && b.AsSpan().StartsWith("RIFF"u8) && b.AsSpan(8, 4).SequenceEqual("FEV "u8) ? null : "it is no sound project",
@@ -229,10 +229,18 @@ public static class ServerPackRules
         return at + body + 4 > b.Length ? "its blocks do not fit its size" : null;
     }
 
-    static string SizeFault(uint wide, uint high) =>
-        wide == 0 || high == 0 ? "a picture without a size" : wide > MaxPicture || high > MaxPicture ? $"a picture of {wide} x {high}; at most {MaxPicture} x {MaxPicture}" : null;
+    /// <summary>The longest side of a picture at <paramref name="place"/> (archive and entry). The windows show many at once and keep them, a
+    /// bag full of items above all; the largest of the game are 960 x 600 for an item and 1920 x 1080 for any other window.</summary>
+    static int PictureSide(string place) => place.StartsWith("Resource/Image/item/", StringComparison.OrdinalIgnoreCase) ? 1024
+        : place.StartsWith("Resource/Image/", StringComparison.OrdinalIgnoreCase) ? 2048 : MaxPicture;
 
-    static string PngFault(ReadOnlySpan<byte> b)
+    static string SizeFault(uint wide, uint high, int side) =>
+        wide == 0 || high == 0 ? "a picture without a size" : wide > side || high > side ? $"a picture of {wide} x {high}; at most {side} x {side} here" : null;
+
+    /// <summary>A PNG of more than <see cref="FreePixels"/> bytes of pixels has at most this many for each byte of the file: 216 in the game's own.</summary>
+    const int MaxPngGrowth = 256, FreePixels = 4 << 20;
+
+    static string PngFault(ReadOnlySpan<byte> b, int side)
     {
         if (!b.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "it is no PNG picture";
         bool data = false;
@@ -245,8 +253,10 @@ public static class ServerPackRules
             if (at == 8)
             {
                 if (!type.SequenceEqual("IHDR"u8) || length != 13) return "it is no PNG picture";
-                var size = b.Slice(16, 8);
-                if (SizeFault(BinaryPrimitives.ReadUInt32BigEndian(size), BinaryPrimitives.ReadUInt32BigEndian(size[4..])) is { } fault) return fault;
+                uint wide = BinaryPrimitives.ReadUInt32BigEndian(b[16..]), high = BinaryPrimitives.ReadUInt32BigEndian(b[20..]);
+                if (SizeFault(wide, high, side) is { } fault) return fault;
+                long pixels = (long)wide * high * (b[24] == 16 ? 8 : 4);
+                if (pixels > FreePixels && pixels / MaxPngGrowth > b.Length) return $"a picture of {wide} x {high} in {b.Length} bytes; its pixels are more than {MaxPngGrowth} times its size";
             }
             if (type.SequenceEqual("IDAT"u8)) data = true;
             if (type.SequenceEqual("IEND"u8)) return data ? null : "a picture without pixels";
@@ -254,11 +264,11 @@ public static class ServerPackRules
         }
     }
 
-    static string DdsFault(ReadOnlySpan<byte> b)
+    static string DdsFault(ReadOnlySpan<byte> b, int side)
     {
         if (b.Length < 128 || !b.StartsWith("DDS "u8) || U32(b, 4) != 124 || U32(b, 76) != 32) return "it is no DDS picture";
         uint high = U32(b, 12), wide = U32(b, 16), mips = U32(b, 28), flags = U32(b, 80), bits = U32(b, 88);
-        if (SizeFault(wide, high) is { } fault) return fault;
+        if (SizeFault(wide, high, side) is { } fault) return fault;
         if (mips > 13) return "too many smaller sizes";
         if ((U32(b, 112) & 0x20_0000) != 0) return "a picture with a depth";
         long pixels;

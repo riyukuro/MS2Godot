@@ -176,19 +176,20 @@ public sealed class ServerPack
         var models = files.Any(f => !f.Rows && ServerPackRules.IsModel(f.Name)) ? ModelFiles(nifXml) : null;
         var changes = new List<RowChange>();
         var small = new List<int>();
+        void Check(int i, byte[] b) => ServerPackRules.CheckContent(files[i].Name, b, models, files[i].Archive + "/" + files[i].Name);
         for (int i = 0; i < files.Length; i++)
         {
             if (!files[i].Rows && files[i].Size <= Large) { small.Add(i); continue; }
             var b = ReadChecked(i);
             if (files[i].Rows) RowChange.Parse(files[i].ToString(), b, changes);
-            else ServerPackRules.CheckContent(files[i].Name, b, models);
+            else Check(i, b);
         }
         // of several faults the first one of the list is told, however the threads run
         ServerPackException fault = null;
         int first = int.MaxValue;
         Parallel.For(0, small.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 4) }, (k, loop) =>
         {
-            try { ServerPackRules.CheckContent(files[small[k]].Name, ReadChecked(small[k]), models); }
+            try { Check(small[k], ReadChecked(small[k])); }
             catch (Exception e)
             {
                 loop.Break();

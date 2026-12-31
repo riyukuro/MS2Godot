@@ -188,6 +188,9 @@ public class ServerPackTests
         yield return Case("a size too large", "at most", f => { f.Add("Xml", "a.xml", "<a/>"); f.List["files"]![0]!["size"] = 1L << 40; });
         yield return Case("a hash with a path in it", "\"sha256\"", f => { f.Add("Xml", "a.xml", "<a/>"); f.List["files"]![0]!["sha256"] = "../../x"; });
         yield return Case("content of another kind", "no PNG", f => f.Add("Resource/Image", "a.png", "<a/>"));
+        yield return Case("an item's picture larger than any icon", "at most 1024 x 1024", f => f.Add("resource/image", "Item/a.png", PackFolder.Png(1025, 4)));
+        yield return Case("a picture larger than a window", "at most 2048 x 2048", f => f.Add("Resource/Image", "server/a.png", PackFolder.Png(4, 2049)));
+        yield return Case("a picture that is nothing but its size", "times its size", f => f.Add("Resource/Model/Textures", "server/a.png", PackFolder.Png(4096, 4096)));
         yield return Case("an XML of another encoding", "another encoding", f => f.Add("Xml", "a.xml", "<?xml version='1.0' encoding='utf-16'?><a/>"));
         yield return Case("a model and no description of models", "nif.xml", f => f.Add("Resource/Model/Item", "a.kfm", ";Gamebryo KFM File Version 2.2.0.0b\n"));
         yield return Case("two faults, the first is told", "server/1.png", f => { for (int i = 1; i < 40; i++) f.Add("Resource/Image", $"server/{i}.png", $"no picture {i}"); });
@@ -199,6 +202,15 @@ public class ServerPackTests
         yield return Case("a model id twice", "twice", f => f.List["assets"] = new JsonArray(Asset(), Asset()));
         yield return Case("a model id that is none", "no id", f => { f.List["assets"] = new JsonArray(Asset()); f.List["assets"]![0]!["id"] = "abc"; });
         yield return Case("a model outside the models", "has no models", f => { f.List["assets"] = new JsonArray(Asset()); f.List["assets"]![0]!["archive"] = "Resource/Image"; });
+    }
+
+    [Test]
+    public void Pictures_as_large_as_their_place_takes_are_good()
+    {
+        using var folder = new PackFolder();
+        folder.Add("Resource/Image", "item/a.png", PackFolder.Png(1024, 1024)).Add("Resource/Image", "server/item/a.png", PackFolder.Png(2048, 512));
+        var pack = folder.Open();
+        Assert.That(pack.Files, Has.Count.EqualTo(2));
     }
 
     static JsonObject Asset() => new() { ["id"] = "00000000-0000-0000-0000-000000000001", ["archive"] = "Resource/Model/Map", ["entry"] = "server/a.nif" };

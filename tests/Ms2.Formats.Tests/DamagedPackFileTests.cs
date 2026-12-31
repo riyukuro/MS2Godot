@@ -198,7 +198,7 @@ public class DamagedPackFileTests
         Parallel.ForEach(Files(dir, packs, ".png", ".dds", ".ifl", ".xblock", ".xml"), Eight, f =>
         {
             Interlocked.Increment(ref count);
-            try { ServerPackRules.CheckContent(f.Name, packs.Read(f.Archive, f.Name)); }
+            try { ServerPackRules.CheckContent(f.Name, packs.Read(f.Archive, f.Name), null, f.Archive + "/" + f.Name); }
             catch (ServerPackException e) { lock (refused) refused.Add($"{f.Archive}: {e.Message}"); }
         });
         TestContext.Out.WriteLine($"{count} files, {refused.Count} refused");
