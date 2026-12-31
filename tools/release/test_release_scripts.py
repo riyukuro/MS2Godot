@@ -2,19 +2,25 @@
 """Tests of the scripts the release workflows run, with stand-ins for the network, apksigner and gh:
 python3 -I tools/release/test_release_scripts.py
 
-engine/android-sdk.sh and engine/fetch.sh (pinned downloads), tools/release/version-code.sh, sign-apk.sh and publish.sh."""
+engine/android-sdk.sh and engine/fetch.sh (pinned downloads), tools/release/version-code.sh, sign-apk.sh, publish.sh and sign-update.sh."""
 import base64
 import hashlib
+import io
 import os
 import re
 import shutil
 import subprocess
+import sys
+import tarfile
 import tempfile
 import unittest
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True
+import update_text  # noqa: E402
 
 
 def read(*path):
@@ -322,6 +328,221 @@ esac
             self.assertFalse(os.path.exists(self.path("out.apk")))
 
 
+class SignUpdateTest(Case):
+    """tools/release/sign-update.sh with a stand-in gh, a repository beside it as GitHub's, and keys made here."""
+    GH = r"""#!/bin/bash
+env >> "$LISTS/seen"
+[[ " $* " = *" --repo o/r "* ]] || { echo "gh: another repository" >&2; exit 1; }
+case "$1 $2" in
+  "release view") cat "$LISTS/about" ;;
+  "release download") cp "$LISTS/release/"* "$7" ;;
+  "release upload") echo "gh $*" >> "$LISTS/calls"; cp "$4" "$LISTS/uploaded" ;;
+  *) echo "gh $*" >> "$LISTS/calls" ;;
+esac
+"""
+
+    @classmethod
+    def setUpClass(cls):
+        keys = tempfile.TemporaryDirectory(prefix="release-keys-")
+        cls.addClassCleanup(keys.cleanup)
+        cls.keys = keys.name
+        for name in ("right", "spare", "foreign"):
+            subprocess.run(["openssl", "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-out", cls.key(name)], check=True, capture_output=True)
+            subprocess.run(["openssl", "pkey", "-in", cls.key(name), "-pubout", "-out", cls.key(name, "pub")], check=True, capture_output=True)
+
+    @classmethod
+    def key(cls, name, kind="key"):
+        return os.path.join(cls.keys, f"{name}.{kind}.pem")
+
+    def setUp(self):
+        super().setUp()
+        for name in ("sign-update.sh", "update_text.py", "update_pack.py"):
+            os.makedirs(self.path("repo/tools/release"), exist_ok=True)
+            shutil.copy(os.path.join(HERE, name), self.path("repo/tools/release"))
+        os.makedirs(self.path("repo/tools/hooks"))
+        shutil.copy(os.path.join(REPO, "tools", "hooks", "scan-assembly.py"), self.path("repo/tools/hooks"))
+        # package-check.py has its own tests
+        write(self.path("repo/tools/release/package-check.py"), "import os, sys\nprint('checked', *sys.argv[1:4], os.path.basename(sys.argv[-1]))\nsys.exit(open(sys.argv[-1], 'rb').read().endswith(b'BAD'))\n")
+        write(self.path("repo/game/scripts/TestHooks.cs"), 'public const string A = "MS2_A_HOOK";\n')
+        write(self.path("repo/src/Ms2.Formats/Update/UpdateKeys.cs"), "".join(f'const string K = """\n    {read(self.key(k, "pub")).strip().replace(chr(10), chr(10) + "    ")}\n    """;\n' for k in ("right", "spare")))
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "remote.origin.url", "https://github.com/o/r")
+        self.git("config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+        self.git("config", f"url.{self.path('github')}.insteadOf", "https://github.com/o/r")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "first")
+        subprocess.run(["git", "init", "-q", "--bare", self.path("github")], check=True)
+        self.git("push", "-q", "origin", "main")
+        write(self.path("bin/gh"), self.GH, 0o755)
+        write(self.path("bin/openssl"), """#!/bin/bash\n{ env; printf '%s\\n' "$*"; } >> "$LISTS/seen"\nexec "$REAL_OPENSSL" "$@"\n""", 0o755)
+        self.release()
+
+    def release(self, tag=None, listed=None, repository="o/r", time=None, dll="our game", signed=False, draft=False):
+        """The newest commit's release as publish.sh leaves it."""
+        self.sha = self.git("rev-parse", "HEAD")
+        self.tag = tag or "client-" + self.sha[:9]
+        self.time = self.git("show", "-s", "--format=%ct", "HEAD")
+        self.git("push", "-q", "origin", f"HEAD:refs/tags/{self.tag}")
+        shutil.rmtree(self.path("release"), ignore_errors=True)
+        names = update_text.archives(self.tag)
+        files = {"MS2Godot-files.txt": f"tag {listed or self.tag}\nrepository {repository}\ntime {time or self.time}\nfile {'0' * 64} 1 - MS2Godot.pck\n", "data_MS2Godot_x/MS2Godot.dll": dll}
+        write(self.path("release", names["android"]), "apk")
+        with zipfile.ZipFile(self.path("release", names["windows"]), "w") as z:
+            for name, text in files.items():
+                z.writestr("MS2Godot/" + name, text)
+        with tarfile.open(self.path("release", names["linux"]), "w:xz") as t:
+            for name, text in files.items():
+                i = tarfile.TarInfo("MS2Godot/" + name)
+                i.size = len(text)
+                t.addfile(i, io.BytesIO(text.encode()))
+        write(self.path("release/copy-game-files.sh"), "copy")
+        self.sums()
+        self.about(signed, draft)
+
+    def sums(self):
+        there = sorted(n for n in os.listdir(self.path("release")) if n != "SHA256SUMS.txt")
+        write(self.path("release/SHA256SUMS.txt"), "".join(f"{sha256(self.path('release', n))}  {n}\n" for n in there))
+
+    def about(self, signed=False, draft=False, state="uploaded"):
+        names = sorted(os.listdir(self.path("release"))) + (["MS2Godot-update.txt"] if signed else [])
+        write(self.path("about"), ("true" if draft else "false") + "\n" + "".join(f"{state} {n}\n" for n in names))
+
+    def sign(self, key="right", tag=None, script="repo/tools/release/sign-update.sh", trace=(), **env):
+        for name in ("calls", "uploaded", "seen"):
+            if os.path.exists(self.path(name)):
+                os.remove(self.path(name))
+        r = self.run_script(*trace, self.path(script), tag or self.tag, PATH=self.path("bin") + ":" + os.environ["PATH"], LISTS=self.tmp,
+                            REAL_OPENSSL=shutil.which("openssl"), MS2_UPDATE_KEY=self.key(key), **env)
+        self.assertEqual([], [n for n in os.listdir(self.tmp) if n.startswith("sign-update.")])    # nothing stays behind
+        return r
+
+    def refused(self, why, rc=1, **how):
+        r = self.sign(**how)
+        self.assertEqual(rc, r.returncode, r.stdout + r.stderr)
+        self.assertIn(why, r.stderr)
+        self.assertFalse(os.path.exists(self.path("calls")), "something was changed on GitHub")
+
+    def test_either_key_signs_the_release(self):
+        names = update_text.archives(self.tag)
+        for key in ("right", "spare"):
+            r = self.sign(key)
+            self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+            calls = read(self.path("calls")).splitlines()
+            self.assertEqual(1, len(calls))
+            self.assertRegex(calls[0], rf"^gh release upload {self.tag} \S+/MS2Godot-update\.txt --repo o/r$")
+            with open(self.path("uploaded"), "rb") as f:
+                text = f.read()
+            files = update_text.check(text, "o/r", self.tag, [self.key(key, "pub")])
+            self.assertEqual({n: (os.path.getsize(self.path("release", n)), sha256(self.path("release", n))) for n in names.values()}, files)
+            self.assertTrue(text.startswith(f"MS2Godot update 1\nrepository o/r\ntag {self.tag}\ncommit {self.sha}\ntime {self.time}\nfile ".encode()))
+            for platform in names:
+                self.assertIn(f"checked --platform {platform} --package {names[platform]}", r.stdout)
+
+    def test_a_key_that_is_not_the_games_uploads_nothing(self):
+        self.refused("the game would refuse this signature", key="foreign")
+        with open(self.key("bad"), "w") as f:
+            f.write("no key")
+        self.refused("cannot sign with this key", key="bad")
+        self.refused("names no file", rc=2, key="absent")
+
+    def test_a_dry_run_uploads_nothing_and_alone_takes_another_public_key(self):
+        r = self.sign(DRY_RUN="1")
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertIn(f"\ntag {self.tag}\n", r.stdout)
+        self.assertFalse(os.path.exists(self.path("calls")))
+        r = self.sign("foreign", DRY_RUN="1", MS2_UPDATE_PUBLIC=self.key("foreign", "pub"))
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertFalse(os.path.exists(self.path("calls")))
+        for dry in ("", "0"):
+            self.refused("is for DRY_RUN=1 only", rc=2, key="foreign", DRY_RUN=dry, MS2_UPDATE_PUBLIC=self.key("foreign", "pub"))
+        self.refused("DRY_RUN is 1 or nothing", rc=2, DRY_RUN="true")
+
+    def test_the_key_is_shown_to_nobody(self):
+        secret = "".join(read(self.key("right")).splitlines()[1:-1])
+        r = self.sign(trace=("-x",))
+        self.assertEqual(0, r.returncode, r.stderr)
+        seen = read(self.path("seen"))
+        self.assertIn("dgst -sha256 -sign", seen)
+        for part in (secret[:40], secret[-40:]):
+            self.assertNotIn(part, r.stdout + r.stderr + seen)
+        self.assertNotIn("MS2_UPDATE_KEY", seen)
+        self.assertNotIn(self.key("right"), self.sign().stdout + self.sign("foreign").stderr)
+
+    def test_a_draft_a_signed_and_a_half_release_are_left_alone(self):
+        self.about(signed=True)
+        self.refused("is signed already")
+        self.about(draft=True)
+        self.refused("is a draft")
+        self.about(state="starter")
+        self.refused("is not whole")
+        write(self.path("about"), "")
+        self.refused("is a draft")
+
+    def test_a_commit_that_is_not_on_main_is_not_signed(self):
+        self.git("commit", "-q", "--allow-empty", "-m", "elsewhere")
+        self.release()
+        self.refused("is not on main")
+        self.git("push", "-q", "origin", "main")
+        self.assertEqual(0, self.sign().returncode)
+
+    def test_a_tag_on_another_commit_is_not_signed(self):
+        self.release(tag="client-" + "0" * 9)
+        self.refused("is on another commit")
+        self.refused("cannot be fetched", tag="client-" + "1" * 9)
+        self.refused("usage", rc=2, tag="engine-4.8")
+
+    def test_files_and_sums_must_agree(self):
+        linux = update_text.archives(self.tag)["linux"]
+        sums = read(self.path("release/SHA256SUMS.txt"))
+        for text, why in ((sums.replace(sums[:64], "0" * 64, 1), "has another checksum"), (sums + sums.splitlines()[0] + "\n", "a name twice"),
+                          (sums + "0" * 64 + "  more.zip\n", "more.zip is only in SHA256SUMS.txt"), (sums.replace("  ", " *"), "a line of another form"),
+                          ("".join(x + "\n" for x in sums.splitlines() if linux not in x), f"{linux} is only in the release")):
+            write(self.path("release/SHA256SUMS.txt"), text)
+            self.refused(why)
+        write(self.path("release/more.zip"), "more")
+        self.sums()
+        self.refused("not every file")
+        self.about()
+        self.refused("more.zip is no file of a release")
+        os.remove(self.path("release/more.zip"))
+        os.remove(self.path("release", linux))
+        self.sums()
+        self.about()
+        self.refused(f"the release has no {linux}")
+
+    def test_a_package_of_another_release_is_not_signed(self):
+        for other in ({"listed": "client-123456789"}, {"repository": "o/other"}, {"time": "1700000000"}):
+            self.release(**other)
+            self.refused("names another tag, repository or time")
+
+    def test_a_package_that_does_not_pass_is_not_signed(self):
+        for platform, name in update_text.archives(self.tag).items():
+            self.release()
+            with open(self.path("release", name), "ab") as f:
+                f.write(b"BAD")
+            self.sums()
+            self.refused(f"{platform} does not pass the package check")
+
+    def test_a_game_with_test_hooks_is_not_signed(self):
+        """Such a build takes its public key from the environment."""
+        self.release(dll="our game MS2_A_HOOK")
+        self.refused("the linux game has test hooks")
+
+    def test_another_origin_is_not_signed_for(self):
+        for url in ("https://example.org/o/r", self.path("github"), "https://github.com/o/r/x"):
+            self.git("config", "remote.origin.url", url)
+            self.refused("origin is no repository on GitHub")
+
+    def test_the_game_reads_what_is_written_here(self):
+        source = read(REPO, "src", "Ms2.Formats", "Update", "SignedUpdate.cs")
+        self.assertIn(f'"{update_text.NAME}"', source)
+        self.assertIn(f'"{update_text.HEAD}"', source)
+        os.makedirs(self.path("work"))
+        update_text.keys(os.path.join(REPO, "src", "Ms2.Formats", "Update", "UpdateKeys.cs"), self.path("work"))
+        for name in ("key-1.pem", "key-2.pem"):
+            self.assertIn("P-256", subprocess.run(["openssl", "pkey", "-pubin", "-in", self.path("work", name), "-noout", "-text"], check=True, capture_output=True, text=True).stdout)
+
+
 class PublishTest(Case):
     """tools/release/publish.sh with a stand-in gh."""
     SCRIPTS = ("copy-game-files.bat", "copy-game-files.sh")
@@ -446,6 +667,10 @@ esac
     def test_a_second_run_of_a_commit_publishes_nothing(self):
         write(self.path("out"), "false\n")
         self.assertIn("is already published", self.publishes_nothing(0))
+        # so a signature that was added to the release stays; nothing here or in the workflow knows of one
+        for script in ("tools/release/publish.sh", ".github/workflows/client.yml"):
+            self.assertNotIn("--clobber", read(REPO, script))
+            self.assertNotIn("release upload", read(REPO, script))
 
     def test_a_newer_build_is_found_behind_an_older_one_too(self):
         """The releases are listed by the date of their commit, and a commit made on another clock can be dated before its parent."""
