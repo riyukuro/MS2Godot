@@ -2,6 +2,7 @@ using System;
 using Godot;
 using Ms2.Formats.Options;
 using Ms2.Formats.World;
+using Ms2.Formats.Update;
 using Ms2.Ui.Hud;
 
 namespace Ms2Godot.Ui;
@@ -196,7 +197,7 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
             : told == UpdatePhase.Unpacking ? OwnWords.Of("Checking and unpacking the new version...")
             : told == UpdatePhase.Failed ? OwnWords.Of(problem, problemWith)
             : wentBack ? OwnWords.Of("The new version did not start. This is still the one before.")
-            : OwnWords.Of("Update available: {0}", shown?.Tag ?? "");
+            : OwnWords.Of("Update available: {0}", ReleaseName.Shown(shown?.Tag));
         updateButton.Text = OwnWords.Of(waits ? "Restart now" : notOurs ? "Try again" : "Update");
         newsButton.Text = OwnWords.Of("What's new");
         openButton.Text = OwnWords.Of("Open release");

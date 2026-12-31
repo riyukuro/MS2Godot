@@ -71,8 +71,9 @@ class ExportTest(unittest.TestCase):
         os.makedirs(os.path.join(self.root, "tools", "release"))
         os.makedirs(os.path.join(self.root, "game"))
         os.makedirs(self.eng)
-        for n in ("export.sh", "android-preset.cfg", "godotsharp-check.py", "version-code.sh"):
+        for n in ("export.sh", "android-preset.cfg", "godotsharp-check.py", "release_name.py", "version-code.sh"):
             shutil.copy(os.path.join(HERE, n), os.path.join(self.root, "tools", "release"))
+        self.number("0.826")
         self.presets = os.path.join(self.root, "game", "export_presets.cfg")
         with open(self.presets, "w") as f:
             f.write(PRESETS)
@@ -218,11 +219,17 @@ class ExportTest(unittest.TestCase):
         return subprocess.run(["git", "-C", self.root, "-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false", *a],
                               check=True, capture_output=True, text=True).stdout.strip()
 
+    def number(self, number):
+        with open(os.path.join(self.root, "tools", "release", "version.txt"), "w") as f:
+            f.write(f"number {number}\ntag version\n")
+
     def test_an_apk_has_the_version_of_its_commit(self):
-        for count in (1, 2):
+        for count, number in ((1, "0.826"), (2, "0.827"), (3, "1.0")):
+            self.number(number)
+            if count > 1:
+                self.git("commit", "-qam", number)
             p = self.preset()
-            self.assertEqual((str(count), f'"{self.git("rev-parse", "--short=9", "HEAD")}"'), (p["version/code"], p["version/name"]))
-            self.git("commit", "-q", "--allow-empty", "-m", "next")
+            self.assertEqual((str(count), f'"{number}"'), (p["version/code"], p["version/name"]))
         self.assertEqual("7", self.preset(MS2_ANDROID_VERSION_CODE="7")["version/code"])
         for bad in ("0", "x", "-1", "1 2"):
             r, calls = self.export(0, "android", MS2_ANDROID_VERSION_CODE=bad)

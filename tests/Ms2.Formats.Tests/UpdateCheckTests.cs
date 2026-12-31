@@ -91,7 +91,7 @@ public class UpdateCheckTests
     }
 
     [Test]
-    public void ComparesClientCommitTagsAndSemverVersions()
+    public void ComparesReleasesByCommitAndByNumber()
     {
         var clientRel = new UpdateNotice("client-abcdef123", "https://github.com/org/repo/releases/tag/client-abcdef123", "2026-12-15T18:00:00Z");
         long olderCommit = new DateTimeOffset(2026, 12, 14, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
@@ -105,11 +105,24 @@ public class UpdateCheckTests
         // Newer local build does not nag for an older release
         Assert.That(UpdateCheck.IsNewer(clientRel, "1.0.0+999999999999", newerCommit), Is.False);
 
-        // Semver release tags
-        var semverRel = new UpdateNotice("v1.2.0", "https://github.com/org/repo/releases/tag/v1.2.0", "2026-12-15T18:00:00Z");
-        Assert.That(UpdateCheck.IsNewer(semverRel, "1.0.0+abcdef123456", newerCommit), Is.True);
-        Assert.That(UpdateCheck.IsNewer(semverRel, "1.2.0+abcdef123456", olderCommit), Is.False);
-        Assert.That(UpdateCheck.IsNewer(semverRel, "2.0.0+abcdef123456", olderCommit), Is.False);
+        // a release by its number: the number first, then the times
+        UpdateNotice At(string tag, string time = "2026-12-15T18:00:00Z") => new(tag, "https://github.com/org/repo/releases/tag/" + tag, time);
+        Assert.That(UpdateCheck.IsNewer(At("version-0.827"), "0.826+000000000000", olderCommit), Is.True);
+        Assert.That(UpdateCheck.IsNewer(At("version-0.1000"), "0.999+000000000000", olderCommit), Is.True);
+        Assert.That(UpdateCheck.IsNewer(At("version-1.0"), "0.1000+000000000000", olderCommit), Is.True);
+        // a lower number is none, whatever its time says
+        Assert.That(UpdateCheck.IsNewer(At("version-0.826"), "0.827+000000000000", olderCommit), Is.False);
+        Assert.That(UpdateCheck.IsNewer(At("version-0.999"), "1.0+000000000000", olderCommit), Is.False);
+        // a source build behind the release of its number is told, one ahead of it is not
+        Assert.That(UpdateCheck.IsNewer(At("version-0.826"), "0.826+000000000000", olderCommit), Is.True);
+        Assert.That(UpdateCheck.IsNewer(At("version-0.826"), "0.826+999999999999", newerCommit), Is.False);
+        // the release a game was made as: its tag does not say the commit, the feed gives that commit's own time
+        Assert.That(UpdateCheck.IsNewer(At("version-0.826") with { CommitUnix = newerCommit }, "0.826+999999999999", newerCommit), Is.False);
+        // the kept release by commit is older than any game with a number after it
+        Assert.That(UpdateCheck.IsNewer(clientRel, "0.827+999999999999", newerCommit), Is.False);
+        // a game without a known commit time goes by the number
+        Assert.That(UpdateCheck.IsNewer(At("version-0.827"), "0.826", 0), Is.True);
+        Assert.That(UpdateCheck.IsNewer(At("version-0.826"), "0.827", 0), Is.False);
     }
 
     sealed class FakeHandler : HttpMessageHandler

@@ -43,7 +43,7 @@ public static class BugReportInfo
         var screenSize = DisplayServer.ScreenGetSize(screen);
         return new DebugInfoReport
         {
-            Commit = commit, Dirty = dirty,
+            Version = UpdateCheckHost.Version, Commit = commit, Dirty = dirty,
             Engine = (string)Engine.GetVersionInfo()["string"],
             Os = OS.GetName() + " " + OS.GetVersionAlias(),
             Renderer = RenderingServer.GetVideoAdapterName(),

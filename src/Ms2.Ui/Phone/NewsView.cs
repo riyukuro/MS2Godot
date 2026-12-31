@@ -40,7 +40,7 @@ public sealed class NewsView : SmallWindow
         foreach (var v in versions)
         {
             if (y > 0) y += pitch / 2;
-            List.Parts.Add(Kit.Text("version " + v.Id, v.Date, date, PhoneKit.Gold, 0, y + datePitch / 2, width: List.View.W));
+            List.Parts.Add(Kit.Text("version " + v.Id, v.Shown, date, PhoneKit.Gold, 0, y + datePitch / 2, width: List.View.W));
             y += datePitch + M.Gap / 2;
             foreach (var note in v.Notes)
             {

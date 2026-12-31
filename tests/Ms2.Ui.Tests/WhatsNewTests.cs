@@ -41,6 +41,27 @@ public class WhatsNewTests
         });
     }
 
+    /// <summary>The heads change from dates to numbers one day: what a player has read stays read, and every number is after every date.</summary>
+    [Test]
+    public void VersionsWithNumbersComeAfterThoseWithDates()
+    {
+        var all = WhatsNew.Parse(string.Concat(new[] { "1.0", "0.1000", "0.827", "2027-01-05.2", "2027-01-05" }.Select(id => $"[{id}]\nen: Of {id}.\nko: k\n")));
+        string[] After(string seen) => WhatsNew.Due(all, true, seen).Select(v => v.Id).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(all.Select(v => v.Id), Is.Ordered.Descending.Using(WhatsNew.Order));
+            Assert.That(all.Select(v => v.Shown), Is.EqualTo(new[] { "MS2Godot 1.0", "MS2Godot 0.1000", "MS2Godot 0.827", "2027-01-05", "2027-01-05" }));
+            Assert.That(After("2027-01-05"), Is.EqualTo(new[] { "1.0", "0.1000", "0.827", "2027-01-05.2" }));
+            Assert.That(After("2027-01-05.2"), Is.EqualTo(new[] { "1.0", "0.1000", "0.827" }));
+            Assert.That(After("0.827"), Is.EqualTo(new[] { "1.0", "0.1000" }));
+            Assert.That(After("0.1000"), Is.EqualTo(new[] { "1.0" }));
+            Assert.That(After("1.0"), Is.Empty);
+        });
+        string[] Ahead(int own) => WhatsNew.Ahead(string.Concat(all.Select(v => $"[{v.Id}]\nen: Of {v.Id}.\nko: k\n")), all.Skip(own).ToArray()).Select(v => v.Id).ToArray();
+        Assert.That(Ahead(3), Is.EqualTo(new[] { "1.0", "0.1000", "0.827" }), "a game whose notes have dates reads those of one with numbers");
+        Assert.That(Ahead(1), Is.EqualTo(new[] { "1.0" }));
+    }
+
     [Test]
     public void ANewInstallShowsNothingAndOneFromBeforeTheWindowTheNewestOnly()
     {
@@ -84,7 +105,7 @@ public class WhatsNewTests
     {
         var all = WhatsNew.All;
         Assert.That(all, Is.Not.Empty);
-        Assert.That(all.Select(v => v.Id), Is.Ordered.Descending.Using((IComparer<string>)StringComparer.Ordinal));
+        Assert.That(all.Select(v => v.Id), Is.Ordered.Descending.Using(WhatsNew.Order));
         Assert.That(all.Select(v => v.Id), Is.Unique);
         Assert.That(WhatsNew.Newest, Is.EqualTo(all[0].Id));
         Assert.Multiple(() =>
@@ -108,13 +129,15 @@ public class WhatsNewTests
     {
         var v = WhatsNew.Parse("# how\n\n[2026-03-02.2]\nen: One, two.\nko: \\uAC00 1.\n\n[2026-03-02]\r\nen: Three.\r\nko: \\uB098.\r\n");
         Assert.That(v.Select(x => x.Id), Is.EqualTo(new[] { "2026-03-02.2", "2026-03-02" }));
-        Assert.That(v[0].Date, Is.EqualTo("2026-03-02"));
+        Assert.That(v[0].Shown, Is.EqualTo("2026-03-02"));
         Assert.That(v[0].Notes, Is.EqualTo(new[] { new WhatsNew.Note("One, two.", "\uAC00 1.") }));
         Assert.That(v[1].Notes, Is.EqualTo(new[] { new WhatsNew.Note("Three.", "\uB098.") }));
     }
 
     [TestCase("en: One.\nko: 1.", TestName = "A note before any version")]
     [TestCase("[2026-13-02]\n", TestName = "No such month")]
+    [TestCase("[v0.827]\n", TestName = "A number has nothing before it")]
+    [TestCase("[0.0827]\n", TestName = "A number has no zeros before it")]
     [TestCase("[2026-03-02.1]\n", TestName = "The first of a day has no number")]
     [TestCase("[2026-03-02]\nen: One.\nen: Two.", TestName = "No Korean line")]
     [TestCase("[2026-03-02]\nen: One.\n", TestName = "No Korean line at the end")]
