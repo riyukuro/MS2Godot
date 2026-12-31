@@ -1074,5 +1074,16 @@ esac
         self.assertEqual([f"gh release delete client-{i}00000000 --repo o/r --cleanup-tag --yes" for i in (5, 6, 7)], calls[1:])
 
 
+class DocsTest(unittest.TestCase):
+    def test_the_sections_the_scripts_name_are_there(self):
+        page = read(REPO, "docs", "client-builds.md")
+        named = [(f, m) for f in sorted(os.listdir(HERE)) if f.endswith(".sh")
+                 for m in re.findall(r'docs/client-builds\.md[ ,(\\]+"([^"\\]+)', read(HERE, f))]
+        self.assertIn(("publish.sh", "When a step fails"), named)
+        self.assertIn(("sign-update.sh", "The signature"), named)
+        for f, section in named + [("the page itself", "The steps of a release")]:
+            self.assertRegex(page, rf"(?m)^##+ {re.escape(section)}$", f)
+
+
 if __name__ == "__main__":
     unittest.main()
