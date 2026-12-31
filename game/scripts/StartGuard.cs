@@ -35,7 +35,7 @@ static class StartGuard
     internal static void Tell(int failed, string dir)
     {
         if (failed <= 0) return;
-        string text = FailedStarts.Text(failed, CrashReport.BuildCommit, OS.GetModelName(), OS.GetName() + " " + OS.GetVersion(), DateTime.UtcNow);
+        string text = FailedStarts.Text(failed, CrashReport.BuildName, OS.GetModelName(), OS.GetName() + " " + OS.GetVersion(), DateTime.UtcNow);
         GD.Print("failed starts: " + text);
         FailedStarts.Keep(dir, text);
     }
