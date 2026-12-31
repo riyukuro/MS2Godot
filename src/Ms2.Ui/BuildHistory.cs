@@ -116,6 +116,9 @@ public sealed class BuildHistory
     /// <summary>A run is on its way: the build tool sends nothing until it is over.</summary>
     public bool Busy => phase != Phase.Idle || wanted != 0 || handChanged;
 
+    /// <summary>A step has begun; before that the run still waits for the edits made by hand.</summary>
+    public bool Running => phase != Phase.Idle || handChanged;
+
     public bool CanUndo => done.Count > 0;
     public bool CanRedo => undone.Count > 0;
 

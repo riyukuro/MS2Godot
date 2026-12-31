@@ -3641,6 +3641,7 @@ public partial class HudScene : Node, IUiStageHost
         if (e is not InputEventKey { Echo: false } k) return;
         if (k.Pressed && !Ms2Godot.Movement.MoveInput.IsAppActive) return;
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
+        if (k.Pressed && live.BuildStepKey(k) != 0) return;   // ours: Ctrl+Z while building is the undo, not the Z it may be bound to
         foreach (int dik in hudModel.Keys.KeysOfAction(PickupAction))
             if (EventIsKey(k, dik)) { keyPickupHeld = k.Pressed; live.PickupKeyHeld = k.Pressed || padPickupHeld; break; }
         // the attack key the same way, for the own mount's RunX (Ridee::UpdateRunEffects' IsActionKeyDown(0x49401))
