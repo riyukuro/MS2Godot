@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Ms2.Formats.Pack;
 using Ms2.Net.Packets;
 
@@ -61,6 +62,7 @@ public static class CastPrefetch
         var table = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Skills.Skills;
         var there = new HashSet<int>();
         foreach (var (id, _) in casts) there.Add(id);
+        table.LinksAhead(casts.Where(static c => c.Id > 0).Select(static c => (uint)c.Id));
         var walked = new HashSet<uint>();
         for (int i = 0, n = casts.Count; i < n; i++)
         {

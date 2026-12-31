@@ -1126,6 +1126,31 @@ public sealed class SkillDataTable : Ms2.Formats.World.ISkillRowSource
         if (Single() is { } one) one.Elements.Ahead(ids.Where(id => !one.Rows.ContainsKey(id)));
     }
 
+    /// <summary>Reads what <see cref="ReadWithLinks"/> reads for all of <paramref name="ids"/>, link by link: the skills one link names
+    /// stand in few files, and each file is read once for all of them (<see cref="Ahead"/>).</summary>
+    public void LinksAhead(IEnumerable<uint> ids)
+    {
+        var seen = new HashSet<uint> { 0 };
+        for (var now = ids.Where(seen.Add).ToList(); now.Count > 0;)
+        {
+            Ahead(now);
+            var next = new List<uint>();
+            foreach (uint id in now)
+            {
+                if (Row(id) is not { } s) continue;
+                next.Add(s.Jump);
+                next.Add(s.UseDefaultSkillId);
+                foreach (var l in s.Levels)
+                {
+                    next.Add(l.Combo.InputSkill);
+                    next.Add(l.Combo.OutputSkill);
+                    foreach (uint to in l.Change.ChangeSkillId) next.Add(to);
+                }
+            }
+            now = next.Where(seen.Add).ToList();
+        }
+    }
+
     /// <summary>
     /// Reads skill <paramref name="id"/> and every skill a cast of it can turn into, so none is read on the frame of a cast: the one of a
     /// jump (GetCastSkillId), the default one it falls back to, the combo's input and output and the ones its effects swap in

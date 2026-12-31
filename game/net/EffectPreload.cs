@@ -168,15 +168,18 @@ public sealed partial class EffectPreload : Node
 
     /// <summary>Reads what <see cref="AddSkill"/> walks of a skill (its row, the skills it chains to and the additional effects they
     /// give) into the shared tables: for a worker, before the main thread's walk. No list and no engine object is made.</summary>
-    public static void ReadChain(PackSet packs, SkillTable skills, int id, int level) =>
-        ReadChain(packs, skills, new List<(int, int)> { (id, level) }, new());
+    public static void ReadChain(PackSet packs, SkillTable skills, IEnumerable<(int Id, int Level)> casts) =>
+        ReadChain(packs, skills, casts.ToList(), new());
 
-    /// <summary>The same for all an npc brings (<see cref="AddNpc"/>): its spawn buffs and its skills.</summary>
-    public static void ReadChain(PackSet packs, SkillTable skills, NpcRow npc)
+    /// <summary>The same for all that npcs bring (<see cref="AddNpc"/>): their spawn buffs and their skills.</summary>
+    public static void ReadChain(PackSet packs, SkillTable skills, params IEnumerable<NpcRow> npcs)
     {
         List<(int, int)> own = new(), gives = new();
-        for (int i = 0; i < npc.SkillIds.Length; i++) own.Add((npc.SkillIds[i], npc.SkillLevel(i)));
-        for (int i = 0; i < npc.BuffIds.Length; i++) gives.Add((npc.BuffIds[i], npc.BuffLevel(i)));
+        foreach (var npc in npcs)
+        {
+            for (int i = 0; i < npc.SkillIds.Length; i++) own.Add((npc.SkillIds[i], npc.SkillLevel(i)));
+            for (int i = 0; i < npc.BuffIds.Length; i++) gives.Add((npc.BuffIds[i], npc.BuffLevel(i)));
+        }
         ReadChain(packs, skills, own, gives);
     }
 
@@ -375,7 +378,7 @@ public sealed partial class EffectPreload : Node
     /// row's levels (the &lt;skill ids&gt; and &lt;skill levels&gt; pairs PreloadNpcData @0x1410917a0 hands to PreloadSkill).
     /// The spawn's files come first so an npc arriving in play has them built before its body shows (<see cref="SpawnReady"/>).</summary>
     /// <param name="inPlay">The npc arrives in play and the field's list did not name it: a worker reads its buffs' and skills' rows
-    /// first (<see cref="ReadChain(PackSet, SkillTable, NpcRow)"/>; a boss's are some megabytes of objects) and the frame after
+    /// first (<see cref="ReadChain(PackSet, SkillTable, IEnumerable{NpcRow})"/>; a boss's are some megabytes of objects) and the frame after
     /// lists them (<see cref="ListRead"/>). The work is the same, beside the frames.</param>
     public void AddNpc(int npcId, bool inPlay = false)
     {
@@ -539,7 +542,18 @@ public sealed partial class EffectPreload : Node
                 foreach (var (id, _) in regions.Candidates(r)) ids.Add(id);
         }
         npcTable.Ahead(ids);                                   // their rows in one pass over each file, not one for every npc
+        var rows = new List<NpcRow>();
+        foreach (int id in ids.Distinct()) if (!listedNpcs.Contains(id) && npcTable.Find(id) is { } row) rows.Add(row);
+        ReadTogether(() => ReadChain(packs, skills, rows));    // and those of their skills and buffs: 250 passes otherwise in a field of 47 npcs
         foreach (int id in ids) AddNpc(id);
+    }
+
+    /// <summary>A read of many rows together before the walk that asks for them: a row that cannot be read stops that walk where it
+    /// always did, and nothing before it.</summary>
+    static void ReadTogether(Action read)
+    {
+        try { read(); }
+        catch (Exception) { }   // the walk's own read of the row reports it
     }
 
     /// <summary>The own PC's learned skills at their levels, and those their casts turn into (<see cref="CastPrefetch.AddFollowUps"/>).</summary>
@@ -550,6 +564,7 @@ public sealed partial class EffectPreload : Node
         foreach (var s in book.Skills)
             if (s.Level > 0) casts.Add((s.SkillId, s.Level));
         CastPrefetch.AddFollowUps(packs, casts);
+        ReadTogether(() => ReadChain(packs, skills, casts));
         foreach (var (id, level) in casts) AddSkill(id, level, Ms2.Audio.SoundMusicEffectState.CasterMyPc);
     }
 

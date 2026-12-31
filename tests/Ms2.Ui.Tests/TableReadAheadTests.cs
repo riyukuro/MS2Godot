@@ -52,4 +52,40 @@ public class TableReadAheadTests
         Assert.That(RowFiles.Passes, Is.EqualTo(reads), "rows that are read are not read ahead again");
         TestContext.Out.WriteLine($"boss {boss.Id}: {ids.Length} skills and {buffs.Length} effects in {ahead} passes");
     }
+
+    /// <summary>A job's skills with all their casts can turn into, link by link: far fewer passes than skills, and the walk that asks for
+    /// them (SkillDataTable.ReadWithLinks) finds the same skills and reads none itself.</summary>
+    [Test]
+    [GameData]
+    public void AJobsSkillsAndTheirLinksAreReadTogether([Values(10, 50)] int jobCode)
+    {
+        var dir = DataSets.Dir();
+        PackSet packs = new(dir), other = new(dir);
+        GameTables tables = GameTables.Shared(packs, "en"), alone = GameTables.Shared(other, "en");
+        var job = tables.Skills.Jobs.GetJobData(jobCode);
+        Assume.That(job, Is.Not.Null);
+        var ids = job.Skills.SelectMany(s => s.SubSkillIds.Prepend(s.SkillId)).ToList();
+        _ = (tables.Skills.Skills.GetSkillData(ids[0]), alone.Skills.Skills.GetSkillData(ids[0]));     // the tables find their files here
+        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+
+        List<uint> Walk(GameTables of)
+        {
+            var (seen, read) = (new HashSet<uint>(), new List<uint>());
+            foreach (uint id in ids) of.Skills.Skills.ReadWithLinks(id, seen, read.Add);
+            return read;
+        }
+        int before = RowFiles.Passes;
+        tables.Skills.Skills.LinksAhead(ids);
+        int ahead = RowFiles.Passes - before;
+        var together = Walk(tables);
+        int after = RowFiles.Passes - before - ahead;
+        before = RowFiles.Passes;
+        var single = Walk(alone);
+        int one = RowFiles.Passes - before;
+        TestContext.Out.WriteLine($"job {jobCode}: {together.Count} skills, {ahead} passes together, {one} one by one");
+        Assert.That(together, Is.EqualTo(single));
+        Assert.That(after, Is.Zero, "the walk reads nothing after it");
+        Assert.That(ahead, Is.LessThanOrEqualTo(one));
+        if (one > 0) Assert.That(ahead, Is.LessThan(together.Count / 2));
+    }
 }
