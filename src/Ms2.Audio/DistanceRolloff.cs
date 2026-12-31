@@ -258,9 +258,12 @@ public sealed class RolloffGains
     public const float PanStep = 0.01f;
     /// <summary>The volume of a silent voice (dB).</summary>
     public const float SilentDb = -80f;
+    /// <summary>How long a voice takes from the channels it started with to its own (<see cref="FadeStereo"/>, seconds).</summary>
+    public const float StereoFadeSeconds = 0.05f;
 
     DistanceRolloff[] curve;
-    float[] own, appliedDb, pan, appliedPan, stereo, share;
+    float[] own, appliedDb, pan, appliedPan, stereo, share, stereoTo, shareTo, fadeLeft;
+    int fading;
     Vector3[] at;
     bool[] stops, past, crossed;
 
@@ -273,6 +276,9 @@ public sealed class RolloffGains
         appliedPan = new float[capacity];
         stereo = new float[capacity];
         share = new float[capacity];
+        stereoTo = new float[capacity];
+        shareTo = new float[capacity];
+        fadeLeft = new float[capacity];
         at = new Vector3[capacity];
         stops = new bool[capacity];
         past = new bool[capacity];
@@ -294,6 +300,7 @@ public sealed class RolloffGains
         at[i] = position;
         stereo[i] = stereoCorrelation;
         share[i] = leftShare;
+        EndFade(i);
         appliedDb[i] = float.NaN;
         pan[i] = rolloff == null ? 1f : Player3DOutput.PanningStrength(rolloff.PanLevelAt(0), stereoCorrelation);
         appliedPan[i] = float.NaN;
@@ -310,10 +317,50 @@ public sealed class RolloffGains
     {
         stereo[i] = stereoCorrelation;
         share[i] = leftShare;
+        EndFade(i);
         appliedDb[i] = float.NaN;
         appliedPan[i] = float.NaN;
     }
-    public void Clear(int i) => curve[i] = null;
+
+    /// <summary>The same for a voice that is already heard with other channels: it moves to these over
+    /// <see cref="StereoFadeSeconds"/> of <see cref="Advance"/>, so neither its level nor its side jumps (the two are up to 5 dB
+    /// apart). A voice without channels to move from takes them at once.</summary>
+    public void FadeStereo(int i, float stereoCorrelation, float leftShare = 0.5f)
+    {
+        if (float.IsNaN(stereo[i]) || float.IsNaN(stereoCorrelation)) { SetStereo(i, stereoCorrelation, leftShare); return; }
+        if (fadeLeft[i] <= 0) fading++;
+        stereoTo[i] = stereoCorrelation;
+        shareTo[i] = leftShare;
+        fadeLeft[i] = StereoFadeSeconds;
+    }
+
+    /// <summary><paramref name="seconds"/> passed: moves the voices that take other channels (<see cref="FadeStereo"/>); the
+    /// next <see cref="Update(int, Vector3, out float)"/> says what their players should take.</summary>
+    public void Advance(float seconds)
+    {
+        for (int i = 0; fading > 0 && i < fadeLeft.Length; i++)
+        {
+            if (fadeLeft[i] <= 0) continue;
+            if (seconds >= fadeLeft[i])
+            {
+                stereo[i] = stereoTo[i];
+                share[i] = shareTo[i];
+                EndFade(i);
+                continue;
+            }
+            float part = seconds / fadeLeft[i];
+            stereo[i] += (stereoTo[i] - stereo[i]) * part;
+            share[i] += (shareTo[i] - share[i]) * part;
+            fadeLeft[i] -= seconds;
+        }
+    }
+
+    void EndFade(int i)
+    {
+        if (fadeLeft[i] > 0) fading--;
+        fadeLeft[i] = 0;
+    }
+    public void Clear(int i) { curve[i] = null; EndFade(i); }
     public bool Has(int i) => curve[i] != null;
     public float AppliedDb(int i) => appliedDb[i];
     /// <summary>The panning strength voice <paramref name="i"/>'s last <see cref="Update"/> asked for.</summary>
@@ -385,6 +432,9 @@ public sealed class RolloffGains
         Array.Resize(ref appliedPan, n);
         Array.Resize(ref stereo, n);
         Array.Resize(ref share, n);
+        Array.Resize(ref stereoTo, n);
+        Array.Resize(ref shareTo, n);
+        Array.Resize(ref fadeLeft, n);
         Array.Resize(ref at, n);
         Array.Resize(ref stops, n);
         Array.Resize(ref past, n);

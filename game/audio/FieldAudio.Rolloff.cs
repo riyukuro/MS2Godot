@@ -74,9 +74,10 @@ public partial class FieldAudio
             ? new Basis(new Vector3(r.X, r.Y, r.Z), new Vector3(u.X, u.Y, u.Z), new Vector3(b.X, b.Y, b.Z)) : cam;
 
     /// <summary>Each frame: the listener, then the rolloff gain of every 3D voice and ambient player that has a curve.</summary>
-    void RollOff()
+    void RollOff(double delta)
     {
         UpdateListener();
+        gains3d.Advance((float)delta);
         if (!HasListener) return;
         var l = ToNumerics(ListenerAt);
         var r = ToNumerics(ListenerRight);

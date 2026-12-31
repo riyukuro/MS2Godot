@@ -41,8 +41,8 @@ public class BankSoundTests
     }
 
     /// <summary>
-    /// How far a stereo sound's level and side are from their own while it plays unmeasured (a frame or a few after a first play that
-    /// was not read ahead): over every 3D event's stereo sound, at 300 to 3000 from the listener, ahead and to both sides.
+    /// How far a stereo sound's level and side are from their own while it plays unmeasured (after a first play that was not read
+    /// ahead: until a pool thread has decoded the whole sound, 6 ms for the median one and 0.15 s for the longest, then it moves to its own): over every 3D event's stereo sound, at 300 to 3000 from the listener, ahead and to both sides.
     /// </summary>
     [Test, GameData]
     public void AnUnmeasuredStereoSoundIsCloseToItsOwnLevel()

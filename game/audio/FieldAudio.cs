@@ -1363,7 +1363,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
         while (musicSink.Ready.TryDequeue(out var step)) step(this);
         while (predecoded.TryDequeue(out var built)) built();
         if (following3d > 0) FollowVoices();
-        RollOff();
+        RollOff(delta);
         if (Ms2Godot.Net.LiveSession.LiveCheck) lastPlaying3d = Playing3d;   // the leave's count: the voices stop as they leave first
         audioClock += delta;
         loopClock += GameClock.Real(delta);
@@ -2598,8 +2598,8 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     }
 
     /// <summary><see cref="BankStream.Open"/> with the channels a stereo clip's 3D gain needs. A clip not read ahead starts at
-    /// once with <see cref="StereoChannels.Unmeasured"/>; a pool thread measures it, and every voice that has the sound then takes
-    /// its own (<see cref="_Process"/>). Null when the clip is to be decoded.</summary>
+    /// once with <see cref="StereoChannels.Unmeasured"/>; a pool thread measures it, and every voice that has the sound then moves
+    /// to its own (<see cref="RolloffGains.FadeStereo"/>). Null when the clip is to be decoded.</summary>
     EventWave OpenBank(SoundClip clip, bool keep)
     {
         if (BankStream.Open(clip, keep) is not { } wave) return null;
@@ -2609,7 +2609,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
         {
             wave.Stereo = m.Channels;
             for (int i = 0; i < waves3d.Length; i++)
-                if (waves3d[i] == wave) gains3d.SetStereo(i, m.Channels.Correlation, m.Channels.LeftShare);
+                if (waves3d[i] == wave) gains3d.FadeStereo(i, m.Channels.Correlation, m.Channels.LeftShare);
         });
         return wave;
     }

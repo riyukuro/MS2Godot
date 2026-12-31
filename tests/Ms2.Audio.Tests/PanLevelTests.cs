@@ -330,6 +330,60 @@ public class PanLevelTests
         Assert.That(left - right, Is.LessThan(-1f));   // the loud channel near: less gain than with it far
     }
 
+    /// <summary>A voice that started before its channels were measured moves to its own level and side over
+    /// <see cref="RolloffGains.StereoFadeSeconds"/>, at 60 and at 240 frames a second, and never by the whole step in one frame.</summary>
+    [TestCase(1 / 60f), TestCase(1 / 240f)]
+    public void AVoiceMovesToItsMeasuredChannels(float frame)
+    {
+        var c = new DistanceRolloff(new[] { 0f, 3000f }, new[] { 1f, 1f }, panLevel: 1,
+            panDistance: new[] { 0f, 1000f }, panValue: new[] { 0.476f, 0.476f });
+        var from = StereoChannels.Unmeasured;
+        var own = new StereoChannels(-0.4f, 0.84775f);
+        float Db(StereoChannels ch) => RolloffGains.ToDb(Player3DOutput.PanLevelGain(0.476f, ch, 1));
+        var g = new RolloffGains(1);
+        var at = new Vector3(1500, 0, 0);
+        g.Set(0, c, 1f, at, stereoCorrelation: from.Correlation, leftShare: from.LeftShare);
+        g.Update(0, Vector3.Zero, Vector3.UnitX, out float db);
+        g.PanChanged(0, out float pan);
+        Assert.That(db, Is.EqualTo(Db(from)).Within(1e-4f));
+        float whole = MathF.Abs(Db(own) - Db(from)), wholePan = MathF.Abs(Player3DOutput.PanningStrength(0.476f, own.Correlation) - pan);
+        Assert.That(whole, Is.GreaterThan(1f));
+        Assert.That(wholePan, Is.GreaterThan(0.1f));
+
+        g.FadeStereo(0, own.Correlation, own.LeftShare);
+        int frames = (int)MathF.Ceiling(RolloffGains.StereoFadeSeconds / frame - 1e-3f);
+        for (int f = 0; f < frames; f++)
+        {
+            g.Advance(frame);
+            float lastDb = db, lastPan = pan;
+            if (g.Update(0, Vector3.Zero, Vector3.UnitX, out float next)) db = next;
+            if (g.PanChanged(0, out float strength)) pan = strength;
+            Assert.That(MathF.Abs(db - lastDb), Is.LessThan(whole * 2 / frames), $"frame {f}");
+            Assert.That(MathF.Abs(pan - lastPan), Is.LessThan(wholePan * 2 / frames), $"frame {f}");
+        }
+        Assert.That(db, Is.EqualTo(Db(own)).Within(RolloffGains.StepDb));
+        Assert.That(pan, Is.EqualTo(Player3DOutput.PanningStrength(0.476f, own.Correlation)).Within(RolloffGains.PanStep));
+        g.Advance(1);
+        Assert.That(g.Update(0, Vector3.Zero, Vector3.UnitX, out _), Is.False);   // there: nothing more to set
+    }
+
+    /// <summary>A slot given to another sound while its last one still moved keeps the new sound's channels.</summary>
+    [Test]
+    public void ANewSoundEndsTheMoveOfTheLast()
+    {
+        var c = new DistanceRolloff(new[] { 0f, 3000f }, new[] { 1f, 1f }, panLevel: 0.5f);
+        var g = new RolloffGains(2);
+        foreach (int i in new[] { 0, 1 }) g.Set(i, c, 1f, new Vector3(1500, 0, 0), stereoCorrelation: 0.8f);
+        foreach (int i in new[] { 0, 1 }) g.FadeStereo(i, -0.4f, 0.8f);
+        g.Advance(0.01f);
+        g.Set(0, c, 1f, new Vector3(1500, 0, 0), stereoCorrelation: 0.3f, leftShare: 0.6f);
+        g.Advance(1);
+        g.Update(0, Vector3.Zero, Vector3.UnitX, out float kept);
+        g.Update(1, Vector3.Zero, Vector3.UnitX, out float moved);
+        Assert.That(kept, Is.EqualTo(RolloffGains.ToDb(Player3DOutput.PanLevelGain(0.5f, new StereoChannels(0.3f, 0.6f), 1))).Within(1e-4f));
+        Assert.That(moved, Is.EqualTo(RolloffGains.ToDb(Player3DOutput.PanLevelGain(0.5f, new StereoChannels(-0.4f, 0.8f), 1))).Within(1e-4f));
+    }
+
     /// <summary>The project leaves audio/general/3d_panning_strength at Godot's 0.5, which the strengths assume.</summary>
     [Test]
     public void ProjectKeepsGodotsGlobalPanningStrength()
