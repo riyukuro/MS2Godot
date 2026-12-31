@@ -203,7 +203,7 @@ It is run by hand and is not part of the gate: these are times, so they need a q
   - 2 ms in every 20th frame: every limit but the Radeon's `town50.worst1`, which needs 3 ms.
   - `windows`: 1 ms in the frames in which a window opens or closes and the ones after them, on all three.
 - On the Radeon the median frame is 7 to 18 ms against 1 to 2 ms on the RTX 3060, so the GPU sets it. A loss on the main thread should stay hidden there until it is longer than the GPU's frame: those limits are for the drawing, the RTX 3060's for the main thread.
-- The values without a limit have two causes. In `town50` the slow frames are the game's own and the same ones in every run: another player's skill cast (131 of 425 of them take over 5 ms, the slowest about 20 ms), and their length varies. In the other cases some frames are slow in one round and not in the next.
+- The values without a limit have two causes. In `town50` the slow frames are the game's own and the same ones in every run: the first time another player's emotion plays (131 frames over 5 ms, the slowest about 20 ms), and their length varies. In the other cases some frames are slow in one round and not in the next.
 
 New limits come from at least three runs of one build, each made with `SPREAD_BASELINE=` (empty). The other machines' rows stay. The commit needs the same `Perf-baseline:` trailer:
 
