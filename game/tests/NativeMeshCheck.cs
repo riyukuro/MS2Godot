@@ -17,7 +17,8 @@ namespace Ms2Godot.Tests;
 /// MS2_MESH_ARCHIVES (all of Resource/Model), each MS2_MESH_STEP-th, read both ways. Every array, bind, count and flag of a mesh is equal, one with
 /// a morph has the same targets and weights and the same copies at other weights (<see cref="ModelMesh.AtWeight"/>), and the
 /// engine mesh each makes has the same surface to the byte (format, vertex, attribute, skin and index data, box), in the vertex format
-/// the workers have pipelines compiled for (<see cref="ModelBuilder.FormOf"/>). Needs an engine
+/// the workers have pipelines compiled for (<see cref="ModelBuilder.FormOf"/>). So has the form of an effect whose shader takes the
+/// vertex colours, and <see cref="ModelBuilder.BuildMesh"/> makes that one with no array of the mesh in the game. Needs an engine
 /// with the module; runs headless. Exit code 0 when all agree.
 /// </summary>
 public partial class NativeMeshCheck : Node
@@ -117,12 +118,42 @@ public partial class NativeMeshCheck : Node
 
     // the vertex format a worker has the pipelines compiled for ahead (ModelBuilder.FormOf) against the made surface's: a
     // skeleton's shader reads no joints, so there the joints and weights are left out
-    static string FormDiffers(ModelMesh m, bool uv2, ulong made)
+    static string FormDiffers(ModelMesh m, bool uv2, ulong made, bool vertexColor = false)
     {
         const ulong joints = (ulong)(Mesh.ArrayFormat.FormatBones | Mesh.ArrayFormat.FormatWeights), version = (ulong)RenderingServer.ArrayFormat.FlagFormatCurrentVersion;
-        ulong plain = ModelBuilder.FormOf(m, uv2) & ~version, skinned = ModelBuilder.FormOf(m, uv2, bones: true) & ~version;   // the mesh tells its format without the version
+        ulong plain = ModelBuilder.FormOf(m, uv2, vertexColor) & ~version, skinned = ModelBuilder.FormOf(m, uv2, vertexColor, bones: true) & ~version;   // the mesh tells its format without the version
         if (plain != (made & ~joints)) return $"form ahead {plain:x}, made {made & ~joints:x}";
         return m.Skinned && skinned != made ? $"skinned form ahead {skinned:x}, made {made:x}" : null;
+    }
+
+    static ulong FormMade(ArrayMesh m) => (ulong)m.SurfaceGetFormat(0) & ~(ulong)RenderingServer.ArrayFormat.FlagFormatCurrentVersion;
+
+    // the form of an effect mesh whose shader takes the vertex colours (EffectInstance.SharedMesh), also where the mesh's own
+    // material does not
+    static string ColoredDiffers(ModelMesh p, ModelMesh q)
+    {
+        using var arrays = ModelBuilder.MeshArrays(p, out _, uv2: true, vertexColor: true);
+        using var ours = new ArrayMesh();
+        ours.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        using var theirs = NativeMeshes.Make(q, q.Skinned ? NativeMeshes.JointMapOf(q, null) : null, true, vertexColor: true);
+        if (theirs == null) return "no coloured mesh";
+        return SurfaceDiffers(ours, theirs) is { } s ? $"coloured surface {s}" : FormDiffers(q, true, FormMade(theirs), vertexColor: true);
+    }
+
+    const int LargeMesh = 1000;             // vertices: the arrays of one are 40 KB and more
+    const long LargeMeshBytes = 16 << 10;
+
+    // the objects the game makes for it on this thread: the lesser of two builds, the first may compile the code
+    static long ColoredBytes(ModelBuilder mb, ModelMesh q)
+    {
+        long least = long.MaxValue;
+        for (int i = 0; i < 2; i++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            using var mesh = mb.BuildMesh(q, q.Skinned, uv2: true, vertexColor: true, material: false);
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        return least;
     }
 
     async Task Run()
@@ -130,7 +161,9 @@ public partial class NativeMeshCheck : Node
         if (!NativeMeshes.Use(true)) { Fail("this engine has no MS2NifServer"); return; }
         var packs = PackSet.Shared(Settings.DataDir);
         var spec = ModelBuilder.SharedSpec(Settings.NifXml);
-        int step = int.Parse(Env("MS2_MESH_STEP", "1"), CultureInfo.InvariantCulture), files = 0, meshes = 0, made = 0, here = 0, refused = 0, morphs = 0, copies = 0;
+        int step = int.Parse(Env("MS2_MESH_STEP", "1"), CultureInfo.InvariantCulture), files = 0, meshes = 0, made = 0, here = 0, refused = 0, morphs = 0, copies = 0, colored = 0, notOwn = 0, large = 0;
+        long most = 0;
+        var mb = new ModelBuilder(spec, packs);
         string[] archives = Env("MS2_MESH_ARCHIVES", "") is { Length: > 0 } given ? given.Split(',')
             : Directory.GetFiles(Path.Combine(Settings.DataDir, "Resource", "Model"), "*.m2d").Select(f => "Resource/Model/" + Path.GetFileNameWithoutExtension(f)).Order(StringComparer.Ordinal).ToArray();
         foreach (var archive in archives)
@@ -175,8 +208,20 @@ public partial class NativeMeshCheck : Node
                             using var theirs = NativeMeshes.Make(q, q.Skinned ? NativeMeshes.JointMapOf(q, null) : null, uv2);
                             if (theirs == null) Fail($"{at} {q.Name}: no mesh");
                             else if (SurfaceDiffers(ours, theirs) is { } s) Fail($"{at} {q.Name}: surface {s}");
-                            else if (FormDiffers(q, uv2, (ulong)theirs.SurfaceGetFormat(0) & ~(ulong)RenderingServer.ArrayFormat.FlagFormatCurrentVersion) is { } f) Fail($"{at} {q.Name}: {f}");
+                            else if (FormDiffers(q, uv2, FormMade(theirs)) is { } f) Fail($"{at} {q.Name}: {f}");
                             made++;
+                        }
+                        if (p.HasColors && (colored < 4000 || !p.VertexColors.Any && notOwn < 4000))
+                        {
+                            if (q.VertexCount >= LargeMesh)
+                            {
+                                long bytes = ColoredBytes(mb, q);
+                                most = Math.Max(most, bytes); large++;
+                                if (bytes > LargeMeshBytes) Fail($"{at} {q.Name}: {bytes >> 10} KB of objects for a coloured mesh of {q.VertexCount} vertices");
+                            }
+                            if (ColoredDiffers(p, q) is { } c) Fail($"{at} {q.Name}: {c}");
+                            colored++;
+                            if (!p.VertexColors.Any) notOwn++;
                         }
                         if (Differs(p, q) is { } d) Fail($"{at} {q.Name}: {d}");
                         if (morph) morphs++;
@@ -187,7 +232,9 @@ public partial class NativeMeshCheck : Node
             }
         }
         GD.Print($"native meshes: {files} models, {meshes} meshes ({here} read in the game), {morphs} with a morph and {copies} copies at a weight, {made} surfaces compared, {refused} files neither side reads");
+        GD.Print($"native meshes: {colored} compared with their vertex colours, {notOwn} of them not of their own material; {large} large ones, at most {most} bytes of objects each");
         if (files == 0) Fail("no model read");
+        if (notOwn == 0 || large == 0) Fail("no mesh with vertex colours its material does not take, or no large coloured one");
         if (here > 0) Fail($"{here} meshes read in the game");
     }
 }

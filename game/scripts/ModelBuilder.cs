@@ -767,9 +767,9 @@ public sealed partial class ModelBuilder
     /// <param name="material">false: no material of its own (an effect's mesh: every draw of it has its MaterialOverride)</param>
     public ArrayMesh BuildMesh(ModelMesh m, bool skin = true, bool instanceColor = false, bool uv2 = false, bool vertexColor = false, MorphAnim effectMorph = null, Color? fieldColor = null, bool shared = false, bool material = true)
     {
-        // the character form of a mesh the engine read itself is made there, with no array of it here
-        var mesh = instanceColor || vertexColor || effectMorph != null ? null
-            : NativeMeshes.Take(m, skin, uv2, shared);
+        // the character and effect forms of a mesh the engine read itself are made there, with no array of it here
+        var mesh = instanceColor || effectMorph != null ? null
+            : NativeMeshes.Take(m, skin, uv2, shared, vertexColor);
         if (mesh == null)
         {
             var arrays = MeshArrays(m, out ulong format, skin, instanceColor, uv2, vertexColor, effectMorph, fieldColor);
