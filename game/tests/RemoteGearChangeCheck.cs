@@ -302,8 +302,10 @@ public partial class RemoteGearChangeCheck : Node3D
             int first = Look.PlayerLook.BuiltItem(pc, EquipSlot.RH);
             live.Me.Equips = worn.Where(i => i.Slot != EquipSlot.RH).Append(w).ToList();
             int reads = EquipApplier.GearMainReads;
+            RemoteLayer.GearPrepPaused = !now;   // or a quick worker is done before the look at the held change
             redress.Invoke(live, new object[] { null });
             Check(Look.PlayerLook.BuiltItem(pc, EquipSlot.RH) == first && changed == 0, "the own body changed before its model was read");
+            RemoteLayer.GearPrepPaused = false;
             ulong until = Time.GetTicksMsec() + 20000;
             while (prep.GetValue(live) != null && Time.GetTicksMsec() < until) { await Frame(); if (prep.GetValue(live) != null) take.Invoke(live, null); }
             reads = EquipApplier.GearMainReads - reads;
@@ -336,8 +338,10 @@ public partial class RemoteGearChangeCheck : Node3D
                     live.Me.Equips = worn.Where(i => i.Slot != EquipSlot.RH).Append(w).ToList();
                     var clock = System.Diagnostics.Stopwatch.StartNew();
                     int frames = 0;
+                    RemoteLayer.GearPrepPaused = true;
                     redress.Invoke(live, new object[] { null });
                     Check(prep.GetValue(live) != null, $"the weapon {w.Id} was here already: the busy pool is not tried");
+                    RemoteLayer.GearPrepPaused = false;
                     for (; prep.GetValue(live) != null && clock.ElapsedMilliseconds < 5000; frames++) { await Frame(); if (prep.GetValue(live) != null) take.Invoke(live, null); }
                     GD.Print($"remote gear change: own {w.Id} with the pool busy: after {frames} frames, {clock.ElapsedMilliseconds} ms");
                     Check(prep.GetValue(live) == null && Look.PlayerLook.BuiltItem(pc, EquipSlot.RH) == w.Id, $"with the pool busy the own change is not there after {clock.ElapsedMilliseconds} ms");
