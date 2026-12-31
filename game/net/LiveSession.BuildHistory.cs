@@ -17,6 +17,7 @@ public partial class LiveSession
     public BuildHistory BuildSteps => buildHistory ??= new BuildHistory(CubeCraft, Furnishing, p => { LogBuildStep(p); Send(p); })
     {
         Dead = () => Me.Dead,
+        FreeRoom = () => CurrentEntry is { } at && DesignLabField.IsDesignLab(at.MapId, at.InstanceType),
         Say = SayBuildStep,
         Changed = () => BuildStepsChanged?.Invoke(),
     };

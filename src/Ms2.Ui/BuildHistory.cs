@@ -124,7 +124,11 @@ public sealed class BuildHistory
 
     CubeCellMap Map => craft.BuildContext?.Cubes;
 
-    static bool IsPlanner(int plotMode) => plotMode is 1 or 3;
+    /// <summary>The field is a room where the server builds for free: nothing comes from or goes to the storage.</summary>
+    public Func<bool> FreeRoom;
+
+    // a planner or a free room: no piece is needed, bought or given back
+    bool Free => seenPlotMode is 1 or 3 || FreeRoom?.Invoke() == true;
 
     static bool SameYaw(float a, float b)
     {
@@ -209,7 +213,7 @@ public sealed class BuildHistory
         switch (packet)
         {
             case CubePlaceRequest p:
-                asked.Add(new Asked(Edit.Place, p.CellKey, !IsPlanner(seenPlotMode) && FreePiece(p.Item) == null, now));
+                asked.Add(new Asked(Edit.Place, p.CellKey, !Free && FreePiece(p.Item) == null, now));
                 break;
             case CubeRemoveRequest p: asked.Add(new Asked(Edit.Remove, p.CellKey, false, now)); break;
             case CubeRotateRequest p: asked.Add(new Asked(Edit.Rotate, p.CellKey, false, now)); break;
@@ -335,7 +339,7 @@ public sealed class BuildHistory
             var info = new CubeItemInfo { ItemId = s.ItemId, InstanceId = s.Uid, Count = wantedItem.Count, Look = s.Look };
             if (wantedItem.IsSameItem(info)) return info;
         }
-        if (!IsPlanner(seenPlotMode)) return null;
+        if (!Free) return null;
         if (!wantedItem.HasUploadedLook) return Copy(wantedItem);
         return stock.FindStock(wantedItem.InstanceId) is { } placed && placed.ItemId == wantedItem.ItemId ? Copy(wantedItem) : null;
     }
@@ -382,7 +386,7 @@ public sealed class BuildHistory
         else
         {
             // asked again right before the place: this is what keeps it free
-            if (!IsPlanner(seenPlotMode) && stock.FindStored(holding.InstanceId) is not { Count: > 0 }) { Drop(step, BuildHistoryNote.NotStored); return; }
+            if (!Free && stock.FindStored(holding.InstanceId) is not { Count: > 0 }) { Drop(step, BuildHistoryNote.NotStored); return; }
             send(new CubePlaceRequest(step.Key, Copy(holding), Target.Yaw, here.Any ? CubePlaceRequest.ReplaceMode : CubePlaceRequest.PlaceMode));
         }
         lastEdit = now;
@@ -486,7 +490,7 @@ public sealed class BuildHistory
             s.Closed = BuildHistoryNote.KeepsState;
         else if (!turn && !here.Placed && !was.Placed) return;    // the map's own cube: nothing the player owns
         // the server pays a place on a plot that is not the account's from the home's budget
-        s.Helper = !IsPlanner(seenPlotMode) && (here.Placed ? OwnerAt(key) : before.Owner) != c?.AccountId;
+        s.Helper = !Free && (here.Placed ? OwnerAt(key) : before.Owner) != c?.AccountId;
         s.Bought |= s.Helper && here.Placed && !turn;
         if (!turn && s.Helper && was.Placed && s.Closed == null) s.Closed = BuildHistoryNote.OwnerOnly;
         if (s.Bought) boughtSaid = false;

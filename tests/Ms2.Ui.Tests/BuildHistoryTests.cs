@@ -58,7 +58,7 @@ public class BuildHistoryTests
             Craft.ModelAttached();
             Craft.Set(2, 0, new CubeItemInfo { ItemId = Chair, InstanceId = 1, Count = 1 }, dead: false);
             Craft.BuildContext = new CubeBuildContext { AccountId = Me, Cubes = Map, ItemDataOf = DataOf, ObjectDataOf = ObjectOf };
-            History = new BuildHistory(Craft, Stock, p => { Sent.Add(p); Times.Add((Now, p.GetType().Name)); inbox.Enqueue(p); }) { Say = Notes.Add };
+            History = new BuildHistory(Craft, Stock, p => { Sent.Add(p); Times.Add((Now, p.GetType().Name)); inbox.Enqueue(p); }) { Say = Notes.Add, FreeRoom = () => Room };
             History.Tick(Now);
         }
 
@@ -102,7 +102,10 @@ public class BuildHistoryTests
             else Stock.Apply(new FurnishingStorage(7, 0, 0, uid, 0, 0, null, s.Count - 1));
         }
 
-        bool Planner => Map.PlotMode is 1 or 3;
+        bool Planner => Map.PlotMode is 1 or 3 || Room;
+
+        /// <summary>A room where the server builds for free.</summary>
+        public bool Room;
 
         public void ByHand(IOutPacket p)
         {
@@ -481,6 +484,24 @@ public class BuildHistoryTests
         w.Redo();
         Assert.That((w.Cells(), w.Storage(), w.Mesos), Is.EqualTo((cells, "", 1000L)));
         Assert.That(w.Notes, Is.Empty);
+    }
+
+    [Test]
+    public void AFreeRoomNeitherBuysNorStores()
+    {
+        var w = new World { Room = true };
+        w.HoldByHand(Chair, 0);
+        w.Place(Key(0), 90);
+        w.HoldByHand(Table, 0);
+        w.Place(Key(0), 0, CubePlaceRequest.ReplaceMode);
+        w.Remove(Key(0));
+        for (int i = 0; i < 3; i++) w.Undo();
+        Assert.That((w.Cells(), w.History.RedoCount), Is.EqualTo(("", 3)));
+        w.Redo();
+        w.Redo();
+        Assert.That(w.Cells(), Is.Not.Empty);
+        Assert.That((w.Storage(), w.Mesos), Is.EqualTo(("", 1000L)));
+        Assert.That(w.Notes, Is.Empty, "nothing was bought and nothing is missing");
     }
 
     [Test]
