@@ -13,6 +13,8 @@ en: Bosses: less of a stop when the first boss of a session appears, and the gam
 ko: \uBCF4\uC2A4: \uC811\uC18D \uD6C4 \uCC98\uC74C \uB9CC\uB098\uB294 \uBCF4\uC2A4\uAC00 \uB098\uD0C0\uB0A0 \uB54C\uC758 \uB04A\uAE40\uC774 \uC904\uC5C8\uACE0, \uB9F5\uC744 \uBD88\uB7EC\uC62C \uB54C \uD30C\uC77C\uC744 \uB354 \uC801\uAC8C \uC77D\uC2B5\uB2C8\uB2E4.
 en: Phones whose graphics driver needs the simpler renderer: glow, target outlines, heat shimmer and brightness now look much closer to the original.
 ko: \uADF8\uB798\uD53D \uB4DC\uB77C\uC774\uBC84 \uB54C\uBB38\uC5D0 \uAC04\uB2E8\uD55C \uB80C\uB354\uB7EC\uB97C \uC4F0\uB294 \uD734\uB300\uD3F0: \uBE5B \uBC88\uC9D0, \uB300\uC0C1 \uC678\uACFD\uC120, \uC544\uC9C0\uB791\uC774, \uD654\uBA74 \uBC1D\uAE30\uAC00 \uC774\uC81C \uC6D0\uC791\uC5D0 \uD6E8\uC52C \uAC00\uAE5D\uAC8C \uBCF4\uC785\uB2C8\uB2E4.
+en: Many of the game's data tables take less memory now, on phones and on PCs.
+ko: \uB9CE\uC740 \uAC8C\uC784 \uB370\uC774\uD130 \uD45C\uAC00 \uC774\uC81C \uD734\uB300\uD3F0\uACFC PC\uC5D0\uC11C \uBA54\uBAA8\uB9AC\uB97C \uB35C \uCC28\uC9C0\uD569\uB2C8\uB2E4.
 
 [2027-01-05.2]
 en: Fixed: the game could close by itself after entering a map or when monsters appeared, on NVIDIA and AMD graphics.
