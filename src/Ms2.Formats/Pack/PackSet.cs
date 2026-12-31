@@ -227,7 +227,11 @@ public sealed class PackSet : IDisposable
             if (SplitIndex(archive) == null) continue;
             var a = Get(archive);
             var ends = new ulong[a.Parts.Length];
-            foreach (var h in a.Names.Heads) ends[h.Part] = Math.Max(ends[h.Part], h.Offset > long.MaxValue ? ulong.MaxValue : h.Offset + h.EncodedFileSize);
+            for (int row = 0; row < a.Names.Count; row++)
+            {
+                var h = a.Names[row];
+                ends[h.Part] = Math.Max(ends[h.Part], h.Offset > long.MaxValue ? ulong.MaxValue : h.Offset + h.EncodedFileSize);
+            }
             for (int i = 0; i < ends.Length; i++)
                 if (PackIndex.PartPath(a.Index, a.Parts[i]) is not { } file || SizeOf(file) is not { } size || (ulong)size < ends[i])
                     return Path.GetRelativePath(DataDir, MissingPath(a, a.Parts[i])).Replace('\\', '/');
@@ -277,7 +281,8 @@ public sealed class PackSet : IDisposable
     {
         var a = Get(archive);
         var name = entry.Replace('\\', '/');
-        lock (gate) { ref var h = ref a.Names[a.Names.Find(name)]; h = h with { BufferFlag = flag }; }
+        int row = a.Names.Find(name);
+        lock (gate) a.Names[row] = a.Names[row] with { BufferFlag = flag };
     }
 
     public bool Exists(string archive, string entry) => Get(archive).Names.Find(entry.Replace('\\', '/')) >= 0;
