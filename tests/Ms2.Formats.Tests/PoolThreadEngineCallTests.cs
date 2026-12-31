@@ -33,7 +33,7 @@ public class PoolThreadEngineCallTests
         new("audio/FieldAudio.cs", "if (!System.Threading.Volatile.Read(ref poolClosed)) result = work();", null,
             "OnPool, PredecodeHitSounds' attack materials read ahead (SkillDamageTable.AttackMaterials, Ms2.Ui, its load under " +
             "the table's lock), and OpenBank's stereo sound measured at its first play (the payload read, MpegStream and its decode, " +
-            "Ms2.Audio, the result in BankStream's concurrent map), no engine; skipped once _ExitTree sets poolClosed; the warning goes through EngineCalls and the " +
+            "Ms2.Audio, the result published on the bank's sound), no engine; skipped once _ExitTree sets poolClosed; the warning goes through EngineCalls and the " +
             "result goes to the main thread (its queue, drained in _Process)"),
         new("audio/FieldAudio.cs", "MusicLongPause.Measure(ready ?? lib.ResolveSegment(seg))", null,
             "MeasurePause, whether one music segment is a long pause: the bank payload read (SoundClip.Mp3, a file read), " +
@@ -46,7 +46,7 @@ public class PoolThreadEngineCallTests
             "MapAttribute read from dictionaries built at load, GroundEffectTable.SoundsOfGrounds under its lock, Ms2.Audio; " +
             "PredecodeDropSounds' item table, ItemDropTable, Ms2.Formats, its list kept under dropSoundGate), the event lookup " +
             "(SoundLibrary.ResolveEventClips, the bank file opened by Fsb5 the first time, its caches under the library's gate), " +
-            "the bank read, MpegDecoder, MpegStream and a stereo sound's channels (BankStream.Measure: a concurrent map), the fade-in bytes (EventFadeIn) and the channel correlation (Player3DOutput.Channels) are " +
+            "the bank read, MpegDecoder, MpegStream and a stereo sound's channels (BankStream.Measure: published on the bank's sound), the fade-in bytes (EventFadeIn) and the channel correlation (Player3DOutput.Channels) are " +
             "Ms2.Formats and Ms2.Audio (no engine); its own state is its thread's only, the clips played first are a concurrent " +
             "map; the warnings go through EngineCalls, and the stream is built on the main thread (its own queue, drained in " +
             "_Process)"),

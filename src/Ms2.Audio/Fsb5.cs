@@ -15,6 +15,10 @@ public sealed class FsbSample
     public int LoopStart = -1;    // in samples; -1 when the sample has no loop chunk
     public int LoopEnd = -1;
     public double Seconds => Frequency > 0 ? (double)Samples / Frequency : 0;
+    /// <summary>The sound's <see cref="StereoChannels"/> once something has measured them, else null. Any thread: the object is
+    /// published whole.</summary>
+    internal volatile MeasuredStereo Measured;
+    internal sealed record MeasuredStereo(StereoChannels Channels);
 }
 
 /// <summary>

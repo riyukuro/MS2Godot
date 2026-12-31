@@ -39,6 +39,14 @@ public sealed class SoundClip
     internal void PayloadFrom(Fsb5 bank, FsbSample s) { mp3 = null; payloadBank = bank; payloadSample = s; BankFile = bank.FileName; }
     /// <summary>The file name of the bank the clip's payload is in (null for a clip made from its mp3 alone).</summary>
     public string BankFile { get; private set; }
+    /// <summary>The channels of the clip's bank sound, null until something has measured them. They stay with the sound in its
+    /// opened bank: every clip of it has them, and a sound of the same name in another bank or another data folder has its own.
+    /// A clip made from its mp3 alone keeps none. Any thread.</summary>
+    public StereoChannels? MeasuredChannels
+    {
+        get => payloadSample?.Measured?.Channels;
+        set { if (payloadSample is { } s) s.Measured = value is { } v ? new(v) : null; }
+    }
     /// <summary>The clip's payload has been read (or it was given its mp3).</summary>
     internal bool PayloadRead => mp3 != null;
     public int Frequency;

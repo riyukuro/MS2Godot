@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Godot;
 using Ms2.Audio;
 
@@ -56,16 +55,24 @@ static class BankStream
         };
     }
 
-    /// <summary>The channels of the stereo bank sounds measured so far, by bank file and sound: a sound is the same in every
-    /// field, and measuring one is a whole decode. Written by the pool threads.</summary>
-    static readonly ConcurrentDictionary<(string Bank, string Name), StereoChannels> measured = new();
-
-    public static bool Measured(SoundClip clip, out StereoChannels channels) => measured.TryGetValue((clip.BankFile, clip.Name), out channels);
+    /// <summary>The channels of <paramref name="clip"/>'s bank sound when they have been measured: a sound is the same in every
+    /// field, and measuring one is a whole decode (<see cref="SoundClip.MeasuredChannels"/>).</summary>
+    public static bool Measured(SoundClip clip, out StereoChannels channels)
+    {
+        var known = clip.MeasuredChannels;
+        channels = known ?? default;
+        return known != null;
+    }
 
     /// <summary>Any thread: <paramref name="clip"/>'s channels (<see cref="MpegStream.Stereo"/>), decoded the first time.
     /// <paramref name="stream"/> is its payload opened.</summary>
-    public static StereoChannels Measure(SoundClip clip, MpegStream stream) =>
-        Measured(clip, out var known) ? known : measured[(clip.BankFile, clip.Name)] = stream.Stereo();
+    public static StereoChannels Measure(SoundClip clip, MpegStream stream)
+    {
+        if (Measured(clip, out var known)) return known;
+        var own = stream.Stereo();
+        clip.MeasuredChannels = own;
+        return own;
+    }
 }
 
 /// <summary>An event's sound ready for a voice, the same object for every voice that plays it.</summary>
