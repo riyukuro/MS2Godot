@@ -1,3 +1,4 @@
+using System.Globalization;
 using Maple2.PacketLib.Tools;
 using Ms2.Net.Wire;
 
@@ -23,6 +24,8 @@ public enum ExtensionCommand : byte {
     Compressed = 9,
     /// <summary>Extension bit Register: the https address for it, the client's request and the answer (<see cref="RegisterRequest"/>).</summary>
     Register = 10,
+    /// <summary>Extension bit ServerData: the server's data pack, and the one the client runs with (<see cref="ServerDataOffer"/>).</summary>
+    ServerData = 11,
 }
 
 /// <summary>
@@ -200,5 +203,52 @@ public sealed record SeamlessChannelKept(int MapId) {
         var kept = new SeamlessChannelKept(r.ReadInt());
         r.ExpectEnd("Extension SeamlessChannel");
         return kept;
+    }
+}
+
+/// <summary>
+/// Inbound Extension ServerData, kind 0 (docs/server-data.md): the pack a server wants the client to run with, sent before the login.
+/// <see cref="List"/> is the SHA-256 of the pack's list in small hex letters, <see cref="Size"/> that of all its files, each counted once.
+/// Everything in it is the server's word: the name is for the player to read, the address is looked at by <see cref="ServerDataPlace"/>.
+/// </summary>
+public sealed record ServerDataOffer(string List, bool Needed, long Size, string Name, string Address) {
+    public const int HashBytes = 32, MaxName = 100, MaxAddress = 500;
+
+    /// <summary>The offer an Extension packet carries for a connection that agreed on <paramref name="agreed"/>: null for another command
+    /// or kind, and null unread when the connection did not agree on it. Throws when an agreed one does not read.</summary>
+    public static ServerDataOffer Accept(ExtensionSet agreed, RawPacket p) =>
+        agreed.Has(ServerExtension.ServerData) && ChannelLoadAnswer.CommandOf(p) == ExtensionCommand.ServerData && p.Body.Length > 1 && p.Body[1] == 0 ? Read(p.Reader()) : null;
+
+    /// <summary>Reads an Extension packet body that starts with the ServerData command, kind 0.</summary>
+    public static ServerDataOffer Read(ByteReader r) {
+        if (r.ReadByte() != (byte) ExtensionCommand.ServerData || r.ReadByte() != 0) throw new InvalidDataException("not an extension ServerData offer");
+        var hash = r.ReadBytes(HashBytes);
+        byte needed = r.ReadByte();
+        long size = r.ReadLong();
+        string name = r.ReadUnicodeString(), address = r.ReadUnicodeString();
+        r.ExpectEnd("Extension ServerData");
+        if (hash.All(b => b == 0)) throw new InvalidDataException("a server data offer without a hash");
+        if (needed > 1) throw new InvalidDataException($"a server data offer with needed {needed}");
+        if (size < 0) throw new InvalidDataException($"server data of {size} bytes");
+        if (string.IsNullOrWhiteSpace(name) || name.Length > MaxName || !Showable(name)) throw new InvalidDataException("server data with a name that does not show");
+        if (address.Length > MaxAddress) throw new InvalidDataException($"a server data address of {address.Length} characters");
+        return new(Convert.ToHexString(hash).ToLowerInvariant(), needed == 1, size, name, address);
+    }
+
+    // the same characters a pack's own name may have: none that hide, break the line or turn the writing direction
+    static bool Showable(string text) => !text.EnumerateRunes().Any(r => r.Value == 0xFFFD || System.Text.Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.Format
+        or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned);
+}
+
+/// <summary>
+/// Outbound Extension ServerData, kind 1: the hash of the pack this client runs with, zeros for none (<paramref name="List"/> null). The answer
+/// to an offer, sent at once and so always before the login or the key.
+/// </summary>
+public sealed record ServerDataAnswer(string List) : IOutPacket {
+    public Outbound Op => Outbound.Extension;
+    public void Write(ByteWriter w) {
+        w.WriteByte((byte) ExtensionCommand.ServerData);
+        w.WriteByte(1);
+        w.WriteBytes(List == null ? new byte[ServerDataOffer.HashBytes] : Convert.FromHexString(List));
     }
 }

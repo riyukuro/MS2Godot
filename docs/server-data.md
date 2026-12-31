@@ -5,7 +5,8 @@ of the game folder for that. A **server data pack** holds only what the server c
 player's own game files while the player is on that server. The player's files are never written to.
 
 State: this page is the design. The reader, the layer, the checks and the author's tool come first, switched on by a local folder.
-The download, the question to the player and the server's side come after (each section says which).
+The client's side of the offer, the download and the store of loaded packs are there too; the question to the player, the tool's `merge` and
+the server's side come after (each section says which).
 
 ## In short
 
@@ -248,15 +249,17 @@ most.
 `ServerNames` in `src/Ms2.Formats/Pack` answers both: `Picture(name)` and `Text(name, language, plain)`, the second for `$server:` words; the game's
 own words go through the game's own function. The names are checked by the rules for paths and keys above, because they come from a server too.
 
-## The offer (not built yet)
+## The offer
 
-Extension bit 12, command 11 ([server-extensions.md](server-extensions.md)). The login server and the game servers have it.
+Extension bit 12, command 11 ([server-extensions.md](server-extensions.md)). The login server and the game servers have it. Built so far: the
+packets, the address rule, the download and the store (`ServerDataTalk`, `ServerDataPlace`, `PackDownload`, `ServerPackStore`). Not yet: the windows and the restart.
 
 1. In the hello, the server offers bit 12. A client that knows packs asks for it. Original clients and older ones see nothing new.
-2. The server sends command 11, kind 0, before the login: the list's SHA-256 (32 bytes), `u8` needed, `i64` size of all files, `unicode string` name,
-   `unicode string` address.
+2. The server sends command 11, kind 0, before it asks for the login or the key: the list's SHA-256 (32 bytes), `u8` needed, `i64` size of all
+   files (each counted once, however many names it has), `unicode string` name, `unicode string` address. The first offer of a connection counts.
 3. A client that asked for bit 12 answers with kind 1: the hash of the pack it runs with (zeros: none). A server with a needed pack takes no login
-   from a client that answers another hash; the client would not log in either.
+   from a client that answers another hash; the client would not log in either. A game server refuses nobody for a missing answer: that is for the
+   login server.
 4. The files are at `<address>/list.json` and `<address>/files/<sha256>`. Any web server can serve them; nothing has to run there.
 
 **Clients that do not know packs.** The original client and older versions of this one never ask for bit 12. The server sends them no command 11 and
@@ -265,8 +268,18 @@ pack has no name and no picture there. `needed` is a rule for clients that know 
 
 **Address.** `https` with a certificate the system trusts, on any host, as for the login ticket (bit 8). A self-hoster without a certificate can use
 plain `http`, but only on the host the player already connects to. That gives a server no way to make a client ask other machines in the player's
-network. No redirects. The hash comes over the game connection, and everything fetched is checked against it, so a plain `http` transfer can be cut or
+network. An `https` address must not lead there either: when the server is on the open internet, the address that is connected to has to be a public
+one (none of the ranges set aside for private networks, the machine itself, the link or groups, also when an IPv6 address carries it) or the server's
+own. The address that is looked at is the one that is connected to; a name is not looked up a second time. A server that is itself in a private
+network may name others there. No redirects. The hash comes over the game connection, and everything fetched is checked against it, so a plain `http` transfer can be cut or
 watched but not changed by someone who does not also change the game connection. Someone who can do that can also do everything the server can.
+
+**The download.** The list first, then each missing file by its hash, four at a time. Every answer has a cap: the list 8 MB, a file its size in the list.
+A line that is silent for 30 seconds, or brings less than 64 KB in a minute, is dead; each file gets three tries. A pack larger than its offer said is
+not loaded. 1 GB must stay free on the disk. What was loaded stays, so a broken or stopped download goes on where it was.
+
+**A change during play.** A server keeps offering the pack it started with until it is restarted, so an owner who copies a new build throws nobody out.
+When a needed pack is another one after a restart, the next channel or map change ends in the same question as the login.
 
 **The question.** Before the first download the player sees the server's name from the player's own list, the pack's name, the size to fetch, and that
 the pack changes how the game looks and reads on this server only. Yes or no.
@@ -279,10 +292,12 @@ the pack changes how the game looks and reads on this server only. Yes or no.
 file. The screen may go off.
 
 **Checking.** After the download each file is checked as in "Safety", once. The result is kept beside the list by its hash. At each start only names
-and sizes are compared; a read checks the hash of a file the first time it is used in a run.
+and sizes are compared; a read checks the hash of a file the first time it is used in a run. A file that is found damaged is deleted and loaded again at the next
+start. Loose files (`Sound/`) are given to the sound engine by their path, so for them it stays at the check after the download and the sizes.
 
 **Removing.** The server's edit window shows the pack's name and size, with a button to remove it. Removing the server removes its pack. Files that another
-server's pack also names stay.
+server's pack also names stay. Several clients may share one store: the one that loads or uses a pack holds it, and only a client that has it alone deletes.
+Anything a later version of the client makes from a pack and keeps goes with that pack.
 
 **Players who cannot restart by themselves.** The Flatpak client cannot start itself again. It offers to close, and the next start goes on to the
 server, as for a server with its own game folder.

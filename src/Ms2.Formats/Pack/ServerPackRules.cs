@@ -8,6 +8,9 @@ namespace Ms2.Formats.Pack;
 public sealed class ServerPackException : Exception
 {
     public ServerPackException(string message, Exception inner = null) : base(message, inner) { }
+
+    /// <summary>It is not broken: it is for a later version of this client.</summary>
+    public bool Newer { get; init; }
 }
 
 /// <summary>

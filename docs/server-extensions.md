@@ -61,7 +61,7 @@ The fork has a switch (SERVER_EXTENSIONS=false) that leaves the hello at 19 byte
 | 9 | Balance tables at login | Fork sends its tables; client uses them over its own data | Client data tables |
 | 10 | Design Lab scripts: the server sends the owner a project's stored script | Fork sends it; client shows it in the script editor | The editor says it does not show the stored script and asks before a save replaces it |
 | 11 | Making an account by a request (see below) | Fork (login server, World, web server); client | A first login with a new id makes the account, where the server lets it |
-| 12 | Server data packs (reserved, not built, see [server-data.md](server-data.md)) | Server names its pack; client fetches it and lays it over the game's files | The player's own game files |
+| 12 | Server data packs (see [server-data.md](server-data.md), "The offer") | Server names its pack; client fetches it and lays it over the game's files | The player's own game files |
 
 Extension commands (the byte after opcode 0x7E00) are given out the same way, one owner each:
 
@@ -77,7 +77,7 @@ Extension commands (the byte after opcode 0x7E00) are given out the same way, on
 | 8 | Lag-compensated hits (bit 4) |
 | 9 | Smaller packets (bit 6) |
 | 10 | Making an account (bit 11) |
-| 11 | Server data packs (bit 12, reserved) |
+| 11 | Server data packs (bit 12) |
 
 ## Login by HTTPS ticket (bit 8)
 

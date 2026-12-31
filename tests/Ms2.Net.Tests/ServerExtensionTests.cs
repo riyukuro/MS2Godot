@@ -87,7 +87,7 @@ public class ServerExtensionTests {
         answer.Write(w, ProtocolProfile.Kms2525);
         var bytes = w.ToArray();
         Assert.That(bytes.Length, Is.EqualTo(18), "the request is what this client has: ChannelLoad, RemoteMotion, SessionResume, PacketCompression, SeamlessChannel, BalanceTables, WebLogin, DesignLabScript and Register, two bit bytes");
-        Assert.That(bytes.AsSpan(8).ToArray(), Is.EqualTo(Block(1, 2, 0xE5, 0x0F)));
+        Assert.That(bytes.AsSpan(8).ToArray(), Is.EqualTo(Block(1, 2, 0xE5, 0x1F)));
         Assert.That(ResponseVersion.Read(new ByteReader(bytes), ProtocolProfile.Kms2525), Is.EqualTo(answer));
         var garbage = bytes.Concat(new byte[] { 0 }).ToArray();
         Assert.Throws<InvalidDataException>(() => ResponseVersion.Read(new ByteReader(garbage), ProtocolProfile.Kms2525));
