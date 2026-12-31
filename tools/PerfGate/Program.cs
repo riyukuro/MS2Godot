@@ -350,24 +350,34 @@ static JsonObject WithReasons(JsonObject made, string oldPath)
 
 static bool Names(string pattern, string name) => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(pattern, name, ignoreCase: false);
 
-// The limits that went up by more than their own tolerance (less is the runs' scatter), and why.
+// The limits that went up by more than their own tolerance, and why. A smaller rise needs no reason (it can be the runs'
+// scatter), but it is listed: every renewal may add one, and only the list shows a row that climbs. So are the rows the new
+// baseline no longer has, which nothing checks from then on.
 static int Raised(JsonObject old, JsonObject made)
 {
     if (old["metrics"] is not JsonObject om || made["metrics"] is not JsonObject nm) throw new GateError("a baseline has no metrics");
     var reasons = made["reasons"] as JsonObject ?? new JsonObject();
     int raised = 0, bare = 0;
+    var small = new List<string>();
     foreach (var (name, row) in nm)
     {
         if (row?["limit"] is not JsonValue to || om[name]?["limit"] is not JsonValue from) continue;
         double a = from.GetValue<double>(), b = to.GetValue<double>();
         var (rel, abs) = CountTolerance(name);
-        if (b - a <= Math.Max(Math.Abs(a) * rel, abs)) continue;
+        if (b - a <= Math.Max(Math.Abs(a) * rel, abs))
+        {
+            if (b > a) small.Add($"within {name}: limit {a:0.##} -> {b:0.##}, highest {om[name]["max"]} -> {row["max"]}");
+            continue;
+        }
         raised++;
         string why = reasons.Where(r => Names(r.Key, name)).Select(r => (string)r.Value).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
         if (why == null) bare++;
         Console.WriteLine($"{(why == null ? "FAIL" : "raised")} {name}: limit {a:0.##} -> {b:0.##}: {why ?? "no reason in the file"}");
     }
-    Console.WriteLine($"perfgate: {raised} limits raised, {bare} without a reason");
+    foreach (var line in small) Console.WriteLine(line);
+    var gone = om.Select(m => m.Key).Where(k => !nm.ContainsKey(k)).ToList();
+    foreach (var name in gone) Console.WriteLine($"gone {name}: no longer checked");
+    Console.WriteLine($"perfgate: {raised} limits raised, {bare} without a reason, {small.Count} up within their tolerance, {gone.Count} rows gone");
     return bare > 0 ? 1 : 0;
 }
 

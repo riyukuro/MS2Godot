@@ -5,8 +5,8 @@ using NUnit.Framework;
 
 namespace Ms2.Net.Tests;
 
-/// <summary>tools/PerfGate's spread commands on series worked out by hand, started as tools/perfgate/spread.sh starts them.</summary>
-public class PerfGateSpreadTests
+/// <summary>tools/PerfGate, started as the scripts start it: the spread commands on series worked out by hand, and the list of raised limits.</summary>
+public class PerfGateToolTests
 {
     string tmp;
 
@@ -172,6 +172,23 @@ public class PerfGateSpreadTests
         (exit, said) = Tool("spread-baseline", At("limits.json"), At("one.json"), At("one.json"), At("one.json"));
         Assert.That(exit, Is.EqualTo(2), said);
         Assert.That(said, Does.Contain("a run without b"));
+    }
+
+    [Test]
+    public void SmallRisesAndRowsGoneAreListed()
+    {
+        File.WriteAllText(At("old.json"), """{ "metrics": { "a.gc0": { "min": 1, "max": 1, "limit": 3 }, "b.gc0": { "min": 1, "max": 1, "limit": 3 }, "c.gc0": { "min": 1, "max": 1, "limit": 3 } } }""");
+        File.WriteAllText(At("new.json"), """{ "reasons": { "a.*": "why" }, "metrics": { "a.gc0": { "min": 5, "max": 5, "limit": 7 }, "b.gc0": { "min": 2, "max": 2, "limit": 4 } } }""");
+        var (exit, said) = Tool("raised", At("old.json"), At("new.json"));
+        Assert.That(exit, Is.Zero, said);
+        Assert.That(said, Does.Contain("raised a.gc0: limit 3 -> 7: why").And.Contain("within b.gc0: limit 3 -> 4, highest 1 -> 2").And.Contain("gone c.gc0: no longer checked"));
+        // a rise over the tolerance without a reason
+        (exit, said) = Tool("raised", At("new.json"), At("old.json"));
+        Assert.That(exit, Is.Zero, said);
+        File.WriteAllText(At("bare.json"), """{ "metrics": { "b.gc0": { "min": 9, "max": 9, "limit": 11 } } }""");
+        (exit, said) = Tool("raised", At("old.json"), At("bare.json"));
+        Assert.That(exit, Is.EqualTo(1), said);
+        Assert.That(said, Does.Contain("FAIL b.gc0"));
     }
 
     [Test]
