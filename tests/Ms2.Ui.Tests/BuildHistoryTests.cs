@@ -960,8 +960,6 @@ public class BuildHistoryTests
         var w = Stored();
         w.Place(Key(0));
         w.Run(100);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++) w.History.Tick(w.Now + i);
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        Assert.That(Alloc.Least(() => { for (int i = 0; i < 1000; i++) w.History.Tick(w.Now + i); }), Is.Zero);
     }
 }
