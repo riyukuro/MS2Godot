@@ -18,7 +18,9 @@ namespace Ms2Godot.Tests;
 /// of a session, the first of the other gender, 1, 10 and 30 players and the same again, changed gear on others and on the
 /// own body, mounts called in view, npcs and bosses. A line per step: the longest frames of the main thread and of the render
 /// thread by their own processor time (a wait for a core or for the screen is not in it), what the main thread's was made of,
-/// the longest wall time, and how long until all was shown. Fails when the main thread reads a model, an item's rows, a sequence or a face's emotions or decodes a texture itself. MS2_READY_ROUNDS=n repeats the crowds with new gear (3).
+/// the longest wall time, and how long until all was shown. At the end the spread of all frames per kind of step. Fails when the
+/// main thread reads a model, an item's rows, a sequence or a face's emotions or decodes a texture itself. MS2_READY_ROUNDS=n
+/// repeats the crowds with new gear (3).
 /// </summary>
 public partial class RemoteEntryCostCheck
 {
@@ -83,11 +85,35 @@ public partial class RemoteEntryCostCheck
         Check(now[4] == reads[4] && now[5] == reads[5], $"{name}: the main thread read {now[4] - reads[4]} sequences and {now[5] - reads[5]} face emotion groups (0 expected)");
         Check(mb.DecodedKeys.Count == 0, $"{name}: the main thread decoded {string.Join(", ", mb.DecodedKeys)}");
         mb.DecodedKeys = null;
+        string phase = PhaseOf(name);
+        if (!phases.TryGetValue(phase, out var all)) phases[phase] = all = new();
+        all.AddRange(rows.Take(Math.Max(1, doneAt) + 10));
         var most = rows.OrderByDescending(r => r.Main).Take(3).ToList();
         var mostRender = rows.OrderByDescending(r => r.Render).Take(3);
         double Over(Func<Row, double> of, List<double> still) => rows.Take(Math.Max(1, doneAt)).Sum(r => Math.Max(0, of(r) - still[still.Count / 2]));
         GD.Print(string.Create(ci, $"ready [{name}] main {string.Join('/', most.Select(r => r.Main.ToString("0.0", ci)))} render {string.Join('/', mostRender.Select(r => r.Render.ToString("0.0", ci)))} wall {rows.Max(r => r.Wall):0.0} ms, standing {idle[idle.Count / 2]:0.0} and {idleRender[idleRender.Count / 2]:0.0}, in all {Over(r => r.Main, idle):0} and {Over(r => r.Render, idleRender):0} over it, collector {rows.Sum(r => r.Pause):0} jit {rows.Sum(r => r.Jit):0}, {rows.Count(r => r.Main > 8)} over 8 {rows.Count(r => r.Wall > 25)} wall over 25, read here {string.Join('/', MainReads().Zip(reads, (now, was) => now - was))}, done after {doneMs:0} ms"));
         foreach (var r in most.Where(r => r.Main > 4)) GD.Print(string.Create(ci, $"ready [{name}]   {r.Main:0.0} (wall {r.Wall:0.0} render {r.Render:0.0} collector {r.Pause:0.0} jit {r.Jit:0.0}): {r.Parts}"));
+    }
+
+    readonly Dictionary<string, List<Row>> phases = new();
+
+    static string PhaseOf(string step) =>
+        step.EndsWith("gone", StringComparison.Ordinal) ? "leaving" : step.StartsWith("own ", StringComparison.Ordinal) ? "own gear"
+        : step.StartsWith("other's", StringComparison.Ordinal) || step == "10 whole looks" ? "others' gear" : step.Contains("mount") ? "mounts"
+        : step.Contains("npc") || step.Contains("monster") || step.Contains("boss") ? "npcs" : "players";
+
+    /// <summary>A line per kind of step over all its frames, from the send to 10 frames after all was shown: average, median, the mean of
+    /// the worst 1 % and of the worst 0.1 % (one frame at least), in ms.</summary>
+    void PrintPhases()
+    {
+        foreach (var (phase, all) in phases)
+            foreach (var (what, of) in new (string, Func<Row, double>)[] { ("wall", r => r.Wall), ("main", r => r.Main), ("render", r => r.Render) })
+            {
+                var v = all.Select(of).OrderDescending().ToList();
+                double Worst(int part) => v.Take(Math.Max(1, v.Count / part)).Average();
+                GD.Print(string.Create(CultureInfo.InvariantCulture,
+                    $"ready all [{phase}] {what}: frames {v.Count} average {v.Average():0.00} median {v[v.Count / 2]:0.00} worst 1% {Worst(100):0.00} worst 0.1% {Worst(1000):0.00} ms"));
+            }
     }
 
     Func<bool> AllShown(List<Pc> g) => () => layer.Tracker.Events.IsEmpty && layer.HeldUsers == 0 && g.TrueForAll(p => layer.HasUser(p.User.ObjectId));
@@ -192,6 +218,7 @@ public partial class RemoteEntryCostCheck
         if (people.Count == 26) await Npcs("20 npcs", people.GetRange(5, 20));
         if (mobs.Count == 26) await Npcs("20 monsters", mobs.GetRange(5, 20));
         for (int i = 0; i < bosses.Count; i++) await Npcs(i == 0 ? $"first boss {bosses[i]}" : $"boss {bosses[i]}", bosses.GetRange(i, 1));
+        PrintPhases();
     }
 
     /// <summary>The own body's gear as the session changes it, without a session: a piece at a time, then a whole look.</summary>
