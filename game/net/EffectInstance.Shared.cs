@@ -190,6 +190,25 @@ public sealed partial class EffectInstance
         mat.Shader = made;
     }
 
+#if MS2_TESTHOOKS
+    /// <summary>The leader's draws whose form does not have its material's switches as constants, read afresh out of the form's text (checks).</summary>
+    internal IEnumerable<string> WrongSwitches()
+    {
+        foreach (var mat in meshes.SelectMany(static ms => new[] { ms.Mat, ms.Glow }).Concat(systems.Select(static ps => ps.Mat)))
+        {
+            if (mat == null) continue;
+            if (!fixedFrom.TryGetValue(mat.Shader, out var f)) { yield return "a draw without a form of its own switches"; continue; }
+            string text = mat.Shader.Code;
+            foreach (var w in SwitchesIn(f.From.Code))
+            {
+                using var v = mat.GetShaderParameter(w.Param);
+                string now = v.VariantType == Variant.Type.Nil ? w.Default : w.Bool ? v.AsBool() ? "true" : "false" : v.AsInt32().ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (!text.Contains($"const {(w.Bool ? "bool" : "int")} {w.Name} = {now};", StringComparison.Ordinal)) yield return $"{w.Name} is not {now}";
+            }
+        }
+    }
+#endif
+
     internal static string FixedCode(string code, string sets)
     {
         var set = sets.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(static x => x.Split('=')).ToDictionary(static x => x[0], static x => x[1]);
