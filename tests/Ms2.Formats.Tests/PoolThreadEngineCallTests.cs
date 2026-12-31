@@ -373,6 +373,9 @@ public class PoolThreadEngineCallTests
         new("scripts/PipelineWarmup.cs", "f.Make(rd, seed)", null,
             "the six small pipelines that have the engine save its cache: each between EngineCalls.Enter and Leave, which the quit waits " +
             "for; the device lets any thread make them, the ids are freed on the render thread"),
+        new("scripts/ShaderCacheCleanup.cs", "Task.Run(() => CleanWork(", null,
+            "the clean of earlier engine builds' shader files, once per new build after the graphics step: System.IO only on the " +
+            "engine's cache folder, the one engine call is GD.Print (thread-safe) for the result line; no node, resource or device"),
         new("scripts/GpuDriver.cs", "Task.Run(Ask)", null,
             "the graphics driver's name: one question to the engine (it starts the system's tools, or asks the registry), between " +
             "EngineCalls.Enter and Leave, which the quit waits for; touches no object of the engine"),
