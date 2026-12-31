@@ -281,7 +281,11 @@ The memory at 1280x720, and in a portrait window of 1080x2340: the bloom's three
 copy of the scene for the heat shimmer 3.7 and 10.1 MB, made when a haze comes on screen and freed some seconds after it. The outline needs
 none of its own.
 
-`res://tests/screen_effects.tscn` compares the effects pixel by pixel; it runs on either renderer and wants the same colours.
+A driver that refuses one of these draws costs the effect that needs it and nothing else: the log says `renderer: Mobile, the driver
+refuses the draw ...` with what is missing, and the game goes on.
+
+`res://tests/screen_effects.tscn` compares the effects pixel by pixel; it runs on either renderer and wants the same colours. On
+Mobile it also refuses each draw in turn.
 
 All of the game's shaders build for Mobile. On a desktop, `--rendering-method mobile` shows it.
 
