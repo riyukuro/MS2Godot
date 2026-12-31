@@ -422,6 +422,7 @@ public partial class HudScene : Node, IUiStageHost
         ChatLog.RefreshStreamerMode();
         Ms2Godot.Net.LiveSession.Instance?.Mails.ResolveAgain();   // before the mail list draws them
         offlineMails?.ResolveAgain();
+        RenameServerWindows();
         if (whisperNotifyMovie != null && IsInstanceValid(whisperNotifyMovie)) whisperNotifyMovie.Visible = !on;
         for (int i = 0; i < MovieDialog.Live.Count; i++) MovieDialog.Live[i].OnStreamerModeChanged();
     }
@@ -2138,6 +2139,7 @@ public partial class HudScene : Node, IUiStageHost
             TopLayer.MessageShown += GameTts.SpeakNotice;
         }
         CommunityPopupSlot(ui);
+        ServerNoticeSlot(ui);
         if (SystemText != null) return;     // unloaded by a field move: loaded again at the new field's load complete
         SystemText = new Ms2.Ui.Hud.SystemTextController
         {
@@ -8632,6 +8634,7 @@ public partial class HudScene : Node, IUiStageHost
         ChatLog.Process();                                    // UIMessengerBrowser::vfunc_15
         if (CommunityPopup is { IsOpen: true }) CommunityPopup.Tick(delta);   // UICommunityPopup::vfunc_15
         TickNativeTicker();
+        PlaceServerNotice();
         TickNativeWhisperNotes();
         foreach (var (_, c) in messengers) c.Process();      // UIMessenger::vfunc_15
         groupBrowser?.Process();                              // UIGroupMessengerBrowser::vfunc_15

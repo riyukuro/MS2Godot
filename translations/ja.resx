@@ -4516,4 +4516,32 @@
   <data name="$s_ms2godot_meter_empty" xml:space="preserve">
     <value>まだ記録がありません。</value>
   </data>
+  <data name="$s_ms2godot_server_window_from" xml:space="preserve">
+    <value>サーバーからの表示</value>
+  </data>
+  <data name="$s_ms2godot_server_window_password" xml:space="preserve">
+    <value>ここにパスワードやPINを入力しないでください。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_part" xml:space="preserve">
+    <value>この部分を表示するには新しいクライアントが必要です。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_newer" xml:space="preserve">
+    <value>サーバーから、新しいクライアントが必要なウィンドウが届きました。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_refused" xml:space="preserve">
+    <value>サーバーに受け付けられませんでした。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_cost" xml:space="preserve">
+    <value>価格：{0}</value>
+  </data>
+  <data name="$s_ms2godot_server_window_cost_times" xml:space="preserve">
+    <value>数量：{0}（1個 {1}）
+合計：{2}</value>
+  </data>
+  <data name="$s_ms2godot_server_window_merets" xml:space="preserve">
+    <value>{0}メロット</value>
+  </data>
+  <data name="$s_ms2godot_server_window_items" xml:space="preserve">
+    <value>{0} x {1}</value>
+  </data>
 </root>

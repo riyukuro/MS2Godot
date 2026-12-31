@@ -4473,4 +4473,32 @@
   <data name="$s_ms2godot_meter_empty" xml:space="preserve">
     <value>아직 집계된 기록이 없습니다.</value>
   </data>
+  <data name="$s_ms2godot_server_window_from" xml:space="preserve">
+    <value>서버가 보낸 창</value>
+  </data>
+  <data name="$s_ms2godot_server_window_password" xml:space="preserve">
+    <value>여기에 비밀번호나 PIN을 입력하지 마세요.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_part" xml:space="preserve">
+    <value>이 부분을 보려면 새 버전의 클라이언트가 필요합니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_newer" xml:space="preserve">
+    <value>서버가 새 버전의 클라이언트가 필요한 창을 보냈습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_refused" xml:space="preserve">
+    <value>서버가 받아들이지 않았습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_cost" xml:space="preserve">
+    <value>가격: {0}</value>
+  </data>
+  <data name="$s_ms2godot_server_window_cost_times" xml:space="preserve">
+    <value>수량: {0}, 개당 {1}
+합계: {2}</value>
+  </data>
+  <data name="$s_ms2godot_server_window_merets" xml:space="preserve">
+    <value>{0} 메럿</value>
+  </data>
+  <data name="$s_ms2godot_server_window_items" xml:space="preserve">
+    <value>{0} x {1}</value>
+  </data>
 </root>

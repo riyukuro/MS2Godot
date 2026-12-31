@@ -131,7 +131,7 @@ public class StreamerNameSiteTests
         ["HomeBlockBook"] = "ui/HudScene.Community.cs", ["HomeNotices"] = "ui/HudScene.HomeAccess.cs", ["MailBook"] = "net/LiveSession.cs",
         ["MentoringBook"] = "ui/HudScene.Mentoring.cs", ["PartyLinks"] = "ui/HudScene.Party.cs", ["PartyNotices"] = "ui/HudScene.Party.cs",
         ["PartyVoteUi"] = "ui/HudScene.Party.cs", ["PvpTeamDialogs"] = "ui/HudScene.PvpTeam.cs", ["RecallUserBox"] = "net/LiveSession.Recall.cs",
-        ["SurveyState"] = "ui/HudScene.Survey.cs",
+        ["ServerWindowNames"] = "ui/ServerWindows/HudScene.ServerWindows.cs", ["SurveyState"] = "ui/HudScene.Survey.cs",
         ["TradeBook"] = "ui/HudScene.Trade.cs", ["WeddingFlowController"] = "ui/HudScene.WeddingHallList.cs",
         ["WeddingReservationRequests"] = "ui/HudScene.WeddingReservation.cs",
     };
