@@ -121,7 +121,7 @@ internal sealed class TombModel
     readonly Ms2.Formats.Nif.NifSpec spec;
     readonly Dictionary<string, List<(double time, string text)>> companion;   // the kfm's xml keys by kf name, null without the xml
     readonly ConcurrentDictionary<string, Sequence> sequences = new(StringComparer.OrdinalIgnoreCase);
-    List<string> warnings = new();
+    readonly ConcurrentQueue<string> warnings = new();     // what the reads warned about, any thread
 
     /// <summary>A sequence of the model: the kf's keys as a worker reads them and, once a tomb played it, the clip every tomb plays.</summary>
     public sealed class Sequence
@@ -144,13 +144,15 @@ internal sealed class TombModel
         string nif = $"{Folder}/{Path.GetFileName(Kfm.Nif.Replace('\\', '/')).ToLowerInvariant()}";
         if (!packs.Exists(archive, nif)) return;
         Nif = nif;
-        Data = builder.ReadModelOff(archive, nif, warnings);
+        var warned = new List<string>();
+        Data = builder.ReadModelOff(archive, nif, warned);
+        foreach (var w in warned) warnings.Enqueue(w);
         companion = KfCompanionKeys.Load(packs, archive, KfCompanionKeys.XmlEntry(entry));
         FreeControllers.Ahead(packs, spec, archive, Folder, nif, Kfm, Data);
     }
 
-    /// <summary>The sequence the kfm has under a name, read once; null when it has none or the kf is missing. Any thread; a kf that does not
-    /// load throws.</summary>
+    /// <summary>The sequence the kfm has under a name, read once; null when it has none, the kf is missing or does not
+    /// load (<see cref="Warn"/> tells that). Any thread.</summary>
     public Sequence Read(string name)
     {
         if (string.IsNullOrEmpty(name)) return null;
@@ -161,8 +163,12 @@ internal sealed class TombModel
             if (packs.Exists(Archive, entry))
             {
                 System.Threading.Interlocked.Increment(ref TombModels.Parsed);
-                var kf = KfAnimation.Read(spec, packs.Read(Archive, entry), seq.Name).On(Data, Kfm.Root);
-                s = new Sequence { Name = seq.Name, Kf = entry, Keys = ModelBuilder.ReadClip(kf, Data), TextKeys = KfCompanionKeys.Join(kf.TextKeys, seq.KfPath, companion) };
+                try
+                {
+                    var kf = KfAnimation.Read(spec, packs.Read(Archive, entry), seq.Name).On(Data, Kfm.Root);
+                    s = new Sequence { Name = seq.Name, Kf = entry, Keys = ModelBuilder.ReadClip(kf, Data), TextKeys = KfCompanionKeys.Join(kf.TextKeys, seq.KfPath, companion) };
+                }
+                catch (Exception ex) { warnings.Enqueue($"tombstone {Entry} {name}: {ex.Message}"); }
             }
         }
         return sequences.GetOrAdd(name, s);
@@ -181,10 +187,9 @@ internal sealed class TombModel
         }
     }
 
-    /// <summary>Tells what the nif's read warned about, once. Main thread.</summary>
+    /// <summary>Tells what the reads of the nif and of the kfs warned about, each once. Main thread.</summary>
     public void Warn()
     {
-        if (System.Threading.Interlocked.Exchange(ref warnings, null) is not { } told) return;
-        foreach (var w in told) GD.PushWarning(w);
+        while (warnings.TryDequeue(out var w)) GD.PushWarning(w);
     }
 }

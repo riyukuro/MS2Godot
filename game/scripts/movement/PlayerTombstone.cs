@@ -258,7 +258,7 @@ public sealed partial class PlayerTombstone : Node3D
     {
         try
         {
-            if (model.Read(name) is not { } seq) return null;
+            if (model.Read(name) is not { } seq) { model.Warn(); return null; }
             var library = player.GetAnimationLibrary(NoLibrary);
             if (!library.HasAnimation(seq.Name)) library.AddAnimation(seq.Name, model.Clip(seq));
             return seq.Name;
@@ -270,7 +270,7 @@ public sealed partial class PlayerTombstone : Node3D
         }
     }
     static readonly StringName NoLibrary = "";
-    HashSet<string> failed;   // the sequences whose kf did not load, told once a tomb
+    HashSet<string> failed;   // the sequences whose clip was not made, told once a tomb
 
     /// <summary>PlayAnimation(name, force): a name the kfm lacks plays nothing; without force the playing sequence is kept.</summary>
     void Play(string name, bool force)

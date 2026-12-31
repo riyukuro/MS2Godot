@@ -109,6 +109,7 @@ public partial class OwnBorePreloadCheck : Node3D
             Expect(missing.Count == 0, $"{bodyDir}: effects not in the own preload: {string.Join(", ", missing)}");
             var extra = listed.Where(f => !played.Contains(f)).ToList();
             Death(packs, builder);
+            Broken(packs, builder);
             Ended(packs, builder);
             Expect(extra.Count == 0, $"{bodyDir}: listed effects no sequence plays: {string.Join(", ", extra)}");
         }
@@ -141,6 +142,17 @@ public partial class OwnBorePreloadCheck : Node3D
         int parsed = TombModels.Parsed;
         foreach (bool blocked in new[] { false, true }) PlayerTombstone.Build(this, packs, builder, this, static () => true, blocked, true)?.Free();
         Expect(TombModels.Parsed == parsed, "the own tombs' models were dropped for others'");
+    }
+
+    /// <summary>A kf that does not load is tried once: neither the sequences after it nor the next death pay for it again.</summary>
+    void Broken(PackSet packs, ModelBuilder builder)
+    {
+        var plain = PlayerTombstone.ReadAhead(packs, builder, PlayerTombstone.Flat, null, new(), new(), new());
+        var model = new TombModel(packs, builder, plain.Archive, plain.Entry);
+        model.Kfm.Sequences.Add(new(9999, plain.Entry, "NoKf"));    // the kfm itself is no kf
+        int parsed = TombModels.Parsed;
+        Expect(model.Read("NoKf") == null && TombModels.Parsed == parsed + 1, "a sequence whose kf does not load is there, or its kf was not tried (the check sees nothing)");
+        Expect(model.Read("NoKf") == null && TombModels.Parsed == parsed + 1, "a kf that does not load is parsed again");
     }
 
     /// <summary>The quit frees the engine's side of every kept tomb: what is still held there when the engine ends is a leaked object.</summary>
