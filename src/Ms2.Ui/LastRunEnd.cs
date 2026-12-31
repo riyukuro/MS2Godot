@@ -80,7 +80,7 @@ public static class LastRunEnd
     /// <summary>The kept text, null when no run ended that way.</summary>
     public static string Kept(string dir) => Read(Path.Combine(dir, EndName)) is { Length: > 0 } s ? s : null;
 
-    static string Read(string path)
+    internal static string Read(string path)
     {
         try { return File.Exists(path) ? File.ReadAllText(path).Trim() : null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
