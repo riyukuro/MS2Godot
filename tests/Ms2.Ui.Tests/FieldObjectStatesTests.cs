@@ -870,9 +870,9 @@ public class FieldObjectStatesTests
         var t = new LiftableTargetBoxes();
         t.AttachField(new List<FieldEntity> { TargetBox("a", "404", pos: "100, 200, 300", rot: "0, 0, 90"), TargetBox("b", "405") });
         var data = new Ms2.Quest.QuestData { Id = 7 };
-        data.Conditions.Add(new Ms2.Quest.QuestCondition { Type = 0x9c, Goal = 1, Target = Ms2.Quest.ConditionParam.Parse("404"), Code = Ms2.Quest.ConditionParam.Parse("30000856") });
+        data.Conditions = [new Ms2.Quest.QuestCondition { Type = 0x9c, Goal = 1, Target = Ms2.Quest.ConditionParam.Parse("404"), Code = Ms2.Quest.ConditionParam.Parse("30000856") }];
         var other = new Ms2.Quest.QuestData { Id = 8 };   // two target ids: GetIdCount != 1, never a match
-        other.Conditions.Add(new Ms2.Quest.QuestCondition { Type = 0x9c, Goal = 1, Target = Ms2.Quest.ConditionParam.Parse("404,405"), Code = Ms2.Quest.ConditionParam.Parse("30000856") });
+        other.Conditions = [new Ms2.Quest.QuestCondition { Type = 0x9c, Goal = 1, Target = Ms2.Quest.ConditionParam.Parse("404,405"), Code = Ms2.Quest.ConditionParam.Parse("30000856") }];
         Ms2.Quest.QuestData Quest(int id) => id == 7 ? data : id == 8 ? other : null;
         var open = new QuestRecord { Id = 7, State = 1, Progress = new long[] { 0 } };
         var quests = new List<QuestRecord> { open, new QuestRecord { Id = 8, State = 1, Progress = new long[] { 0 } } };
@@ -932,7 +932,7 @@ public class FieldObjectStatesTests
         Assert.That(t.All.Single().Guide, Is.False);
 
         var data = new Ms2.Quest.QuestData { Id = 7 };
-        data.Conditions.Add(new Ms2.Quest.QuestCondition { Type = 0x9c, Goal = 1, Target = Ms2.Quest.ConditionParam.Parse("404"), Code = Ms2.Quest.ConditionParam.Parse("30000856") });
+        data.Conditions = [new Ms2.Quest.QuestCondition { Type = 0x9c, Goal = 1, Target = Ms2.Quest.ConditionParam.Parse("404"), Code = Ms2.Quest.ConditionParam.Parse("30000856") }];
         var open = new QuestRecord { Id = 7, State = 1, Progress = new long[] { 0 } };
         var log = new List<(string, string, bool)>();
         t.MarkerSet = (b, on) => log.Add((b.Entity.Raw.Id, b.Effect, on));

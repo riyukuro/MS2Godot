@@ -340,7 +340,7 @@ public class QuestDialogItemSlotsTests
         var quests = QuestTable.Load(packs, new[] { "en", "kr" }, LobbyFeatures.LocaleOf(packs), f => LobbyFeatures.IsEnabled(packs, f));
         var quest = quests.Quests.First(q => q.Conditions.Count > 0 && q.Complete.ChoiceRewards.Count == 0 && q.Complete.GuildCoin == 0);
         int id = Enumerable.Range(20100900, 1000).First(x => GameTables.Shared(packs, "en").Items.Get(x) == null);
-        quest.Complete.ChoiceRewards.Add(new QuestRewardItem(id, 1, 5));
+        quest.Complete.ChoiceRewards = [new QuestRewardItem(id, 1, 5)];
         var state = new State();
         state.ById[quest.Id] = new QuestRecord(quest.Id, 1, 0, 0, 0, false, false);
         var (_, c, model) = OpenDialog(quests, state, jobGroup: 10);

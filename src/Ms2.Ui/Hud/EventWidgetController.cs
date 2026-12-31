@@ -184,11 +184,11 @@ public sealed class LevelUpPackageWidgetController : EventWidgetController
         if (questId == 0) return false;
         var q = Table.Quest(questId);
         if (q == null) return false;
-        QuestRewardItem reward = null;
+        QuestRewardItem? last = null;
         foreach (var item in q.Complete.ChoiceRewards)
             if (item.ItemId != 0 && model.Tables.Items.Get(item.ItemId) is { } d && d.IsJobRecommended(model.Player.JobGroup))
-                reward = item;
-        if (reward == null) return false;
+                last = item;
+        if (last is not { } reward) return false;
         int level = (ushort)model.Player.Level;
         data["title"] = "$s_levelup_package_widget";
         data["binding"] = Binder.BindNewItem(reward.ItemId, reward.Rank, reward.Count);
