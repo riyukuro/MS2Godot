@@ -591,7 +591,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         RasterOrigin();
         rasterSource = GetViewport();
         rasterSource.SizeChanged += RasterOrigin;
-        bloom = new Ms2Bloom { Threshold = hdr.Threshold, Offset = hdr.Offset, BloomScale = hdr.BloomScale, GlowScale = hdr.GlowScale };
+        bloom = new Ms2Bloom { OneView = true, Threshold = hdr.Threshold, Offset = hdr.Offset, BloomScale = hdr.BloomScale, GlowScale = hdr.GlowScale };
         var effects = new Godot.Collections.Array<CompositorEffect>();   // perf-ok: once per field load
         if (rtShadow?.Pass != null) effects.Add(rtShadow.Pass);   // before the opaque pass: the sun visibility the field shaders read
         if (rtAo?.Pass != null) effects.Add(rtAo.Pass);   // before the opaque pass too: the ambient occlusion
