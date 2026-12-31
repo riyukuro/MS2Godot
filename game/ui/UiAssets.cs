@@ -980,6 +980,8 @@ public sealed class UiAssets
     /// As3View.DrawnAtlases) that this pack set has not made yet, on the shared readers: the read and the decode
     /// leave the main thread (see <see cref="AtlasReads"/>). Null when there is none to read, or with MS2_UICACHE off or check
     /// (each atlas is read when it is asked for). <paramref name="name"/> names the dialog in the perf line.
+    /// An atlas queued behind the <see cref="AtlasesWaiting"/> another dialog holds becomes this one's: a window made ahead and
+    /// not opened holds them until it is drawn, and no reader comes to what stands behind them before that.
     /// </summary>
     public AtlasReads ReadAtlases(IReadOnlyList<string> files, string name)
     {
@@ -990,15 +992,22 @@ public sealed class UiAssets
             lock (readGate)
             {
                 var pending = pendingReads.GetOrCreateValue(Packs);
+                int moved = 0;
                 foreach (var f in files)
                 {
-                    if (string.IsNullOrEmpty(f) || Known(shared, f, out _) || pending.ContainsKey(f) || Packs.FindByFileName("Resource/Gfx", f) is not { } entry) continue;
+                    if (string.IsNullOrEmpty(f) || Known(shared, f, out _) || Packs.FindByFileName("Resource/Gfx", f) is not { } entry) continue;
+                    if (pending.TryGetValue(f, out var had))
+                    {
+                        if (had.State != 0 || had.Owner == reads || had.Owner.Waiting < AtlasesWaiting) continue;
+                        had.State = 3;      // its dialog's readers pass over it
+                        moved++;
+                    }
                     var r = new AtlasRead { File = f, Entry = entry, Owner = reads };
                     reads.Files.Add(r);
                     pending[f] = r;
                 }
                 if (reads.Files.Count == 0) return null;
-                AtlasReadsNamed += reads.Files.Count;
+                AtlasReadsNamed += reads.Files.Count - moved;
                 StartReads(reads);
             }
         return reads;
