@@ -170,6 +170,51 @@ public class PackReadTests
         Assert.Throws<InvalidDataException>(() => ReadAll(text.Length - 1), "more bytes than the size");
     }
 
+    /// <summary>Every table file read in parts (more packed bytes than one part) gives the bytes <see cref="PackSet.Read"/> gives.</summary>
+    [Test]
+    [GameData]
+    public void TheTableFilesReadInPartsAreTheWholeReads()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var large = packs.List("Xml").Where(n => packs.EntryOf("Xml", n) is { } e && e.EncodedFileSize > PackSet.PackedPart && ((uint)e.BufferFlag & 0xff000009) == 0xee000009).ToArray();
+        Assert.That(large, Is.Not.Empty);
+        var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.ForEach(large, new ParallelOptions { MaxDegreeOfParallelism = 4 }, name =>
+        {
+            var whole = packs.Read("Xml", name);
+            using var s = packs.OpenRead("Xml", name);
+            var piece = new byte[32 << 10];
+            int at = 0;
+            for (int n; (n = s.Read(piece, 0, piece.Length)) > 0; at += n)
+                if (at + n > whole.Length || !piece.AsSpan(0, n).SequenceEqual(whole.AsSpan(at, n))) { failures.Add($"{name} at {at}"); return; }
+            if (at != whole.Length) failures.Add($"{name}: {at} of {whole.Length}");
+        });
+        Assert.That(failures, Is.Empty);
+        TestContext.Out.WriteLine($"{large.Length} entries");
+    }
+
+    /// <summary>What lies behind the point a reader stops at is not read; a reader that comes to a damaged part gets the data error the
+    /// tables take for a file that does not read.</summary>
+    [Test]
+    public void AStreamReadInPartsStopsWithItsReader()
+    {
+        var random = new Random(3);
+        var noise = new byte[300_000];
+        random.NextBytes(noise);
+        string text = Convert.ToHexString(noise);
+        using var small = new SmallPack(("a.xml", text));
+        small.Damage("a.xml", b => b.Span[^1000..].Fill((byte)'*'));       // no base64
+        using var packs = small.Open();
+        Assert.That(packs.EntryOf("Xml", "a.xml").EncodedFileSize, Is.GreaterThan(3 * PackSet.PackedPart));
+        var first = new byte[50_000];
+        using (var s = packs.OpenRead("Xml", "a.xml"))
+        {
+            s.ReadExactly(first);
+            Assert.That(System.Text.Encoding.ASCII.GetString(first), Is.EqualTo(text[..first.Length]));
+            Assert.Throws<InvalidDataException>(() => s.CopyTo(Stream.Null));
+        }
+    }
+
     /// <summary>The platform-AES route (and <see cref="PackSet.OpenRead"/>'s streamed inflate) against the package reader over
     /// 4000+ entries of every archive under the data folder.</summary>
     [Test]

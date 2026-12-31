@@ -99,8 +99,8 @@ public class RowFilesTests
         Assert.That(e == null || e.Name == "npc");
     }
 
-    /// <summary>A file of 400 rows of 4 KB, its bytes collected: a row makes its own text and list, not the 1.6 MB of the file; rows asked
-    /// for together take one pass, and each reads as it does alone.</summary>
+    /// <summary>A file of 400 rows of 4 KB, its bytes and the pool's large arrays collected: a row makes its own text and list, not the
+    /// 1.6 MB of the file nor an array for its packed bytes; rows asked for together take one pass, and each reads as it does alone.</summary>
     [Test, NonParallelizable]
     public void ARowOfACollectedFileMakesOnlyItself()
     {
@@ -115,8 +115,7 @@ public class RowFilesTests
         var rows = new RowFiles(small.Open(), new[] { "npcdata/110.xml", "npcdata/111.xml" }, "npc");
         long read = Alloc.Least(() =>
         {
-            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();      // each window reads with the file's bytes gone
-            Assert.That(rows.First(800, n => n.Name), Is.EqualTo("npc"));      // the pooled arrays, which a collection may drop: by the other file
+            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();      // each window reads with the file's bytes gone, and no large array left in the pool
             long before = GC.GetAllocatedBytesForCurrentThread();
             string name = rows.First(400, n => n.Name);
             long made = GC.GetAllocatedBytesForCurrentThread() - before;
