@@ -20,7 +20,7 @@ public sealed record MapRow(MapLine Line, string Text, string Sign = null, uint 
     /// <summary>Whether the row's text carries markup (a boss's spawn time is a font tag): the movie's field is an html field, so it is drawn
     /// through the markup reader, and its width is that of the text without the tags (localizedtexthelpers StripTags).</summary>
     public bool HasMarkup => Text != null && Text.Contains('<');
-    /// <summary>The text as a plain line: what a width or a tooltip measures.</summary>
+    /// <summary>The text as a plain line: what its width is measured by. A tooltip shows <see cref="Text"/>, which it reads with its tags.</summary>
     public string Plain => HasMarkup ? Ms2.Formats.World.ReservedWords.StripTags(Text) : Text;
 }
 

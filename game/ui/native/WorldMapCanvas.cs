@@ -34,7 +34,7 @@ public sealed partial class WorldMapCanvas : NativeWindowCanvas
     {
         (this.host, win) = (host, host.Window);
         Name = NodeName;
-        win.RowTextWidth = text => TextWidth(RowText(false), text.Contains('<') ? Ms2.Formats.World.ReservedWords.StripTags(text) : text);
+        win.RowTextWidth = text => TextWidth(RowText(false), text);
     }
 
     /// <summary>The map of the window, for a check.</summary>

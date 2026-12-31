@@ -467,7 +467,7 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
     public bool TooltipWaits => Pressing && (!strayed && hover == pressed && pressed.Part != WorldMapSpot.Tickets && pressed.Mark != MapMark.AirTaxi || View.Dragging);
     public bool KeepsTooltip => hover.Part == WorldMapSpot.Tickets || hover.Mark == MapMark.AirTaxi;
 
-    /// <summary>How wide a row's text is; unknown without fonts.</summary>
+    /// <summary>How wide a row's text is, given without its tags (<see cref="MapRow.Plain"/>); unknown without fonts.</summary>
     public Func<string, double> RowTextWidth;
     /// <summary>The room a row's text has in the movie: one that is wider explains itself.</summary>
     public const double RowRoom = 363;
@@ -478,7 +478,7 @@ public sealed partial class WorldMapWindow : WorldMapState, IDrawnWindow
         WorldMapSpot.Filter => Translate?.Invoke(h.Index == 0 ? "$s_worldmap_setting_check3_tooltip" : "$s_worldmap_setting_check4_tooltip"),
         WorldMapSpot.Locate => Place,
         WorldMapSpot.Tickets => Translate?.Invoke("$s_worldmap_tooltip_airtaxi_ticket"),
-        WorldMapSpot.Row when Rows[h.Index].Line == MapLine.Row && RowTextWidth?.Invoke(Rows[h.Index].Text) > RowRoom => Rows[h.Index].Text,
+        WorldMapSpot.Row when Rows[h.Index].Line == MapLine.Row && RowTextWidth?.Invoke(Rows[h.Index].Plain) > RowRoom => Rows[h.Index].Text,
         _ => null,
     };
 
