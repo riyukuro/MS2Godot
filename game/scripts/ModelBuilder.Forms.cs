@@ -144,7 +144,7 @@ public sealed partial class ModelBuilder
         if (m.HasUvs1) f |= (ulong)Mesh.ArrayFormat.FormatTexUV2;
         if (m.HasColors) f |= (ulong)Mesh.ArrayFormat.FormatCustom0;
         if (m.Morph != null)
-            for (int t = 0; t < m.Morph.Deltas.Length; t++) f |= (ulong)Mesh.ArrayFormat.FormatCustom1 << t;
+            for (int t = 0; t < m.Morph.Count; t++) f |= (ulong)Mesh.ArrayFormat.FormatCustom1 << t;
         else if (GlowHighUvs(m) != null) f |= (ulong)Mesh.ArrayFormat.FormatCustom1;
         if (skin && m.Skinned) f |= (ulong)(Mesh.ArrayFormat.FormatBones | Mesh.ArrayFormat.FormatWeights);
         return f | FieldCustomFormat(m);

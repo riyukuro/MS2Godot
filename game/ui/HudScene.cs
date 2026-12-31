@@ -449,6 +449,7 @@ public partial class HudScene : Node, IUiStageHost
         // back here, or the next login starts with the action keys off and the next modal leaves the own pc frozen
         KeyInput.ReleaseAll();
         keySides.Clear();
+        takenKeys.Clear();
         ClearWheelKey();
         Ms2Godot.Movement.MoveInput.WindowFocused = true;
         ClearHeldActionKeys();
@@ -634,7 +635,11 @@ public partial class HudScene : Node, IUiStageHost
         unwatchItemMerge?.Invoke();
         unwatchItemMerge = null;
         UnwatchPhotoMode();
-        if (hudModel?.Keys != null) hudModel.Keys.LocalKeysSaved -= Settings.SavePhotoModeKeys;
+        if (hudModel?.Keys != null)
+        {
+            hudModel.Keys.LocalKeysSaved -= Settings.SavePhotoModeKeys;
+            hudModel.Keys.BuildKeysSaved -= Settings.SaveBuildKeys;
+        }
         unwatchPhotoStudio?.Invoke();
         unwatchPhotoStudio = null;
         unwatchItemRemake?.Invoke();
@@ -3637,6 +3642,7 @@ public partial class HudScene : Node, IUiStageHost
         if (e is not InputEventKey { Echo: false } k) return;
         if (k.Pressed && !Ms2Godot.Movement.MoveInput.IsAppActive) return;
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
+        if (IsBuildStepPress(k)) return;   // ours: Ctrl+Z while building is the undo, not the Z it may be bound to
         foreach (int dik in hudModel.Keys.KeysOfAction(PickupAction))
             if (EventIsKey(k, dik)) { keyPickupHeld = k.Pressed; live.PickupKeyHeld = k.Pressed || padPickupHeld; break; }
         // the attack key the same way, for the own mount's RunX (Ridee::UpdateRunEffects' IsActionKeyDown(0x49401))
@@ -3811,7 +3817,7 @@ public partial class HudScene : Node, IUiStageHost
                 || (k.Keycode == Key.Up && onKey(MessengerController.DikUp, false))        // the input history (FUN_141a13c20)
                 || (k.Keycode == Key.Down && onKey(MessengerController.DikDown, false))
                 || (k.Keycode == Key.Tab && onKey(MessengerController.DikTab, false))       // the next target (FUN_141a14760)
-                || (IdOfKey(k) is var dik and not 0 && onKey(dik, false)))   // the whisper action key
+                || (IdOfKey(k) is var dik and not 0 && !(IsBuildStepPress(k) && !inputActive()) && onKey(dik, false)))   // the whisper action key
                 return true;
         }
         if (IsMousePseudoKey(k.PhysicalKeycode)) return null;     // a mouse key button is no typed key: the chat does not take it (it reaches the camera and the field)
@@ -3882,7 +3888,11 @@ public partial class HudScene : Node, IUiStageHost
         if (inventory?.IsClosed == false && ViewShown(inventoryMovie) && k.Keycode == Key.Enter && inventory.EnterKey()) return true;
         // UIUGCCubePaletteDialog::vfunc_13 (uiugccubepalettedialog.cpp:863-975): a dialog, so walked before the scene's shortcut
         // list below (uiscenegame.cpp:1386); in the cube mode its keys (LiveSession.CubeKey) are taken before a binding on them
-        if (!Ms2.Ui.InputBlock.TextFieldFocused() && Net.LiveSession.Instance is { } cubeLive && cubeLive.CubeKey(k)) return true;
+        if (!Ms2.Ui.InputBlock.TextFieldFocused() && Net.LiveSession.Instance is { } cubeLive && cubeLive.CubeKey(k))
+        {
+            if (IsBuildStepPress(k)) takenKeys.Take(IdOfKey(k));   // no held read sees it either, until it is let go
+            return true;
+        }
         if (actions && field && FieldShortcutKey(k)) return true;   // keytable.cpp:727 ExecuteActionKey, by the key table's binding
         if (AchieveKeys(k)) return true;
         if (MailSendKeys(k)) return true;
@@ -5576,6 +5586,8 @@ public partial class HudScene : Node, IUiStageHost
         if (Settings.ReadPhotoModeKeys(out int pmPrimary, out int pmSecondary))
             hudModel.Keys.SetPhotoModeKeys(pmPrimary, pmSecondary);
         hudModel.Keys.LocalKeysSaved += Settings.SavePhotoModeKeys;
+        Settings.ReadBuildKeys(hudModel.Keys);
+        hudModel.Keys.BuildKeysSaved += Settings.SaveBuildKeys;
         hudModel.Keys.ApplyInScene(hudModel.ServerKeys, PadDefaultsKind(), ScenePadKind());
         SettingsBackupHost.ConsumePendingKeybinds(hudModel.Keys);
         // the own skill system's skill sets live with the session's own pc (a mount's set outlasts a HUD rebuild)
@@ -7096,12 +7108,21 @@ public partial class HudScene : Node, IUiStageHost
     /// the process, cleared when the window loses the focus and when the scene leaves the tree.</summary>
     static readonly Ms2.Ui.KeySides keySides = new();
 
+    /// <summary>The keys whose press was an undo or redo while building: up for every held read (<see cref="KeyIdDown"/>) until
+    /// they are let go. Cleared where <see cref="keySides"/> is.</summary>
+    static readonly Ms2.Ui.TakenKeys takenKeys = new();
+
+    /// <summary>Ours: the press is the undo or redo of the build mode, so a binding on the key without its Ctrl is not meant.</summary>
+    static bool IsBuildStepPress(InputEventKey k) => k.Pressed && Net.LiveSession.Instance is { } live && live.BuildStepKey(k) != 0;
+
     Func<long, InputEventKey, bool?> moveActionKeyPressed;   // the edge read this scene gave MoveInput; given back in _ExitTree
     Func<long, bool?> moveActionKeyDown;   // the move keys' read this scene gave MoveInput; given back in _ExitTree
 
-    /// <summary>A key event that names its side (InputEventKey.Location) sets that side's held flag (<see cref="IdOfKey"/>).</summary>
+    /// <summary>A key event that names its side (InputEventKey.Location) sets that side's held flag (<see cref="IdOfKey"/>); any
+    /// press or release ends the key's time as a taken one.</summary>
     static void TrackKeySides(InputEvent e)
     {
+        if (e is InputEventKey { Echo: false } any) takenKeys.Release(IdOfKey(any));
         if (e is InputEventKey { Echo: false } k && k.Location != KeyLocation.Unspecified && (!k.Pressed || Ms2Godot.Movement.MoveInput.IsAppActive))
             keySides.Set(IdOfKey(k), k.Pressed);
     }
@@ -7114,7 +7135,7 @@ public partial class HudScene : Node, IUiStageHost
     /// from its injected press to its release (<see cref="TickClickedKeys"/>).
     /// </summary>
     static bool KeyIdDown(int id) => Ms2Godot.Movement.MoveInput.IsAppActive && (clickedKeys.Down(id) || touchKeys.Down(id) || (wheelKeyDown != 0 && wheelKeyDown == id) || (MouseButtonOfId(id) is { } mb ? Input.IsMouseButtonPressed(mb)   // IsKeyDown of a mouse key id (ms2inputservice.cpp:415)
-        : GodotKeyOfId(id) is { } g ? keySides.IsDown(id, Input.IsPhysicalKeyPressed(g))
+        : GodotKeyOfId(id) is { } g ? !takenKeys.IsTaken(id) && keySides.IsDown(id, Input.IsPhysicalKeyPressed(g))
         : id > 0x91 && Ms2.Ui.PadInput.Shared.IsKeyDownGated(id)));   // a pad key or combo: MS2InputService::IsKeyDownGated
 
     /// <summary>A key event is the press or release of client key <paramref name="id"/>: its physical key, and its side when
@@ -8361,7 +8382,7 @@ public partial class HudScene : Node, IUiStageHost
     bool perfShopOpensInventory;
 
     /// <summary>Opens (or closes) one of the MS2_PERF_OPEN windows.</summary>
-    void PerfToggle(string d, bool open)
+    internal void PerfToggle(string d, bool open)
     {
         switch (d)
         {

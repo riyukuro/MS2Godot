@@ -12,11 +12,12 @@ number, tag, files, title: of the client at that commit (HEAD): 0.826, version-0
 "MS2Godot 0.826 (January 2, 2027)" with the day of the commit. A commit from before the numbers has the first 9 letters of its name.
 clients: the lines that are tags of the client, not of the engine.
 check: may this commit be published? releases has a line "<tag> <commit>" for every client release that is out ("<tag>" alone when its
-commit is not known). Exit code 1 when a release of another commit has the same number or a higher one.
+commit is not known). Exit code 1 when a release of another commit has the same number or a higher one, or was committed at the same
+time or later: the games are offered only what was committed after their own client.
 raise: sets the number in version.txt for the next push: one above what main on GitHub has, or the higher one that is given (1.0). A
 number that is above it already stays, so it can run twice.
 before-push: exit code 1 when HEAD has no higher number than main on GitHub: two builds would have the same one. What main has is what
-origin/main says here, so "git fetch" comes first.
+origin/main says here, so "git fetch" comes first. The commit has to be a later one than main's too.
 check and before-push also refuse a heading in docs/whats-new.txt above the number of the client: players who have read it would never be
 shown the versions up to it.
 """
@@ -24,6 +25,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -150,13 +152,29 @@ def check_notes(commit, number, repo=REPO):
             raise Wrong(f"{NOTES} has the heading [{heading}], and this client is {number}")
 
 
+def committed(commit, repo=REPO):
+    """When it was, in seconds. The games go by it (UpdateCheck.cs), so a commit made with a wrong clock can block the way."""
+    return int(git(repo, "show", "-s", "--format=%ct", full(commit, repo)).stdout)
+
+
+def check_time(commit, before, repo=REPO):
+    """Raises Wrong when a commit has no later time than those before it (what they are called -> commit), or one that is still to come."""
+    own = committed(commit, repo)
+    if own > time.time() + 600:
+        raise Wrong(f"The time of {commit} is still to come: games with it would be offered no release until then. Set the clock and commit again")
+    for name, other in before.items():
+        if own <= committed(other, repo):
+            raise Wrong(f"{name} was committed at the same time as {commit} or later, so its games would not be offered this one: make a new commit")
+
+
 def check(commit, releases, repo=REPO):
-    """Raises Wrong when a release that is out has the number of this commit's client or a higher one."""
+    """Raises Wrong when a release that is out has the number of this commit's client or a higher one, or no earlier time."""
     commit = full(commit, repo)
     own = at(commit, repo)
     if own is None:
         raise Wrong(f"{commit} has no {FILE}")
     check_notes(commit, own[0], repo)
+    check_time(commit, {}, repo)
     for line in releases:
         tag, _, made = line.strip().partition(" ")
         if made == commit or not is_client(tag):
@@ -167,6 +185,8 @@ def check(commit, releases, repo=REPO):
             number = version and version[0]
         if number and key(own[0]) <= key(number):
             raise Wrong(f"{tag} is out as {number}, and this client is {own[0]}: raise the number (python3 tools/release/release_name.py raise)")
+        if made:
+            check_time(commit, {tag: made}, repo)
 
 
 def on_main(repo):
@@ -203,6 +223,8 @@ def before_push(repo=REPO):
     if main is not None and key(own[0]) <= key(main) and full("HEAD", repo) != full(MAIN, repo):
         raise Wrong(f"HEAD is {own[0]} and main has {main} already: python3 tools/release/release_name.py raise, and commit {FILE}")
     check_notes("HEAD", own[0], repo)
+    if full("HEAD", repo) != full(MAIN, repo):
+        check_time("HEAD", {"main": MAIN}, repo)
     return own[0]
 
 

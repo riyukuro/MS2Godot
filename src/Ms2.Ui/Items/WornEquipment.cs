@@ -273,7 +273,7 @@ public sealed partial class WornEquipment
             {
                 int setLayer = it.Data.HasSkinType ? 2 : 1;                                  // GetSetItemLayer(i)
                 var sets = setItems.SetsOf(it.Data.OriginOrItemId);
-                for (int si = 0; si < sets.Count; si++)
+                for (int si = 0; si < sets.Length; si++)
                 {
                     var key = (sets[si].Id, setLayer);
                     setCounts[key] = (setCounts.TryGetValue(key, out int cnt) ? cnt : 0) + 1;
@@ -291,7 +291,7 @@ public sealed partial class WornEquipment
             {
                 var set = setItems.Get(setId);
                 if (set == null) continue;
-                foreach (var part in set.Parts.Values)
+                foreach (var part in set.Parts)
                 {
                     if (part.Count > count) continue;
                     foreach (var (k, v) in part.Specials) Add(k, v);
@@ -360,7 +360,7 @@ public sealed partial class WornEquipment
             if (it == null || (int)e.Slot == 0 || !canUse(it) || !it.Data.IsLevelAllowed(record.Level)) continue;
             int setLayer = it.Data.HasSkinType ? 2 : 1;
             var sets = setItems.SetsOf(it.Data.OriginOrItemId);
-            for (int si = 0; si < sets.Count; si++)
+            for (int si = 0; si < sets.Length; si++)
             {
                 var key = (sets[si].Id, setLayer);
                 counts[key] = (counts.TryGetValue(key, out int cnt) ? cnt : 0) + 1;
@@ -370,7 +370,7 @@ public sealed partial class WornEquipment
         {
             var set = setItems.Get(setId);
             if (set == null) continue;
-            foreach (var part in set.Parts.Values)
+            foreach (var part in set.Parts)
             {
                 if (part.Count > count) continue;
                 foreach (var (k, v) in part.Specials)

@@ -9,7 +9,7 @@ namespace Ms2.Ui.Skills;
 /// The skills' elements in the client's files, one made when its skill is asked for. SkillDataTable::LoadSkillData
 /// (skilloverlapcompare.cpp:1195) reads every ./Data/Xml/SkillData/*.xml at the start (FindSkillFiles :1352, not recursive), the
 /// files side by side: here they are read side by side at the first question, which finds where each skill stands, and a skill's
-/// element is made from its part of its file, which is read again when the memory of it was let go (1.4 ms for the largest). The GMS2 data keeps one file per skill, skill/&lt;first two digits of the 8-digit
+/// element is made from its part of its file, which is read again up to that part when the memory of it was let go. The GMS2 data keeps one file per skill, skill/&lt;first two digits of the 8-digit
 /// id&gt;/&lt;id&gt;.xml, whose name tells the skill: only the files of the skills asked for are read.
 /// </summary>
 public sealed class SkillElements
@@ -38,6 +38,13 @@ public sealed class SkillElements
 
     /// <summary>Whether the files hold skill <paramref name="id"/>.</summary>
     public bool Has(uint id) => own.ContainsKey(id) || rows?.Has(id) == true;
+
+    /// <summary>For a reader that goes through all the skills (<see cref="RowFiles.Sweep"/>); null over files of one skill each.</summary>
+    internal IDisposable Sweep() => rows?.Sweep();
+
+    /// <summary>Reads the texts of <paramref name="skills"/> together (<see cref="RowFiles.Ahead"/>): for a reader that is about to
+    /// ask for their elements. Nothing over files of one skill each.</summary>
+    public void Ahead(IEnumerable<uint> skills) => rows?.Ahead(skills);
 
     /// <summary>Skill <paramref name="id"/>'s element, made anew; null for an id the files do not hold.</summary>
     public XElement Element(uint id) =>

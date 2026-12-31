@@ -23,12 +23,21 @@ public sealed partial class ItemOptionTables
     sealed record RandomValue(int Stat, int Special, int StatId, int Weight = 1, bool HasRange = false, int Min = 0, int Max = 0, bool OtherKind = false);
 
     /// <summary>ItemOptionRandom (itemoptiondata_2.cpp:1737): "pickCount", "isRarePickOne", "statGroup" and the values.
-    /// A GMS2 option (<see cref="Gms2Randoms"/>) gives its pick count per grade in <paramref name="PickByGrade"/> instead.</summary>
-    sealed record Random(int PickCount, bool RarePickOne, List<RandomValue> Values, Dictionary<int, int> PickByGrade = null, int StatGroup = 0)
+    /// A GMS2 option (<see cref="Gms2Randoms"/>) has a row per grade in <paramref name="Grades"/> instead, null for a KMS one.</summary>
+    sealed record Random(int PickCount, bool RarePickOne, List<RandomValue> Values, GradeRow[] Grades = null, int StatGroup = 0)
     {
-        /// <summary>GMS2 only: each grade's &lt;option multiply_factor&gt; (1 when the row has none) and values.</summary>
-        public Dictionary<int, (double Factor, List<RandomValue> Values)> Grades;
+        /// <summary>The GMS2 row of a grade, at most a handful of rows to look at; false without one.</summary>
+        public bool TryGrade(int grade, out GradeRow row)
+        {
+            foreach (var r in Grades ?? [])
+                if (r.Grade == grade) { row = r; return true; }
+            row = default;
+            return false;
+        }
     }
+
+    /// <summary>A GMS2 random option's row of one grade: its pick count, its &lt;option multiply_factor&gt; (1 when the row has none) and values.</summary>
+    readonly record struct GradeRow(int Grade, int PickCount, double Factor, List<RandomValue> Values);
 
     /// <summary>ItemOptionVariationData (itemoptiondata_2.cpp:1633): "highStat" and the &lt;v stat weight&gt; entries in file order.</summary>
     sealed record Variation(int HighStat, List<int> Stats, List<(uint CumWeight, int Stat)> Weighted, uint TotalWeight);
@@ -51,21 +60,45 @@ public sealed partial class ItemOptionTables
     // wait on one table never waits on another's read.
     readonly Lazy<Def[]> stats, specials;
     readonly Lazy<Dictionary<string, int>> statByName, specialByName;
-    readonly Lazy<Dictionary<int, Random>> randoms;
+    readonly Lazy<RandomRows> randoms;
     readonly Lazy<Dictionary<int, Variation>> variations;
     readonly Lazy<Dictionary<int, EnchantLimit>> limits;
-    readonly Lazy<Dictionary<int, List<Constant>>> constants;
+    readonly Lazy<ConstantRows> constants;
     readonly Lazy<Dictionary<int, int>> singleGrades;
     readonly Lazy<Dictionary<int, List<Constant>>> picks;
     readonly Lazy<HashSet<string>> exclusiveNames;
-    // Set inside LoadRandoms() before randoms.Value is published by LazyThreadSafetyMode.ExecutionAndPublication.
-    bool gms2Randoms;
 
-    /// <summary>The random option rows and whether they are GMS2's per-kind rows (<see cref="Gms2Randoms"/>): the parse.</summary>
+    /// <summary>The random options by code: GMS2's per-kind rows (<see cref="Gms2Randoms"/>), or the rows of the KMS file, each made at the
+    /// first question about its code (a session asks for the few codes of the items it shows, the file has thousands).</summary>
     sealed class RandomRows
     {
-        public Dictionary<int, Random> Rows;
-        public bool Gms2;
+        public Dictionary<int, Random> Gms2;
+        public LazyRows<Random> Kms;
+        public Random Get(int code) => Gms2 != null ? Gms2.GetValueOrDefault(code) : Kms.Get(code);
+    }
+
+    /// <summary>The constant options by code, in the two forms of <see cref="RandomRows"/>; a code's ranks in file order.</summary>
+    sealed class ConstantRows
+    {
+        public Dictionary<int, List<Constant>> Gms2;
+        public PackedRows Kms;
+        public Action<TableXml.Node, List<Constant>> Add;
+        readonly System.Collections.Concurrent.ConcurrentDictionary<int, List<Constant>> made = new(1, 0);
+
+        /// <summary>null for a code without a rank.</summary>
+        public List<Constant> Get(int code)
+        {
+            if (Gms2 != null) return Gms2.GetValueOrDefault(code);
+            if (made.TryGetValue(code, out var kept)) return kept;
+            return code != 0 && Kms.Has(code) ? Make(code) : null;
+        }
+
+        List<Constant> Make(int code)
+        {
+            var ranks = new List<Constant>();
+            Kms.Read<List<Constant>>(code, e => { Add(e, ranks); return null; });     // every row of the code
+            return made.GetOrAdd(code, ranks.Count > 0 ? ranks : null);
+        }
     }
 
     /// <summary>The tables, for <see cref="Loads"/>.</summary>
@@ -278,41 +311,32 @@ public sealed partial class ItemOptionTables
     /// option's &lt;v&gt; children pass the same filter; a v without a name, or whose name is neither a stat nor a special
     /// ability, is dropped.
     /// </summary>
-    Dictionary<int, Random> Randoms() => randoms.Value;
+    RandomRows Randoms() => randoms.Value;
 
-    Dictionary<int, Random> LoadRandoms()
+    RandomRows LoadRandoms()
     {
-        var r = ParseRandoms();
-        gms2Randoms = r.Gms2;
-        return r.Rows;
+        const string path = "table/itemoptionrandom.xml";
+        if (packs == null || !packs.Exists("Xml", path)) return new() { Gms2 = Gms2Randoms(new()) };
+        return new() { Kms = new(PackedRows.Read(packs, "Xml", path, "option", key: "code"), e => FeatureOn(e) ? e : default, KmsRandom) };
     }
 
-    RandomRows ParseRandoms()
+    Random KmsRandom(int code, TableXml.Node e)
     {
-        var randoms = new Dictionary<int, Random>();
-        var root = Root("table/itemoptionrandom.xml");
-        if (!root.Exists) return new RandomRows { Rows = Gms2Randoms(randoms), Gms2 = true };
-        foreach (var e in root.Elements("option"))
+        if (code == 0) return null;
+        var values = new List<RandomValue>();
+        foreach (var v in e.Elements("v"))
         {
-            if (!FeatureOn(e)) continue;
-            int code = Int(e, "code");
-            if (code == 0 || randoms.ContainsKey(code)) continue;
-            var values = new List<RandomValue>();
-            foreach (var v in e.Elements("v"))
-            {
-                if (!FeatureOn(v)) continue;
-                string name = v["name"] ?? "";
-                if (name.Length == 0) continue;
-                int statId = Int(v, "statID");
-                int weight = v.Has("weight") ? Int(v, "weight") : 1;
-                int stat = FindStatByName(name);
-                if (stat != -1) { values.Add(new RandomValue(stat, 0, statId, weight)); continue; }
-                int special = FindSpecialByName(name);
-                if (special != 0) values.Add(new RandomValue(-1, special, statId, weight));
-            }
-            randoms[code] = new Random(Int(e, "pickCount"), Int(e, "isRarePickOne") != 0, values, StatGroup: Int(e, "statGroup"));
+            if (!FeatureOn(v)) continue;
+            string name = v["name"] ?? "";
+            if (name.Length == 0) continue;
+            int statId = Int(v, "statID");
+            int weight = v.Has("weight") ? Int(v, "weight") : 1;
+            int stat = FindStatByName(name);
+            if (stat != -1) { values.Add(new RandomValue(stat, 0, statId, weight)); continue; }
+            int special = FindSpecialByName(name);
+            if (special != 0) values.Add(new RandomValue(-1, special, statId, weight));
         }
-        return new RandomRows { Rows = randoms };
+        return new Random(Int(e, "pickCount"), Int(e, "isRarePickOne") != 0, values, StatGroup: Int(e, "statGroup"));
     }
 
     /// <summary>
@@ -326,39 +350,53 @@ public sealed partial class ItemOptionTables
     Dictionary<int, Random> Gms2Randoms(Dictionary<int, Random> into)
     {
         // most rows say the same as another one: what is equal is kept once
+        var grades = new Dictionary<int, List<GradeRow>>();
         var kinds = new HashSet<RandomValue>();
-        var rows = new HashSet<List<RandomValue>>(new SameValues());
+        var rows = new HashSet<List<RandomValue>>(new SameRows<RandomValue>());
         foreach (var e in Gms2Rows("itemoption/option/random/"))
         {
             int code = Int(e, "code");
             if (code == 0) continue;
-            var values = Gms2RandomValues(e);
-            if (rows.TryGetValue(values, out var row)) values = row;
-            else
-            {
-                for (int i = 0; i < values.Count; i++)
-                    if (!kinds.Add(values[i]) && kinds.TryGetValue(values[i], out var kind)) values[i] = kind;
-                values.TrimExcess();
-                rows.Add(values);
-            }
-            if (!into.TryGetValue(code, out var r))
-                into[code] = r = new Random(0, false, values, new()) { Grades = new() };
+            var values = OneList(rows, Gms2RandomValues(e).ConvertAll(v => One(kinds, v)));
+            if (!grades.TryGetValue(code, out var of)) grades[code] = of = new(6);
+            int grade = Int(e, "grade");
+            if (of.Exists(r => r.Grade == grade)) continue;
             var pick = (e["optionNumPick"] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            r.PickByGrade.TryAdd(Int(e, "grade"), pick.Length == 0 ? 0 : ItemData.Atoi(pick[^1]));
             double factor = double.TryParse(e["multiply_factor"], System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out double f) && f > 0 ? f : 1;
-            r.Grades.TryAdd(Int(e, "grade"), (factor, values));
+            of.Add(new GradeRow(grade, pick.Length == 0 ? 0 : ItemData.Atoi(pick[^1]), factor, values));
+        }
+        // and so do most codes: one option for all that have the same rows
+        var options = new Dictionary<GradeRow[], Random>(new SameGrades());
+        into.EnsureCapacity(grades.Count);
+        foreach (var (code, of) in grades)
+        {
+            var all = of.ToArray();
+            if (!options.TryGetValue(all, out var option)) options[all] = option = new Random(0, false, all[0].Values, all);
+            into[code] = option;
         }
         return into;
     }
 
-    sealed class SameValues : IEqualityComparer<List<RandomValue>>
+    /// <summary>The same rows in the same order; equal value lists are one list by then.</summary>
+    sealed class SameGrades : IEqualityComparer<GradeRow[]>
     {
-        public bool Equals(List<RandomValue> a, List<RandomValue> b) => a.SequenceEqual(b);
-        public int GetHashCode(List<RandomValue> values)
+        public bool Equals(GradeRow[] a, GradeRow[] b) => a.AsSpan().SequenceEqual(b);
+        public int GetHashCode(GradeRow[] rows)
         {
             var hash = new HashCode();
-            foreach (var v in values) hash.Add(v);
+            foreach (var r in rows) hash.Add(r);
+            return hash.ToHashCode();
+        }
+    }
+
+    sealed class SameRows<T> : IEqualityComparer<List<T>>
+    {
+        public bool Equals(List<T> a, List<T> b) => a.SequenceEqual(b);
+        public int GetHashCode(List<T> rows)
+        {
+            var hash = new HashCode();
+            foreach (var r in rows) hash.Add(r);
             return hash.ToHashCode();
         }
     }
@@ -512,8 +550,8 @@ public sealed partial class ItemOptionTables
         r = null;
         if (d == null) return false;
         var map = Randoms();
-        int code = gms2Randoms ? d.RandomId : RandomCode(d, rank);
-        return code != 0 && map.TryGetValue(code, out r);
+        int code = map.Gms2 != null ? d.RandomId : RandomCode(d, rank);
+        return code != 0 && (r = map.Get(code)) != null;
     }
 
     /// <summary>ItemOptionRandom::HasStat / HasSpecialStat (@0x1405d74d0, @0x1405d7550, itemoptiondata_2.cpp:2179, :2185) of the
@@ -521,7 +559,7 @@ public sealed partial class ItemOptionTables
     /// -1, the special); null without the option.</summary>
     public bool? RandomHas(int code, int stat, int special)
     {
-        if (!Randoms().TryGetValue(code, out var r)) return null;
+        if (Randoms().Get(code) is not { } r) return null;
         foreach (var v in r.Values)
             if (stat != -1 ? v.Stat == stat : v.Special == special) return true;
         return false;
@@ -537,7 +575,7 @@ public sealed partial class ItemOptionTables
         List<RandomValue> values;
         if (r.Grades != null)
         {
-            if (!r.Grades.TryGetValue(rank, out var grade)) return null;
+            if (!r.TryGrade(rank, out var grade)) return null;
             values = grade.Values;
         }
         else
@@ -647,7 +685,7 @@ public sealed partial class ItemOptionTables
     {
         var stat = new Dictionary<int, int>();
         var special = new Dictionary<int, int>();
-        if (d == null || !TryGetRandom(d, rank, out var r) || gms2Randoms) return (stat, special);
+        if (d == null || !TryGetRandom(d, rank, out var r) || Randoms().Gms2 != null) return (stat, special);
         int count = r.RarePickOne ? (rank == 2 ? 1 : rank == 1 ? 0 : r.PickCount) : r.PickCount;
         if (count <= 0) return (stat, special);
         var picker = new WeightedPicker<RandomValue>();
@@ -708,7 +746,7 @@ public sealed partial class ItemOptionTables
     public int? PickCount(ItemData d, int rank)
     {
         if (!TryGetRandom(d, rank, out var r)) return null;
-        if (r.PickByGrade != null) return r.PickByGrade.TryGetValue(rank, out int n) ? n : null;     // GMS2 (Gms2Randoms)
+        if (r.Grades != null) return r.TryGrade(rank, out var grade) ? grade.PickCount : null;     // GMS2 (Gms2Randoms)
         if (r.RarePickOne)
         {
             if (rank == 2) return 1;
@@ -888,7 +926,7 @@ public sealed partial class ItemOptionTables
     /// INFERRED from the data: over the 31428 ids both data sets have, the one grade is the KMS rank for 23469 of 23663
     /// items. STILL-OPEN: the GMS2 client's reader is packed, so unread.
     /// </summary>
-    public int SingleGrade(int code) => singleGrades.Value.TryGetValue(code, out int grade) && grade > 0 ? grade : 0;
+    public int SingleGrade(int code) => singleGrades.Value.GetValueOrDefault(code);
 
     Dictionary<int, int> LoadSingleGrades()
     {
@@ -900,10 +938,11 @@ public sealed partial class ItemOptionTables
                 if (c == 0) continue;
                 grades[c] = !grades.TryGetValue(c, out int had) || had == g ? g : -1;   // -1: several grades
             }
-        return grades;
+        // only the codes with an answer are kept: the equips, most of the rows, have several grades
+        return grades.Where(g => g.Value > 0).ToDictionary();
     }
 
-    Dictionary<int, List<Constant>> Constants() => constants.Value;
+    ConstantRows Constants() => constants.Value;
 
     /// <summary>
     /// GMS2 table/itemoptionpick.xml, the constant side (and the static one, <see cref="StaticFormulas"/>): one row per optionPickID (the item file's &lt;option optionID&gt;) and
@@ -955,12 +994,12 @@ public sealed partial class ItemOptionTables
         StaticRows();
     }
 
-    Dictionary<int, List<Constant>> LoadConstants()
+    ConstantRows LoadConstants()
     {
-        var constants = new Dictionary<int, List<Constant>>();
-        var root = Root("table/itemoptionconstant.xml");
-        if (!root.Exists)
+        const string path = "table/itemoptionconstant.xml";
+        if (packs == null || !packs.Exists("Xml", path))
         {
+            var constants = new Dictionary<int, List<Constant>>();
             // GMS2 has no Table/ItemOptionConstant.xml: itemoption/constant/itemoptionconstant_<x>.xml holds one <option code grade>
             // per code and grade, its values as attributes (Gms2Values), each row one rank of the code (CItemOptionTable::GetFiles and
             // LoadOptions, GMS2_64 @0x14038d1e0, @0x14038aaa0; itemoption/rank/ is no option file). The hidden additions, which the client
@@ -976,59 +1015,83 @@ public sealed partial class ItemOptionTables
                     var (add, factor) = rate ? (0, 0) : Hidden(e, v.Stat);
                     values.Add(new ConstantValue(v.Stat, v.Special, rate ? v.Value : (int)AddHidden(v.Stat, v.Value, add, factor), OtherKind: v.OtherKind));
                 }
-                Add(code, new Constant(Int(e, "grade"), values));
+                if (!constants.TryGetValue(code, out var list)) constants[code] = list = new();
+                list.Add(new Constant(Int(e, "grade"), values));
             }
-            return constants;
+            return new() { Gms2 = SharedConstants(constants) };
         }
-        foreach (var e in root.Elements("option"))
+        return new() { Kms = PackedRows.Read(packs, "Xml", path, "option", key: "code"), Add = AddRanks };
+    }
+
+    // the ranks of one <option> row of the KMS file
+    void AddRanks(TableXml.Node e, List<Constant> to)
+    {
+        if (!FeatureOn(e)) return;
+        foreach (var r in e.Elements("rank"))
         {
-            if (!FeatureOn(e)) continue;
-            int code = Int(e, "code");
-            if (code == 0) continue;
-            foreach (var r in e.Elements("rank"))
+            if (!FeatureOn(r)) continue;
+            int grade = Int(r, "grade");
+            if (Int(r, "createType") == 3)
             {
-                if (!FeatureOn(r)) continue;
-                int grade = Int(r, "grade");
-                if (Int(r, "createType") == 3)
-                {
-                    // ItemOptionConstant::LoadLuaValues (@0x1405d3490, itemoptiondata_2.cpp:1594): stat rows are
-                    // ItemOptionValueRef (kept even when value is 0); special rows are plain ItemOptionValue (value != 0).
-                    var refValues = new List<ConstantValue>();
-                    foreach (var v in r.Elements("v"))
-                    {
-                        if (!FeatureOn(v)) continue;
-                        string name = v["name"] ?? "";
-                        int value = Int(v, "value");
-                        int stat = FindStatByName(name);
-                        if (stat != -1) { refValues.Add(new ConstantValue(stat, 0, value, (uint)Int(v, "luaIndex"), IsRef: true)); continue; }
-                        int special = FindSpecialByName(name);
-                        if (special != 0 && value != 0) refValues.Add(new ConstantValue(-1, special, value));
-                    }
-                    Add(code, new Constant(grade, refValues));
-                    continue;
-                }
-                var values = new List<ConstantValue>();
+                // ItemOptionConstant::LoadLuaValues (@0x1405d3490, itemoptiondata_2.cpp:1594): stat rows are
+                // ItemOptionValueRef (kept even when value is 0); special rows are plain ItemOptionValue (value != 0).
+                var refValues = new List<ConstantValue>();
                 foreach (var v in r.Elements("v"))
                 {
                     if (!FeatureOn(v)) continue;
                     string name = v["name"] ?? "";
-                    if (name.Length == 0) continue;
                     int value = Int(v, "value");
                     int stat = FindStatByName(name);
-                    if (stat != -1) { if (value != 0) values.Add(new ConstantValue(stat, 0, value)); continue; }
+                    if (stat != -1) { refValues.Add(new ConstantValue(stat, 0, value, (uint)Int(v, "luaIndex"), IsRef: true)); continue; }
                     int special = FindSpecialByName(name);
-                    if (special != 0 && value != 0) values.Add(new ConstantValue(-1, special, value));
+                    if (special != 0 && value != 0) refValues.Add(new ConstantValue(-1, special, value));
                 }
-                Add(code, new Constant(grade, values));
+                to.Add(new Constant(grade, refValues));
+                continue;
             }
+            var values = new List<ConstantValue>();
+            foreach (var v in r.Elements("v"))
+            {
+                if (!FeatureOn(v)) continue;
+                string name = v["name"] ?? "";
+                if (name.Length == 0) continue;
+                int value = Int(v, "value");
+                int stat = FindStatByName(name);
+                if (stat != -1) { if (value != 0) values.Add(new ConstantValue(stat, 0, value)); continue; }
+                int special = FindSpecialByName(name);
+                if (special != 0 && value != 0) values.Add(new ConstantValue(-1, special, value));
+            }
+            to.Add(new Constant(grade, values));
         }
-        return constants;
+    }
 
-        void Add(int code, Constant c)
-        {
-            if (!constants.TryGetValue(code, out var list)) constants[code] = list = new();
-            list.Add(c);
-        }
+    /// <summary>The same rows with what is equal kept once: a value, a rank's values, a rank and a code's ranks.</summary>
+    static Dictionary<int, List<Constant>> SharedConstants(Dictionary<int, List<Constant>> constants)
+    {
+        var values = new HashSet<ConstantValue>();
+        var ofRank = new HashSet<List<ConstantValue>>(new SameRows<ConstantValue>());
+        var ranks = new HashSet<Constant>();
+        var ofCode = new HashSet<List<Constant>>(new SameRows<Constant>());
+        var shared = new Dictionary<int, List<Constant>>(constants.Count);
+        foreach (var (code, rows) in constants)
+            shared[code] = OneList(ofCode, rows.ConvertAll(r => One(ranks, r with { Values = OneList(ofRank, r.Values.ConvertAll(v => One(values, v))) })));
+        return shared;
+    }
+
+    /// <summary>The first of the equal ones.</summary>
+    static T One<T>(HashSet<T> have, T row)
+    {
+        if (have.TryGetValue(row, out var first)) return first;
+        have.Add(row);
+        return row;
+    }
+
+    /// <inheritdoc cref="One"/>
+    static List<T> OneList<T>(HashSet<List<T>> have, List<T> rows)
+    {
+        var one = One(have, rows);
+        if (ReferenceEquals(one, rows)) rows.TrimExcess();
+        return one;
     }
 
     /// <summary>True when the item's optionID has pick rows and its constantMakeType is 2 (GMS2).</summary>
@@ -1041,7 +1104,7 @@ public sealed partial class ItemOptionTables
     /// optionID has pick rows (<see cref="ParsePicks"/>): the items for which a constant option can resolve at all. The rest (GMS2 weapons
     /// whose code is 1, 3 or 4 and whose constantMakeType is not 2) have no data to resolve from.</summary>
     public bool HasConstantSource(ItemData d) =>
-        d != null && (d.IsGms2File && d.ConstantMakeType == 2 ? HasPickRow(d) : Constants().TryGetValue(d.ConstantId, out _));
+        d != null && (d.IsGms2File && d.ConstantMakeType == 2 ? HasPickRow(d) : Constants().Get(d.ConstantId) != null);
 
     /// <summary>
     /// ApplyConstantOptions (itemoptiondata_3.cpp:413) on a fresh option: the values FindConstantOption (:485) picks for
@@ -1089,7 +1152,7 @@ public sealed partial class ItemOptionTables
     /// <summary>CItemOptionTable::MakeGroup (GMS2_64 @0x14038d490): the row of the code FUN_1403540c0 (@0x1403540c0) gives, of just this grade.</summary>
     IEnumerable<(ConstantValue Row, int Value)> Gms2PickedConstants(ItemData d, int rank)
     {
-        if (d.ConstantMakeType == 2 ? !picks.Value.TryGetValue(d.OptionId, out var rows) : !Constants().TryGetValue(d.ConstantId, out rows)) yield break;
+        if (d.ConstantMakeType == 2 ? !picks.Value.TryGetValue(d.OptionId, out var rows) : (rows = Constants().Get(d.ConstantId)) == null) yield break;
         Constant row = null;
         foreach (var c in rows)
             if (c.Grade == rank) row = c;
@@ -1104,7 +1167,7 @@ public sealed partial class ItemOptionTables
     IEnumerable<(ConstantValue Row, int Value)> KmsPickedConstants(ItemData d, int rank)
     {
         if (d == null) yield break;
-        if (!Constants().TryGetValue(d.ConstantId, out var list)) yield break;
+        if (Constants().Get(d.ConstantId) is not { } list) yield break;
         Constant pick = null;
         int best = 0;
         foreach (var c in list)

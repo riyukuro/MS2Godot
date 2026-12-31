@@ -9,9 +9,9 @@ namespace Ms2.Formats.Tests;
 public sealed class SettingsProfilesTests
 {
     const string OwnCfg = "[render]\nframe_limit=\"144\"\nfsr=\"ultra\"\n[client]\nquick_setup=\"done\"\n[paths]\ndata=\"/mine\"\n"
-        + "[photo_mode]\nradius=700\nkey_primary=44\nkey_secondary=0\n";
+        + "[photo_mode]\nradius=700\nkey_primary=44\nkey_secondary=0\n[build_keys]\nundo_primary=377\nundo_secondary=0\n";
     const string LaterCfg = "[render]\nframe_limit=\"30\"\n[client]\nquick_setup=\"pending\"\n[paths]\ndata=\"/other\"\n"
-        + "[photo_mode]\nradius=900\nkey_primary=55\nkey_secondary=66\n";
+        + "[photo_mode]\nradius=900\nkey_primary=55\nkey_secondary=66\n[build_keys]\nundo_primary=388\nundo_secondary=0\n";
 
     string dir, cfg, options, config;
     SettingsProfiles profiles;
@@ -127,11 +127,11 @@ public sealed class SettingsProfilesTests
         var without = Save("without");
         Assert.That(without.Keys, Is.False);
         Assert.That(Entry(without.Path, SettingsArchive.KeybindsXmlEntry), Is.Null);
-        Assert.That(Entry(without.Path, SettingsArchive.SettingsCfgEntry), Does.Contain("radius").And.Not.Contain("key_primary"));
+        Assert.That(Entry(without.Path, SettingsArchive.SettingsCfgEntry), Does.Contain("radius").And.Not.Contain("key_primary").And.Not.Contain("377"));
 
         var with = Save("with", Keys());
         Assert.That(profiles.Find("with").Keys, Is.True);
-        Assert.That(Entry(with.Path, SettingsArchive.SettingsCfgEntry), Does.Contain("key_primary"));
+        Assert.That(Entry(with.Path, SettingsArchive.SettingsCfgEntry), Does.Contain("key_primary").And.Contain("377"));
     }
 
     [TestCase(false)]
@@ -146,6 +146,7 @@ public sealed class SettingsProfilesTests
         Assert.That(now, Does.Contain("pending").And.Not.Contain("done"), "the client's own state stays");
         Assert.That(now, Does.Contain("/other").And.Not.Contain("/mine"), "the folders stay");
         Assert.That(now, keys ? Does.Contain("44").And.Not.Contain("55") : Does.Contain("55").And.Contain("66"), "the photo mode keys");
+        Assert.That(now, keys ? Does.Contain("377").And.Not.Contain("388") : Does.Contain("388").And.Not.Contain("377"), "the keys of undo and redo while building");
         Assert.That(done.ImportedKeybinds, keys ? Is.EqualTo(Keys()) : Is.Empty);
         Assert.That(File.Exists(done.BackupPath), Is.True, "the settings until now are backed up");
     }

@@ -32,7 +32,8 @@ python3 tools/release/release_name.py before-push   # exit code 1: main on GitHu
 
 The workflow asks `publish.sh check` before it builds. It fails when a release of another commit has the same number or a higher one, so two
 releases never share one. Only releases that are out count: when a build failed, its number is still free, and the next push passes
-with the same number or the next one. A second run of the same commit makes the same names. How the tag, the title and the files are named
+with the same number or the next one. Its commit has to be a later one, too, by the time it was made: the games are offered only what was
+committed after their own client. A commit made with a wrong clock is refused; make a new one. A second run of the same commit makes the same names. How the tag, the title and the files are named
 is in one place, `tools/release/release_name.py`; `ReleaseName.cs` reads the same names for the game.
 
 **The way over for older games.** Games from before the numbers know only releases named `client-<commit>`, and pass over a tag such as
@@ -41,8 +42,8 @@ with `tag version` it has the new one. The newest release with the old form is n
 one finds the rest. `publish.sh` makes no release of the new form before that one is there, knows the numbers and is signed.
 
 - The line says `tag version` since 0.827. Should a release with `tag client` ever be needed again, the newest two headings in
-  `docs/whats-new.txt` have to be dates for it. An older game that finds another heading in a release's
-  notes shows no notes and no "Update" button. `publish.sh` refuses it.
+  `docs/whats-new.txt` have to be dates for it. An older game that finds another heading in a release's notes offers the release, but has no
+  "What's new" for it. `publish.sh` then leaves the notes out and warns.
 - An older game reads the newest 100 releases of the page, the engine's among them. `publish.sh` warns when 80 stand before the kept one.
 - The tag has no `v` in front. An older game would take `v0.827` for a version, compare it with its own 1.0.0 and look no further.
 
@@ -263,6 +264,52 @@ One build runs at a time. A newer push replaces an older one that is still waiti
 again after a newer commit's release is out publishes nothing: Android would refuse its APK over the newer one.
 Before anything is built, the job `version` prints the release's title and, in a run that publishes, asks whether its number is free
 ("The number of a release", above).
+
+## The steps of a release
+
+Every push that publishes, a hotfix too:
+
+1. Write the notes at the top of `docs/whats-new.txt` ("The What's new window").
+2. In the last commit raise the number, then ask before the push:
+
+   ```
+   git fetch origin
+   python3 tools/release/release_name.py raise
+   git commit tools/release/version.txt -m "Client 0.828"
+   python3 tools/release/release_name.py before-push
+   ```
+
+3. Push, and keep the full commit: `git rev-parse HEAD`.
+4. When the Client workflow is through, look at the release: Linux, Windows, the APK and `SHA256SUMS.txt`.
+5. Sign it at once ("The signature"), with the commit of step 3. A game that looks before that is told of the release without its "Update"
+   button, and asks again only a day later.
+
+A **hotfix** is the same with the next number. It does not wait for the release before it, except for the one below.
+
+The **last release with `tag client`**, the way over for older games, takes three things more:
+
+- The headings of the newest two notes are dates.
+- The first push with `tag version` waits until this one is out **and** signed. A push that comes earlier takes the place of a build that is
+  still waiting, and its own release is stopped.
+- Keep its files on your own disk, the signed text too: `gh release download client-<commit> --dir <folder>`. Keep its text beside the
+  folder: `gh release view client-<commit> --json body --jq .body > <notes>`; the game reads its "What's new" there. Never delete it or its tag.
+
+### When a step fails
+
+| What happened | What to do |
+|---|---|
+| `before-push` or the job `version` says the number is taken | `raise`, commit, push. Gaps between numbers do no harm. |
+| It says a commit was made at the same time or later | A clock was wrong. Set it, make a new commit and push that. |
+| The workflow failed before the release was out | Nothing was published and the number is free. "Re-run failed jobs", or push a mend; `before-push` wants the next number for it, as for every push. |
+| The workflow ran twice, or an old run was started again | Nothing. The second run publishes nothing. |
+| A push came while another build was waiting | The waiting one is dropped, its changes are in the newer one. If it was the last one with `tag client`: start its run again, sign it, then start the run of the newer push again. |
+| The release was signed late, or the signing stopped | Start the signing again; it changes nothing on a release that is signed already. Players who looked in between see the button within a day. |
+| A release is bad | Push a mend with the next number. A release that is taken back stays on the computers that have it, and none goes back to an older one. |
+| The last release with `tag client` is bad, but it finds updates | Go on: the next release mends it. |
+| It is bad and finds no updates or cannot start | Publish another way over: `tag client`, the next number, dates as the newest two headings; sign it, then return to `tag version`. The newest one is kept. Who has the bad one downloads by hand. |
+| Its tag was deleted | GitHub makes the release a draft, and older games find nothing. Put the tag back on the same commit, `git push origin <full commit>:refs/tags/client-<commit>`, then `gh release edit client-<commit> --draft=false --latest=false`. |
+| The release itself was deleted | Make it again from the files and the text you kept, on the same tag and commit: `gh release create client-<commit> --verify-tag --latest=false --title <title> --notes-file <notes> <folder>/*`. The signature still holds. Without the files, publish another way over. |
+| 80 releases stand before it | Publish another way over before there are 100. |
 
 ## How a build is made
 

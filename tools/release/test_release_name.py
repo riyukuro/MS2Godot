@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -78,6 +79,10 @@ class CommitsTest(unittest.TestCase):
         os.makedirs(os.path.join(self.repo, "tools", "release"))
         self.file = os.path.join(self.repo, "tools", "release", "version.txt")
         self.git("init", "-q")
+        self.clock = 1798900000     # January 2, 2027: a minute later with each commit
+        now = unittest.mock.patch.object(rn.time, "time", lambda: self.clock)
+        now.start()
+        self.addCleanup(now.stop)
         self.before = self.commit()
 
     def git(self, *a, **env):
@@ -87,8 +92,9 @@ class CommitsTest(unittest.TestCase):
     def commit(self, number=None, form="version"):
         if number:
             self.write(number, form)
+        self.clock += 60
         self.git("add", "-A")
-        self.git("commit", "-q", "--allow-empty", "-m", number or "c", GIT_COMMITTER_DATE="2027-01-02T23:30:00-0600")
+        self.git("commit", "-q", "--allow-empty", "-m", number or "c", GIT_COMMITTER_DATE=f"{self.clock} -0600")
         return self.git("rev-parse", "HEAD")
 
     def write(self, number, form="version"):
@@ -137,6 +143,29 @@ class CommitsTest(unittest.TestCase):
                     asked()
                 else:
                     self.assertRaisesRegex(rn.Wrong, "heading", asked)
+
+    def test_a_release_is_committed_after_those_that_are_out(self):
+        """The games compare these times (UpdateCheck.cs), so one with an earlier time is offered to nobody."""
+        out = self.commit("0.826", "client")
+        self.pushed()
+        line = f"client-{out[:9]} {out}\n"
+        for back in (60, 120):      # the same time and an earlier one, though the commit comes after it
+            self.clock -= back
+            late = self.commit("0.827")
+            with self.assertRaisesRegex(rn.Wrong, "same time"):
+                rn.check(late, [line], self.repo)
+            with self.assertRaisesRegex(rn.Wrong, "same time"):
+                rn.before_push(self.repo)
+            rn.check(late, ["version-0.825\n"], self.repo)      # one whose commit is not known
+        self.clock += 1000
+        good = self.commit("0.828")
+        rn.check(good, [line], self.repo)
+        self.assertEqual("0.828", rn.before_push(self.repo))
+        self.clock -= 700       # what was committed is still to come
+        with self.assertRaisesRegex(rn.Wrong, "still to come"):
+            rn.check(good, [], self.repo)
+        with self.assertRaisesRegex(rn.Wrong, "still to come"):
+            rn.before_push(self.repo)
 
     def test_the_number_is_raised_for_a_push(self):
         self.pushed()

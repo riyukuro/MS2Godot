@@ -109,8 +109,7 @@ done
 why=$(names check "$sha" <<< "$out" 2>&1) || stop "$why."
 
 # the newest two versions of the players' notes, for the update banner of the clients that are out (UpdateCheck.NotesIn): in a
-# comment, which the release's page does not show. Notes that could end it are left out. About 8 KB at most, and no more than 100
-# commits above: the clients from before the Update button read ten releases at once and give up at 256 KB
+# comment, which the release's page does not show. Notes that could end it are left out. About 8 KB at most
 players_text=$(tr -d '\r' < "$root/docs/whats-new.txt" | awk '/^\[/ { n++ } n > 2 || /^(en: |\[)/ && size > 7000 { full = 1 } n > 0 && NF && !full { print; size += length + 1 }') || players_text=
 players_notes() {
     case $players_text in ''|*--*|*'<'*) echo "publish.sh: no notes for the players in the release" >&2; return 0;; esac
@@ -118,11 +117,20 @@ players_notes() {
 }
 
 if [[ "$tag" = client-* ]]; then
-    # a game from before the numbers that finds another heading here shows no notes and no Update button
+    # a game from before the numbers cannot read notes with another heading. It offers the release all the same, without "What's new"
     odd=$(grep '^\[' <<< "$players_text" | grep -vE '^\[[0-9]{4}-[0-9]{2}-[0-9]{2}(\.[2-9])?\]$' || true)
-    [ -z "$odd" ] || stop "docs/whats-new.txt has the heading ${odd//$'\n'/ }: the games that look for the tag $tag read only dates."
+    if [ -n "$odd" ]; then
+        echo "::warning title=Client::docs/whats-new.txt has the heading ${odd//$'\n'/ }: the games that look for the tag $tag read only dates, so the release goes out without the notes for the banner."
+        players_text=
+    fi
 else
     kept=$(newest_by_commit "$releases")
+    if [ -z "$kept" ]; then
+        # GitHub makes a release whose tag is deleted a draft, which no game sees
+        lost=$(gh release list --repo "$repo" --limit 1000 --json tagName,isDraft --jq '.[] | select(.isDraft) | .tagName' | names clients) || lost=
+        lost=$(newest_by_commit "$lost")
+        [ -z "$lost" ] || echo "::error title=Client::$lost is a draft now, and no other release has a tag that games from before the numbers know: they find no update. docs/client-builds.md (\"When a step fails\") says how to bring it back."
+    fi
     if [ -n "$kept" ]; then
         # the last kind of tag they know has to lead them to a game that knows this one
         c=$(commit_of "$kept") || stop "The commit of $kept cannot be read."
@@ -174,6 +182,12 @@ android_lines() {
     fi
 }
 
+# The clients from before the Update button read ten releases at once and give up, without a word, when that is more than 256 KB. The
+# links of a client release take 13.5 KB there and an engine release 15 KB, so eight of the client's fit with this much text in each
+max_text=15000
+# how much of it a text takes, written as GitHub writes it
+in_json() { LC_ALL=C awk '{ n += length + 2 + gsub(/["\\]/, "&") } END { print n + 0 }'; }
+
 notes=$dist/notes.md
 {
     echo "MS2Godot $number, a test build of the client at commit [$short](https://github.com/$repo/commit/$sha). Expect bugs."
@@ -190,21 +204,22 @@ notes=$dist/notes.md
     echo
     echo "Engine: Godot $engine_ver with our patches (release [$engine_tag](https://github.com/$repo/releases/tag/$engine_tag)). Check the downloads against SHA256SUMS.txt. Licences: LICENSE.txt and THIRD-PARTY-NOTICES.txt in the Linux and Windows archives."
     echo
-    if [ -n "$prev" ]; then
-        n=$(git -C "$root" rev-list --count --no-merges "$prev_sha..$sha")
-        echo "## Changes since $(names number "$prev_sha") ($n commits)"
-        echo
-        git -C "$root" log --no-merges --max-count=100 --format='- %h %s' "$prev_sha..$sha"
-        [ "$n" -le 100 ] || echo "- ... and $((n - 100)) more: [full list](https://github.com/$repo/compare/$prev_sha...$sha)"
-    else
-        echo "## Latest changes"
-        echo
-        echo "The first client release; its 30 newest commits:"
-        echo
-        git -C "$root" log --no-merges --format='- %h %s' -n 30 "$sha"
-    fi
-    players_notes
 } > "$notes"
+hidden=$(players_notes)
+if [ -n "$prev" ]; then
+    n=$(git -C "$root" rev-list --count --no-merges "$prev_sha..$sha")
+    printf '## Changes since %s (%s commits)\n\n' "$(names number "$prev_sha")" "$n" >> "$notes"
+    room=$((max_text - $(printf '%s\n' "$(cat "$notes")" "$hidden" | in_json) - 200))     # 200: the line for the rest
+    commits=$(git -C "$root" log --no-merges --max-count=100 --format='- %h %s' "$prev_sha..$sha" |
+        LC_ALL=C awk -v room="$room" '{ room -= length + 2 + gsub(/["\\]/, "&") } room >= 0')
+    shown=$(grep -c . <<< "$commits" || true)
+    [ "$shown" = 0 ] || echo "$commits" >> "$notes"
+    [ "$n" -le "$shown" ] || echo "- ... and $((n - shown)) more: [full list](https://github.com/$repo/compare/$prev_sha...$sha)" >> "$notes"
+else
+    printf '## Latest changes\n\nThe first client release; its 30 newest commits:\n\n' >> "$notes"
+    git -C "$root" log --no-merges --format='- %h %s' -n 30 "$sha" >> "$notes"
+fi
+[ -z "$hidden" ] || printf '%s\n' "$hidden" >> "$notes"
 echo "publish.sh: notes in $notes ($(wc -l < "$notes") lines)"
 
 if [ "$draft" = true ]; then

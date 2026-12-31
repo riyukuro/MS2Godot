@@ -22,15 +22,21 @@ public partial class HudScene
     MovieDialog NewSmartPush()
     {
         var window = ScreenMode.PixelSize(GetWindow());
-        if (SmartPushArt() == null) return new MovieDialog(assets, smartPushStrip, hudModel, window);
+        if (Settings.OriginalInventory || smartPushArtBroken) return new MovieDialog(assets, smartPushStrip, hudModel, window);
         var dialog = new MovieDialog(assets, smartPushStrip, hudModel, window, native: NativeSmartPush.NewHost(smartPushStrip)) { PlacedByOwner = true };
         if (smartPushStrip.Native is not { } part) return dialog;
-        dialog.View.AddNative(part.Root, () => new Native.SmartPushCanvas(part, assets, smartPushArt, dialog.View.ResolveImage, what =>
+        // the dialog is made with the HUD, its pictures come behind the first frame (PrepareNoticeArts)
+        part.OnceShown(() => part.Buttons.Count > 0, () =>
         {
-            RefusePart(ref smartPushArt, ref smartPushArtBroken, "offer buttons", what);
-            if (IsInsideTree()) ShowSmartPush();
-        }));
+            if (SmartPushArt() == null) { Callable.From(Again).CallDeferred(); return; }
+            dialog.View.AddNative(part.Root, () => new Native.SmartPushCanvas(part, assets, smartPushArt, dialog.View.ResolveImage, what =>
+            {
+                RefusePart(ref smartPushArt, ref smartPushArtBroken, "offer buttons", what);
+                Again();
+            }));
+        });
         return dialog;
+        void Again() { if (IsInsideTree()) ShowSmartPush(); }
     }
 
     /// <summary>The option was switched: the strip is in the other form from now on, with the offers it had.</summary>

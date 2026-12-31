@@ -6,7 +6,7 @@ namespace Ms2.Formats.Options;
 
 /// <summary>
 /// Which of the engine's two renderers a phone runs with ([render] renderer; ours, the client has none). Forward+ draws everything
-/// the game has, and every phone that can run it does. Mobile has no glow and no other screen effects, but smaller shaders: it is
+/// the game has, and every phone that can run it does. Mobile draws nearly the same (docs/android.md has the list) with smaller shaders: it is
 /// for the drivers whose shader compiler gives up on Forward+'s, and for a device on which Forward+'s first pipelines ended the game.
 /// Auto takes it there and nowhere else. The choice is made at the start and applies from the next one on.
 /// </summary>

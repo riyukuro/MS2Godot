@@ -155,7 +155,7 @@ public sealed class EquipmentSetName
                 string effect = "";
                 for (int n = 1; n <= uids.Count; n++)
                 {
-                    if (!set.Parts.TryGetValue(n, out var part)) continue;
+                    if (set.PartOf(n) is not { } part) continue;
                     if (part.SetEffect.Length > 0) effect = part.SetEffect;
                     if (part.GroundAttribute.Length > 0) ground = part.GroundAttribute;
                     if (part.AnimationPrefix.Length > 0)

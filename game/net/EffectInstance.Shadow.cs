@@ -140,6 +140,10 @@ void fragment() {
             using var v = ms.Mat.GetShaderParameter(name);
             if (v.VariantType != Variant.Type.Nil) own.SetShaderParameter(name, v);
         }
+        if (ms.Each != null)   // the base map's rows stand on the mesh's instance, not in its material (Put)
+        {
+            Start(own, FxParam.BaseR0, ms.LastRows[0], Vector3.Right); Start(own, FxParam.BaseR1, ms.LastRows[1], Vector3.Up);
+        }
         return ms.Caster = own;
     }
 

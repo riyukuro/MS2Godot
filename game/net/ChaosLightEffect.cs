@@ -224,7 +224,12 @@ public static class ChaosLayers
         }
         if (b.Glow == null || !GodotObject.IsInstanceValid(b.Glow)) return;
         GlowSwitches++;
-        if (!b.OwnGlow) { b.Glow.Visible = chaos; return; }
+        if (!b.OwnGlow)
+        {
+            b.Glow.Visible = chaos;
+            if (chaos) GlowPass.Stir();   // it may be the only thing that glows: seen in this frame
+            return;
+        }
         // a worn item's twin (the mesh's child) draws a material every wearer shares (ModelBuilder.AddGlowTwin): the layer
         // draws with a copy of it, which leaves with the layer; under a fade both are the material the restore puts back
         if (b.Glow.GetParent() == b.Mesh)

@@ -59,10 +59,9 @@ public partial class EffectPoolCheck : Node3D
                 var w = m.GlobalTransform;
                 string row = $"{m.Name} {string.Join(' ', new[] { w.Basis.X, w.Basis.Y, w.Basis.Z, w.Origin }.Select(v => $"{N(v.X)},{N(v.Y)},{N(v.Z)}"))}";
                 if (shown && m.MaterialOverride is ShaderMaterial s)
-                    foreach (var p in s.Shader.GetShaderUniformList())
+                    foreach (var name in s.Shader.GetShaderUniformList().Select(static p => (string)p.AsGodotDictionary()["name"]).Concat(ShaderDefault.OnInstance(s.Shader)))
                     {
-                        string name = (string)p.AsGodotDictionary()["name"];
-                        var v = ShaderDefault.Get(s, name);
+                        var v = ShaderDefault.Get(m, s, name);
                         if (v.VariantType is Variant.Type.Float) row += $" {name}={N((float)v)}";
                         else if (v.VariantType is Variant.Type.Color or Variant.Type.Vector4 or Variant.Type.Vector3 or Variant.Type.Vector2 or Variant.Type.Bool or Variant.Type.Int) row += $" {name}={v}";
                     }

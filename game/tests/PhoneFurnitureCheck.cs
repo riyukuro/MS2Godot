@@ -230,7 +230,62 @@ public partial class PhoneFurnitureDriver : Node
                 && Call("TouchPlaceBox", part) is Rect2 { Size.X: > 0f } p && MovieDialog.IsViewShown(Call("TouchPartMovie", part) as MovieDialog))
                 Check(!p.Intersects(box), $"{when}: {part} {p} lies under {box}");
         if (House is { } h) { h.Settle(); if (!h.BuildRow.Hidden) Check(!h.BuildRow.Box.Meets(r), $"{when}: the row {h.BuildRow.Box} lies over the strip {r}"); }
+        Apart(when);
     }
+
+    /// <summary>The least room in millimetres between undo or redo and what a thumb taps for something else.</summary>
+    const double ApartMm = 5;
+
+    /// <summary>Undo and redo are as large as a finger and stand clear of every button that places, turns, removes, closes or fights,
+    /// so that none is hit in place of another; beside them on the strip are only the pieces and the list, which change nothing in the house.</summary>
+    void Apart(string when)
+    {
+        double mm = 25.4 / Win.M.Screen.Dpi;
+        var touch = Field<TouchLayout>("touchLayout");
+        foreach (string name in new[] { "undo", "redo" })
+        {
+            if (Win.Strip.Find(name) is not { } part)
+            {
+                // only where the hand and the list leave no room for the two
+                var (hand, list) = (Win.Strip.Find("hand").Box, Win.Strip.Find("list").Box);
+                Check(Win.Strip.Box.W < hand.W + list.W + 2 * Win.M.Button + 5 * Win.M.Gap && Win.Strip.Find("undo") == null && Win.Strip.Find("redo") == null, $"{when}: {name} is not there");
+                GD.Print($"phone furniture {when}: no room for {name}");
+                continue;
+            }
+            Check(part.Box.W >= Win.M.Button && part.Box.H >= Win.M.Button && part.Box.W * mm >= 6.95, $"{when}: {name} {part.Box} is under a finger's size");
+            var (least, of) = (double.MaxValue, "");
+            void Of(string what, double pixels) { if (pixels * mm < least) (least, of) = (pixels * mm, what); }
+            var me = new Rect2(part.Box.X, part.Box.Y, part.Box.W, part.Box.H);
+            for (var b = TouchButton.Slot1; b <= TouchButton.Cancel; b++)
+                if (touch.Radius(b) is > 0f and var radius) { var at = new Vector2(touch.X(b), touch.Y(b)); Of(b.ToString(), at.DistanceTo(at.Clamp(me.Position, me.End)) - radius); }
+            var stick = new Vector2(touch.StickX, touch.StickY);
+            Of("stick", stick.DistanceTo(stick.Clamp(me.Position, me.End)) - touch.StickRadius);
+            if (House is { } h) { h.Settle(); if (!h.BuildRow.Hidden) foreach (var p in h.BuildRow.Parts.Where(p => p.Tap != null)) Of("row " + p.Name, Between(me, p.Box)); }
+            string keys = House is { BuildRow: { Hidden: false } row } ? string.Join(", ", row.Parts.Where(p => p.Tap != null).Select(p => $"{p.Name.Replace("$s_construct_slot_", "")} {Between(me, p.Box) * mm:0}")) : "none";
+            GD.Print($"phone furniture {when}: {name} {part.Box.W * mm:0.0} x {part.Box.H * mm:0.0} mm, nearest other button {of} at {least:0.0} mm; the build keys at (mm) {keys}");
+            Check(least >= ApartMm, $"{when}: {name} is only {least:0.0} mm from {of}");
+        }
+    }
+
+    static double Between(Rect2 a, PhoneRect b)
+    {
+        double x = Math.Max(0, Math.Max(b.X - a.End.X, a.Position.X - b.Right)), y = Math.Max(0, Math.Max(b.Y - a.End.Y, a.Position.Y - b.Bottom));
+        return Math.Sqrt(x * x + y * y);
+    }
+
+    /// <summary>What gives the screen back to the strip (a list's or a question's button) is not where undo and redo then stand: a second tap there hits neither.
+    /// They also take no tap in the first moment.</summary>
+    void Beside(string what, Rect2 box, double least = ApartMm)
+    {
+        double mm = 25.4 / Win.M.Screen.Dpi;
+        foreach (var part in steps)
+        {
+            double at = Between(new Rect2(box.Position, box.Size), part.Box) * mm;
+            GD.Print($"phone furniture: {what} {box} is {at:0.0} mm from {part.Name}");
+            Check(at >= least, $"{what} is only {at:0.0} mm from {part.Name}");
+        }
+    }
+    List<PhonePart> steps = [];
 
     async Task Look(string name, bool measure = true)
     {
@@ -350,6 +405,8 @@ public partial class PhoneFurnitureDriver : Node
         await Look("strip");
         Free("with pieces");
         await Rest("strip");
+        steps = Win.Strip.Parts.Where(p => p.Name is "undo" or "redo").ToList();
+        Check(steps.Count == 2 && steps.All(p => p.Off), "undo and redo are there, both grey without a step");
 
         clock.Restart();
         var open = Win.Strip.Find("list").Box;
@@ -372,6 +429,8 @@ public partial class PhoneFurnitureDriver : Node
         Check(Palette.ShownRow == 5, $"the sixth piece is chosen, not {Palette.ShownRow}");
         await Answer();
         await Look("chosen");
+        // the list's "use" lies where the strip comes back: the strip's undo and redo wait a moment then
+        if (Win.Bar.Find("close") is { } shut) Beside("the list's cross", new Rect2(shut.Box.X, shut.Box.Y, shut.Box.W, shut.Box.H)); else Check(false, "the list has no cross");
         int item = Palette.Holder.Cubes[5].ItemId;
         Check(session.CubeCraft.Current.Item?.ItemId == item, "it is in the hand");
         await Tap(Win.Details, "use");
@@ -450,6 +509,14 @@ public partial class PhoneFurnitureDriver : Node
             GD.Print($"phone furniture: two quick taps on the place button ask \"{question?.Msg}\", price {Palette.Holder.Selected?.SalePrice}");
             Check(question != null, "a piece that costs something asks first");
             await Look("question", false);
+            if (question != null && MessageBoxLayer.NativeWindow is { Laid: { } laid } box)
+                for (int n = 0; laid.Find(BoxItem.Button, n) is { } b; n++)
+                {
+                    var (x, y) = box.PlaceOf(box.Current);
+                    var on = MessageBoxLayer.NativeLayer.View.GetGlobalTransformWithCanvas();
+                    var from = on * new Vector2((float)(x + b.X * box.Scale), (float)(y + b.Y * box.Scale));
+                    Beside($"the question's button {n}", new Rect2(from, on * new Vector2((float)(x + (b.X + b.Width) * box.Scale), (float)(y + (b.Y + b.Height) * box.Scale)) - from), 1);
+                }
             if (question != null) await Back();
             await Seconds(0.5);
             Check(MessageBoxLayer.Instance?.Controller?.CurrentBox == null, "one back key and no second question");

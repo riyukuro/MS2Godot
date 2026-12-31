@@ -31,9 +31,9 @@ public class EquipmentSetNameTests
     [Test]
     public void TheReaderKeepsThePartsPrefixEffectAndGround()
     {
-        var part = Sets.Get(1).Parts[2];
+        var part = Sets.Get(1).PartOf(2);
         Assert.That((part.AnimationPrefix, part.SetEffect, part.GroundAttribute), Is.EqualTo(("A_", "Eff_A.xml", "A")));
-        Assert.That(Sets.Get(1).Parts[1].AnimationPrefix, Is.Empty);
+        Assert.That(Sets.Get(1).PartOf(1).AnimationPrefix, Is.Empty);
         Assert.That(Sets.IsShowEffect(1), Is.True);
         Assert.That(Sets.IsShowEffect(2), Is.False);
         Assert.That(Sets.IsShowEffect(99), Is.False);
@@ -239,7 +239,7 @@ public class EquipmentSetNameDataTests
     public void EveryCompleteMotionSetNamesTheEquipment()
     {
         var sets = GameTables.Shared(TestData.Packs(DataSets.Dir()), "en").SetItems;
-        var motion = sets.All.Where(s => s.Parts.Any(p => p.Key <= s.ItemIds.Count && p.Value.AnimationPrefix.Length > 0 && p.Value.SetEffect.Length > 0)).ToList();
+        var motion = sets.All.Where(s => s.Parts.Any(p => p.Count <= s.ItemIds.Length && p.AnimationPrefix.Length > 0 && p.SetEffect.Length > 0)).ToList();
         Assert.That(motion, Is.Not.Empty, "no set part with an animation prefix and a set effect");
         var unnamed = new List<int>();
         foreach (var set in motion)
@@ -268,7 +268,7 @@ public class EquipmentSetEffectDataTests
         var names = new SortedSet<string>(StringComparer.Ordinal);
         var grounds = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var set in sets.All)
-            foreach (var part in set.Parts.Values)
+            foreach (var part in set.Parts)
             {
                 if (part.SetEffect.Length > 0) names.Add(part.SetEffect);
                 if (part.GroundAttribute.Length > 0) grounds.Add(part.GroundAttribute);
@@ -297,7 +297,7 @@ public class EquipmentSetEffectDataTests
                 var worn = set.ItemIds.Select((id, i) => new EquipmentSetName.Piece(id, 1000 + i, layer, false)).ToList();
                 foreach (var w in worn) s.ItemChanged(sets, w.SetItemId, w.Layer);
                 s.RefreshIfDirty(sets, worn);
-                bool has = set.Parts.Any(p => p.Key <= set.ItemIds.Count && p.Value.SetEffect.Length > 0);
+                bool has = set.Parts.Any(p => p.Count <= set.ItemIds.Length && p.SetEffect.Length > 0);
                 if (!has) continue;
                 played++;
                 if (log.Count == 0) wrong.Add($"{set.Id}@{layer}");

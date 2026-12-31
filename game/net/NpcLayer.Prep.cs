@@ -34,8 +34,9 @@ public sealed partial class NpcLayer
         public string KfmEntry, Folder, NifEntry, Error;
         public KfmFile Kfm;
         public ModelData Data;
-        public List<(string Key, string Archive, string Entry)> Textures, ToDecode;
-        public List<(string Key, Image Img)> Images;
+        public List<(string Key, string Archive, string Entry)> Textures;
+        /// <summary>Of <see cref="Textures"/> those not loaded when the model was read, until the row takes or drops them.</summary>
+        public List<RowTexture> Images;
         /// <summary>The kfm's companion xml keys (<see cref="CompanionKeys"/>) and its sequences' clips (<see cref="ReadClip"/>),
         /// with the warnings their reads gave.</summary>
         public string CompanionEntry;
@@ -52,20 +53,45 @@ public sealed partial class NpcLayer
         public bool Arrival;
         /// <summary>Nothing to wait for but the npc's turn: the frame it came in had spent its time (<see cref="BodyLater"/>).</summary>
         public bool Turn;
-        /// <summary>Let go before its row took it: its worker disposes the pixels it decodes (read under <see cref="EngineCalls.Gate"/>).</summary>
+        /// <summary>Let go before its row took it: its worker begins no further texture.</summary>
         public volatile bool Dropped;
     }
 
+    /// <summary>A texture listed rows wait for. A town's npcs share many, and several rows' workers run at once: the first that
+    /// comes to it decodes it (<see cref="Begun"/>), the others go on to their next one.</summary>
+    sealed class RowTexture
+    {
+        public readonly string Key, Archive, Entry;
+        public RowTexture((string Key, string Archive, string Entry) at) { (Key, Archive, Entry) = at; }
+        /// <summary>The rows that list it and are neither taken nor dropped (main thread).</summary>
+        public int Wanted;
+        public int Begun;
+        /// <summary>Its decode is over, <see cref="Img"/> set unless it failed or was let go.</summary>
+        public readonly TaskCompletionSource Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        /// <summary>The pixels no body has taken; set under <see cref="EngineCalls.Gate"/>, the main thread's once Done.</summary>
+        public Image Img;
+        public long Bytes;
+        public bool Counted;
+        /// <summary>No row wants it any more: its worker disposes the pixels (read under <see cref="EngineCalls.Gate"/>).</summary>
+        public bool Dropped;
+    }
+
+    /// <summary>The textures the rows not taken yet wait for, by their key (main thread).</summary>
+    readonly Dictionary<string, RowTexture> rowTextures = new();
+
     /// <summary>How many preps at the head of the list have their workers running ahead of their steps.</summary>
     const int PrepAhead = 4;
+    /// <summary>The pixels rows not taken yet may hold before <see cref="MoveOn"/> starts no further row: a burst of npcs
+    /// comes in another order than the list, and what lies ready must not grow to the whole town's textures.</summary>
+    const long PrepReadyBytes = 16 << 20;
     /// <summary>The main thread time a covered frame gives the prep's body builds (at least one a frame).</summary>
     public const double PrepCoveredMs = 10.0;
 
     readonly Queue<ModelPrep> prepQueue = new();
     readonly Dictionary<int, ModelPrep> prepByRow = new();
-    /// <summary>The texture keys a taken prep staged in the builder (<see cref="ModelBuilder.Stage"/>), let go once the
+    /// <summary>The textures a taken prep staged in the builder (<see cref="ModelBuilder.Stage"/>), let go once the
     /// body that takes them is built.</summary>
-    readonly List<string> stagedKeys = new();
+    readonly List<RowTexture> stagedTextures = new();
     int prepLeft;
     /// <summary>The field left: a worker lets its decoded pixels go (read under <see cref="EngineCalls.Gate"/>).</summary>
     volatile bool prepDropped;
@@ -73,6 +99,12 @@ public sealed partial class NpcLayer
     /// <summary>Rows whose model a worker read, textures a worker decoded, bodies built under the loading screen, and
     /// rows a spawn took before their step (for logs and checks).</summary>
     public static int PrepReadOff, PrepDecodedOff, PrepBuilt, PrepTakenBySpawn;
+    /// <summary>Of <see cref="PrepTakenBySpawn"/>: rows no worker had begun when their npc came, so that the main thread
+    /// waited for all of their work.</summary>
+    public static int PrepBegunBySpawn;
+    /// <summary>Of <see cref="PrepDecodedOff"/>: pixels whose texture was loaded another way meanwhile (decoded twice), and
+    /// those no body took (the first among them).</summary>
+    public static int PrepDecodedTwice, PrepNotDrawn;
     /// <summary>Clips workers read for the prepped models, and those made under the loading screen.</summary>
     public static int PrepClipsRead, PrepClipsMade;
     /// <summary>The prep's main thread time under the loading screen and its longest step.</summary>
@@ -89,6 +121,11 @@ public sealed partial class NpcLayer
     public int ModelsReady
     {
         get { int n = 0; foreach (var q in prepQueue) if (!q.Taken && q.Stage == 3) n++; return n; }
+    }
+    /// <summary>The field's rows not taken yet whose workers have begun (for checks).</summary>
+    internal int ModelsBegun
+    {
+        get { int n = 0; foreach (var q in prepQueue) if (!q.Taken && q.Stage != 0) n++; return n; }
     }
     /// <summary>The built models' clips not made yet (a play makes one from its worker read).</summary>
     public int ClipsQueued => clipWarm.Count;
@@ -117,7 +154,7 @@ public sealed partial class NpcLayer
                 if (!p.Work.IsCompleted)
                 {
                     if (!wait) return false;
-                    try { p.Work.Wait(); } catch (AggregateException) { }
+                    WaitBeside(p, p.Work);
                 }
                 if (p.Work.IsFaulted) { p.Error ??= p.Work.Exception?.InnerException?.Message ?? "failed"; p.Stage = 3; }
                 p.Work = null;
@@ -131,18 +168,68 @@ public sealed partial class NpcLayer
                 case 1:
                     p.Stage = 2;
                     if (p.Textures == null) continue;
-                    var decode = new List<(string, string, string)>();
+                    var wanted = new List<RowTexture>();
+                    bool begin = false;
                     foreach (var t in p.Textures)
-                        if (!NifCache.HasTexture(packs, t.Key)) decode.Add(t);
-                    if (decode.Count == 0) continue;
-                    p.ToDecode = decode;
-                    p.Work = Task.Run(() => DecodeTextures(p));
+                    {
+                        if (NifCache.HasTexture(packs, t.Key)) continue;
+                        if (!rowTextures.TryGetValue(t.Key, out var shared)) rowTextures[t.Key] = shared = new RowTexture(t);
+                        shared.Wanted++;
+                        begin |= Volatile.Read(ref shared.Begun) == 0;
+                        wanted.Add(shared);
+                    }
+                    if (wanted.Count == 0) continue;
+                    p.Images = wanted;
+                    if (begin) p.Work = Task.Run(() => DecodeTextures(p, wanted));
                     break;
                 default:
+                    if (p.Images != null)
+                        foreach (var t in p.Images)   // another row's worker may still be at one
+                            if (!t.Done.Task.IsCompleted)
+                            {
+                                if (!wait) return false;
+                                WaitBeside(p, t.Done.Task);
+                            }
                     if (!Compiled(p, wait)) return false;
                     p.Stage = 3;
                     return true;
             }
+        }
+    }
+
+    readonly List<Task> running = new();
+
+    /// <summary>Waits for <paramref name="work"/>, which <paramref name="p"/> needs, with the listed rows' workers moving on meanwhile. A town's
+    /// npcs come in one frame, and between two of them no layer frame runs (<see cref="PrepFrame"/>): without this each row
+    /// would begin at its own npc, one after the other. In play a wait only waits, as the frame has nothing to spare.</summary>
+    void WaitBeside(ModelPrep p, Task work)
+    {
+        while (!work.IsCompleted)
+        {
+            running.Clear();
+            running.Add(work);
+            if (Covered()) MoveOn(p);
+            Task.WaitAny(running.ToArray());   // a failed stage is read from the task by Prepare
+        }
+        running.Clear();
+    }
+
+    /// <summary>The workers of the first <see cref="PrepAhead"/> rows not done move on (with <paramref name="taking"/>, which
+    /// a spawn takes, as one of them); no new row begins while <see cref="PrepReadyBytes"/> of pixels lie ready. A row that
+    /// waits only for its shaders or another row's worker has none of its own and takes no place.</summary>
+    void MoveOn(ModelPrep taking)
+    {
+        long ready = 0;
+        foreach (var t in rowTextures.Values)
+            if (t.Done.Task.IsCompleted && t.Img != null) ready += t.Bytes;
+        int ahead = 1;
+        foreach (var q in prepQueue)
+        {
+            if (ahead >= PrepAhead) break;
+            if (q == taking || q.Taken || q.Stage == 3) continue;
+            if (q.Stage == 0 && ready >= PrepReadyBytes) continue;
+            Prepare(q, false);
+            if (q.Work is { } work) { ahead++; running.Add(work); }
         }
     }
 
@@ -243,24 +330,27 @@ public sealed partial class NpcLayer
         return set;
     }
 
-    /// <summary>The worker's pixels (<see cref="ModelBuilder.DecodeOffThread"/>), let go when the field left or the prep was
-    /// dropped meanwhile.</summary>
-    void DecodeTextures(ModelPrep p)
+    /// <summary>The worker's pixels (<see cref="ModelBuilder.DecodeOffThread"/>) of the textures no other worker has begun, let go
+    /// when the field left or no row wants them any more. Each one begun ends as done, whatever comes of it: a row may wait for it.</summary>
+    void DecodeTextures(ModelPrep p, List<RowTexture> textures)
     {
-        var images = new List<(string, Image)>();
-        foreach (var (key, archive, entry) in p.ToDecode)
+        foreach (var t in textures)
         {
-            if (prepDropped || p.Dropped) break;
-            if (mb.DecodeOffThread(archive, entry, true) is { } img) images.Add((key, img));
-        }
-        lock (EngineCalls.Gate)
-        {
-            if (prepDropped || p.Dropped || EngineCalls.Closed)
+            if (p.Dropped) break;
+            if (Interlocked.Exchange(ref t.Begun, 1) != 0) continue;
+            try
             {
-                if (!EngineCalls.Closed) foreach (var (_, img) in images) img.Dispose();
-                return;
+                if (prepDropped || mb.DecodeOffThread(t.Archive, t.Entry, true) is not { } img) continue;
+                lock (EngineCalls.Gate)
+                {
+                    if (EngineCalls.Closed) continue;
+                    if (prepDropped || t.Dropped) { img.Dispose(); continue; }
+                    t.Bytes = img.GetDataSize();
+                    t.Img = img;
+                }
             }
-            p.Images = images;
+            catch (Exception ex) { p.Error ??= ex.Message; }
+            finally { t.Done.TrySetResult(); }
         }
     }
 
@@ -290,8 +380,20 @@ public sealed partial class NpcLayer
         models[p.Row.Id] = m;
         if (p.Images != null)
         {
-            foreach (var (key, img) in p.Images) { mb.Stage(key, img); stagedKeys.Add(key); }
-            PrepDecodedOff += p.Images.Count;
+            foreach (var t in p.Images)
+            {
+                t.Wanted--;
+                if (t.Img is not { } img) { Forget(t); continue; }   // another row's body has it, or its decode failed
+                if (!t.Counted)
+                {
+                    t.Counted = true;
+                    PrepDecodedOff++;
+                    if (NifCache.HasTexture(packs, t.Key)) PrepDecodedTwice++;
+                }
+                t.Img = null;
+                mb.Stage(t.Key, img);
+                stagedTextures.Add(t);
+            }
             p.Images = null;
         }
         if (m == null) return m;
@@ -333,6 +435,15 @@ public sealed partial class NpcLayer
                 foreach (var (_, text) in c.Keys) yield return text;
     }
 
+    /// <summary>The same keys with the name of the sequence each is on (for checks).</summary>
+    internal IEnumerable<(string Sequence, string Text)> ModelSequenceKeys(int npcId)
+    {
+        if (!models.TryGetValue(npcId, out var m) || m?.Clips == null) yield break;
+        foreach (var (id, c) in m.Clips)
+            if (c?.Keys != null && m.Kfm.ById(id) is { } seq)
+                foreach (var (_, text) in c.Keys) yield return (seq.Name, text);
+    }
+
     /// <summary>The effect files the prepped models' text keys listed (<see cref="ListKeyEffects"/>), for logs and checks.</summary>
     public static int KeyEffectFiles;
 
@@ -351,19 +462,41 @@ public sealed partial class NpcLayer
         PrepClipsMade++;
     }
 
-    static void DropImages(ModelPrep p)
+    /// <summary>The row takes no pixels: those no other row lists are let go.</summary>
+    void DropImages(ModelPrep p)
     {
         if (p.Images == null) return;
-        foreach (var (_, img) in p.Images) img.Dispose();
+        foreach (var t in p.Images) { t.Wanted--; Forget(t); }
         p.Images = null;
     }
 
-    /// <summary>Lets go of the pixels a taken prep staged that its build did not take (their texture was cached meanwhile).</summary>
+    /// <summary>A texture no row wants any more leaves the list with its pixels.</summary>
+    void Forget(RowTexture t)
+    {
+        if (t.Wanted > 0) return;
+        if (rowTextures.TryGetValue(t.Key, out var cur) && cur == t) rowTextures.Remove(t.Key);
+        lock (EngineCalls.Gate)
+        {
+            t.Dropped = true;
+            if (t.Img == null) return;
+            t.Img.Dispose();
+            t.Img = null;
+        }
+        PrepNotDrawn++;
+    }
+
+    /// <summary>After the body of a taken prep is built: pixels it did not take (not every texture a model names is drawn) go back
+    /// for the other rows that list them, or are let go.</summary>
     void ReleaseStaged()
     {
-        if (stagedKeys.Count == 0 || Making) return;
-        mb.DropStaged(stagedKeys);
-        stagedKeys.Clear();
+        if (stagedTextures.Count == 0 || Making) return;
+        foreach (var t in stagedTextures)
+        {
+            t.Img = mb.Unstage(t.Key);
+            if (t.Img == null || prepDropped) t.Wanted = 0;   // loaded: no row needs this any more
+            Forget(t);
+        }
+        stagedTextures.Clear();
     }
 
     /// <summary>At the start of the layer's frame: the workers of the first <see cref="PrepAhead"/> rows not done move on
@@ -413,12 +546,14 @@ public sealed partial class NpcLayer
         }
         PrepFrameMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         if (prepLeft == 0 && clipWarm.Count == 0)
-            GD.Print($"MS2Godot npc model prep: workers read {PrepReadOff} models with {PrepClipsRead} clips and decoded {PrepDecodedOff} textures; {PrepBuilt} bodies built and {PrepClipsMade} clips made under the loading screen in {PrepMs:0} ms (longest body {PrepMaxStepMs:0} ms, clip {PrepClipMaxMs:0.0} ms), {PrepTakenBySpawn} rows taken by a spawn first; their text keys listed {KeyEffectFiles} effect files");
+            GD.Print($"MS2Godot npc model prep: workers read {PrepReadOff} models with {PrepClipsRead} clips and decoded {PrepDecodedOff} textures ({PrepDecodedTwice} twice, {PrepNotDrawn} not drawn); {PrepBuilt} bodies built and {PrepClipsMade} clips made under the loading screen in {PrepMs:0} ms (longest body {PrepMaxStepMs:0} ms, clip {PrepClipMaxMs:0.0} ms), {PrepTakenBySpawn} rows taken by a spawn first ({PrepBegunBySpawn} of them not begun); their text keys listed {KeyEffectFiles} effect files");
     }
 
     /// <summary>Whether an npc arriving in play whose row has no model yet waits for its prep's workers (<see cref="ArrivalPrep"/>)
     /// instead of reading and decoding its model in the packet's frame; null or false: the body is built at once.</summary>
     public Func<bool> BodiesOnWorkers;
+    /// <summary>An npc that comes now is read beside the frames (<see cref="BodiesOnWorkers"/>, the field in sight).</summary>
+    bool InPlayOnWorkers => BodiesOnWorkers?.Invoke() == true && !Covered();
     /// <summary>Ours, not the client's (it uses 1, 2, 5 and 10): the npc is hidden while its body is pending, as by the
     /// client's reasons (root, name tag, simple shadow).</summary>
     public const int BodyLoadingHideReason = 30;
@@ -451,7 +586,7 @@ public sealed partial class NpcLayer
     /// done with the row's spawn effects built).</summary>
     ModelPrep ArrivalPrep(NpcRow row, string kfm, Vector3 at, bool others)
     {
-        if (BodiesOnWorkers?.Invoke() != true || Covered()) return null;
+        if (!InPlayOnWorkers) return null;
         if (!string.Equals(kfm, row.Kfm, StringComparison.OrdinalIgnoreCase)) return null;
         // the model here (or the prep done): the body builds in the add, unless the row's spawn effects still build; the body
         // waits for them, as a body whose prep runs does in ArrivedBodies (with the model here, a prep taken already)
@@ -702,7 +837,7 @@ public sealed partial class NpcLayer
         if (prepByRow.TryGetValue(p.Row.Id, out var cur2) && cur2 == p) prepByRow.Remove(p.Row.Id);
         p.Taken = true;                            // dequeued by PrepFrame as the queue's head
         prepLeft--;
-        lock (EngineCalls.Gate) p.Dropped = true;
+        p.Dropped = true;
         DropImages(p);
         ArrivalPrepsDropped++;
     }
@@ -717,6 +852,7 @@ public sealed partial class NpcLayer
         lock (EngineCalls.Gate) prepDropped = true;
         mb.DropPreloads();
         foreach (var p in prepQueue) DropImages(p);
+        rowTextures.Clear();
         prepQueue.Clear();
         prepByRow.Clear();
         clipWarm.Clear();

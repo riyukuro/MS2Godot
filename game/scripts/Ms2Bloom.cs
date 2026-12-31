@@ -112,7 +112,8 @@ public partial class Ms2Bloom : CompositorEffect
     public void Release() => RenderingServer.CallOnRenderThread(Callable.From(FreeRids));
 
     /// <summary>The Mobile renderer runs: its colour buffer is no storage image, so no compute pass can write the picture and
-    /// none is made. <see cref="GammaGuard"/> then converts through the camera's environment.</summary>
+    /// none is made. The effects are drawn instead (Ms2Bloom.Raster.cs), and <see cref="GammaGuard"/> converts through the
+    /// camera's environment.</summary>
     public static readonly bool NoPasses = RenderingServer.GetCurrentRenderingMethod() == "mobile";
 
     /// <summary>Set on the render thread: 0 until the passes are set up, 1 when they are, -1 when they could not be (GammaGuard then falls back).</summary>
@@ -227,7 +228,7 @@ void main() {
 			s += min(imageLoad(scene, min(q * 4 + ivec2(x, y), last)).rgb, vec3(1.0));
 	s /= 16.0;
 	vec3 b = max(s - pc.threshold, vec3(0.0));
-	// the glow target (GlowPass, full size): its red channel scales the scene colour. Read with Shader0LinearClampSampler at
+	// the glow target (GlowPass, full size; half the size on the Mobile renderer): its red channel scales the scene colour. Read with Shader0LinearClampSampler at
 	// the quarter texel's centre, so the middle 2x2 of each 4x4 block (HDRRenderStep_BrightPassFilter ps)
 	float g = texture(glow, (vec2(q) + 0.5) / vec2(imageSize(dst))).r;
 	imageStore(dst, q, vec4(min(b / (b + pc.offset) + g * s * pc.glow_scale, vec3(1.0)), 1.0));
@@ -463,11 +464,6 @@ void main() {
 
     void Init()
     {
-        if (NoPasses)
-        {
-            setup = -1;
-            return;
-        }
         rd = RenderingServer.GetRenderingDevice();
         if (rd == null)
         {
@@ -476,7 +472,7 @@ void main() {
             return;
         }
         var dof = DofDefines();
-        for (int m = 0; m < FirstStepMode; m++)
+        for (int m = 0; m < FirstStepMode && !NoPasses; m++)
             if (!Compile(m, dof))
             {
                 rd = null;
@@ -530,8 +526,9 @@ void main() {
     /// again. The task ends when the passes every effect makes at its start are done; the steps of a field follow. Main thread.</summary>
     internal static System.Threading.Tasks.Task ReadyAhead()
     {
-        if (NoPasses || RenderingServer.GetRenderingDevice() is not { } rd) return System.Threading.Tasks.Task.CompletedTask;
+        if (RenderingServer.GetRenderingDevice() is not { } rd) return System.Threading.Tasks.Task.CompletedTask;
         var own = Codes(RenderingServer.GetCurrentRenderingDriverName());      // a cache is one thread's
+        if (NoPasses) return System.Threading.Tasks.Task.Run(() => TranslateDraws(rd, own));
         var first = System.Threading.Tasks.Task.Run(() => MakeOnce(rd, own, System.Linq.Enumerable.Range(0, FirstStepMode)));
         first.ContinueWith(_ => MakeOnce(rd, own, System.Linq.Enumerable.SelectMany(FieldSteps, static s => StepModes[(int)s])), System.Threading.Tasks.TaskScheduler.Default);
         return first;
@@ -576,6 +573,11 @@ void main() {
     public void MakeSteps(bool display) => RenderingServer.CallOnRenderThread(Callable.From(() =>
     {
         if (rd == null || setup < 0) return;
+        if (NoPasses)
+        {
+            foreach (var draw in AllDraws) ShaderOf(draw);
+            return;
+        }
         if (display) { Has(Step.OutlineDisplay); if (!ConvertOnly) Has(Step.BloomDisplay); }
         if (!ConvertOnly) HasShimmer(false);
         if (Dof) HasDof(false);
@@ -641,7 +643,7 @@ void main() {
         Format = format,
         Width = (uint)size.X,
         Height = (uint)size.Y,
-        UsageBits = RenderingDevice.TextureUsageBits.SamplingBit | RenderingDevice.TextureUsageBits.StorageBit,
+        UsageBits = RenderingDevice.TextureUsageBits.SamplingBit | (NoPasses ? RenderingDevice.TextureUsageBits.ColorAttachmentBit : RenderingDevice.TextureUsageBits.StorageBit),
     }, new RDTextureView());
 
     void FreeTargets()
@@ -649,6 +651,7 @@ void main() {
         foreach (var t in new[] { bright, blurH, blurV })
             if (t.IsValid) rd.FreeRid(t);
         bright = blurH = blurV = default;
+        quarter = default;
     }
 
     /// <summary>The depth of field's targets (DepthOfFieldRenderStep m_b0 / m_b8 at quarter size, m_a0 / m_a8 full size).</summary>
@@ -693,6 +696,7 @@ void main() {
     {
         if (sceneCopy.IsValid) rd.FreeRid(sceneCopy);
         sceneCopy = default;
+        copySize = default;
     }
 
     /// <summary>The shimmer target when a shimmer mesh is drawn this frame, else an invalid id (and the copy goes once the pass
@@ -798,7 +802,7 @@ void main() {
         // grew by ~9 a frame until a GC): convert under `using`, the array keeps its own copy
         using var raw = new Godot.Collections.Array();
         Add(raw, key.A); Add(raw, key.B); Add(raw, key.C); Add(raw, key.D); Add(raw, key.E); Add(raw, key.F); Add(raw, key.G);
-        var set = UniformSetCacheRD.GetCache(shaders[key.Mode], 0, new Array<RDUniform>(raw));
+        var set = UniformSetCacheRD.GetCache(key.Mode >= DrawKey ? drawShaders[key.Mode - DrawKey] : shaders[key.Mode], 0, new Array<RDUniform>(raw));
         sets[key] = set;
         return set;
     }
@@ -867,6 +871,11 @@ void main() {
         var (bw, bh) = Ms2.Formats.Options.UiRaster.BlurWindow(window.X, window.Y, stretched.X, stretched.Y, ScreenMode.ContentRatio);
         window = new Vector2I(bw, bh);
         if (window.X < size.X || window.Y < size.Y) window = size;
+        if (NoPasses)
+        {
+            DrawPasses(buffers, renderData, size, window);
+            return;
+        }
         var mask = size.X > 0 && size.Y > 0 ? OutlineMask(size) : default;
         bool display = size.X > 0 && size.Y > 0 && DisplayColours(buffers.GetColorLayer(0, false));
         onDisplayColours = display;
@@ -903,7 +912,7 @@ void main() {
         {
             var color = buffers.GetColorLayer(view, false);
             var glowPass = Glow;   // read once: the main thread owns the field
-            var glowTex = glowPass != null && IsInstanceValid(glowPass) ? glowPass.Texture() : default;
+            var glowTex = glowPass != null && IsInstanceValid(glowPass) && glowPass.Drawn ? glowPass.Texture() : default;   // not drawn: nothing glows
             Run(On(display, 0), q, Vector2.Zero, Image(0, color), Image(1, bright), Sampled(2, glowTex.IsValid ? glowTex : black));
             Run(1, q, new Vector2(texel, 0), Sampled(0, bright, true), Image(1, blurH));
             Run(1, q, new Vector2(0, texel), Sampled(0, blurH, true), Image(1, blurV));
@@ -967,6 +976,7 @@ void main() {
             FreeOutlineTargets();
             FreeDofTargets();
             FreeShimmerTargets();
+            FreeDraws();
             for (int m = 0; m < Modes; m++)
                 if (shaders[m].IsValid) rd.FreeRid(shaders[m]);   // frees the pipeline too
             if (sampler.IsValid) rd.FreeRid(sampler);

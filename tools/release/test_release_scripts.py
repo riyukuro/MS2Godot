@@ -6,6 +6,7 @@ engine/android-sdk.sh and engine/fetch.sh (pinned downloads), tools/release/vers
 import base64
 import hashlib
 import io
+import json
 import os
 import re
 import shutil
@@ -13,6 +14,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import unittest
 import zipfile
 
@@ -59,8 +61,10 @@ class Case(unittest.TestCase):
                               env={"PATH": os.environ["PATH"], "HOME": self.tmp, "TMPDIR": self.tmp, **env})
 
     def git(self, *a, repo="repo"):
+        """Each commit is a minute after the one before it, as releases are."""
+        self.clock = getattr(self, "clock", int(time.time()) - 86400) + 60 * (a[0] == "commit")
         return subprocess.run(["git", "-C", self.path(repo), "-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false", *a],
-                              check=True, capture_output=True, text=True).stdout.strip()
+                              check=True, capture_output=True, text=True, env={**os.environ, "GIT_COMMITTER_DATE": f"{self.clock} +0000"}).stdout.strip()
 
 
 class AndroidToolsTest(Case):
@@ -636,7 +640,8 @@ class PublishTest(Case):
     GH = r"""#!/bin/bash
 case "$1 $2" in
   "release view") cat "$LISTS/$([[ " $* " = *" --json assets "* ]] && echo "assets-$3" || echo out)" 2> /dev/null ;;
-  "release list") [[ " $* " = *" --exclude-drafts "* ]] || cat "$LISTS/drafts" 2> /dev/null
+  "release list") [[ " $* " = *" select(.isDraft) "* ]] && { cat "$LISTS/drafts" 2> /dev/null; exit 0; }
+    [[ " $* " = *" --exclude-drafts "* ]] || cat "$LISTS/drafts" 2> /dev/null
     sed 's/^[^ ]*$/2026-01-01 &/' "$LISTS/$([ -e "$LISTS/calls" ] && echo after || echo all)" ;;
   "api repos/o/r/commits/"*) echo x >> "$LISTS/asked"
     if [ "$(wc -l < "$LISTS/asked")" -le "$(cat "$LISTS/offline" 2> /dev/null || echo 0)" ]; then echo "error connecting to api.github.com" >&2; exit 1; fi
@@ -717,6 +722,30 @@ esac
             write(self.path("repo/docs/whats-new.txt"), f"[2026-03-01]\n{bad}\nko: a\n")
             self.assertNotIn("whats-new", self.publish()[1])
 
+    def test_the_text_of_a_release_stays_small(self):
+        """The games from before the Update button read ten releases at once and find no update when that is more than 256 KB."""
+        first = self.sha
+        write(self.path("dist", self.name + "android-arm64.apk"), "apk")
+        write(self.path("repo/docs/whats-new.txt"), "[2026-03-01]\n" + "".join(f"en: {i} {'x' * 150}\nko: {i} {chr(92) + 'uc138'} {'y' * 150}\n" for i in range(60)))
+        self.version("0.827", "client")
+        self.git("add", "-A")
+        for i in range(120):
+            self.git("commit", "-q", "--allow-empty", "-m", f"{i} \"{'w' * 100}\"")
+        self.sha = self.git("rev-parse", "HEAD")
+        for a in ("linux-x86_64.tar.xz", "windows-x86_64.zip", "android-arm64.apk"):
+            write(self.path("dist", f"MS2Godot-{self.sha[:9]}-{a}"), a)
+        self.is_out(self.by_commit(first))
+        _, notes, _ = self.publish()
+        size = len(json.dumps(notes))
+        self.assertLess(size, 15000)
+        self.assertGreater(size, 14500)
+        self.assertLess(8 * (13500 + 15000) + 2 * 15200, 256 * 1024)
+        listed = re.findall(r'(?m)^- [0-9a-f]{7,} ([0-9]+) "w+"$', notes)
+        self.assertEqual([str(119 - i) for i in range(len(listed))], listed)     # the newest, each whole
+        self.assertIn("## Changes since 0.826 (120 commits)\n\n- ", notes)
+        self.assertIn(f"\n- ... and {120 - len(listed)} more: [full list](https://github.com/o/r/compare/{first}...{self.sha})\n\n<!-- whats-new\n", notes)
+        self.assertTrue(notes.endswith("\n-->\n"))
+
     def test_copy_scripts_that_do_not_pass_stop_no_release(self):
         write(self.path("dist", self.name + "android-arm64.apk"), "apk")
         write(self.path("repo/tools/android/copy-game-files.sh"), "curl -O https://example.org/x\n")
@@ -750,6 +779,14 @@ esac
         """client-* releases of these commits, the newest first."""
         write(self.path("all"), "".join(f"client-{c[:9]}\n" for c in commits))
         write(self.path("commits"), "".join(f"{c}\n" for c in commits))
+
+    def test_a_commit_with_an_earlier_time_publishes_nothing(self):
+        """Made on another clock: the games of the release that is out would never be offered it."""
+        first = self.sha
+        self.clock -= 3600
+        self.numbered("0.827", "client")
+        self.is_out(self.by_commit(first))
+        self.assertIn("make a new commit", self.publishes_nothing(1))
 
     def test_a_late_run_of_an_older_commit_publishes_nothing(self):
         """Its APK has a lower version code than the one that is out: Android refuses it."""
@@ -937,16 +974,44 @@ esac
         self.is_out(self.by_commit(bridge), self.by_commit(before))
         self.assertIn("gh release create version-0.829 ", self.publish()[0][0])
 
+    def test_a_lost_way_over_is_reported(self):
+        """Its tag was deleted, so GitHub made the release a draft. The new release goes out: it takes nothing from the games before the numbers."""
+        bridge = self.sha
+        self.numbered("0.829")
+        self.is_out(("version-0.827", "1" * 40))
+        write(self.path("commits"), "")
+
+        def run():
+            r = self.run_script(self.path("repo/tools/release/publish.sh"), self.path("dist"), PATH=self.path("bin") + ":" + os.environ["PATH"],
+                                LISTS=self.tmp, SHA=self.sha, GITHUB_REPOSITORY="o/r")
+            self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+            self.assertIn("gh release create version-0.829 ", read(self.path("calls")))
+            os.remove(self.path("calls"))
+            return r.stdout
+        write(self.path("tags"), "")
+        write(self.path("drafts"), "engine-4.8-stable-ms20\nversion-0.828\n")
+        self.assertNotIn("::error", run())
+        write(self.path("drafts"), f"client-{bridge[:9]}\n")
+        self.assertIn(f"::error title=Client::client-{bridge[:9]} is a draft now", run())
+        self.is_out(self.by_commit(bridge))
+        self.assertNotIn("::error", run())
+
     def test_a_repository_without_older_releases_starts_with_numbers(self):
         self.numbered("0.829")
         self.assertIn("gh release create version-0.829 ", self.publish()[0][0])
 
     def test_the_games_from_before_the_numbers_get_notes_they_can_read(self):
-        """They stop at a heading that is no date, and then show no Update button."""
+        """They stop at a heading that is no date, so the release has no notes for the banner then. It goes out all the same: a second
+        way over may be needed when the headings are numbers already."""
         notes = "[2026-03-01]\nen: a\nko: b\n[{}]\nen: a\nko: b\n[0.1]\nen: a\nko: b\n"
         for bad in ("0.827", "2026-02-01.1", "2026-02-01 2"):
             write(self.path("repo/docs/whats-new.txt"), notes.format(bad))
-            self.assertIn("read only dates", self.publishes_nothing(1))
+            r = self.run_script(self.path("repo/tools/release/publish.sh"), self.path("dist"), PATH=self.path("bin") + ":" + os.environ["PATH"],
+                                LISTS=self.tmp, SHA=self.sha, GITHUB_REPOSITORY="o/r")
+            self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+            self.assertIn("read only dates", r.stdout)
+            self.assertNotIn("whats-new", read(self.path("dist/notes.md")))
+            os.remove(self.path("calls"))
         write(self.path("repo/docs/whats-new.txt"), notes.format("2026-02-01.2"))
         self.assertIn("[2026-02-01.2]\n", self.publish()[1])
         os.remove(self.path("calls"))
@@ -1007,6 +1072,17 @@ esac
         write(self.path("dist", self.name + "android-arm64.apk"), "apk")
         calls, _, _ = self.publish()
         self.assertEqual([f"gh release delete client-{i}00000000 --repo o/r --cleanup-tag --yes" for i in (5, 6, 7)], calls[1:])
+
+
+class DocsTest(unittest.TestCase):
+    def test_the_sections_the_scripts_name_are_there(self):
+        page = read(REPO, "docs", "client-builds.md")
+        named = [(f, m) for f in sorted(os.listdir(HERE)) if f.endswith(".sh")
+                 for m in re.findall(r'docs/client-builds\.md[ ,(\\]+"([^"\\]+)', read(HERE, f))]
+        self.assertIn(("publish.sh", "When a step fails"), named)
+        self.assertIn(("sign-update.sh", "The signature"), named)
+        for f, section in named + [("the page itself", "The steps of a release")]:
+            self.assertRegex(page, rf"(?m)^##+ {re.escape(section)}$", f)
 
 
 if __name__ == "__main__":
