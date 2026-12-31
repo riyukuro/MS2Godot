@@ -83,6 +83,8 @@ public sealed partial class TableXml
         /// <summary>Where the row's text lies in the file (<see cref="Parts"/>).</summary>
         public int Start { get; private set; }
         public int Length { get; private set; }
+        /// <summary>The row's text, good as long as the row.</summary>
+        internal ReadOnlySpan<byte> Text => x.text.AsSpan(Start - moved, Length);
 
         /// <summary>
         /// The rows ended because the file is not plain here. What <see cref="Read(PackSet, string, string)"/> makes of it then counts for

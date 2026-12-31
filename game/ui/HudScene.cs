@@ -8382,7 +8382,7 @@ public partial class HudScene : Node, IUiStageHost
     bool perfShopOpensInventory;
 
     /// <summary>Opens (or closes) one of the MS2_PERF_OPEN windows.</summary>
-    void PerfToggle(string d, bool open)
+    internal void PerfToggle(string d, bool open)
     {
         switch (d)
         {

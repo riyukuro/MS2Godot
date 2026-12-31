@@ -36,6 +36,22 @@ public class BlockBytesTests
         Assert.Throws<ArgumentOutOfRangeException>(() => blocks.Read(-1, new byte[1]));
     }
 
+    /// <summary>Written part by part it is byte for byte what the whole gives, whatever the parts.</summary>
+    [Test]
+    public void TheWriterGivesTheBlocksOfTheWhole([Values(0, 1, 8191, 8192, 8193, 65_536, 100_000, 700_001)] int length)
+    {
+        var bytes = Sample(length);
+        var want = BlockBytes.Of(bytes, fast: true).Packed;
+        var r = new Random(length);
+        foreach (int most in new[] { 1 << 20, 20_000, 300 })
+        {
+            using var w = new BlockBytes.Writer();
+            for (int at = 0, n; at < length; at += n) w.Write(bytes.AsSpan(at, n = Math.Min(length - at, r.Next(most + 1))));
+            Assert.That(w.Length, Is.EqualTo(length));
+            Assert.That(w.ToBlocks().Packed.AsSpan().SequenceEqual(want), Is.True, $"parts of up to {most} bytes");
+        }
+    }
+
     [Test]
     public void ReadsOfManyThreadsAndTablesDoNotMix()
     {
