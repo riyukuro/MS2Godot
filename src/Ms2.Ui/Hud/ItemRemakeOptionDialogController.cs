@@ -282,7 +282,7 @@ public sealed class ItemRemakeOptionDialogController : UiController, IDragSlotOw
     void SetInputEnabled(bool enable)
     {
         locked = !enable;
-        if (Native != null) return;
+        if (Native != null) { Native.Wake(); return; }
         var root = Host?.Entity;
         if (root == null) return;
         Host.Set(root, "mouseChildren", enable);

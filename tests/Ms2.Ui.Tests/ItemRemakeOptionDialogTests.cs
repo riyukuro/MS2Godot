@@ -1139,6 +1139,52 @@ public partial class ItemRemakeOptionDialogTests
         Assert.That(r.ClosedCount, Is.EqualTo(1));
     }
 
+    /// <summary>While the server has not answered, nothing in the window lights up, explains itself or can be pressed, as in the
+    /// original; with the answer the part under the resting mouse does again.</summary>
+    [GameData]
+    [Test]
+    public void AWindowThatWaitsForTheAnswerTakesNoMouse([Values] bool native)
+    {
+        var r = new Rig(native: native);
+        r.AddGood(41); r.AddGood(42);
+        r.Open();
+        r.C.OnCallback("onSelectItem", new object[] { "41" });
+        r.Accept(41);
+        var p = r.Host.Player;
+        int tips = 0;
+        var ext = p.External;
+        p.External = (what, args) => { if (what == "Tooltip" && args[0] is "createTooltip") tips++; return ext(what, args); };
+        void Pass(int n = 90) { for (int i = 0; i < n; i++) { p.Tick(); r.N?.Advance(1 / 60.0); } }
+        (double X, double Y) At(int slot) { var (x, y) = RemakeWindow.SlotPlace(slot); return ((AsDisplayObject)r.Host.Entity).LocalToGlobal(x + 30, y + 30); }
+        bool Takes() { var (x, y) = At(0); return p.MouseTarget(x, y) != null; }
+        void To(int slot) { var (x, y) = At(slot); p.MouseMove(x, y); Pass(5); }
+        Pass();
+        To(0); To(1);
+        if (!native) Assert.That(Takes(), Is.True);
+        else Assert.That((tips, r.N.Window.Hover), Is.EqualTo((2, new RemakeHit(RemakePart.Item, 1))));
+
+        r.C.OnCallback("onClickRemake", new object[] { "41", -1.0 });
+        Assert.That(r.C.InputLocked, Is.True);
+        if (native) Assert.That(r.N.Running, Is.True, "the canvas has to run once");
+        Pass();
+        if (!native) Assert.That(Takes(), Is.False, "the movie takes no mouse");
+        if (native) Assert.That(r.N.Window.Hover, Is.EqualTo(RemakeHit.None), "it goes dark under the resting mouse");
+        int sent = r.Sent.Count;
+        To(0);
+        p.MouseButton(true); Pass(2);
+        if (native) Assert.That((r.N.Window.Hover, r.N.Window.Pressing), Is.EqualTo((RemakeHit.None, false)));
+        p.MouseButton(false); Pass(2);
+        Assert.That((tips, r.Sent.Count), Is.EqualTo((native ? 2 : 0, sent)));
+
+        r.Error(0, 1);
+        Assert.That(r.C.InputLocked, Is.False);
+        Pass();
+        if (native) Assert.That((r.N.Window.Hover, tips), Is.EqualTo((new RemakeHit(RemakePart.Item, 0), 3)), "no mouse move is needed");
+        To(1);
+        if (native) Assert.That(tips, Is.EqualTo(4));
+        else Assert.That(Takes(), Is.True, "and takes it again");
+    }
+
     /// <summary>With the button held the movie still explains every part the mouse comes to; only the pressed part loses its tooltip.</summary>
     [GameData]
     [Test]

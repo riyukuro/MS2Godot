@@ -230,13 +230,13 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         Function(e, "stopTweens", _ => StopMotion());
         Function(e, "stopOpenTweens", _ => { if (motion == Motion.Open) StopMotion(); });
         Built(e);
-        host.Cursor?.Watch(() => motion == Motion.Close ? CursorDelegate.Hand : CursorAt(At().X, At().Y), () => SlotAt(At().X, At().Y) is { } slot && ItemIn(slot) != 0);
+        host.Cursor?.Watch(() => motion == Motion.Close || Deaf ? CursorDelegate.Hand : CursorAt(At().X, At().Y), () => SlotAt(At().X, At().Y) is { } slot && ItemIn(slot) != 0);
 
         var stage = Player.Stage;
         Listen(stage, "mouseMove", Move);
         Listen(stage, "mouseDown", Down);
         Listen(stage, "mouseUp", Up);
-        Listen(stage, "mouseWheel", ev => { if (Over(ev)) { var (x, y) = At(); window.Wheel(x, y, Math.Sign(ev.delta)); } });
+        Listen(stage, "mouseWheel", ev => { if (!Deaf && Over(ev)) { var (x, y) = At(); window.Wheel(x, y, Math.Sign(ev.delta)); } });
         Listen(stage, "rightMouseDown", ev =>
         {
             if (DragBinding == null && Over(ev)) { dropSeen = false; var (x, y) = At(); window.RightDown(x, y); }
@@ -249,7 +249,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
             var (x, y) = Over(ev) ? At() : (-1, -1);
             window.RightUp(x, y);
         });
-        Listen(e, "rollOut", _ => { if (!window.Pressing && !padOn) window.MouseGone(); });
+        Listen(e, "rollOut", _ => { resting = false; if (!window.Pressing && !padOn) window.MouseGone(); });
         Listen(e, "rollOver", Move);   // a window over the resting mouse closed: no mouse move says so
         return e;
     }
@@ -314,14 +314,34 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
 
     void Move(AsMouseEvent ev)
     {
+        bool over = resting = Over(ev);
         if (padOn || DragBinding != null && !HoversInDrag) return;
-        bool over = Over(ev);
         if (!over && !window.Pressing) { window.MouseGone(); return; }
         // what is held follows the mouse everywhere; the other parts light up only where the mouse could press them
-        LightsUp(!over ? LitParts.None : window.Pressing && Player.ByFinger ? LitParts.Held : LitParts.All);
+        LightsUp(!over || Deaf ? LitParts.None : window.Pressing && Player.ByFinger ? LitParts.Held : LitParts.All);
         if (dropSeen) { dropSeen = false; window.MouseGone(); }   // what lies there now explains itself with the mouse's next move
         var (x, y) = At();
         window.MouseMove(x, y);
+    }
+
+    /// <summary>The window takes no mouse now, as one that waits for the server's answer: nothing in it lights up, explains itself or
+    /// can be pressed. It still covers what lies under it.</summary>
+    protected virtual bool Deaf => false;
+    bool deaf;       // as of the last frame
+    bool resting;    // the mouse is over the window
+
+    /// <summary>The window went deaf under the resting mouse, or hears it again: no mouse move says so.</summary>
+    void HearingChanged()
+    {
+        deaf = !deaf;
+        if (padOn) return;
+        if (deaf) { window.MouseGone(); LightsUp(LitParts.None); HideTooltip(); }
+        else if (resting && motion != Motion.Close && DragBinding == null)
+        {
+            LightsUp(LitParts.All);
+            var (x, y) = At();
+            window.MouseMove(x, y);
+        }
     }
 
     LitParts lights;
@@ -330,6 +350,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
     void Down(AsMouseEvent ev)
     {
         if (!Over(ev)) { window.PressedOutside(); return; }
+        if (Deaf) return;
         LightsUp(LitParts.All);
         dropSeen = false;   // the press is the part's: the mouse's next move does not take it back
         if (!window.KeepsTooltip) HideTooltip();
@@ -345,6 +366,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         if (DragBinding != null) { EndSlotDrag(); return; }
         var (x, y) = At();
         if (!Over(ev)) { LetGoBeside(x, y); return; }
+        if (Deaf) { LetGoBeside(x, y); return; }
         window.Lights = LitParts.All;   // nothing is held any more: a finger that moved on its button has pressed it all the same
         window.MouseUp(x, y, Player.ShiftKeyDown);
     }
@@ -502,7 +524,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
     void TakePlace() { if (motion != Motion.None && Entity.y != steppedY) restY = steppedY = Entity.y; }
 
     /// <summary>Time has to pass for the window: it moves, or something in it counts.</summary>
-    public bool Running => motion != Motion.None || window.Counting;
+    public bool Running => motion != Motion.None || window.Counting || Deaf != deaf;
     /// <summary>Time may stand still while the window is hidden.</summary>
     public bool Idles => motion == Motion.None && window.Idles;
 
@@ -619,6 +641,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
     public void Advance(double dt)
     {
         if (motion != Motion.None) Step(Math.Min(dt, LongestStep));
+        if (Deaf != deaf) HearingChanged();
         window.Advance(dt);
     }
 

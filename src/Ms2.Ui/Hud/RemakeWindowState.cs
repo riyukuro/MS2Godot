@@ -84,6 +84,7 @@ public abstract class RemakeWindowState : IRemakeWindow
     /// <summary>The set that is kept: 0 the one from before, 1 the new one.</summary>
     public int Selected { get; private set; }
 
+    public abstract void Wake();
     AsObject IRemakeWindow.Open(UiHost host) => Opening(host);
 
     // ---- what a layout does about a change

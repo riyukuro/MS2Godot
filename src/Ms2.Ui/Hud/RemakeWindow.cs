@@ -96,7 +96,7 @@ public sealed partial class RemakeWindow : RemakeWindowState, IDrawnWindow
     public bool Dirty => dirty != RemakeDirty.None;
     public RemakeDirty TakeDirty() { var was = dirty; dirty = RemakeDirty.None; return was; }
     public void MarkAll() => Mark(RemakeDirty.All);
-    public void Wake() => Changed?.Invoke();
+    public override void Wake() => Changed?.Invoke();
 
     // ---- the lists and the slots
 
