@@ -4199,6 +4199,9 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   <data name="$s_ms2godot_say_no_update_not_ours" xml:space="preserve">
     <value>No se pudo confirmar que la nueva versión sea nuestra. No se ha descargado nada.</value>
   </data>
+  <data name="$s_ms2godot_say_update_try_again" xml:space="preserve">
+    <value>Reintentar</value>
+  </data>
   <data name="$s_ms2godot_say_the_download_failed" xml:space="preserve">
     <value>La descarga ha fallado. Inténtalo de nuevo más tarde.</value>
   </data>

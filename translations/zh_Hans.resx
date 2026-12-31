@@ -4197,6 +4197,9 @@
   <data name="$s_ms2godot_say_no_update_not_ours" xml:space="preserve">
     <value>无法确认新版本由我们发布，未下载任何内容。</value>
   </data>
+  <data name="$s_ms2godot_say_update_try_again" xml:space="preserve">
+    <value>重试</value>
+  </data>
   <data name="$s_ms2godot_say_the_download_failed" xml:space="preserve">
     <value>下载失败，请稍后再试。</value>
   </data>

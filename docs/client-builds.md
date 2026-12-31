@@ -165,6 +165,8 @@ not in a release: CI (`tools/hooks/scan-assembly.py`) and `sign-update.sh` both 
 - No signed text: the banner says that there is a new version and has "Open release" only. That is so for each release until it is signed. A client
   that looked before that shows the button after its next look, a day later.
 - A signature that does not fit, or a damaged text: nothing is downloaded, the banner says so in one sentence, and the log has the reason.
+  It then has "Try again" and "Later" only: who changed the release may have changed its page and notes too. The same goes for an archive that is not
+  the signed one, and for a signed release that is not newer.
 
 To sign a release, on the PC that keeps the key, after the release is out:
 

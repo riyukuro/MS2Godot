@@ -179,7 +179,7 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
         told = GameUpdate.Phase;
         long mb = toldMb = GameUpdate.Done >> 20, all = GameUpdate.All >> 20;
         string problem = GameUpdate.Problem, problemWith = GameUpdate.ProblemWith;
-        bool waits = told == UpdatePhase.Ready || shown is { } n && GameUpdate.Waiting == n.Tag, can = shown is { Signed: true } s && GameUpdate.CanUpdate(s.Tag);
+        bool waits = told == UpdatePhase.Ready || shown is { } n && GameUpdate.Waiting == n.Tag, can = shown is { Signed: true } s && GameUpdate.CanUpdate(s.Tag), notOurs = GameUpdate.NotOurs;
 #if MS2_TESTHOOKS
         if (test != null)
         {
@@ -187,7 +187,7 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
                 98, 141, "This version did not start on this PC. Get it from the release page.");
             if (test == "file") (problem, problemWith) = ("Your {0} has the name of a file of the new version. Move it to another folder, then press Update again.", "data_MS2Godot_windows_x86_64/System.Linq.dll");
             if (test == "unsigned") problem = "The new version could not be confirmed as ours. Nothing was downloaded.";
-            (waits, can, wentBack) = (test == "ready", true, test == "back");
+            (waits, can, wentBack, notOurs) = (test == "ready", true, test == "back", test == "unsigned");
         }
 #endif
         bool busy = told is UpdatePhase.Loading or UpdatePhase.Unpacking;
@@ -197,13 +197,14 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
             : told == UpdatePhase.Failed ? OwnWords.Of(problem, problemWith)
             : wentBack ? OwnWords.Of("The new version did not start. This is still the one before.")
             : OwnWords.Of("Update available: {0}", shown?.Tag ?? "");
-        updateButton.Text = OwnWords.Of(waits ? "Restart now" : "Update");
+        updateButton.Text = OwnWords.Of(waits ? "Restart now" : notOurs ? "Try again" : "Update");
         newsButton.Text = OwnWords.Of("What's new");
         openButton.Text = OwnWords.Of("Open release");
         dismissButton.Text = OwnWords.Of(waits ? "At the next start" : busy ? "Cancel" : "Later");
         updateButton.Visible = waits || !busy && !wentBack && can;
-        newsButton.Visible = !busy && news.Count > 0;
-        openButton.Visible = !busy && !waits && shown != null;
+        // the notes come from the same page as the link
+        newsButton.Visible = !busy && !notOurs && news.Count > 0;
+        openButton.Visible = !busy && !waits && !notOurs && shown != null;
         SetProcess(told == GameUpdate.Phase && busy);       // only a download is looked at in every frame
         Fit();
         panel.Visible = true;

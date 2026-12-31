@@ -5646,6 +5646,10 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>The new version could not be confirmed as ours. Nothing was downloaded.</value>
     <comment>Notice: the file that says who made the new version (its signature) is missing something or wrong. "Ours" = made by the people who make this game client.</comment>
   </data>
+  <data name="$s_ms2godot_say_update_try_again" xml:space="preserve">
+    <value>Try again</value>
+    <comment>Button of the notice of a new version after a check of it failed: fetches it once more. In the place of "Update".</comment>
+  </data>
   <data name="$s_ms2godot_say_the_download_failed" xml:space="preserve">
     <value>The download failed. Try again later.</value>
     <comment>Notice: a new version could not be fetched.</comment>

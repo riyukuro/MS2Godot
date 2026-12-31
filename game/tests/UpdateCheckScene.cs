@@ -129,6 +129,12 @@ public partial class UpdateCheckDriver : Node
             Phone(banner, "launcher, " + state);
             var all = GetTree().Root.GetVisibleRect();
             foreach (var (box, _) in banner.Parts) if (!all.Encloses(box)) Fail($"{state}: {box} leaves {all}");
+            // what the page gave is not ours: no way to that page, and nothing it says
+            if (state == "unsigned")
+            {
+                string[] left = Array.ConvertAll<string, string>(["Try again", "Later"], OwnWords.Of);
+                if (!banner.ButtonTexts.AsSpan().SequenceEqual(left)) Fail($"{state}: buttons {string.Join(", ", banner.ButtonTexts)}, not {string.Join(", ", left)}");
+            }
             Shot($"c_update_{state}.png");
         }
         banner.ShowForTest(null);

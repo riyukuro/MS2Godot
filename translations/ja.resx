@@ -4198,6 +4198,9 @@
   <data name="$s_ms2godot_say_no_update_not_ours" xml:space="preserve">
     <value>新しいバージョンが正規のものか確認できませんでした。何もダウンロードしていません。</value>
   </data>
+  <data name="$s_ms2godot_say_update_try_again" xml:space="preserve">
+    <value>再試行</value>
+  </data>
   <data name="$s_ms2godot_say_the_download_failed" xml:space="preserve">
     <value>ダウンロードに失敗しました。あとでもう一度お試しください。</value>
   </data>

@@ -50,6 +50,8 @@ public static class GameUpdate
     public static string Problem { get; private set; }
     /// <summary>What stands for {0} in that text.</summary>
     public static string ProblemWith { get; private set; } = "";
+    /// <summary>What the release page gave is not what we signed: the page itself may be somebody else's work, so the player is not sent there.</summary>
+    public static bool NotOurs { get; private set; }
     static bool wentBack;
     /// <summary>Whether a new version did not run at the start before and is gone; said once.</summary>
     public static bool TakeWentBack() { bool b = wentBack; wentBack = false; return b; }
@@ -230,7 +232,7 @@ public static class GameUpdate
     public static void Get(string tag)
     {
         if (place == null || work is { IsCompleted: false } || Phase == UpdatePhase.Ready) return;
-        (Phase, Done, All, Problem, ProblemWith) = (UpdatePhase.Loading, 0, 0, null, "");
+        (Phase, Done, All, Problem, ProblemWith, NotOurs) = (UpdatePhase.Loading, 0, 0, null, "", false);
         string repository = UpdateCheckHost.ResolveRepository(), loopback = null;
         if (TestHooks.Env(Hook.UPDATE_FEED_URL) is { Length: > 0 } feed && Uri.TryCreate(feed, UriKind.Absolute, out var u) && u.IsLoopback) loopback = u.GetLeftPart(UriPartial.Authority);
         stop = new CancellationTokenSource();
@@ -266,20 +268,20 @@ public static class GameUpdate
         }
         catch (OperationCanceledException) { Phase = UpdatePhase.None; Drop(); }
         catch (UpdateRefusedException e) when (e.InTheWay is { } mine) { ProblemWith = mine; Fail("Your {0} has the name of a file of the new version. Move it to another folder, then press Update again.", e); }
-        catch (UpdateRefusedException e) { Fail("The version on the release page is not newer than this one.", e); }
+        catch (UpdateRefusedException e) { Fail("The version on the release page is not newer than this one.", e, true); }
         catch (NoRoomException) { Fail(Text(UpdateBar.NoRoom)); }
-        catch (UnsignedUpdateException e) { Fail("The new version could not be confirmed as ours. Nothing was downloaded.", e); }
+        catch (UnsignedUpdateException e) { Fail("The new version could not be confirmed as ours. Nothing was downloaded.", e, true); }
         catch (Exception e) when (e is HttpRequestException) { Fail("The download failed. Try again later.", e); }
-        catch (Exception e) when (e is InvalidDataException or FileNotFoundException) { Fail("The download is damaged and was deleted.", e); }
+        catch (Exception e) when (e is InvalidDataException or FileNotFoundException) { Fail("The download is damaged and was deleted.", e, true); }
         catch (Exception e) { Fail("The download failed. Try again later.", e); }      // whatever it is, the banner must not stay at "unpacking"
     }
 
     sealed class NoRoomException : Exception;
 
-    static void Fail(string problem, Exception e = null)
+    static void Fail(string problem, Exception e = null, bool notOurs = false)
     {
         if (e != null) EngineCalls.Warn($"update: {e.GetType().Name}: {e.Message}");
-        Problem = problem;
+        (Problem, NotOurs) = (problem, notOurs);
         Phase = UpdatePhase.Failed;
         Drop();
     }
