@@ -98,6 +98,7 @@ public sealed class RowChange
         var values = new Dictionary<string, byte[]>();
         foreach (var v in to.EnumerateObject())
         {
+            if (v.Name.Length == 0) throw new FormatException("an attribute has no name");
             XmlConvert.VerifyNCName(v.Name);
             if (v.Name == "xmlns") throw new FormatException("xmlns can not be changed");
             if (ServerPackRules.NamesAddress(v.Name)) throw new FormatException($"{v.Name} is for a web address, which a pack can not change");

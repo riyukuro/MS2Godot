@@ -116,10 +116,19 @@ public class ServerPackTests
         using var with = game.Open(folder.Rows(Name("table/a.xml", "1", "Hat")).Open());
         Assert.That((plain.PackId, plain.Plain == plain), Is.EqualTo(("", true)));
         byte[] buffer = new byte[4096];
-        long Cost(PackSet set, string entry) => Alloc.Least(() => { for (int i = 0; i < 50; i++) { set.Exists("Xml", entry); set.SizeOf("Xml", entry); } });
-        Assert.That(Cost(plain, "string/a.xml"), Is.Zero);
-        Assert.That(Cost(with, "string/a.xml"), Is.Zero, "a table the pack does not name");
-        plain.Read("Xml", "string/a.xml", ref buffer);
+        const string entry = "string/a.xml";
+        long Cost(Action<PackSet> read, PackSet set) => Alloc.Least(() => { for (int i = 0; i < 50; i++) read(set); });
+        Action<PackSet> asked = set => { set.Exists("Xml", entry); set.SizeOf("Xml", entry); };
+        Assert.That(Cost(asked, plain), Is.Zero);
+        Assert.That(Cost(asked, with), Is.Zero, "a table the pack does not name");
+        Assert.Multiple(() =>
+        {
+            Same("Read", set => set.Read("Xml", entry));
+            Same("Read into an array", set => set.Read("Xml", entry, ref buffer));
+            Same("ReadRented", set => { var b = set.ReadRented("Xml", entry, out _, out bool rented); if (rented) PackSet.Return(b); });
+            Same("OpenRead", set => { using var s = set.OpenRead("Xml", entry); while (s.Read(buffer) > 0) { } });
+        });
+        void Same(string what, Action<PackSet> read) => Assert.That(Cost(read, with), Is.EqualTo(Cost(read, plain)), what);
     }
 
     [Test]
