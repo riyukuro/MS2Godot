@@ -601,4 +601,7 @@ public static class Player3DOutput
 public readonly record struct StereoChannels(float Correlation, float LeftShare)
 {
     public static readonly StereoChannels Mono = new(float.NaN, 0.5f);
+    /// <summary>What a stereo sound that starts before its channels are measured has until then: the middle of the 3D events'
+    /// stereo sounds (BankSoundTests has how far the others are from it).</summary>
+    public static readonly StereoChannels Unmeasured = new(0.8f, 0.5f);
 }

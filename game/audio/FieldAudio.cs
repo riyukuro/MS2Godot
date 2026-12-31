@@ -2010,9 +2010,13 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
         }
     }
     /// <summary>The event voices' sounds by clip, fade-in and loop (a clip can be played by events with different fade-ins, and
-    /// by a looping event and a one-shot: <see cref="EventStream"/> bakes both), with a stereo clip's channel correlation
-    /// (<see cref="Player3DOutput.Correlation"/>, NaN for a mono one).</summary>
-    readonly Dictionary<(string, int, bool), (AudioStreamWav Wav, StereoChannels Stereo)> decoded = new();
+    /// by a looping event and a one-shot: the stream has both), played from their bank bytes where the engine can
+    /// (<see cref="BankStream"/>), else decoded. Null: a sound that cannot be read.</summary>
+    readonly Dictionary<(string, int, bool), EventWave> decoded = new();
+    /// <summary>The sound each 3D voice was last given (<see cref="SetAttenuation"/>).</summary>
+    readonly EventWave[] waves3d = new EventWave[EffectVoiceSlots.ClientChannels];
+    /// <summary>The engine plays bank bytes (<see cref="BankStream.Available"/>): the pool threads ask this, not the engine.</summary>
+    readonly bool bankStreams = BankStream.Available;
     /// <summary>Looping sounds stopped because <see cref="EffectVoiceSlots.MaxLooping"/> voices looped already.</summary>
     public int LoopsTaken;
     public int PositionalPlayed;
@@ -2420,8 +2424,9 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
             if (id != 0 && hitIdsQueued.Add(id)) Predecode(HitSoundTable.EventPath(id));
     }
 
-    /// <summary>The most PCM <see cref="Predecode"/> reads ahead for one field (by the bank sample's length, rate and
-    /// channels): a field's npcs name 100-200 sound waves, most of them short.</summary>
+    /// <summary>The most <see cref="Predecode"/> reads ahead for one field, in what is kept of a sound: its bank bytes where
+    /// the engine plays those, else its PCM (by the bank sample's length, rate and channels). A field's npcs name 100-200 sound
+    /// waves, most of them short.</summary>
     public const long PredecodeBudgetBytes = 48L << 20;
     /// <summary>The most clips <see cref="Predecode"/> reads ahead for one field.</summary>
     public const int PredecodeBudgetClips = 600;
@@ -2430,7 +2435,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     int predecodeRunning;
     /// <summary>Whether <see cref="Predecode"/> still has event lists to read or clips to hand to the main thread, for the checks.</summary>
     internal bool PredecodeBusy => !toPredecode.IsEmpty || System.Threading.Volatile.Read(ref predecodeRunning) != 0 || System.Threading.Volatile.Read(ref predecodePending) != 0;
-    /// <summary>The PCM of the clips read ahead for this field, for the checks.</summary>
+    /// <summary>The bytes kept of the clips read ahead for this field (<see cref="PredecodeBudgetBytes"/>), for the checks.</summary>
     internal long PredecodedBytes => System.Threading.Volatile.Read(ref predecodeBytes);
     /// <summary>The clips a play decoded on the main thread first (<see cref="PlayClipVoice"/>, the steps), which
     /// <see cref="PredecodeWork"/> no longer reads.</summary>
@@ -2454,7 +2459,8 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     /// Every clip the event <paramref name="path"/> can pick (<see cref="SoundLibrary.ResolveEventClips"/>), its bank payload
     /// read and decoded on a pool thread and its fade-in baked there, then its stream built on the main thread
     /// (<see cref="_Process"/>, <see cref="predecoded"/>) into <see cref="decoded"/>, where <see cref="PlayClipVoice"/> finds it: the same wave the
-    /// play would decode itself. A play that comes first decodes the clip itself, as before. The event is looked up (its
+    /// play would decode itself. Where the engine plays bank bytes (<see cref="BankStream"/>) nothing is decoded for that: the payload
+    /// is read ahead, and a stereo clip's channels measured. A play that comes first opens the clip itself. The event is looked up (its
     /// bank opened the first time) on the pool thread too; the main thread only queues the path.
     /// </summary>
     public void Predecode(string path)
@@ -2512,7 +2518,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
                 if (clip == null) continue;
                 var key = (clip.Name, clip.Event?.FadeIn ?? 0, clip.Loops);
                 if (WasPlayedFirst(key) || predecodeKeys.Contains(key)) continue;
-                long bytes = (long)(clip.Seconds * clip.Frequency * Math.Max(1, clip.Channels) * 2);
+                long bytes = bankStreams ? clip.PayloadBytes : (long)(clip.Seconds * clip.Frequency * Math.Max(1, clip.Channels) * 2);
                 if (predecodeKeys.Count >= PredecodeBudgetClips || predecodeBytes + bytes > PredecodeBudgetBytes) { SoundsOverBudget++; continue; }
                 predecodeKeys.Add(key);
                 predecodeBytes += bytes;
@@ -2527,24 +2533,45 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
     {
         if (WasPlayedFirst(key)) return;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        var pcm = SafeDecode.Decode(clip, out var failure);
+        string failure;
+        if (bankStreams)
+        {
+            var stream = SafeDecode.Try(clip, () => MpegStream.Open(clip.Mp3), out failure);
+            if (failure != null) EngineCalls.Warn(failure);
+            if (stream != null)
+            {
+                // measured here so that the play has it from its start; a clip without a curve does not use it
+                if (stream.Channels == 2 && clip.Rolloff != null) BankStream.Measure(clip, stream);
+                Predecoded(key, t0, () => OpenBank(clip, keep: true));
+                return;
+            }
+        }
+        var pcm = SafeDecode.Decode(clip, out failure);
         if (failure != null) EngineCalls.Warn(failure);
         if (pcm == null) return;
         var data = EventFadeIn.Bytes(pcm, clip.Event?.FadeIn ?? 0, clip.Loops, out int begin, out int end);
         var stereo = Player3DOutput.Channels(pcm);
         int rate = pcm.Rate, channels = pcm.Channels;
+        // the closure keeps the baked bytes only, not the decoded samples too
+        Predecoded(key, t0, () => EventWave.Of(EventStream(rate, channels, data, clip.Loops, begin, end), stereo));
+    }
+
+    /// <summary>A clip read ahead since <paramref name="t0"/>: <paramref name="make"/> builds its sound on the main thread, unless a
+    /// play came first. One it cannot build (null) is left to its first play.</summary>
+    void Predecoded((string, int, bool) key, long t0, Func<EventWave> make)
+    {
         double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         System.Threading.Interlocked.Increment(ref predecodePending);
-        // the closure keeps the baked bytes only, not the decoded samples too
         predecoded.Enqueue(() =>
         {
             int pending = System.Threading.Interlocked.Decrement(ref predecodePending);
             predecodePoolMs += ms;
             if (decoded.ContainsKey(key)) return;
-            decoded[key] = (EventStream(rate, channels, data, clip.Loops, begin, end), stereo);
+            if (make() is not { } wave) return;
+            decoded[key] = wave;
             SoundsPredecoded++;
             if (Ms2Godot.Net.LiveSession.LiveCheck && pending == 0)
-                GD.Print($"audio: predecoded {SoundsPredecoded} clips, {System.Threading.Volatile.Read(ref predecodeBytes) >> 10} KB of PCM, {predecodePoolMs:F0} ms on the pool, {SoundsOverBudget} over the budget, {EventsListed} events listed in {eventListMs:F0} ms on the pool, at {audioClock:F1} s");
+                GD.Print($"audio: predecoded {SoundsPredecoded} clips, {System.Threading.Volatile.Read(ref predecodeBytes) >> 10} KB of {(bankStreams ? "bank bytes" : "PCM")}, {predecodePoolMs:F0} ms on the pool, {SoundsOverBudget} over the budget, {EventsListed} events listed in {eventListMs:F0} ms on the pool, at {audioClock:F1} s");
         });
     }
 
@@ -2557,19 +2584,39 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
             if (clip != null) PredecodeOne(clip, (clip.Name, clip.Event?.FadeIn ?? 0, clip.Loops));
     }
 
-    /// <summary><paramref name="clip"/>'s decoded sound, with <paramref name="keep"/> kept for the clip's next play.</summary>
-    (AudioStreamWav Wav, StereoChannels Stereo) EventSound(SoundClip clip, bool keep)
+    /// <summary><paramref name="clip"/>'s sound, played from its bank bytes where the engine can, else decoded now; with
+    /// <paramref name="keep"/> kept for the clip's next play. Null when it cannot be read.</summary>
+    EventWave EventSound(SoundClip clip, bool keep)
     {
         var key = (clip.Name, clip.Event?.FadeIn ?? 0, clip.Loops);
         if (keep && decoded.TryGetValue(key, out var sound)) return sound;
-        var pcm = PlayDecodes.Decode(clip, keep ? "3d" : "3d once");
-        sound = pcm == null ? default : (EventStream(pcm, clip), Player3DOutput.Channels(pcm));   // a looping event loops until stopped
+        sound = bankStreams ? OpenBank(clip, keep) : null;
+        if (sound == null && PlayDecodes.Decode(clip, keep ? "3d" : "3d once") is { } pcm)
+            sound = EventWave.Of(EventStream(pcm, clip), Player3DOutput.Channels(pcm));   // a looping event loops until stopped
         if (keep) { decoded[key] = sound; AddPlayedFirst(key); }
         return sound;
     }
 
-    /// <summary><see cref="PlayEventVoice"/> of an event clip already resolved. With <paramref name="keep"/> the decoded wave is kept
-    /// for the next play of that clip; without it (a voice line) it is decoded for this play only. <paramref name="rate"/> is the
+    /// <summary><see cref="BankStream.Open"/> with the channels a stereo clip's 3D gain needs. A clip not read ahead starts at
+    /// once with <see cref="StereoChannels.Unmeasured"/>; a pool thread measures it, and every voice that has the sound then takes
+    /// its own (<see cref="_Process"/>). Null when the clip is to be decoded.</summary>
+    EventWave OpenBank(SoundClip clip, bool keep)
+    {
+        if (BankStream.Open(clip, keep) is not { } wave) return null;
+        if (float.IsNaN(wave.Stereo.Correlation) || clip.Rolloff == null) return wave;
+        if (BankStream.Measured(clip, out var known)) { wave.Stereo = known; return wave; }
+        OnPool(() => MpegStream.Open(clip.Mp3) is { } s ? new MeasuredChannels(BankStream.Measure(clip, s)) : null, (m, _) =>
+        {
+            wave.Stereo = m.Channels;
+            for (int i = 0; i < waves3d.Length; i++)
+                if (waves3d[i] == wave) gains3d.SetStereo(i, m.Channels.Correlation, m.Channels.LeftShare);
+        });
+        return wave;
+    }
+    sealed record MeasuredChannels(StereoChannels Channels);
+
+    /// <summary><see cref="PlayEventVoice"/> of an event clip already resolved. With <paramref name="keep"/> its sound is kept
+    /// for the next play of that clip; without it (a voice line) it is made for this play only. <paramref name="rate"/> is the
     /// event's pitch as a playback-rate factor (<see cref="PitchSoundTable.Factor"/>): the wave plays that much faster and so
     /// ends that much sooner. The clip's own rate, its definition's (<see cref="SoundClip.Rate"/>), comes on top.
     /// <paramref name="path"/> is the event's, for one that goes on starting sounds (<see cref="BeginRepeats"/>).</summary>
@@ -2578,13 +2625,11 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
         float own = rate;
         rate *= clip.Rate;
         bool repeats = clip.Repeats != null && path != null;
-        var sound = EventSound(clip, keep);
-        var wav = sound.Wav;
-        if (wav == null) return 0;
+        if (EventSound(clip, keep) is not { } sound) return 0;
         // the event's instance is taken as the effect is made, so it is held through the start delay too
         var ev = clip.Event;
         float audibility = Audibility(clip, clip.Volume * volume, position);
-        double length = (clip.Seconds > 0 ? clip.Seconds : wav.GetLength()) / rate;
+        double length = (clip.Seconds > 0 ? clip.Seconds : sound.Stream.GetLength()) / rate;
         if (ui == null) return 0;
         var pool = ui.EventLimits;
         double now = ui.AudioClock;
@@ -2624,13 +2669,13 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
             followOffset3d[slot] = position - follow.GlobalPosition;
             following3d++;
         }
-        v.Stream = wav;
+        v.Stream = sound.Stream;
         v.PitchScale = rate;   // a reused voice is set back to 1 by the next sound
         LastPitchScale = v.PitchScale;
         v.GlobalPosition = position;
         v.Bus = SoundBuses.Of(clip);
         if (Ms2Godot.Net.LiveSession.LiveCheck) LogGain("3d", clip, clip.Volume * volume, v.Bus);
-        SetAttenuation(v, slot, clip, clip.Volume * volume, position, sound.Stereo);
+        SetAttenuation(v, slot, clip, clip.Volume * volume, position, sound);
         if (Ms2Godot.Net.LiveSession.LiveCheck) LogRolloff(clip, clip.Volume * volume, position, v.VolumeDb);
         if (repeats) BeginRepeats(path, slot, ticket, clip, volume, own, delay, length);
         // the tree's timer outlives the field: a voice freed with it before the delay ends plays nothing

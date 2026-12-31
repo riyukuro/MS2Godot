@@ -78,12 +78,12 @@ public partial class FieldAudio
         double wait = r.Ends[r.Oldest] - loopClock;
         if (wait > 0) { After(r, wait); return; }
         After(r, NextTime(r));
-        if (library?.ResolveEvent(r.Path) is not { } clip || EventSound(clip, keep: true) is not { Wav: { } wav } sound) return;
+        if (library?.ResolveEvent(r.Path) is not { } clip || EventSound(clip, keep: true) is not { } sound) return;
         float rate = r.Rate * clip.Rate;
-        if (v.Stream != wav) v.Stream = wav;
+        if (v.Stream != sound.Stream) v.Stream = sound.Stream;
         v.PitchScale = rate;
-        SetAttenuation(v, slot, clip, clip.Volume * r.Volume, v.GlobalPosition, sound.Stereo);
-        Sounding(r, (clip.Seconds > 0 ? clip.Seconds : wav.GetLength()) / rate);
+        SetAttenuation(v, slot, clip, clip.Volume * r.Volume, v.GlobalPosition, sound);
+        Sounding(r, (clip.Seconds > 0 ? clip.Seconds : sound.Stream.GetLength()) / rate);
         RepeatsPlayed++;
         Start3d(v, slot, clip);
     }

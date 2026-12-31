@@ -32,6 +32,9 @@ public sealed class SoundClip
 
     readonly object payloadLock = new();
 
+    /// <summary>The size of <see cref="Mp3"/>, known without reading it.</summary>
+    public long PayloadBytes => mp3?.Length ?? payloadSample?.DataSize ?? 0;
+
     /// <summary>The clip's <see cref="Mp3"/> is <paramref name="s"/>'s payload in <paramref name="bank"/>, read when first asked for.</summary>
     internal void PayloadFrom(Fsb5 bank, FsbSample s) { mp3 = null; payloadBank = bank; payloadSample = s; BankFile = bank.FileName; }
     /// <summary>The file name of the bank the clip's payload is in (null for a clip made from its mp3 alone).</summary>
