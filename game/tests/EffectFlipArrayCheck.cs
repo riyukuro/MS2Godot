@@ -14,7 +14,7 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// A flipbook's next frame is a number to the material and no texture, and draws the same (res://tests/effect_flip_array.tscn;
 /// MS2_DATA, MS2_NIFXML). Every n-th effect file with a flipbook (MS2_FLIP_EVERY, default 4; 1: all) plays forty steps: no mesh in
-/// the standard technique whose frames have one size and format may be given another texture. On a renderer the first effects
+/// the standard technique whose frames have one size, format and kind of mip levels may be given another texture. On a renderer the first effects
 /// (MS2_FLIP_SHOTS, default 40) also play beside a copy that is given each frame's own texture, and the pictures are compared; the
 /// copy with a wrong frame must show a difference, or the comparison sees nothing. Before that: an array something draws stays
 /// in the cache past its lifetime and over field loads, and goes when nothing draws it; a base map set from outside shows until the
@@ -36,6 +36,9 @@ public partial class EffectFlipArrayCheck : Node3D
 
     readonly List<string> fails = new();
 
+    /// <summary>A builder that finds an effect's textures where the field's does; the model textures alone hold few of them.</summary>
+    static ModelBuilder Builder(NifSpec spec, PackSet packs) => new(spec, packs) { TextureArchives = [.. FieldBuilder.FieldTextureArchives] };
+
     static IEnumerable<object> Meshes(EffectInstance fx) => ((System.Collections.IEnumerable)meshes.GetValue(fx)).Cast<object>();
     static object[] FlipsOf(object ms) => (flips.GetValue(ms) as Array)?.Cast<object>().Where(f => f != null).ToArray() ?? [];
     static IEnumerable<ShaderMaterial> Mats(object ms) => new[] { mat, glow }.Select(f => f.GetValue(ms) as ShaderMaterial).Where(m => m != null);
@@ -52,7 +55,9 @@ public partial class EffectFlipArrayCheck : Node3D
         var em = (EffectMesh)def.GetValue(ms);
         if (layers?.GetValue(f) != null || em.Ho != null || em.Surface || em.Morph != null || em.Mesh.Shimmer || (bool)eachOwn.Invoke(null, [em])) return false;
         if (ownT.GetValue(f) is not Texture2D[] { Length: > 1 } t || Array.Exists(t, static x => x is not ImageTexture)) return false;
-        return Array.TrueForAll(t, x => x.GetSize() == t[0].GetSize() && ((ImageTexture)x).GetFormat() == ((ImageTexture)t[0]).GetFormat());
+        return Array.TrueForAll(t, x => x.GetSize() == t[0].GetSize() && ((ImageTexture)x).GetFormat() == ((ImageTexture)t[0]).GetFormat() && Mips(x) == Mips(t[0]));
+
+        static bool Mips(Texture2D x) { using var img = x.GetImage(); return img.HasMipmaps(); }
     }
 
     public override async void _Ready()
@@ -63,7 +68,7 @@ public partial class EffectFlipArrayCheck : Node3D
         {
             var packs = PackSet.Shared(Settings.DataDir);
             var spec = ModelBuilder.SharedSpec(Settings.NifXml);
-            var builder = new ModelBuilder(spec, packs);
+            var builder = Builder(spec, packs);
             int Env(string n, int d) => int.TryParse(System.Environment.GetEnvironmentVariable(n), out int e) ? e : d;
             int every = Env("MS2_FLIP_EVERY", 4), want = DisplayServer.GetName() == "headless" ? 0 : Env("MS2_FLIP_SHOTS", 40);
             var list = packs.List(Archive).Where(n => n.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).ToList();
@@ -75,9 +80,9 @@ public partial class EffectFlipArrayCheck : Node3D
                 catch (Exception) { continue; }
                 if (sc.Meshes.Find(static m => EffectInstance.FlipForm(m)) is not { } em) continue;
                 var sources = em.Flips.Find(f => EffectInstance.ArrayFlip(em, f)).Sources;
-                if (new ModelBuilder(spec, packs).EffectFlips(sources) == null) continue;
-                if (!stays) { stays = true; Stays(new ModelBuilder(spec, packs), sources); }
-                if (!once) { once = true; Once(packs, new ModelBuilder(spec, packs), sources); }
+                if (Builder(spec, packs).EffectFlips(sources) == null) continue;
+                if (!stays) { stays = true; Stays(Builder(spec, packs), sources); }
+                if (!once) { once = true; Once(packs, Builder(spec, packs), sources); }
                 if (outside != 3) outside |= Outside(sc, builder);
             }
             if (!stays || outside != 3 || !once) fails.Add($"no flipbook to look at: array kept {stays}, base map from outside {outside}, two at once {once}");
@@ -132,6 +137,7 @@ public partial class EffectFlipArrayCheck : Node3D
             }
             if (needless > 0) fails.Add($"{needless} textures set for flipbooks that fit an array");
             if (books < 20) fails.Add($"only {books} flipbooks have an array");
+            if (arrays.Count < 10) fails.Add($"only {arrays.Count} different arrays: the builder does not find the effects' textures");
             if (want > 0 && (blank * 2 > shots || told * 3 < shots)) fails.Add($"of {shots} effects compared {blank} show nothing and only {told} show a wrong frame");
         }
         catch (Exception e) { fails.Add(e.ToString()); }
