@@ -102,8 +102,8 @@ public sealed partial class EquipApplier
         internal int Gender, RideId;
         internal Ms2.Ui.Hud.PcItemUse.WornRule Rule;
         internal bool InBattle;
-        /// <summary>A change of a dressed body: its slots that change, and its held item (<see cref="PrepareChange"/>); null for a whole dress.</summary>
-        internal HashSet<EquipSlot> Only;
+        /// <summary>A change of a dressed body: the items the body shows, and its held item (<see cref="PrepareChange"/>); null for a whole dress.</summary>
+        internal Dictionary<EquipSlot, WornEquips.SlotKey> Was;
         internal EquipItem Held;
         internal (string Dir, string Nif, Movement.ActionAnims.Act[] Acts) Body;
         /// <summary>Other reads of its player's arrival, done when the prep is.</summary>
@@ -205,16 +205,43 @@ public sealed partial class EquipApplier
     {
         if (!looks.TryGetValue(visual, out var was)) return null;
         var worn = items as List<EquipItem> ?? items.ToList();   // perf-ok: once per change of a player's gear
-        var look = new BuiltLook { Gender = was.Gender, Rule = was.Rule };
-        HashSet<EquipSlot> only = null;
-        foreach (var (slot, key) in WornEquips.Shown(Drawn(WithHeld(look, worn, held), look)))
-            if (!was.Keys.TryGetValue(slot, out var k) || k.Id != key.Id) (only ??= new()).Add(slot);
-        if (only == null) return null;
-        only.UnionWith(VariantSlots);
-        var p = new GearPrep { Items = worn, Gender = was.Gender, Rule = was.Rule, InBattle = inBattle, Only = only, Held = held };
+        // what the change shows asks the tables for each item: one they do not have yet is read by the workers first (ListTables), and
+        // the slots are worked out after that (ListGear)
+        if (HasTables(worn, held, was.Rule))
+        {
+            var look = new BuiltLook { Gender = was.Gender, Rule = was.Rule };
+            if (NewSlots(was.Keys, Drawn(WithHeld(look, worn, held), look)) == null) return null;
+        }
+        var p = new GearPrep { Items = worn, Gender = was.Gender, Rule = was.Rule, InBattle = inBattle, Was = was.Keys, Held = held };
         Advance(p, false);
         return p;
     }
+
+    /// <summary>The slots of <paramref name="shown"/> whose item is not in <paramref name="was"/>, with the ones whose variant hangs on
+    /// them; null when there is none.</summary>
+    static HashSet<EquipSlot> NewSlots(Dictionary<EquipSlot, WornEquips.SlotKey> was, List<EquipItem> shown)
+    {
+        HashSet<EquipSlot> slots = null;
+        foreach (var (slot, key) in WornEquips.Shown(shown))
+            if (!was.TryGetValue(slot, out var k) || k.Id != key.Id) (slots ??= new()).Add(slot);
+        slots?.UnionWith(VariantSlots);
+        return slots;
+    }
+
+    /// <summary>Whether the tables have the rows of these items: a lookup of one reads no file.</summary>
+    bool HasTables(List<EquipItem> items, EquipItem held, Ms2.Ui.Hud.PcItemUse.WornRule rule)
+    {
+        var data = rule == null ? null : LiveSession.ItemTable();
+        foreach (var item in items)
+            if (item.Slot != EquipSlot.SK && !Has(item.Id) || item.Slot == EquipSlot.FA && !Look.FaceTexture.HasItemGroup(packs, item.Id)) return false;
+        return held == null || Has(held.Id);
+
+        bool Has(int id) => shared.RowsRead.Contains(id) && docs.ContainsKey(presets.TryGetValue(id, out int preset) ? preset : id)
+            && (data == null || data.HasLoaded(id) || shared.Reads.TryGetValue((TableKind.Data, DataFile(id)), out var t) && t.IsCompleted);   // read without a result: an id without data
+    }
+
+    /// <summary>The file of the item data table that has the item: its group's, or its own.</summary>
+    int DataFile(int id) => packs.Exists("Xml", $"itemdata/{id / 100000}.xml") ? id / 100000 : id;
 
     /// <summary>Starts the reads of the item table files <see cref="FindItem"/> of the prep's items would read (the items' rows
     /// and models; a row that names another item's model needs that one's file, found once the row is read). False when the
@@ -226,10 +253,29 @@ public sealed partial class EquipApplier
         // who wears nothing looks in none and waits for nothing
         if (p.Items.Exists(i => i.Slot != EquipSlot.SK))
             Done(TableKind.Archives, 0, () => packs.Exists(ItemArchive, "") | packs.Exists(Ui.EffectNif.EffectArchive, ""));
-        foreach (var item in p.Items)
+        foreach (var item in p.Items) if (item.Slot != EquipSlot.SK) Rows(item.Id);
+        if (p.Held != null) Rows(p.Held.Id);
+        if (p.RideId != 0) Done(TableKind.Ride, p.RideId, () => RideRow(p.RideId));
+        // a new face plays the emotions of its own group (PC::vfunc_69); an arrival reads it with its other reads
+        if (p.Was != null)
+            foreach (var item in p.Items)
+            {
+                if (item.Slot != EquipSlot.FA) continue;
+                int id = item.Id;
+                if (Look.FaceTexture.HasItemGroup(packs, id)) shared.Reads.Remove((TableKind.Face, id));
+                else Done(TableKind.Face, id, () => Look.FaceTexture.ItemGroup(packs, id));
+            }
+        // the item's own data, which the wear rule and the name tag's enchant symbol ask for
+        if (p.Rule != null && LiveSession.ItemTable() is { } data)
         {
-            if (item.Slot == EquipSlot.SK) continue;
-            int id = item.Id, model = id;
+            foreach (var item in p.Items) Data(data, item.Id);
+            if (p.Held != null) Data(data, p.Held.Id);
+        }
+        return p.Tables.Count > 0;
+
+        void Rows(int id)
+        {
+            int model = id;
             if (shared.RowsRead.Contains(id) || Done(TableKind.Item, id, () => ReadItem(packs, id)))
             {
                 OwnRow(id);
@@ -237,16 +283,13 @@ public sealed partial class EquipApplier
             }
             if (!docs.ContainsKey(model) && Done(TableKind.Model, model, () => ItemRowFiles.Model(model))) FindModel(model);
         }
-        if (p.RideId != 0) Done(TableKind.Ride, p.RideId, () => RideRow(p.RideId));
-        // the item's own data, which the wear rule and the name tag's enchant symbol ask for
-        if (p.Rule != null && LiveSession.ItemTable() is { } data)
-            foreach (var item in p.Items)
-            {
-                int id = item.Id, key = packs.Exists("Xml", $"itemdata/{id / 100000}.xml") ? id / 100000 : id;
-                if (data.HasLoaded(id)) shared.Reads.Remove((TableKind.Data, key));
-                else Done(TableKind.Data, key, () => data.Get(id));   // one that failed stays: the lookup says why
-            }
-        return p.Tables.Count > 0;
+
+        void Data(Ms2.Ui.Items.ItemDataTable data, int id)
+        {
+            int key = DataFile(id);
+            if (data.HasLoaded(id)) shared.Reads.Remove((TableKind.Data, key));
+            else Done(TableKind.Data, key, () => data.Get(id));   // one that failed stays: the lookup says why
+        }
 
         // whether the file's read ended; started, or waited for with the prep that started it
         bool Done<T>(TableKind kind, int id, Func<T> read)
@@ -285,6 +328,8 @@ public sealed partial class EquipApplier
         var look = new BuiltLook { Gender = gender, Rule = p.Rule };
         items = WithHeld(look, items, p.Held);
         look.Shown = Drawn(items, look);
+        HashSet<EquipSlot> only = null;
+        if (p.Was != null && (only = NewSlots(p.Was, look.Shown)) == null) return;   // nothing new comes: changed at once
         (look.FoldCap, look.HairCap) = FoldCapOf(items, null, look);
         look.Worn = items as List<EquipItem> ?? items.ToList();   // perf-ok: once per player who comes into view, only when it is no list yet
         if (p.Body.Dir != null) ListBody(p);
@@ -292,7 +337,7 @@ public sealed partial class EquipApplier
         bool glows = EnchantGlow && EnchantEffectShown();
         foreach (var item in look.Shown)
         {
-            if (item.Slot == EquipSlot.SK || p.Only?.Contains(item.Slot) == false) continue;
+            if (item.Slot == EquipSlot.SK || only?.Contains(item.Slot) == false) continue;
             if (item.Slot == EquipSlot.FD) { ListDecal(p, item); continue; }
             var im = FindItem(item.Id);
             if (im == null) continue;
@@ -510,7 +555,7 @@ public sealed partial class EquipApplier
                 case 1:
                     if (!Done(p.Models, wait, p)) return false;
                     if (ListEffectNifs(p)) { p.Stage = 0; continue; }
-                    if (!wait && p.Only == null && p.Items.Count > 0 && PixelsWaiting() is > 0 and var pixels && pixels >= PixelsMost) return false;   // a mount or a change waits for nobody
+                    if (!wait && p.Was == null && p.Items.Count > 0 && PixelsWaiting() is > 0 and var pixels && pixels >= PixelsMost) return false;   // a mount or a change waits for nobody
                     ListMorphs(p);
                     p.Stage = 2;
                     // the textures no cache holds and no worker decodes yet are this prep's batch; the others are waited for
