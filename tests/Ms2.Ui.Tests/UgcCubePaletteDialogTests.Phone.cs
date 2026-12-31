@@ -671,13 +671,14 @@ public partial class UgcCubePaletteDialogTests
 
     /// <summary>Where the list's button "use" was stand undo and redo a moment later: one more tap there is none of them.</summary>
     [Test, GameData]
-    public void OnAPhoneTheTapThatClosesTheListIsNoUndo([Values("undo", "redo")] string name, [Values(0.4, 0.75)] double after)
+    public void OnAPhoneTheTapThatClosesTheListIsNoUndo([Values("undo", "redo")] string name, [Values(0.4, 0.75)] double after, [Values] bool question)
     {
         var steps = new FakeSteps { Undo = true, Redo = true };
         var r = new PhoneRig(before: steps.Wire);
-        r.W.OpenList(true);
+        // or the tap that answers a question, for which the strip gives way
+        if (question) r.W.Away = true; else r.W.OpenList(true);
         r.Frame();
-        r.W.OpenList(false);
+        if (question) r.W.Away = false; else r.W.OpenList(false);
         r.Pass(after);
         r.Tap(r.W.Strip, name);
         Assert.That(steps.Presses, Is.Empty);

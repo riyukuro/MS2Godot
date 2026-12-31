@@ -100,7 +100,7 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
 
     bool away;
     /// <summary>The strip gives way to something else that is open.</summary>
-    public bool Away { get => away; set { if (away == value) return; away = value; Reveal(); Mark(Strip); if (!Open) TouchedChanged?.Invoke(); } }
+    public bool Away { get => away; set { if (away == value) return; away = value; if (!value) backAt = Clock(); Reveal(); Mark(Strip); if (!Open) TouchedChanged?.Invoke(); } }
 
     void Reveal()
     {
@@ -109,12 +109,12 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
         Categories.Hidden = !Open || controller.SubCategories.Count == 0;
     }
 
-    /// <summary>So long after the list has closed undo and redo take no tap: they then stand where its button "use" was, and a finger that
-    /// taps that once more means the piece.</summary>
+    /// <summary>So long after the strip has come back undo and redo take no tap: they then stand where the list's button "use" was, or beside a
+    /// question's "yes", and a finger that taps once more means that.</summary>
     const double StepsRest = 0.8;
-    double closedAt = double.NegativeInfinity;
+    double backAt = double.NegativeInfinity;
 
-    void OwnTap(Action step) { if (Clock() - closedAt >= StepsRest) step(); }
+    void OwnTap(Action step) { if (Clock() - backAt >= StepsRest) step(); }
 
     public void OpenList(bool open)
     {
@@ -125,7 +125,7 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
         Open = open;
         Reveal();
         if (open) { Edges(); toChosen = true; moneyWait = 0; }
-        else closedAt = Clock();
+        else backAt = Clock();
         MarkAll();
         TouchedChanged?.Invoke();
         OpenChanged();
