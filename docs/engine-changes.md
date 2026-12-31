@@ -158,3 +158,5 @@ Godot's own later work keep their authors and are marked so.
 | | [67c380339c](https://github.com/riyukuro/godot-ms2/commit/67c380339c) | Android, .NET: a game can ask how many starts failed before this one |
 | | [2998af0762](https://github.com/riyukuro/godot-ms2/commit/2998af0762) | Android, .NET: a start that comes back from the background can still count as up |
 | | [e56291f36a](https://github.com/riyukuro/godot-ms2/commit/e56291f36a) | Render data: the compiler checks the initial values, not a unit case |
+| | [50ba866dbe](https://github.com/riyukuro/godot-ms2/commit/50ba866dbe) | RenderingDevice: a texture waits for every transfer worker its layers went to |
+| | [71223ff13e](https://github.com/riyukuro/godot-ms2/commit/71223ff13e) | RenderingDevice: a transfer worker hands its layout barriers over before its operations count as done |

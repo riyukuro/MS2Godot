@@ -161,6 +161,26 @@ public partial class LongVoiceCheck : Node3D
                 notes.Add($"{shared.Clip.Name}, played by {shared.Flat} first, has the channels {has} in {shared.Placed}");
                 Expect(has == own, $"{shared.Placed} plays {shared.Clip.Name} with the channels {has}, not its own {own}");
                 audio.StopEffectSound(voice, false);
+                voice = audio.PlayEventVoice(loop.Path, Vector3.Zero, 0, 1, owner);
+                Expect(audio.VoicePlaying(voice) && audio.Following3d == 1, $"{loop.Path} does not play ({audio.Following3d} following)");
+                next = clock + 0.1;
+                break;
+            case 7:
+                // the perf gate's 3D voices: the engine plays none, a loop goes on and a one-shot ends after its length
+                audio.GateHold3d();
+                Expect(!audio.VoicePlaying(voice), "the engine plays the loop in a gate session");
+                next = clock + 0.3;
+                break;
+            case 8:
+                Expect(audio.Following3d == 1, "a loop that played when the gate session began was taken for one played out");
+                audio.StopEffectSound(voice, false);
+                voice = audio.PlayEventVoice(once.Path, Vector3.Zero, 0, 1, owner);
+                Expect(!audio.VoicePlaying(voice) && audio.Following3d == 1, $"{once.Path} in a gate session: {audio.Following3d} following");
+                began = clock;
+                break;
+            case 9:
+                if (audio.Following3d == 1) { step--; break; }
+                Expect(Math.Abs(clock - began - once.Clip.Seconds) < 0.3, $"{once.Path} of {once.Clip.Seconds:F2} s ended after {clock - began:F2} s in a gate session");
                 Done();
                 break;
         }

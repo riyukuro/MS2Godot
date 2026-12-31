@@ -170,11 +170,147 @@ public class PackReadTests
         Assert.Throws<InvalidDataException>(() => ReadAll(text.Length - 1), "more bytes than the size");
     }
 
-    /// <summary>The platform-AES route (and <see cref="PackSet.OpenRead"/>'s streamed inflate) against the package reader over
-    /// 4000+ entries of every archive under the data folder.</summary>
+    /// <summary>Every table file read in parts (more packed bytes than one part) gives the bytes <see cref="PackSet.Read"/> gives.</summary>
     [Test]
     [GameData]
-    public void PlatformAesMatchesThePackageReaderOverEveryArchive()
+    public void TheTableFilesReadInPartsAreTheWholeReads()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var large = packs.List("Xml").Where(n => packs.EntryOf("Xml", n) is { } e && e.EncodedFileSize > PackSet.PackedPart && ((uint)e.BufferFlag & 0xff000009) == 0xee000009).ToArray();
+        Assert.That(large, Is.Not.Empty);
+        var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.ForEach(large, new ParallelOptions { MaxDegreeOfParallelism = 4 }, name =>
+        {
+            var whole = packs.Read("Xml", name);
+            using var s = packs.OpenRead("Xml", name);
+            var piece = new byte[32 << 10];
+            int at = 0;
+            for (int n; (n = s.Read(piece, 0, piece.Length)) > 0; at += n)
+                if (at + n > whole.Length || !piece.AsSpan(0, n).SequenceEqual(whole.AsSpan(at, n))) { failures.Add($"{name} at {at}"); return; }
+            if (at != whole.Length) failures.Add($"{name}: {at} of {whole.Length}");
+        });
+        Assert.That(failures, Is.Empty);
+        TestContext.Out.WriteLine($"{large.Length} entries");
+    }
+
+    /// <summary>What lies behind the point a reader stops at is not read; a reader that comes to a damaged part gets the data error the
+    /// tables take for a file that does not read.</summary>
+    [Test]
+    public void AStreamReadInPartsStopsWithItsReader()
+    {
+        var random = new Random(3);
+        var noise = new byte[300_000];
+        random.NextBytes(noise);
+        string text = Convert.ToHexString(noise);
+        using var small = new SmallPack(("a.xml", text));
+        small.Damage("a.xml", b => b.Span[^1000..].Fill((byte)'*'));       // no base64
+        using var packs = small.Open();
+        Assert.That(packs.EntryOf("Xml", "a.xml").EncodedFileSize, Is.GreaterThan(3 * PackSet.PackedPart));
+        var first = new byte[50_000];
+        using (var s = packs.OpenRead("Xml", "a.xml"))
+        {
+            s.ReadExactly(first);
+            Assert.That(System.Text.Encoding.ASCII.GetString(first), Is.EqualTo(text[..first.Length]));
+            Assert.Throws<InvalidDataException>(() => s.CopyTo(Stream.Null));
+        }
+    }
+
+    /// <summary>Entries whose packed bytes end around the end of a part and around a cipher block after it, read in pieces of several
+    /// sizes: the last part may be a single group of base64, or end inside a block.</summary>
+    [TestCase(1)]
+    [TestCase(2)]
+    public void AnEntryThatEndsAtTheEdgeOfAPartReadsWhole(int parts)
+    {
+        const int part = PackSet.PackedPart / 4 * 3;
+        foreach (int over in new[] { -16, -1, 0, 1, 2, 3, 15, 16, 17 })
+        {
+            string text = SmallPack.TextOfPacked(parts * part + over);
+            using var small = new SmallPack(("a.xml", text));
+            using var packs = small.Open();
+            var want = System.Text.Encoding.ASCII.GetBytes(text);
+            Assert.That(packs.EntryOf("Xml", "a.xml").CompressedFileSize, Is.EqualTo(parts * part + over));
+            Assert.That(packs.Read("Xml", "a.xml"), Is.EqualTo(want), $"{over}");
+            foreach (int piece in new[] { 1, 4099, want.Length + 1 })
+            {
+                using var s = packs.OpenRead("Xml", "a.xml");
+                var got = new byte[want.Length + 1];
+                int at = 0;
+                for (int n; (n = s.Read(got, at, Math.Min(piece, got.Length - at))) > 0;) at += n;
+                Assert.That(at, Is.EqualTo(want.Length), $"{over}, pieces of {piece}");
+                Assert.That(got.AsSpan(0, at).SequenceEqual(want), $"{over}, pieces of {piece}");
+                Assert.That(s.Read(got, 0, 1), Is.Zero, "read again at the end");
+            }
+        }
+    }
+
+    /// <summary>A streamed entry with a wrong byte anywhere, or whose archive ends inside it, gives an error the tables take for a file
+    /// that does not read, never the end of a shorter file; and however a reader ends, its buffer goes back to the pool.</summary>
+    [Test]
+    public void ADamagedEntryReadInPartsIsAnErrorAndGivesItsBufferBack()
+    {
+        string text = SmallPack.TextOfPacked(PackSet.PackedPart / 4 * 3 * 3 + 5);
+        void Damaged(string what, Action<SmallPack> damage)
+        {
+            var pool = (Ms2.Formats.Cache.SparePool<byte>)PackSet.Buffers;
+            int held = -1;
+            for (int time = 0; time < 6; time++)                  // more readers than the pool holds buffers of a size
+            {
+                using var small = new SmallPack(("a.xml", text));
+                using var packs = small.Open();
+                var s = packs.OpenRead("Xml", "a.xml");           // before the damage: an archive too short for the entry gives no stream
+                damage(small);
+                var error = Assert.Catch(() => s.CopyTo(Stream.Null), what);
+                Assert.That(Ms2.Formats.Text.TableXml.Unreadable(error), $"{what}: {error}");
+                s.Dispose();
+                s.Dispose();
+                if (held < 0) held = pool.Held(PackSet.PackedPart);
+                Assert.That(pool.Held(PackSet.PackedPart), Is.EqualTo(held).And.Positive, what);
+            }
+        }
+        foreach (int at in new[] { 0, 1000, PackSet.PackedPart - 1, PackSet.PackedPart, 2 * PackSet.PackedPart + 7 })
+        {
+            Damaged($"another letter at {at}", p => p.Damage("a.xml", b => b.Span[at] = b.Span[at] == (byte)'A' ? (byte)'B' : (byte)'A'));
+            Damaged($"no letter at {at}", p => p.Damage("a.xml", b => b.Span[at] = (byte)'*'));
+            Damaged($"an end of the text at {at / 4 * 4}", p => p.Damage("a.xml", b => "AA=="u8.CopyTo(b.Span[(at / 4 * 4)..])));
+        }
+        foreach (int left in new[] { 0, 5000, PackSet.PackedPart, 2 * PackSet.PackedPart + 1 })
+            Damaged($"the archive ends after {left}", p => p.Cut(left));
+    }
+
+    /// <summary>Readers of one entry side by side, each at its own pace, and one that is closed in the middle: every one gets the entry.</summary>
+    [Test]
+    public void ReadersOfOneEntryDoNotDisturbEachOther()
+    {
+        string text = SmallPack.TextOfPacked(PackSet.PackedPart / 4 * 3 * 4 + 11);
+        using var small = new SmallPack(("a.xml", text));
+        using var packs = small.Open();
+        var want = System.Text.Encoding.ASCII.GetBytes(text);
+        var wrong = new System.Collections.Concurrent.ConcurrentBag<int>();
+        Parallel.For(0, 64, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
+        {
+            using var s = packs.OpenRead("Xml", "a.xml");
+            var got = new byte[want.Length];
+            int at = 0, end = i % 3 == 0 ? want.Length / 3 : want.Length;
+            for (int n; at < end && (n = s.Read(got, at, Math.Min(500 + i * 777, end - at))) > 0;) at += n;
+            if (at != end || !got.AsSpan(0, at).SequenceEqual(want.AsSpan(0, end))) wrong.Add(i);
+        });
+        Assert.That(wrong, Is.Empty);
+    }
+
+    /// <summary>The platform-AES route (and <see cref="PackSet.OpenRead"/>'s streamed inflate) against the package reader over
+    /// 4000+ entries of every archive under the data folder.</summary>
+    [TestCase(4096)]
+    [TestCase(256 << 10)]   // Android's
+    [GameData]
+    public void PlatformAesMatchesThePackageReaderOverEveryArchive(int piece)
+    {
+        int was = PackSet.KeystreamPiece;
+        PackSet.KeystreamPiece = piece;
+        try { MatchesThePackageReader(); }
+        finally { PackSet.KeystreamPiece = was; }
+    }
+
+    static void MatchesThePackageReader()
     {
         var data = DataSets.Dir();
         var packs = new PackSet(data);
@@ -229,6 +365,39 @@ public class PackReadTests
         // every route off the fast path is counted (a null from the AES route for any reason, any read that ends in GetBytes)
         Assert.That(misses, Is.EqualTo(0));
         Assert.That(fallbacks, Is.EqualTo(0));
+    }
+
+    /// <summary>What an entry's stamp rests on (<see cref="PackSet.StampOf"/>): the picture entries are deflated, and the last four
+    /// bytes a deflated entry stores, decoded, are the Adler-32 of its own bytes. A sample of every archive's textures.</summary>
+    [Test]
+    [GameData]
+    public void AStoredTextureEndsInItsOwnChecksum()
+    {
+        var root = DataSets.Dir();
+        using var packs = new PackSet(root);
+        var sample = new List<(string Archive, string Name)>();
+        int all = 0, none = 0;
+        foreach (var archive in PackIndex.Archives(Path.GetFullPath(root)))
+        {
+            var dds = packs.List(archive).Where(n => n.EndsWith(".dds", StringComparison.OrdinalIgnoreCase)).ToList();
+            all += dds.Count;
+            for (int i = 0; i < dds.Count; i += Math.Max(1, dds.Count / 60)) sample.Add((archive, dds[i]));
+        }
+        Assert.That(sample, Has.Count.GreaterThan(200));
+        var bad = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.ForEach(sample, at =>
+        {
+            if (packs.StampOf(at.Archive, at.Name) is not { } stamp) { Interlocked.Increment(ref none); return; }
+            var plain = packs.Read(at.Archive, at.Name);
+            var stored = packs.PackedEnd(at.Archive, at.Name);
+            uint a = 1, b = 0;
+            foreach (byte x in plain) { a = (a + x) % 65521; b = (b + a) % 65521; }
+            if (stored != (b << 16 | a)) bad.Add($"{at.Archive}/{at.Name}: {stored:x8}, its bytes {b << 16 | a:x8}");
+            if (stamp.Size != plain.Length) bad.Add($"{at.Archive}/{at.Name}: size {stamp.Size} of {plain.Length}");
+        });
+        TestContext.Out.WriteLine($"{all} textures, {sample.Count} read, {none} without a stamp");
+        Assert.That(bad, Is.Empty);
+        Assert.That(none, Is.LessThan(sample.Count / 20));
     }
 
     /// <summary>An entry the platform-AES route turns down before its in-place decode (not an AES flag, no key) still holds

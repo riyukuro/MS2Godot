@@ -102,7 +102,7 @@ public sealed partial class AnimBake
         {
             if (JointEntries(i) is not { } map || Data.Meshes[i].Geometry == null) continue;
             if (!EngineCalls.Enter()) return;
-            try { Meshes[i] = NativeMeshes.Make(Data.Meshes[i], map, ModelBuilder.DetailOnUv2(Data.Meshes[i]), shared: true); }
+            try { Meshes[i] = ModelBuilder.InTurn((Mesh: Data.Meshes[i], Map: map), static of => NativeMeshes.Make(of.Mesh, of.Map, ModelBuilder.DetailOnUv2(of.Mesh), shared: true)); }
             finally { EngineCalls.Leave(); }
         }
     }

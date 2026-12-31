@@ -22,6 +22,7 @@ public partial class TextClip : Control
 
     public TextClip()
     {
+        ScriptKeep.Hold(this);
         Name = "TextClip";
         MouseFilter = MouseFilterEnum.Ignore;
         AddChild(Inner);

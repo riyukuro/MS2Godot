@@ -18,6 +18,8 @@ public partial class HudScene
         public bool Broken, PhoneBroken;
         /// <summary>The window whose pictures this one draws with, null for its own: they are made and kept once.</summary>
         public DrawnLook PicturesOf;
+        /// <summary>A window of ours that borrows the movie only for its pictures: there is no original one to show instead.</summary>
+        public bool NoMovie;
     }
     sealed class BoardLook(BoardKind kind) : DrawnLook(Native.BoardCanvas.MovieOf(kind),
         kind == BoardKind.LimitBreak ? Native.BoardCanvas.AskLimitBreak : Native.BoardCanvas.AskTransfer)
@@ -29,7 +31,13 @@ public partial class HudScene
     /// <summary>The pictures are flattened on a worker, so the first open only draws.</summary>
     void PrepareBoardArts()
     {
-        if (Settings.OriginalInventory || assets == null) return;
+        if (assets == null) return;
+        if (Settings.OriginalInventory)
+        {
+            // a window of ours is drawn all the same: there is no original one
+            foreach (var look in ProgressLooks) if (look.NoMovie && !PagesFor(look)) Prepare(look);
+            return;
+        }
         Prepare(limitBreakLook);
         Prepare(transferLook);
         Prepare(socketLook);
@@ -52,12 +60,22 @@ public partial class HudScene
     Native.NativeWindowArt BoardArt(DrawnLook look)
     {
         look = look.PicturesOf ?? look;
-        if (Settings.OriginalInventory || look.Broken) return null;
+        if ((Settings.OriginalInventory && !look.NoMovie) || look.Broken) return null;
         try { look.Art ??= Native.NativeWindowArt.Finish(look.Started, assets, look.Movie, look.Ask); }
         catch (Exception e) { RefuseBoardArt(look, e.Message); }
         look.Started = null;
         if (look.Art?.Pictures.Broken is { } what) RefuseBoardArt(look, what);
         return look.Art;
+    }
+
+    /// <summary>For what comes up by itself, in the middle of play: its pictures are made and read by workers from the first ask on; whether
+    /// <see cref="BoardArt"/> would wait for none now.</summary>
+    bool BoardArtRead(DrawnLook look)
+    {
+        if (look.Broken) return true;
+        if (look.Art != null) return look.Art.PagesRead();
+        look.Started ??= Native.NativeWindowArt.Start(assets, look.Movie, look.Ask);
+        return Native.NativeWindowArt.AtlasesRead(look.Started, assets);
     }
 
     static void RefuseBoardArt(DrawnLook look, string what)

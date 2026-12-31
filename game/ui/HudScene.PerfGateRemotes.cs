@@ -72,6 +72,7 @@ public partial class HudScene
         var jobs = GateRemoteJobs ? Ms2.Ui.Skills.JobTable.Load(field.Packs) : null;
         gateRemoteAt = new System.Numerics.Vector3[GateRemoteCount];
         GateCollect();
+        GateDumpOpen();
         gateSpawn = GateMark.Now();
         for (int i = 0; i < GateRemoteCount; i++)
         {
@@ -117,12 +118,15 @@ public partial class HudScene
     void GateRemotesSpawnEnd(int t)
     {
         gateSpawnDone = true;
-        var o = GateDelta(gateSpawn, GateMark.Now());
+        var end = GateMark.Now();
+        var o = GateDelta(gateSpawn, end);
         o["remotes"] = GateRemoteCount;
         o["shown"] = gateRemotes?.UserCount ?? 0;
         o["frames"] = t - GateRemotesAt;
         if ((gateRemotes?.UserCount ?? 0) < GateRemoteCount)
             GD.PushWarning($"perf gate: {gateRemotes?.UserCount ?? 0} of {GateRemoteCount} other players shown in {GateRemoteSpawnCap} frames");
+        GateDumpOpened(o, "remotes_spawn");
+        GateMainReads("remotes_spawn", gateSpawn, end);
         gateOut["remotes_spawn"] = o;
     }
 

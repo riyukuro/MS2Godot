@@ -9,6 +9,7 @@ namespace Ms2.Audio.Tests;
 /// the voice bank's tag by the player's gender and job group, never to the key itself.
 /// </summary>
 [DataFixture]
+[NonParallelizable]          // one measures what the process holds
 public class TriggerVoiceTableTests
 {
     const string Xml = """
@@ -72,6 +73,24 @@ public class TriggerVoiceTableTests
         Assert.That(lengths, Is.EqualTo(tags), "every tag the banks have has a length");
         Assert.That(asKey, Is.LessThan(tags), "the key itself is not the tag");
         Assert.That(lib.VoiceTagLength("no such tag"), Is.EqualTo(-1));
+    }
+
+    /// <summary>The voices lie as texts, a row is taken apart when asked for; lists and a job table per row took 2.8 MB.</summary>
+    [Test, GameData]
+    public void TheVoicesAreSmall()
+    {
+        using var packs = new Ms2.Formats.Pack.PackSet(DataSets.Dir());
+        string xml = System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/triggervoice.xml"));
+        Read(xml);
+        long before = Live();
+        var t = Read(xml);
+        long held = Live() - before;
+        TestContext.Out.WriteLine($"{t.Count} voices, {held / 1048576.0:f2} MB held");
+        Assert.That((double)held / t.Count, Is.LessThan(500), "bytes a voice");
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static TriggerVoiceTable Read(string xml) => TriggerVoiceTable.Parse(xml);
+        static long Live() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return GC.GetTotalMemory(true); }
     }
 }
 

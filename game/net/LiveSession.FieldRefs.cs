@@ -62,6 +62,14 @@ public partial class LiveSession
         }
     }
 
+    /// <summary>The own player's emotions are read on a worker before the first of them (<see cref="RemoteLayer.PrefetchOwnEmotions"/>): asked
+    /// for when the field's layer is made and when the own player is bound, whichever comes later has both.</summary>
+    void PrefetchOwnEmotions()
+    {
+        if (remote != null && IsInstanceValid(remote) && player != null && IsInstanceValid(player) && Me.User is { } me)
+            remote.PrefetchOwnEmotions((byte)player.Gender, me.JobCode, Look.PlayerLook.FaceItemOn(player.Visual), player.Anims);
+    }
+
     static readonly Movement.ActionAnims.Act[] ArmedActs =
         [Movement.ActionAnims.Act.BattleIdle, Movement.ActionAnims.Act.JumpUp, Movement.ActionAnims.Act.JumpDown, Movement.ActionAnims.Act.JumpFall, Movement.ActionAnims.Act.JumpLand];
 

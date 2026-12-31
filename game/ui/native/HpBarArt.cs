@@ -26,7 +26,7 @@ public sealed class HpBarArt : HeadSignArt
     NativePicture friendly, hostile;
     NineCtx grid;
 
-    HpBarArt(UiAssets assets) : base(assets, Movie, "health bars", Ask, NativeWindowArt.StartPart(assets, Movie, HpBarArt.Ask)) { }
+    HpBarArt(UiAssets assets) : base(assets, Movie, "health bars", Ask, NativeWindowArt.StartPart(assets, Movie, HpBarArt.Ask)) { LayOutAhead(); }
 
     /// <summary>The art of these UI packs, begun on a worker with the first call.</summary>
     public static HpBarArt Of(UiAssets assets) => all.GetValue(assets, static a => new HpBarArt(a));
@@ -59,9 +59,10 @@ public sealed class HpBarArt : HeadSignArt
         return Plain(friendly) && Plain(hostile) && bounds.HasArea() ? null : "the gauge";
     }
 
+    // laid out on the worker, which takes no texture: a picture whose page is missing breaks the art when the pages are taken
     static bool Plain(NativePicture p)
     {
-        foreach (var q in p.Quads) if (q.Turned || q.Outline != null || q.Tex == null || q.Add) return false;
+        foreach (var q in p.Quads) if (q.Turned || q.Outline != null || q.Add) return false;
         return p.Quads.Count > 0 && p.Texts.Count == 0;
     }
 

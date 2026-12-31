@@ -644,8 +644,8 @@
   <data name="$s_ms2godot_setup_done" xml:space="preserve">
     <value>完了</value>
   </data>
-  <data name="$s_ms2godot_setup_graphics" xml:space="preserve">
-    <value>この端末用にグラフィックを準備中（初回のみ）...</value>
+  <data name="$s_ms2godot_setup_prepare" xml:space="preserve">
+    <value>グラフィックを準備中（初回起動時と一部のアップデート後）...</value>
   </data>
   <data name="$s_ms2godot_setup_opening" xml:space="preserve">
     <value>ゲームのウィンドウを開いています</value>
@@ -2675,7 +2675,7 @@
     <value>描画方式</value>
   </data>
   <data name="$s_ms2godot_opt_how_the_phones_graphics_chip_draws" xml:space="preserve">
-    <value>スマホのグラフィックチップでの描き方です。MobileはForward+で表示がおかしくなる、またはゲームが落ちるスマホ用です。グローなどの画面効果はありません。</value>
+    <value>スマホのグラフィックチップでの描き方です。MobileはForward+で表示がおかしくなる、またはゲームが落ちるスマホ用です。</value>
   </data>
   <data name="$s_ms2godot_opt_default_auto_forward_wherever_it_works" xml:space="preserve">
     <value>初期値：自動（使えるスマホではForward+）。再起動後に有効になります。</value>
@@ -3126,6 +3126,42 @@
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_originals_straight" xml:space="preserve">
     <value>初期値：オフ。オフにすると原作の直線的な音量です。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_again_gone" xml:space="preserve">
+    <value>スキップ：その家具はもう家具倉庫にありません。元に戻す・やり直しで購入することはありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_again_paid" xml:space="preserve">
+    <value>スキップ：やり直すと家の予算から支払われます。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_bought" xml:space="preserve">
+    <value>購入した家具は家具倉庫に入りました。代金は戻りません。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_final" xml:space="preserve">
+    <value>この変更は元に戻せません：家具の中身や設定が失われるためです。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_no_answer" xml:space="preserve">
+    <value>サーバーから応答がありません。建築手順の一覧は最初からになります。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_other_now" xml:space="preserve">
+    <value>スキップ：この場所はすでに変わっています。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_key" xml:space="preserve">
+    <value>やり直し（建築）</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_none" xml:space="preserve">
+    <value>やり直せる建築手順はありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_tip" xml:space="preserve">
+    <value>建築手順をやり直す</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_key" xml:space="preserve">
+    <value>元に戻す（建築）</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_none" xml:space="preserve">
+    <value>元に戻せる建築手順はありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_tip" xml:space="preserve">
+    <value>最後の建築手順を元に戻す</value>
   </data>
   <data name="$s_ms2godot_say_check_the_trade_before_you_confirm" xml:space="preserve">
     <value>確定する前に取引の内容を確認してください。</value>
@@ -4479,5 +4515,33 @@
   </data>
   <data name="$s_ms2godot_meter_empty" xml:space="preserve">
     <value>まだ記録がありません。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_from" xml:space="preserve">
+    <value>サーバーからの表示</value>
+  </data>
+  <data name="$s_ms2godot_server_window_password" xml:space="preserve">
+    <value>ここにパスワードやPINを入力しないでください。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_part" xml:space="preserve">
+    <value>この部分を表示するには新しいクライアントが必要です。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_newer" xml:space="preserve">
+    <value>サーバーから、新しいクライアントが必要なウィンドウが届きました。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_refused" xml:space="preserve">
+    <value>サーバーに受け付けられませんでした。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_cost" xml:space="preserve">
+    <value>価格：{0}</value>
+  </data>
+  <data name="$s_ms2godot_server_window_cost_times" xml:space="preserve">
+    <value>数量：{0}（1個 {1}）
+合計：{2}</value>
+  </data>
+  <data name="$s_ms2godot_server_window_merets" xml:space="preserve">
+    <value>{0}メロット</value>
+  </data>
+  <data name="$s_ms2godot_server_window_items" xml:space="preserve">
+    <value>{0} x {1}</value>
   </data>
 </root>

@@ -78,11 +78,12 @@ public sealed class NativeWindowArt
     /// <summary>What each finished art took on its worker.</summary>
     public static (string Movie, int Pictures, long Bytes, double Ms)[] Work => work.ToArray();
 
-    /// <summary>The art for the window that opens now: the worker's (waited for, or made here when none has begun it). What kept
+    /// <summary>The art for the window that opens now: the worker's (waited for, or made here when none has begun it or nobody asked for it before). What kept
     /// it from being made is thrown; what it lacks is <see cref="NativePictures.Broken"/>.</summary>
     public static NativeWindowArt Finish(Task<NativeWindowArt> started, UiAssets assets, string movie, Action<NativePictures> ask)
     {
-        var art = AheadTask.Take(started ?? Start(assets, movie, ask));
+        if (started == null) CountWindow();
+        var art = started != null ? AheadTask.Take(started) : new NativeWindowArt(assets, movie, ask);
         foreach (var f in art.files)
             if (assets.Packs.FindByFileName("Resource/Gfx", f) == null) art.Pictures.Fail("no atlas " + f);
         art.reads ??= assets.ReadAtlases(art.files, movie);

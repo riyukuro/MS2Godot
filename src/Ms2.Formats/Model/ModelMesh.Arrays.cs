@@ -64,6 +64,35 @@ public sealed partial class ModelMesh
         return Interlocked.CompareExchange(ref field, a, null) ?? a;
     }
 
+    /// <summary>The values of an array for one read, with no copy kept; empty when the mesh has none.</summary>
+    public ArrayRead<float> ReadFloats(MeshArray part)
+    {
+        if (Geometry is { } g)
+        {
+            var r = new ArrayRead<float>(g.Count(part), out var to);
+            if (to.Length > 0) g.Copy(part, to);
+            return r;
+        }
+        return new(part switch
+        {
+            MeshArray.Position => positions, MeshArray.Normal => normals, MeshArray.Tangent => tangents, MeshArray.Binormal => binormals,
+            MeshArray.Uv0 => uvs, MeshArray.Uv1 => uvs1, MeshArray.Uv2 => uvs2, MeshArray.Uv3 => uvs3, MeshArray.Color => colors,
+            MeshArray.Weights => weights, _ => throw new ArgumentOutOfRangeException(nameof(part)),
+        });
+    }
+
+    /// <summary>As <see cref="ReadFloats"/>, for <see cref="Joints"/> and <see cref="Indices"/>.</summary>
+    public ArrayRead<int> ReadInts(MeshArray part)
+    {
+        if (Geometry is { } g)
+        {
+            var r = new ArrayRead<int>(g.Count(part), out var to);
+            if (to.Length > 0) g.Copy(part, to);
+            return r;
+        }
+        return new(part switch { MeshArray.Joints => joints, MeshArray.Index => indices, _ => throw new ArgumentOutOfRangeException(nameof(part)) });
+    }
+
     /// <summary>Lets go of the arrays copied out of <see cref="Geometry"/>, once a reader is done with them: the next one copies its own.
     /// A mesh without it keeps its arrays.</summary>
     public void DropCopies()

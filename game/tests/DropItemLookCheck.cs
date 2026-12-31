@@ -12,7 +12,7 @@ namespace Ms2Godot.Tests;
 /// Scene check (res://tests/drop_item_look.tscn, needs a renderer) that a dropped item in one draw (DropItemDraw) looks as its model's
 /// own meshes do: two layers take the same drops, a pile and a row of every grade, and run the same time; at several times of the bob
 /// and the turn, seen from several sides, and while half of them fade, the picture with the one is held against the picture with
-/// the other. Prints the draw calls of both. "--shots folder" keeps the pictures. Quits with 0 when all hold, else 1.
+/// the other. Prints the draw calls of both; on Forward+ the one draw must take less than a tenth. "--shots folder" keeps the pictures. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class DropItemLookCheck : Node3D
 {
@@ -153,7 +153,8 @@ public partial class DropItemLookCheck : Node3D
         // that stand in each other is by single panels, and here by an item's sides
         if (apart) Want(over <= 300 && off <= 1500, $"{off} pixels differ, {over} of them much, at {time:0.00} s");
         else Want(sum / (a.Length / 3.0) < 1.5, $"the pile differs by {sum / (a.Length / 3.0):0.00} at {time:0.00} s");
-        Want(draws[0] > draws[1] * 10, $"{draws[1]} draws in one against {draws[0]} at {time:0.00} s");
+        // the other renderers draw equal meshes one by one, so there the number says nothing
+        if (RenderingServer.GetCurrentRenderingMethod() == "forward_plus") Want(draws[0] > draws[1] * 10, $"{draws[1]} draws in one against {draws[0]} at {time:0.00} s");
         if (Arg("--shots") is { } dir) for (int l = 0; l < 2; l++) shots[l].SavePng($"{dir}/look-{shot}-{l}.png");
     }
 

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Xml;
 using Ms2.Formats.Model;
@@ -78,16 +79,15 @@ public sealed class FlatModel
 public sealed class FlatLibrary
 {
     readonly PackSet packs;
-    readonly Dictionary<string, string> entryByName = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<string, FlatModel> cache = new(StringComparer.OrdinalIgnoreCase);
+    // a field's library is asked by its load, by the frame and by a map being built on a worker
+    readonly ConcurrentDictionary<string, FlatModel> cache = new(StringComparer.OrdinalIgnoreCase);
 
-    public FlatLibrary(PackSet packs)
-    {
-        this.packs = packs;
-        foreach (var e in packs.List(XBlock.Archive))
-            if (e.StartsWith("flat/", StringComparison.OrdinalIgnoreCase) && e.EndsWith(".flat", StringComparison.OrdinalIgnoreCase))
-                entryByName.TryAdd(Path.GetFileNameWithoutExtension(e), e);
-    }
+    public FlatLibrary(PackSet packs) => this.packs = packs;
+
+    // the archive's first file of the name, ignoring case, where it lies in flat/; all of the 13,000 flats do
+    string Entry(string modelName) =>
+        modelName.AsSpan().IndexOfAny('/', '\\') < 0 && packs.FindByFileName(XBlock.Archive, modelName + ".flat") is { } e
+        && e.StartsWith("flat/", StringComparison.OrdinalIgnoreCase) ? e : null;
 
     /// <summary>The flat model, or null when the data has none of that name.</summary>
     public FlatModel Get(string modelName)
@@ -95,7 +95,7 @@ public sealed class FlatLibrary
         if (modelName == null) return null;
         if (cache.TryGetValue(modelName, out var f)) return f;
         f = null;
-        if (entryByName.TryGetValue(modelName, out var entry))
+        if (Entry(modelName) is { } entry)
         {
             f = new FlatModel { Name = modelName };
             using var ms = new MemoryStream(packs.Read(XBlock.Archive, entry));
@@ -109,8 +109,7 @@ public sealed class FlatLibrary
                 else if (r.Name == "set" && prop != null) f.Props.TryAdd(prop, RecentStrings.Of(r.GetAttribute("value") ?? ""));
             }
         }
-        cache[modelName] = f;
-        return f;
+        return cache.GetOrAdd(modelName, f);      // two who read it at once get the same one
     }
 }
 

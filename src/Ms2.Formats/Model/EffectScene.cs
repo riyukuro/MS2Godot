@@ -1723,7 +1723,7 @@ public sealed class EffectScene
                 if (meshOf.TryGetValue((int)target, out var mm) && mm.Morph == null && mm.Mesh.AnyMorph is { } ma && ctl.Active)
                 {
                     var ips = c.Ints("Interpolators");
-                    var w = new Func<double, double>[ma.Deltas.Length];
+                    var w = new Func<double, double>[ma.Count];
                     for (int t = 0; t < w.Length; t++)
                         if (ma.Weights[t] != null && t + 1 < ips.Length) w[t] = Curve(n, ips[t + 1]);
                     mm.Morph = new EffectMorph { Anim = ma, Weights = w, Ctl = ctl };
