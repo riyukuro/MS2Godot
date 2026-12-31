@@ -84,7 +84,7 @@ public sealed partial class GpuCensus
         // the other programs' share of the machine, in cores: a measurement is worth nothing on a busy one
         string other = cpu0 == null || cpu1 == null ? "-" : Num(Math.Max(0, cpu1.Machine - cpu0.Machine - (cpu1.Own - cpu0.Own)) / wall);
         var sorted = spreadMs.Order().ToArray();
-        double median = sorted[sorted.Length / 2];
+        double median = (sorted[(sorted.Length - 1) / 2] + sorted[sorted.Length / 2]) / 2;
         double Worst(int share) => sorted.AsSpan(^Math.Max(1, sorted.Length / share)..).ToArray().Average();
         GD.Print($"census-spread {name} frames {frames} median {Num(median)} mean {Num(sorted.Average())} worst1 {Num(Worst(100))} worst01 {Num(Worst(1000))} max {Num(sorted[^1])} " +
                  $"other_cores {other} cores {System.Environment.ProcessorCount} gc0 {GC.CollectionCount(0) - spreadGc0} gc1 {GC.CollectionCount(1) - spreadGc1} gc2 {GC.CollectionCount(2) - spreadGc2} jit {System.Runtime.JitInfo.GetCompiledMethodCount() - spreadJit}");
@@ -93,7 +93,7 @@ public sealed partial class GpuCensus
         var worst = new StringBuilder();
         foreach (int i in Enumerable.Range(0, frames).OrderByDescending(i => spreadMs[i]).Take(Math.Max(1, frames / 100))) worst.Append(CultureInfo.InvariantCulture, $" {i + 1}:{spreadMs[i]:F1}");
         GD.Print($"census-spread-worst {name}{worst}");
-        // every frame's time in its order: other shares, and how large a loss a limit sees, can be worked out from the log later
+        // every frame's time in its order: the tool takes its values from these, and other shares can be worked out later
         GD.Print($"census-spread-times {name} {string.Join(" ", spreadMs.Select(Num))}");
         var size = DisplayServer.WindowGetSize();
         GD.Print($"census-spread-device {name} {size.X}x{size.Y} vsync {DisplayServer.WindowGetVsyncMode()} | {RenderProbe.Device()}");

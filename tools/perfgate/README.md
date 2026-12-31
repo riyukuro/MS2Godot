@@ -179,6 +179,8 @@ It is run by hand and is not part of the gate: these are times, so they need a q
 - `windows` measures repeat opens. The first opens' worst frames are in a line of their own (`census-spread-first`), without a limit.
 - A run's value is the median of its rounds. The limit is halfway between the highest value of the baseline's runs and the lowest one with 1 ms added, so a loss of 1 ms in the worst frames is over it. A value that moved by more than 0.4 ms between runs of the same build gets no limit and is printed only.
 - The limits belong to one device, window size and number of cores. On another machine, or when other programs use more than two cores, the script exits 2: that is no result, neither good nor bad.
+- The tool takes the values from the line with every frame's time (`census-spread-times`). A log with fewer times than frames, rounds of different lengths, or a run with another number of frames than the limits' (`MS2_CENSUS_FRAMES`) exit 2 too: the worst 1 % of another number of frames is another value.
+- With only some of the cases on the command line, those are held to their limits and the others are named as not measured. New limits need all the cases that have rows.
 - To see that a limit works, make a loss on purpose: `MS2_CENSUS_SPREAD_LOSS=1.5:20` makes every 20th frame wait 1.5 ms. A wait in frames that are not among the worst ones is hidden behind them: a limit on the worst frames cannot see it.
 
 **The numbers.** Five runs with all cores and five with six cores on the RTX 3060 (in turn), three on the Radeon, all of one build on a quiet machine; a run is three rounds. The table has the lowest and highest run, in ms over the median, and the limit in bold where there is one (15 of 30):
