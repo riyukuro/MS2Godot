@@ -4,6 +4,10 @@
 # Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
 
+[2027-01-05]
+en: Windows: the Update button works from this version on. This one still has to be downloaded by hand.
+ko: Windows: \uC5C5\uB370\uC774\uD2B8 \uBC84\uD2BC\uC740 \uC774 \uBC84\uC804\uBD80\uD130 \uC791\uB3D9\uD569\uB2C8\uB2E4. \uC774\uBC88 \uBC84\uC804\uC740 \uC9C1\uC811 \uB0B4\uB824\uBC1B\uC544\uC57C \uD569\uB2C8\uB2E4.
+
 [2027-01-04]
 en: Windows and Linux: a new version has an Update button. It downloads and checks the version and starts it; your files and settings stay.
 ko: Windows, Linux: \uC0C8 \uBC84\uC804 \uC54C\uB9BC\uC5D0 \uC5C5\uB370\uC774\uD2B8 \uBC84\uD2BC\uC774 \uC0DD\uACBC\uC2B5\uB2C8\uB2E4. \uBC1B\uC544\uC11C \uD655\uC778\uD55C \uB4A4 \uC0C8 \uBC84\uC804\uC744 \uC2DC\uC791\uD558\uBA70, \uD30C\uC77C\uACFC \uC124\uC815\uC740 \uADF8\uB300\uB85C \uB0A8\uC2B5\uB2C8\uB2E4.
