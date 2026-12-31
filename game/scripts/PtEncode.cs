@@ -191,8 +191,7 @@ void main() {
 
         public override void _RenderCallback(int effectCallbackType, RenderData renderData)
         {
-            using var owned = renderData;
-            owner?.Render(effectCallbackType, owned);
+            owner?.Render(effectCallbackType, renderData);
         }
     }
 
@@ -331,11 +330,10 @@ void main() {
 
     public override void _RenderCallback(int effectCallbackType, RenderData renderData)
     {
-        using var owned = renderData;
-        Render(effectCallbackType, owned);
+        Render(effectCallbackType, renderData);
     }
 
-    /// <summary>Both callback points (the caller owns <paramref name="renderData"/>).</summary>
+    /// <summary>Both callback points.</summary>
     void Render(int effectCallbackType, RenderData renderData)
     {
         bool post = effectCallbackType == (int)EffectCallbackTypeEnum.PostOpaque;
@@ -361,7 +359,7 @@ void main() {
             return;
         }
         if (!post) return;
-        using var sd = renderData.GetRenderSceneData();
+        var sd = renderData.GetRenderSceneData();
         if (sd == null) return;
         var proj = sd.GetCamProjection();
         var cam = sd.GetCamTransform();

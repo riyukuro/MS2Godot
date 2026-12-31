@@ -60,7 +60,9 @@ rules apply tree-wide.
 - `new RDUniform` whose variable is neither disposed nor returned in its method
 - a `var img = ...GetImage()` disposed by hand (`img.Dispose()`) with a `return` before that Dispose: the early return leaves the
   Image to a GC; `using var img = ...GetImage();` disposes it on every path
-- a `_RenderCallback` that does not dispose its RenderData parameter (any parameter name, one-line bodies too)
+- a `_RenderCallback` that disposes its RenderData parameter (any parameter name, one-line bodies too), and a disposed
+  `GetRenderSceneData()` result: our engine keeps one object of each for all frames, so the wrapper is made once unless it is disposed.
+  `GetRenderSceneBuffers()` is still disposed: its wrapper holds a reference to a view's buffers
 - a new primitive `*Shape3D` (Box/Sphere/Capsule/Cylinder) inside a loop without a TryGetValue/`??=` cache, also the target-typed
   `x.Shape = new() {..}`: share one shape per size (FieldBuilder.BoxOf); mesh shapes carry their own data and are not flagged
 

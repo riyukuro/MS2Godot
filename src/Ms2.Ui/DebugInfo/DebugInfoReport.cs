@@ -27,6 +27,8 @@ public sealed class DebugInfoReport
     public string LastEnd;
     /// <summary>When setup's graphics warm-up ended the game on this device, so that it is skipped; null when it did not.</summary>
     public string WarmupSkipped;
+    /// <summary>The last starts of the Android app that failed with the compiled libraries (<see cref="Ms2.Ui.FailedStarts"/>); null when none did.</summary>
+    public string FailedStarts;
     /// <summary>The window mode (window, borderless full screen, fullscreen, exclusive full screen).</summary>
     public string ScreenMode;
     /// <summary>The size of the screen the window is on.</summary>
@@ -152,6 +154,7 @@ public static class DebugInfoText
         SafeLine(sb, "driver", r.GpuDriver);
         SafeLine(sb, "render", r.RenderPath);
         if (!string.IsNullOrEmpty(r.LastEnd)) SafeLine(sb, "last end without a quit", r.LastEnd);
+        if (!string.IsNullOrEmpty(r.FailedStarts)) SafeLine(sb, "failed starts", r.FailedStarts);
         if (!string.IsNullOrEmpty(r.WarmupSkipped)) SafeLine(sb, "graphics warm-up", "skipped, it ended the game (found " + r.WarmupSkipped + ")");
         SafeLine(sb, "data", r.DataSet);
         SafeLine(sb, "patch", string.IsNullOrEmpty(r.PatchVersion) ? "none" : r.PatchVersion);

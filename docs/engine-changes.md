@@ -152,3 +152,9 @@ Godot's own later work keep their authors and are marked so.
 | | [75a1ff5559](https://github.com/riyukuro/godot-ms2/commit/75a1ff5559) | Refused pipelines: a specialized one is named on Adreno 660 too |
 | | [704ff9f608](https://github.com/riyukuro/godot-ms2/commit/704ff9f608) | Pipeline cache: each process writes its own file beside the cache |
 | | [23fa67092a](https://github.com/riyukuro/godot-ms2/commit/23fa67092a) | Android: the system bars are not hidden again when the keyboard has just opened |
+| | [ef4314a024](https://github.com/riyukuro/godot-ms2/commit/ef4314a024) | Forward+ and Mobile: one render data object for all views and frames |
+| | [d1e0a8fe75](https://github.com/riyukuro/godot-ms2/commit/d1e0a8fe75) | Android, .NET: a start that dies is followed by one without the compiled code |
+| | [5263925bb7](https://github.com/riyukuro/godot-ms2/commit/5263925bb7) | Android, .NET: a start that does not count does not use up one without the compiled code |
+| | [67c380339c](https://github.com/riyukuro/godot-ms2/commit/67c380339c) | Android, .NET: a game can ask how many starts failed before this one |
+| | [2998af0762](https://github.com/riyukuro/godot-ms2/commit/2998af0762) | Android, .NET: a start that comes back from the background can still count as up |
+| | [e56291f36a](https://github.com/riyukuro/godot-ms2/commit/e56291f36a) | Render data: the compiler checks the initial values, not a unit case |
