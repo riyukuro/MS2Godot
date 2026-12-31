@@ -88,8 +88,9 @@ public partial class HudScene
         IsNative = () => serverWindow?.Native != null,
         Again = () =>
         {
-            if (ServerWindowDrawn) serverWindowMovie = serverWindowMovie.ReplacedBy(NewServerWindowView);
-            else { ServerWindowsNow.Close(); CloseServerWindowMovie(); }
+            if (!ServerWindowDrawn) { ServerWindowsNow.Close(); CloseServerWindowMovie(); return; }
+            serverWindow.Keep();
+            serverWindowMovie = serverWindowMovie.ReplacedBy(NewServerWindowView);
         },
     };
 
