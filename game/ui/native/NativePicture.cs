@@ -499,10 +499,19 @@ public sealed partial class NativePictures
         finally { preparing = false; art.Assets.SymbolsRead(); }
     }
 
-    /// <summary>The atlas files the pictures made so far lie in.</summary>
+    readonly List<string> inTexts = new();
+
+    /// <summary>An image that stands in the window's texts (an IMG tag's name, <see cref="TextNode.BoxOf"/>): its page is read ahead
+    /// with those of the pictures, not by the main thread at the first text that shows it.</summary>
+    public void InText(string name)
+    {
+        if (art.Assets.ExportedImageRegion(movie, movie, name) is (var file, _) && !inTexts.Contains(file)) inTexts.Add(file);
+    }
+
+    /// <summary>The atlas files the pictures made so far lie in, and those of the images in texts.</summary>
     public List<string> AtlasFiles()
     {
-        var files = new List<string>();
+        var files = new List<string>(inTexts);
         foreach (var p in AllPictures())
             foreach (var q in p.AllQuads())
                 if (!string.IsNullOrEmpty(q.File) && !files.Contains(q.File)) files.Add(q.File);

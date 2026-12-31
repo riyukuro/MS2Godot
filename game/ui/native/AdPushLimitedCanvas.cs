@@ -35,6 +35,7 @@ public sealed partial class AdPushLimitedCanvas : PlacedCanvas
         for (int i = 1; i <= 2; i++) p.Get(Board + "bg" + (char)('0' + i));
         Rests(p, Price);
         Rests(p, Close);
+        AskCoins(p);
     }
 
     protected override bool HasLight => false;

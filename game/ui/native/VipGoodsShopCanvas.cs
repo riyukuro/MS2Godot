@@ -56,6 +56,7 @@ public sealed partial class VipGoodsShopCanvas : PlacedCanvas
         Rests(p, FirstPage); Rests(p, PrevPage); Rests(p, NextPage);
         for (int i = 1; i < tags.Length; i++) TagOf(p, i);
         AskSlots(p); AskSlotLight(p, VipGoodsShopWindow.ItemSize);
+        AskCoins(p);
     }
 
     static NativePicture Boards(NativePictures p) => p.Part(Dialog, "boards", static (n, _) => n is null or Paper, 0, Transform2D.Identity);

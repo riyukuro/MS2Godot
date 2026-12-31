@@ -264,6 +264,10 @@ public static class MeratMarketRows
         _ => "",
     };
 
+    /// <summary>The coins a meret price's text can show: the IMG names of <see cref="MeratLarge"/>'s two texts, and the small coin of
+    /// <see cref="ShopController.CurrencyIcon"/>. A window reads their page ahead (not the small red coin's, which few prices show).</summary>
+    public static readonly string[] PriceCoins = ["export_common_icon_bluemerat_large", "export_common_icon_redmerat_large", "export_common_icon_merat"];
+
     /// <summary>
     /// The limited row (ASMeratMarketLimitedProduct, asitemslot.cpp) of the premium product <paramref name="p"/>, or null for
     /// a user-designed product. <paramref name="productType"/> is the row's m_nProductType (1 limited, 2 home). vfunc_1

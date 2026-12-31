@@ -210,6 +210,9 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     /// <summary>What a dialog's symbol shows by itself: its pieces without a name, and the ground some give one.</summary>
     protected static NativePicture Frame(NativePictures p, string dialog) => p.Part(dialog, "frame", static (n, _) => n is null or "m_bg", 0, Transform2D.Identity);
 
+    /// <summary>The coins of a price's text (<see cref="NativePictures.InText"/>).</summary>
+    protected static void AskCoins(NativePictures p) { foreach (string coin in Ms2.Ui.Shop.MeratMarketRows.PriceCoins) p.InText(coin); }
+
     /// <summary>What every such window shows. The heights are those of its bars.</summary>
     protected static void AskCommon(NativePictures p, string bar, double width, params double[] heights)
     {
