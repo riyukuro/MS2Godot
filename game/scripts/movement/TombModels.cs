@@ -21,7 +21,28 @@ internal sealed class TombModels
     public static int Parsed;
 
     static readonly PackCache<TombModels> shared = new();
-    public static TombModels For(PackSet packs) => shared.GetValue(packs, static p => new TombModels(p));
+    static readonly List<WeakReference<TombModels>> stores = new();
+    public static TombModels For(PackSet packs) => shared.GetValue(packs, static p =>
+    {
+        var store = new TombModels(p);
+        lock (stores) stores.Add(new(store));
+        return store;
+    });
+
+    /// <summary>The quit: every kept model goes while the engine is up. The store outlives the scene, and no finalizer runs for what it still
+    /// holds: the engine's end met the keys of each sequence (<see cref="NativeClips.Clip"/>) as a leaked object. Main thread, after every tomb.</summary>
+    internal static void End()
+    {
+        lock (stores)
+            foreach (var kept in stores)
+                if (kept.TryGetTarget(out var store))
+                    lock (store.models)
+                    {
+                        foreach (var model in store.models) model.Free();
+                        store.models.Clear();
+                        store.own = [];
+                    }
+    }
 
     readonly PackSet packs;
     readonly ConcurrentDictionary<string, FlatModel> flats = new(StringComparer.Ordinal);
@@ -142,6 +163,16 @@ internal sealed class TombModel
 
     /// <summary>The clip of a sequence with the text keys its players throw, the same for every tomb. Main thread.</summary>
     public Godot.Animation Clip(Sequence s) => s.Clip ??= ClipCache.Tell(ClipCache.Build(s.Keys, Data), s.Keys.Kf, s.TextKeys);
+
+    /// <summary>Frees the engine's side of the sequences; no tomb is built from the model any more. Main thread.</summary>
+    internal void Free()
+    {
+        foreach (var (_, s) in sequences)
+        {
+            s?.Clip?.Dispose();
+            s?.Keys.Keys?.Dispose();
+        }
+    }
 
     /// <summary>Tells what the nif's read warned about, once. Main thread.</summary>
     public void Warn()

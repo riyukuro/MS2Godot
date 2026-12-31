@@ -35,6 +35,7 @@ public partial class OwnBorePreloadCheck : Node3D
         SetProcess(false);
         NifCache.Lease lease = null;
         Net.EffectPreload pre = null;
+        ActionAnims body = null;
         try
         {
             var packs = PackSet.Shared(Settings.DataDir);
@@ -42,7 +43,7 @@ public partial class OwnBorePreloadCheck : Node3D
             builder.TextureArchives = builder.TextureArchives.Prepend(ModelBuilder.ModelArchive).ToArray();
             var (visual, anim, md, bodyDir) = Look.PlayerLook.Build(builder, packs);
             var pc = Player.Create(visual, anim, faceGrids);
-            pc.Anims = ActionAnims.Load(packs, builder, md, anim, bodyDir);
+            pc.Anims = body = ActionAnims.Load(packs, builder, md, anim, bodyDir);
             AddChild(pc);
             pc.SetProcess(false);
             pc.SetPhysicsProcess(false);
@@ -108,10 +109,11 @@ public partial class OwnBorePreloadCheck : Node3D
             Expect(missing.Count == 0, $"{bodyDir}: effects not in the own preload: {string.Join(", ", missing)}");
             var extra = listed.Where(f => !played.Contains(f)).ToList();
             Death(packs, builder);
+            Ended(packs, builder);
             Expect(extra.Count == 0, $"{bodyDir}: listed effects no sequence plays: {string.Join(", ", extra)}");
         }
         catch (Exception e) { fails.Add($"{e.InnerException ?? e}"); }
-        try { pre?.Free(); lease?.Dispose(); NifCache.Clear(); }
+        try { pre?.Free(); lease?.Dispose(); NifCache.Clear(); body?.DropPrefetch(); }
         catch (Exception e) { fails.Add(e.ToString()); }
         foreach (var f in fails) GD.PrintErr("FAIL " + f);
         GD.Print(fails.Count == 0 ? "own bore preload: ok" : $"own bore preload: {fails.Count} FAILED");
@@ -139,6 +141,16 @@ public partial class OwnBorePreloadCheck : Node3D
         int parsed = TombModels.Parsed;
         foreach (bool blocked in new[] { false, true }) PlayerTombstone.Build(this, packs, builder, this, static () => true, blocked, true)?.Free();
         Expect(TombModels.Parsed == parsed, "the own tombs' models were dropped for others'");
+    }
+
+    /// <summary>The quit frees the engine's side of every kept tomb: what is still held there when the engine ends is a leaked object.</summary>
+    void Ended(PackSet packs, ModelBuilder builder)
+    {
+        var model = PlayerTombstone.ReadAhead(packs, builder, PlayerTombstone.Flat, null, new(), new(), new());
+        var read = model.Kfm.Sequences.Select(s => model.Read(s.Name)).Where(static s => s?.Keys.Keys != null).ToList();
+        Expect(read.Count > 0 && read.All(static s => s.Keys.Keys.Held), "the plain tomb's sequences have no keys (the check sees nothing)");
+        TombModels.End();
+        Expect(TombModels.For(packs).Count == 0 && !read.Any(static s => s.Keys.Keys.Held), $"after the quit {TombModels.For(packs).Count} tomb models are kept and {read.Count(static s => s.Keys.Keys.Held)} sequences hold the engine's keys");
     }
 
     void Death(PackSet packs, ModelBuilder builder)
