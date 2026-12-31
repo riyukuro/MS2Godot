@@ -117,11 +117,20 @@ players_notes() {
 }
 
 if [[ "$tag" = client-* ]]; then
-    # a game from before the numbers that finds another heading here shows no notes and no Update button
+    # a game from before the numbers cannot read notes with another heading. It offers the release all the same, without "What's new"
     odd=$(grep '^\[' <<< "$players_text" | grep -vE '^\[[0-9]{4}-[0-9]{2}-[0-9]{2}(\.[2-9])?\]$' || true)
-    [ -z "$odd" ] || stop "docs/whats-new.txt has the heading ${odd//$'\n'/ }: the games that look for the tag $tag read only dates."
+    if [ -n "$odd" ]; then
+        echo "::warning title=Client::docs/whats-new.txt has the heading ${odd//$'\n'/ }: the games that look for the tag $tag read only dates, so the release goes out without the notes for the banner."
+        players_text=
+    fi
 else
     kept=$(newest_by_commit "$releases")
+    if [ -z "$kept" ]; then
+        # GitHub makes a release whose tag is deleted a draft, which no game sees
+        lost=$(gh release list --repo "$repo" --limit 1000 --json tagName,isDraft --jq '.[] | select(.isDraft) | .tagName' | names clients) || lost=
+        lost=$(newest_by_commit "$lost")
+        [ -z "$lost" ] || echo "::error title=Client::$lost is a draft now, and no other release has a tag that games from before the numbers know: they find no update. docs/client-builds.md (\"When a step fails\") says how to bring it back."
+    fi
     if [ -n "$kept" ]; then
         # the last kind of tag they know has to lead them to a game that knows this one
         c=$(commit_of "$kept") || stop "The commit of $kept cannot be read."

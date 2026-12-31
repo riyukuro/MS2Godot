@@ -42,7 +42,7 @@ with `tag version` it has the new one. The newest release with the old form is n
 one finds the rest. `publish.sh` makes no release of the new form before that one is there, knows the numbers and is signed.
 
 - The headings in `docs/whats-new.txt` stay dates while the line says `tag client`. An older game that finds another heading in a release's
-  notes shows no notes and no "Update" button. `publish.sh` refuses it.
+  notes offers the release, but has no "What's new" for it. `publish.sh` then leaves the notes out and warns.
 - An older game reads the newest 100 releases of the page, the engine's among them. `publish.sh` warns when 80 stand before the kept one.
 - The tag has no `v` in front. An older game would take `v0.827` for a version, compare it with its own 1.0.0 and look no further.
 

@@ -640,7 +640,8 @@ class PublishTest(Case):
     GH = r"""#!/bin/bash
 case "$1 $2" in
   "release view") cat "$LISTS/$([[ " $* " = *" --json assets "* ]] && echo "assets-$3" || echo out)" 2> /dev/null ;;
-  "release list") [[ " $* " = *" --exclude-drafts "* ]] || cat "$LISTS/drafts" 2> /dev/null
+  "release list") [[ " $* " = *" select(.isDraft) "* ]] && { cat "$LISTS/drafts" 2> /dev/null; exit 0; }
+    [[ " $* " = *" --exclude-drafts "* ]] || cat "$LISTS/drafts" 2> /dev/null
     sed 's/^[^ ]*$/2026-01-01 &/' "$LISTS/$([ -e "$LISTS/calls" ] && echo after || echo all)" ;;
   "api repos/o/r/commits/"*) echo x >> "$LISTS/asked"
     if [ "$(wc -l < "$LISTS/asked")" -le "$(cat "$LISTS/offline" 2> /dev/null || echo 0)" ]; then echo "error connecting to api.github.com" >&2; exit 1; fi
@@ -973,16 +974,44 @@ esac
         self.is_out(self.by_commit(bridge), self.by_commit(before))
         self.assertIn("gh release create version-0.829 ", self.publish()[0][0])
 
+    def test_a_lost_way_over_is_reported(self):
+        """Its tag was deleted, so GitHub made the release a draft. The new release goes out: it takes nothing from the games before the numbers."""
+        bridge = self.sha
+        self.numbered("0.829")
+        self.is_out(("version-0.827", "1" * 40))
+        write(self.path("commits"), "")
+
+        def run():
+            r = self.run_script(self.path("repo/tools/release/publish.sh"), self.path("dist"), PATH=self.path("bin") + ":" + os.environ["PATH"],
+                                LISTS=self.tmp, SHA=self.sha, GITHUB_REPOSITORY="o/r")
+            self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+            self.assertIn("gh release create version-0.829 ", read(self.path("calls")))
+            os.remove(self.path("calls"))
+            return r.stdout
+        write(self.path("tags"), "")
+        write(self.path("drafts"), "engine-4.8-stable-ms20\nversion-0.828\n")
+        self.assertNotIn("::error", run())
+        write(self.path("drafts"), f"client-{bridge[:9]}\n")
+        self.assertIn(f"::error title=Client::client-{bridge[:9]} is a draft now", run())
+        self.is_out(self.by_commit(bridge))
+        self.assertNotIn("::error", run())
+
     def test_a_repository_without_older_releases_starts_with_numbers(self):
         self.numbered("0.829")
         self.assertIn("gh release create version-0.829 ", self.publish()[0][0])
 
     def test_the_games_from_before_the_numbers_get_notes_they_can_read(self):
-        """They stop at a heading that is no date, and then show no Update button."""
+        """They stop at a heading that is no date, so the release has no notes for the banner then. It goes out all the same: a second
+        way over may be needed when the headings are numbers already."""
         notes = "[2026-03-01]\nen: a\nko: b\n[{}]\nen: a\nko: b\n[0.1]\nen: a\nko: b\n"
         for bad in ("0.827", "2026-02-01.1", "2026-02-01 2"):
             write(self.path("repo/docs/whats-new.txt"), notes.format(bad))
-            self.assertIn("read only dates", self.publishes_nothing(1))
+            r = self.run_script(self.path("repo/tools/release/publish.sh"), self.path("dist"), PATH=self.path("bin") + ":" + os.environ["PATH"],
+                                LISTS=self.tmp, SHA=self.sha, GITHUB_REPOSITORY="o/r")
+            self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+            self.assertIn("read only dates", r.stdout)
+            self.assertNotIn("whats-new", read(self.path("dist/notes.md")))
+            os.remove(self.path("calls"))
         write(self.path("repo/docs/whats-new.txt"), notes.format("2026-02-01.2"))
         self.assertIn("[2026-02-01.2]\n", self.publish()[1])
         os.remove(self.path("calls"))
