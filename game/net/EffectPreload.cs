@@ -530,14 +530,16 @@ public sealed partial class EffectPreload : Node
     /// npcs the field's region spawn rows pick (FindSpawnResult, <see cref="RegionSpawnTable.Candidates"/>).</summary>
     public void AddFieldNpcs(FieldMap map, RegionSpawnTable regions, int fieldId)
     {
+        var ids = new List<int>();
         foreach (var e in map.Entities)
         {
-            if (e.HasMixin("SpawnPointNPC"))
-                foreach (int id in World.FieldNpcs.NpcIds(e)) AddNpc(id);
+            if (e.HasMixin("SpawnPointNPC")) ids.AddRange(World.FieldNpcs.NpcIds(e));
             else if (regions != null && fieldId != 0 && e.HasMixin("MS2RegionSpawnBase") && int.TryParse(e.Get("SpawnPointID"), out int sp)
                      && regions.Find(fieldId, sp) is { Population: > 0 } r)
-                foreach (var (id, _) in regions.Candidates(r)) AddNpc(id);
+                foreach (var (id, _) in regions.Candidates(r)) ids.Add(id);
         }
+        npcTable.Ahead(ids);                                   // their rows in one pass over each file, not one for every npc
+        foreach (int id in ids) AddNpc(id);
     }
 
     /// <summary>The own PC's learned skills at their levels, and those their casts turn into (<see cref="CastPrefetch.AddFollowUps"/>).</summary>

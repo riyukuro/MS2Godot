@@ -12,6 +12,8 @@ namespace Ms2.Formats.Text;
 /// of a file are used while the collector leaves them. After that a row is inflated from the pack up to its own end through a small
 /// buffer, and nothing but its own text is made: the files are up to 3 MB each, and one row of them in play cost an array of all of it.
 /// Rows that are asked for together are read in one pass (<see cref="Ahead"/>), and a sweep over the rows reads the files whole (<see cref="Sweep"/>).
+/// Files that are opened for certain rows are not held at all: their rows are found through a window that moves over the file, and the
+/// texts of those rows are kept from it.
 /// </summary>
 public sealed class RowFiles
 {
@@ -25,6 +27,8 @@ public sealed class RowFiles
     sealed class OneFile(RowFiles owner, PackSet packs, string entry)
     {
         readonly WeakReference<byte[]> held = new(null);
+
+        public Stream Open() => packs.OpenRead("Xml", entry);
 
         /// <summary>The whole file, for the pass that finds its rows.</summary>
         public byte[] Whole()
@@ -73,19 +77,24 @@ public sealed class RowFiles
 
     /// <param name="files">The Xml archive's entries, in the order the client takes them: a later row of a number replaces an earlier one.
     /// A file that does not parse is passed over.</param>
-    public RowFiles(PackSet packs, IReadOnlyList<string> files, string element, string id = "id")
+    /// <param name="want">The rows the files are opened for, one in a frame of play: no array of a whole file is made, and the texts of
+    /// these rows are there without another pass (<see cref="Ahead"/>). Null for a reader that goes on to many rows, which the files' bytes
+    /// serve.</param>
+    public RowFiles(PackSet packs, IReadOnlyList<string> files, string element, string id = "id", IReadOnlySet<uint> want = null)
     {
         var tables = new List<(uint Id, Row Row)>[files.Count];
         Parallel.For(0, tables.Length, i =>
         {
-            try { tables[i] = Rows(new OneFile(this, packs, files[i]), element, id); }
+            try { tables[i] = Rows(new OneFile(this, packs, files[i]), element, id, want); }
             catch (Exception bad) when (TableXml.Unreadable(bad)) { }
         });
+        rows.EnsureCapacity(tables.Sum(t => t?.Count ?? 0));
         foreach (var table in tables)
             if (table != null)
                 foreach (var (n, row) in table)
                 {
                     row.Before = rows.GetValueOrDefault(n);
+                    if (row.Before != null) row.Before.Text = null;     // the last row of a number is read first, and most often alone
                     rows[n] = row;
                 }
     }
@@ -94,11 +103,17 @@ public sealed class RowFiles
     internal int Listed => listedFiles;
     int listedFiles;
 
-    List<(uint Id, Row Row)> Rows(OneFile file, string element, string id)
+    List<(uint Id, Row Row)> Rows(OneFile file, string element, string id, IReadOnlySet<uint> want)
     {
         var list = new List<(uint, Row)>();
+        if (want != null)
+        {
+            using var part = new Window(file.Open());
+            if (Cut(part, element, id, list, file, want)) return list;
+            list.Clear();                                      // listed from the whole file, as any other
+        }
         var bytes = file.Whole();
-        if (Cut(bytes, element, id, list, file)) return list;
+        if (want == null && Cut(new Window(bytes), element, id, list, file, null)) return list;
         list.Clear();
         Interlocked.Increment(ref listedFiles);
         var table = TableXml.Read(bytes);
@@ -121,38 +136,142 @@ public sealed class RowFiles
     /// other form (a comment, a row inside a row, one without an end tag, another element or a text between, another encoding),
     /// which is then listed. What is wrong inside a row is seen when it is read.
     /// </summary>
-    static bool Cut(ReadOnlySpan<byte> text, string element, string id, List<(uint, Row)> list, OneFile file)
+    static bool Cut(Window text, string element, string id, List<(uint, Row)> list, OneFile file, IReadOnlySet<uint> want)
     {
-        static int Skip(ReadOnlySpan<byte> t, int at)
+        if (text.Starts("\uFEFF"u8)) text.Take(3);
+        if (text.Starts("<?xml "u8))
         {
-            while (at < t.Length && t[at] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n') at++;
-            return at;
-        }
-        if (text.IndexOf("<!"u8) >= 0) return false;
-        int at = text.StartsWith("\uFEFF"u8) ? 3 : 0;
-        if (text[at..].StartsWith("<?xml "u8))
-        {
-            int end = text[at..].IndexOf("?>"u8);
+            int end = text.Find("?>"u8, 0);
             if (end < 0) return false;
-            string head = Encoding.Latin1.GetString(text.Slice(at, end));
+            string head = Encoding.Latin1.GetString(text.Rest[..end]);
             if (head.Contains("encoding", StringComparison.OrdinalIgnoreCase) && !head.Contains("\"utf-8\"", StringComparison.OrdinalIgnoreCase)) return false;
-            at += end + 2;
+            text.Take(end + 2);
         }
-        at = Skip(text, at);
-        if (!text[at..].StartsWith("<ms2>"u8)) return false;
-        at = Skip(text, at + 5);
+        text.Skip();
+        if (!text.Starts("<ms2>"u8)) return false;
+        text.Take(5);
+        text.Skip();
         byte[] open = Encoding.UTF8.GetBytes($"<{element} {id}=\""), again = Encoding.UTF8.GetBytes("<" + element), close = Encoding.UTF8.GetBytes($"</{element}>");
-        while (text[at..].StartsWith(open))
+        while (text.Starts(open))
         {
-            var rest = text[at..];
-            int length = rest.IndexOf(close) + close.Length, value = rest[open.Length..].IndexOf((byte)'"');
-            if (length < close.Length || value < 0) return false;
-            var number = rest.Slice(open.Length, value);
-            if (number.Contains((byte)'&') || rest[again.Length..length].IndexOf(again) >= 0) return false;
-            list.Add((Number(Encoding.UTF8.GetString(number)), new Row(file, at, length, default)));
-            at = Skip(text, at + length);
+            int length = text.Find(close, open.Length) + close.Length;
+            if (length < close.Length || text.Marked) return false;
+            var row = text.Rest[..length];
+            int value = row[open.Length..].IndexOf((byte)'"');
+            if (value < 0) return false;
+            var digits = row.Slice(open.Length, value);
+            if (digits.Contains((byte)'&') || row[again.Length..].IndexOf(again) >= 0) return false;
+            uint number = Number(digits);
+            list.Add((number, new Row(file, text.Place, length, default) { Text = want?.Contains(number) == true ? row.ToArray() : null }));
+            text.Take(length);
+            text.Skip();
         }
-        return text[at..].StartsWith("</ms2>"u8) && Skip(text, at + 6) == text.Length;
+        if (!text.Starts("</ms2>"u8)) return false;
+        text.Take(6);
+        text.Skip();
+        return text.Rest.IsEmpty && !text.Marked;
+    }
+
+    /// <summary>The part of a file that <see cref="Cut"/> looks at: all of it, or as much of a stream as its longest row needs, in an array
+    /// of the packs' buffers.</summary>
+    sealed class Window : IDisposable
+    {
+        const int FirstBytes = 64 << 10;
+
+        readonly Stream more;
+        byte[] buffer;
+        int at, end, gone;                                     // gone: the bytes of the file before the array's first
+        bool ended;
+
+        public Window(byte[] whole)
+        {
+            (buffer, end, ended) = (whole, whole.Length, true);
+            Marked = whole.AsSpan().IndexOf("<!"u8) >= 0;
+        }
+
+        public Window(Stream file)
+        {
+            more = file;
+            buffer = PackSet.Buffers.Rent(FirstBytes);
+        }
+
+        /// <summary>A comment, a CDATA section or a document type stands in what was read so far.</summary>
+        public bool Marked { get; private set; }
+
+        /// <summary>What is read and not taken yet; good until the next call that may read.</summary>
+        public ReadOnlySpan<byte> Rest => buffer.AsSpan(at, end - at);
+
+        /// <summary>Where <see cref="Rest"/> begins in the file.</summary>
+        public int Place => gone + at;
+
+        public void Take(int bytes) => at += bytes;
+
+        /// <summary>Whether the rest begins with <paramref name="what"/>.</summary>
+        public bool Starts(ReadOnlySpan<byte> what)
+        {
+            while (end - at < what.Length && More()) { }
+            return Rest.StartsWith(what);
+        }
+
+        /// <summary>The first <paramref name="what"/> of the rest, from its byte <paramref name="from"/> on; -1 without one.</summary>
+        public int Find(ReadOnlySpan<byte> what, int from)
+        {
+            for (;;)
+            {
+                int i = Rest[from..].IndexOf(what);
+                if (i >= 0) return from + i;
+                from = Math.Max(from, end - at - what.Length + 1);
+                if (!More()) return -1;
+            }
+        }
+
+        /// <summary>Takes the white space the rest begins with.</summary>
+        public void Skip()
+        {
+            do
+                while (at < end && buffer[at] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n') at++;
+            while (at == end && More());
+        }
+
+        // the next bytes of the file behind the rest, which moves to the array's start, or to a larger array when it fills this one
+        bool More()
+        {
+            if (ended) return false;
+            if (end == buffer.Length)
+            {
+                var to = at > 0 ? buffer : PackSet.Buffers.Rent(buffer.Length * 2);
+                Rest.CopyTo(to);
+                if (to != buffer) PackSet.Buffers.Return(buffer);
+                (buffer, gone, end, at) = (to, gone + at, end - at, 0);
+            }
+            int n = more.Read(buffer, end, buffer.Length - end);
+            if (n <= 0) { ended = true; return false; }
+            int before = Math.Max(end - 1, 0);                 // a mark may begin with the last byte of the read before; a byte that was taken is no '<' alone
+            Marked |= buffer.AsSpan(before, end + n - before).IndexOf("<!"u8) >= 0;
+            end += n;
+            return true;
+        }
+
+        public void Dispose()
+        {
+            if (more == null || buffer == null) return;
+            more.Dispose();
+            PackSet.Buffers.Return(buffer);
+            buffer = null;
+        }
+    }
+
+    // the plain digits of nearly every row without a string
+    static uint Number(ReadOnlySpan<byte> digits)
+    {
+        if (digits.Length is < 1 or > 18) return Number(Encoding.UTF8.GetString(digits));
+        long n = 0;
+        foreach (byte d in digits)
+        {
+            if (d is < (byte)'0' or > (byte)'9') return Number(Encoding.UTF8.GetString(digits));
+            n = n * 10 + (d - '0');
+        }
+        return (uint)n;
     }
 
     // atoi: leading spaces, a sign, the digits

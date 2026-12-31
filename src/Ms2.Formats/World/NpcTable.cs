@@ -374,16 +374,34 @@ public sealed class NpcTable
     {
         if (id <= 0) return null;
         if (made.TryGetValue(id, out var row)) return row;
-        if (grouped) return File(id / 100000) is var file && file.Has((uint)id) ? made.GetOrAdd(id, ReadRow(file, id)) : null;
+        if (grouped) return File(id / 100000, (uint)id) is var file && file.Has((uint)id) ? made.GetOrAdd(id, ReadRow(file, id)) : null;
         // an id without a row or a file is not kept: a sweep over an id range would keep one empty row per id
         return PerFileTable.Entries(packs, "npc/").TryGetValue(id, out var entry) ? made.GetOrAdd(id, ReadOne(id, entry)) : null;
     }
 
-    RowFiles File(int number) => files.GetOrAdd(number, static (n, self) => new Lazy<RowFiles>(() =>
+    /// <summary>
+    /// Makes the rows of <paramref name="ids"/> that are not made yet, in one pass over each of their files: for a reader that goes on to
+    /// ask for each, which would pass over the file for every one. Ids without a row are passed over. Any thread.
+    /// </summary>
+    public void Ahead(IEnumerable<int> ids)
+    {
+        if (!grouped) return;                                  // a file per npc: nothing to share
+        foreach (var group in ids.Where(id => id > 0 && !made.ContainsKey(id)).GroupBy(id => id / 100000))
+        {
+            var want = group.Select(id => (uint)id).ToHashSet();
+            File(group.Key, want).Ahead(want);                 // nothing left to read when this opened the file
+            foreach (uint id in want) Find((int)id);
+        }
+    }
+
+    // the file opened for one row, for several, or for a sweep over all of them: only the first asker's rows matter
+    RowFiles File(int number, uint id) => files.TryGetValue(number, out var file) ? file.Value : File(number, new HashSet<uint> { id });
+
+    RowFiles File(int number, IReadOnlySet<uint> want) => files.GetOrAdd(number, static (n, by) => new Lazy<RowFiles>(() =>
     {
         string entry = $"{Folder}{n:000}.xml";
-        return new RowFiles(self.packs, self.packs.Exists("Xml", entry) ? new[] { entry } : Array.Empty<string>(), "npc");
-    }, LazyThreadSafetyMode.ExecutionAndPublication), this).Value;
+        return new RowFiles(by.Self.packs, by.Self.packs.Exists("Xml", entry) ? new[] { entry } : Array.Empty<string>(), "npc", want: by.Want);
+    }, LazyThreadSafetyMode.ExecutionAndPublication), (Self: this, Want: want)).Value;
 
     // of two rows with one id the last with an available environment counts; the row's several <environment locale feature>
     // are folded by FUN_14028f8d0 (CNpcData::Load, npcdata.cpp:776)
@@ -407,7 +425,7 @@ public sealed class NpcTable
         if (!grouped) return PerFileTable.Entries(packs, "npc/").Keys.Select(id => (int)id);
         return packs.List("Xml").Where(n => n.StartsWith(Folder, StringComparison.Ordinal) && n.EndsWith(".xml", StringComparison.Ordinal))
             .Select(n => int.TryParse(n.AsSpan(Folder.Length, n.Length - Folder.Length - 4), NumberStyles.None, CultureInfo.InvariantCulture, out int f) ? f : -1)
-            .Where(f => f >= 0).SelectMany(f => IdsOf(File(f)));
+            .Where(f => f >= 0).SelectMany(f => IdsOf(File(f, null)));
     }
 
     IEnumerable<int> IdsOf(RowFiles file)
