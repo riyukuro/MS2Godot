@@ -3128,6 +3128,42 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_opt_default_off_off_the_originals_straight" xml:space="preserve">
     <value>Standard: Aus. Aus = die gerade Kurve des Originals.</value>
   </data>
+  <data name="$s_ms2godot_say_build_again_gone" xml:space="preserve">
+    <value>Übersprungen: Das Stück ist nicht mehr in deinem Einrichtungslager, und Rückgängig und Wiederholen kaufen nie eines.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_again_paid" xml:space="preserve">
+    <value>Übersprungen: Das Wiederholen würde aus dem Budget des Hauses bezahlt.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_bought" xml:space="preserve">
+    <value>Das gekaufte Stück ist jetzt in deinem Einrichtungslager. Das Geld kommt nicht zurück.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_final" xml:space="preserve">
+    <value>Diese Änderung ist endgültig: Inhalte oder Einstellungen des Möbels würden verloren gehen.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_no_answer" xml:space="preserve">
+    <value>Der Server hat nicht geantwortet. Die Liste der Bauschritte beginnt von vorn.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_other_now" xml:space="preserve">
+    <value>Übersprungen: Diese Stelle sieht inzwischen anders aus.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_key" xml:space="preserve">
+    <value>Wiederholen (Bauen)</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_none" xml:space="preserve">
+    <value>Es gibt keinen rückgängig gemachten Bauschritt zum Wiederholen.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_tip" xml:space="preserve">
+    <value>Den Bauschritt wiederholen</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_key" xml:space="preserve">
+    <value>Rückgängig (Bauen)</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_none" xml:space="preserve">
+    <value>Es gibt keinen Bauschritt zum Rückgängigmachen.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_tip" xml:space="preserve">
+    <value>Den letzten Bauschritt rückgängig machen</value>
+  </data>
   <data name="$s_ms2godot_say_check_the_trade_before_you_confirm" xml:space="preserve">
     <value>Prüf den Handel, bevor du bestätigst.</value>
   </data>

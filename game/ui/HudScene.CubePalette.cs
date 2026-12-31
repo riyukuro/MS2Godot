@@ -1,3 +1,4 @@
+using Godot;
 using Ms2.Formats.World;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
@@ -203,6 +204,13 @@ public partial class HudScene
             EditDialogOpen = () => ugcItemEdit is { IsClosed: false },
             OpenEditDialog = item => OpenUgcItemEdit(item),
             ConfirmPlacement = () => live.ConfirmPlacement(),
+            StepsHold = live.BuildStepsHold,
+            StepsRunning = () => live.BuildSteps.Running,
+            CanUndoStep = () => live.BuildSteps.CanUndo,
+            CanRedoStep = () => live.BuildSteps.CanRedo,
+            UndoStep = () => live.BuildUndo(),
+            RedoStep = () => live.BuildRedo(),
+            StepKeyName = redo => hudModel?.Keys?.GetActionKeyName(redo ? KeyTable.BuildRedoAction : KeyTable.BuildUndoAction, 0) ?? "",
             LiftUp = () => live.CubeLiftStep(true),
             LiftDown = () => live.CubeLiftStep(false),
             MouseHasMode = () => Ms2Godot.Field.Active?.MouseMode ?? false,
@@ -233,6 +241,8 @@ public partial class HudScene
         live.PaletteSelectUid = c.SelectCubeByUid;
         live.PaletteHotKey = c.HotKey;
         live.PalettePlace = c.PlaceOrBuySelected;
+        live.BuildStepsChanged += OnBuildStepsChanged;
+        live.BuildStepOf = BuildStepOfKey;
         var m = cubePaletteMovie = NewCubePaletteView(c);
         c.Unloaded += () =>
         {
@@ -262,6 +272,21 @@ public partial class HudScene
     void LackMeratAsk() => SmartPushNotices.ShowLackMeratAsk();
 
     void OnCubePaletteAdded(FurnishingStock.Stored s) => cubePalette?.OnItemAdded(s.ItemId, s.Uid, s.Look?.Uid ?? 0);
+
+    /// <summary>The undo (1) or redo (-1) key of the build mode, by the key table; 0 for any other key.</summary>
+    int BuildStepOfKey(InputEventKey k)
+    {
+        if (hudModel?.Keys is not { } keys) return 0;
+        long action = ComboOfKey(k) is var combo and not 0 ? keys.GetKeyAction(combo) : 0;
+        if (action == 0) action = keys.GetKeyAction(IdOfKey(k));
+        return action == KeyTable.BuildUndoAction ? 1 : action == KeyTable.BuildRedoAction ? -1 : 0;
+    }
+
+    void OnBuildStepsChanged()
+    {
+        if (cubePaletteLive is { BuildSteps.Busy: false }) cubePalette?.StepsOver();
+        cubePalette?.Native?.StepsChanged();
+    }
     void OnCubePaletteRemoved(long uid) => cubePalette?.OnItemRemoved();
     void OnCubePaletteCountChanged(long uid) => cubePalette?.OnItemCountChanged();
     void OnCubePaletteMenusChanged() => cubePalette?.OnMenusChanged();
@@ -283,6 +308,8 @@ public partial class HudScene
         live.PaletteSelectUid = null;
         live.PaletteHotKey = null;
         live.PalettePlace = null;
+        live.BuildStepsChanged -= OnBuildStepsChanged;
+        live.BuildStepOf = null;
         live.CubeKeys.PaletteClosed();
         cubePaletteLive = null;
     }

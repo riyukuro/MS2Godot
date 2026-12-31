@@ -302,6 +302,63 @@ public partial class UgcCubePaletteDialogTests
         Assert.That(r.Sent, Is.Empty);
     }
 
+    /// <summary>While an undo or redo waits for the server, a picked row is not asked for (its answer would be taken for the step's), but
+    /// once afterwards; the last pick counts, and without a pick nothing is asked.</summary>
+    [Test]
+    [GameData]
+    public void ARowPickedDuringAnUndoIsAskedForAfterwards()
+    {
+        var r = Open();
+        for (int i = 0; i < 3; i++) { r.Now += 300; r.C.Tick(); }
+        Assume.That(r.C.Holder.Cubes.Count, Is.GreaterThanOrEqualTo(4));
+        r.Sent.Clear();
+        bool busy = true;
+        int asked = 0;
+        r.C.StepsHold = () => { asked++; return busy; };
+        r.C.StepsOver();
+        Assert.That(r.Sent, Is.Empty, "nothing was picked");
+        r.C.OnCallback("OnItemChange", new object[] { 2.0 });
+        r.C.OnCallback("OnItemChange", new object[] { 3.0 });
+        Assert.That(r.Sent, Is.Empty);
+        Assert.That(asked, Is.GreaterThan(0), "the pick stops the presses that still wait");
+        busy = false;
+        r.C.StepsOver();
+        Assert.That(((CubeCraftItemRequest)r.Sent.Single()).Item.ItemId, Is.EqualTo(r.C.Holder.Cubes[3].ItemId));
+        r.C.StepsOver();
+        Assert.That(r.Sent, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>While an undo or redo is under way nothing is placed or bought by hand, not even by a purchase question that stood before.</summary>
+    [Test]
+    [GameData]
+    public void NothingIsPlacedOrBoughtDuringAnUndo()
+    {
+        var r = Open();
+        var c = r.C;
+        c.Tick();
+        var cube = c.Holder.Cubes.FirstOrDefault(x => x.Buyable && !x.IsLocked && x.SalePrice > 0 && x.OwnedCount <= x.StockAndPlacedCount);
+        Assume.That(cube, Is.Not.Null, "a buyable cube with a price");
+        c.Holder.SelectByIndex(cube.Index);
+        r.Craft.SetCraftItem(cube.Info);
+        c.ServerTime = () => 1_765_000_000;   // the purchase question is not switched off for the day
+        int placed = 0;
+        bool busy = false, running = false;
+        c.ConfirmPlacement = () => placed++;
+        c.NoBoxShown = () => true;
+        c.StepsHold = () => busy;
+        c.StepsRunning = () => running;
+        Assert.That(c.PlaceOrBuySelected(), Is.True);
+        var box = r.Boxes.Single();
+        (busy, running) = (true, true);
+        Assert.That(c.PlaceOrBuySelected(), Is.False);
+        Assert.That(r.Boxes, Has.Count.EqualTo(1));
+        box.Callback(0, box);
+        Assert.That(placed, Is.Zero);
+        (busy, running) = (false, false);
+        box.Callback(0, box);
+        Assert.That(placed, Is.EqualTo(1));
+    }
+
     sealed class OtherDialog : UiController
     {
         public override string Movie => "uilearningquestdialog";

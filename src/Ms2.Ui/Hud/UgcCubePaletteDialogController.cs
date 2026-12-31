@@ -1,5 +1,6 @@
 using System.Globalization;
 using Ms2.Avm2;
+using Ms2.Formats.World;
 using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
@@ -32,6 +33,8 @@ public interface INativeCubePalette
     void PreviewChanged();
     /// <summary>A cube was placed: it is at the head of the recent ones.</summary>
     void RecentChanged();
+    /// <summary>Own addition: whether there is a building step to take back or to do again changed.</summary>
+    void StepsChanged() { }
     /// <summary>The first row in sight, from 0: the digit keys count from it.</summary>
     int FirstRow { get; }
     bool SearchFocused { get; set; }
@@ -97,6 +100,24 @@ public sealed class UgcCubePaletteDialogController : UiController
     public Action<Item> OpenEditDialog;
     /// <summary>Unk_PCCubeCraft::ConfirmPlacement of the active craft.</summary>
     public Action ConfirmPlacement;
+    /// <summary>Own addition: an undo or redo is on its way (<see cref="BuildHistory.Busy"/>), so an edit by hand waits; asking drops the presses
+    /// still to do.</summary>
+    public Func<bool> StepsHold;
+    /// <summary>The step itself has begun (<see cref="BuildHistory.Running"/>).</summary>
+    public Func<bool> StepsRunning;
+    /// <summary>Own addition: whether there is a step to undo or to redo (<see cref="BuildHistory"/>), what the buttons for it do, and
+    /// the name of the key that does the same (true for redo), "" for none.</summary>
+    public Func<bool> CanUndoStep = () => false, CanRedoStep = () => false;
+    public Action UndoStep = () => { }, RedoStep = () => { };
+    public Func<bool, string> StepKeyName = _ => "";
+
+    /// <summary>What a button for a step says of itself, with its key behind it where the player has one for it.</summary>
+    public string StepTip(bool redo, bool key)
+    {
+        string text = OwnWords.Of(redo ? "Do the building step again" : "Undo the last building step");
+        return key && StepKeyName(redo) is { Length: > 0 } name ? text + " (" + name + ")" : text;
+    }
+    CubeItemInfo pickWaits;   // the row picked last during a step
     /// <summary>Unk_PCCubeCraft::FUN_1410ac1c0 / FUN_1410ac380 (cubecraft_2.cpp:1220): W (0x11) / S (0x1f) lift step.</summary>
     public Action LiftUp, LiftDown;
     /// <summary>CMouseController::HasMode() (uiugccubepalettedialog.cpp:1637, 1655, 1666): blocks A, W, S while mouse mode is active.</summary>
@@ -987,11 +1008,24 @@ public sealed class UgcCubePaletteDialogController : UiController
         if (ActiveCraft is not { } craft || craft.HoldsLift) return;
         if (Holder?.FindByIndex(index) is not { } row) return;
         var info = row.Info;
+        pickWaits = null;
+        if (StepsHold?.Invoke() == true) { pickWaits = info; return; }
         if (info != null)
         {
             if (craft.Item?.InstanceId != info.InstanceId || (craft.Item?.ItemId ?? 0) != info.ItemId) RequestCube(craft, info);
         }
         else if (craft.Mode != 1) Send?.Invoke(new CubeCraftModeRequest(1));
+    }
+
+    /// <summary>The undo or redo is over: the row picked last meanwhile is asked for now, if the list still has it. (The
+    /// selection does not tell: it moves with the server's answer.)</summary>
+    public void StepsOver()
+    {
+        if (pickWaits is not { } pick) return;
+        pickWaits = null;
+        if (Holder == null) return;
+        foreach (var c in Holder.Cubes)
+            if (c.ItemId == pick.ItemId && c.InstanceId == pick.InstanceId) { RequestCubeByIndex(c.Index); return; }
     }
 
     /// <summary>Unk_PCCubeCraft::RequestCube (cubecraft_2.cpp:600): in mode 1 a RequestCube 0 with 0 first, then RequestCube 1
@@ -1007,6 +1041,7 @@ public sealed class UgcCubePaletteDialogController : UiController
     public void Install()
     {
         if (ActiveCraft is not { } craft) return;
+        if (StepsRunning?.Invoke() == true) { StepsHold?.Invoke(); return; }
         ConfirmPlacement?.Invoke();
         if (craft.Item is not { ItemId: not 0 } it) return;
         Holder?.Palette.AddHead(CubePalette.RecentBox, it.ItemId);
@@ -1090,6 +1125,7 @@ public sealed class UgcCubePaletteDialogController : UiController
     public bool PlaceOrBuySelected()
     {
         if (ActiveCraft is not { } craft || craft.RequestPending) return false;
+        if (StepsHold?.Invoke() == true) return false;
         var cube = Holder?.Selected;
         if (cube == null) return false;
         if (cube.IsLocked)
