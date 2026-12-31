@@ -147,6 +147,23 @@ public partial class AtlasReadAheadCheck : Node
             Is(held.Waiting == waiting && UiAssets.AtlasReadsNamed == named, $"{held.Name}: {held.Waiting} of {waiting} atlases still wait, {UiAssets.AtlasReadsNamed - named} named twice");
             UiAssets.DropAtlasReads(next);
         }
+        // the same while a reader is still on the last of the four: no reader comes to what stands behind them either
+        held = many.Find(r => r.Waiting == UiAssets.AtlasesWaiting && r.Files.Exists(f => f.State == 0));
+        Is(held != null, "no second atlas is queued behind an open's first ones");
+        if (held != null)
+        {
+            var behind = held.Files.Find(f => f.State == 0).File;
+            int main = UiAssets.AtlasMainReads;
+            held.Waiting--;
+            held.Reading++;
+            var next = assets.ReadAtlases(new[] { behind }, "next");
+            held.Reading--;
+            held.Waiting++;
+            if (next != null) UiAssets.WaitRead(next);
+            assets.Atlas(behind);
+            Is(next is { Taken: 1 } && UiAssets.AtlasMainReads == main, $"{behind}, queued for {held.Name} with one still being read: the main thread read it for the next dialog");
+            UiAssets.DropAtlasReads(next);
+        }
         foreach (var r in many) UiAssets.DropAtlasReads(r);
         GD.Print($"atlas read-ahead: {many.Count} opens at once, at most {UiAssets.AtlasReadsPeak} read at once");
 

@@ -998,7 +998,7 @@ public sealed class UiAssets
                     if (string.IsNullOrEmpty(f) || Known(shared, f, out _) || Packs.FindByFileName("Resource/Gfx", f) is not { } entry) continue;
                     if (pending.TryGetValue(f, out var had))
                     {
-                        if (had.State != 0 || had.Owner == reads || had.Owner.Waiting < AtlasesWaiting) continue;
+                        if (had.State != 0 || had.Owner == reads || had.Owner.Waiting + had.Owner.Reading < AtlasesWaiting) continue;
                         had.State = 3;      // its dialog's readers pass over it
                         moved++;
                     }
