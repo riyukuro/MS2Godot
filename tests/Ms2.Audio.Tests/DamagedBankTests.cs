@@ -76,7 +76,7 @@ public class DamagedBankTests
         void Try(byte[] b, string what)
         {
             File.WriteAllBytes(path, b);
-            long before = GC.GetAllocatedBytesForCurrentThread();
+            long before = GC.GetAllocatedBytesForCurrentThread(); // alloc-window: one read against a limit of megabytes
             try
             {
                 var bank = new Fsb5(path);
@@ -86,7 +86,7 @@ public class DamagedBankTests
             }
             catch (InvalidDataException) { refused++; }
             catch (Exception e) when (e is not AssertionException) { Assert.Fail($"{what}: {e}"); }
-            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(1 << 20), what);
+            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(1 << 20), what); // alloc-window: one read against a limit of megabytes
         }
         for (int i = 0; i < whole.Length - 96; i++)
             foreach (byte v in (byte[])[0, 1, 0x7f, 0x80, 0xff])

@@ -308,11 +308,11 @@ public class DamagedGameFevTests
             {
                 string path = Path.Combine(dir, seed + ".fev");
                 System.IO.File.WriteAllBytes(path, Damaged.Copy(whole, seed));
-                long before = GC.GetAllocatedBytesForCurrentThread(), from = System.Diagnostics.Stopwatch.GetTimestamp();
+                long before = GC.GetAllocatedBytesForCurrentThread(), from = System.Diagnostics.Stopwatch.GetTimestamp(); // alloc-window: one read against a limit of megabytes
                 try { FevProject.Load(path); Interlocked.Increment(ref read); }
                 catch (Exception e) when (e is not OutOfMemoryException) { Interlocked.Increment(ref refused); }
                 catch (OutOfMemoryException) { lock (bad) bad.Add($"{seed}: out of memory"); }
-                long made = GC.GetAllocatedBytesForCurrentThread() - before;
+                long made = GC.GetAllocatedBytesForCurrentThread() - before; // alloc-window: one read against a limit of megabytes
                 double took = System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalSeconds;
                 System.IO.File.Delete(path);
                 lock (bad)

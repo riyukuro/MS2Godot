@@ -137,7 +137,7 @@ public class DamagedPackFileTests
             for (int seed = 0; seed < seeds; seed++)
             {
                 byte[] b = Damaged.Copy(whole, seed);
-                long before = GC.GetAllocatedBytesForCurrentThread();
+                long before = GC.GetAllocatedBytesForCurrentThread(); // alloc-window: one read against a limit of megabytes
                 try
                 {
                     ServerPackRules.CheckContent(f.Name, b);
@@ -146,7 +146,7 @@ public class DamagedPackFileTests
                 }
                 catch (ServerPackException) { Interlocked.Increment(ref refused); }
                 catch (Exception e) { lock (bad) bad.Add($"{f.Archive} {f.Name} {seed}: {e.GetType().Name}: {e.Message}"); }
-                long made = GC.GetAllocatedBytesForCurrentThread() - before;
+                long made = GC.GetAllocatedBytesForCurrentThread() - before; // alloc-window: one read against a limit of megabytes
                 if (made > 40L * (whole.Length + (1 << 20))) lock (bad) bad.Add($"{f.Name} {seed}: {made} bytes made of {whole.Length}");
             }
         });

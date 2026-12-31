@@ -57,7 +57,7 @@ public class ModelCheckTests
             for (int seed = 0; seed < 8; seed++)
             {
                 byte[] b = Damaged.Copy(whole, seed);
-                long before = GC.GetAllocatedBytesForCurrentThread();
+                long before = GC.GetAllocatedBytesForCurrentThread(); // alloc-window: one read against a limit of megabytes
                 try
                 {
                     ModelCheck.Check(spec, f.Name, b);
@@ -68,7 +68,7 @@ public class ModelCheckTests
                     Interlocked.Increment(ref refused);
                     if (e.InnerException is { } inner && !NifFile.Damaged(inner)) lock (bad) bad.Add($"{f.Name} {seed}: {inner}");
                 }
-                long made = GC.GetAllocatedBytesForCurrentThread() - before;
+                long made = GC.GetAllocatedBytesForCurrentThread() - before; // alloc-window: one read against a limit of megabytes
                 if (made > 40L * (whole.Length + (1 << 20))) lock (bad) bad.Add($"{f.Name} {seed}: {made} bytes made of {whole.Length}");
             }
         });
