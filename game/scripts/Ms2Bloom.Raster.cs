@@ -17,7 +17,7 @@ namespace Ms2Godot;
 public partial class Ms2Bloom
 {
     /// <summary>The draws; the ones from <see cref="Add"/> on go to the scene.</summary>
-    enum Draw { Bright, Blur, Copy, Depth, DepthSamples, Add, Bend, Limit, Outline }
+    internal enum Draw { Bright, Blur, Copy, Depth, DepthSamples, Add, Bend, Limit, Outline }
     static readonly Draw[] AllDraws = System.Enum.GetValues<Draw>();
     const int DrawKey = 1000;   // a draw's SetKey.Mode, past the compute modes
 
@@ -27,6 +27,11 @@ public partial class Ms2Bloom
     /// <summary>A texture drawn to: its framebuffer and how much of a value it holds (2: half, <see cref="DrawPasses"/>).</summary>
     readonly record struct Drawn(Rid Buffer, long Format, float Holds);
     readonly System.Collections.Generic.Dictionary<Rid, Drawn> drawn = new();
+
+    /// <summary>The draws taken as refused by the driver, a bit each (a check sets it before the first frame).</summary>
+    internal int RefusedDraws;
+    /// <summary>The pipelines made so far (a check reads it: nothing is to be made in play).</summary>
+    internal int DrawPipelines => drawPipes.Count;
 
     readonly float[] drawValues = new float[12];
     readonly byte[] drawBytes = new byte[48];
@@ -183,7 +188,7 @@ void main() {
         var vertex = DrawVertexCode(rd, codes);
         foreach (var draw in AllDraws)
         {
-            var fragment = vertex == null ? null : DrawFragmentCode(rd, codes, draw);
+            var fragment = vertex == null || (RefusedDraws >> (int)draw & 1) != 0 ? null : DrawFragmentCode(rd, codes, draw);
             if (fragment == null)
             {
                 setup = -1;

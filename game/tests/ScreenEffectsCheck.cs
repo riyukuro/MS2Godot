@@ -23,7 +23,7 @@ public partial class ScreenEffectsCheck : Node
     /// the red mask, inside it, the haze and its edge, inside the glow, beside it and above it.</summary>
     static readonly Vector2I[] Probes = { new(218, 64), new(256, 64), new(300, 20), new(20, 10), new(368, 47), new(368, 46), new(400, 47), new(400, 80), new(368, 64), new(130, 64), new(150, 50), new(194, 64), new(314, 64), new(340, 64), new(306, 28) };
 
-    record Case(string Name, bool Bloom = false, bool Glow = false, bool Outline = false, bool Haze = false, bool Glass = false);
+    record Case(string Name, bool Bloom = false, bool Glow = false, bool Outline = false, bool Haze = false, bool Glass = false, Ms2Bloom.Draw[] Refused = null, string As = null);
     static readonly Case[] Cases =
     {
         new("plain"),
@@ -36,6 +36,34 @@ public partial class ScreenEffectsCheck : Node
         new("everything", Bloom: true, Glow: true, Outline: true, Haze: true),
     };
 
+    /// <summary>On the Mobile renderer: a draw the driver refuses takes its own effect with it, and nothing else.</summary>
+    static readonly Case[] RefusedCases =
+    {
+        new("no bright pass", Bloom: true, Glow: true, Outline: true, Haze: true, Refused: new[] { Ms2Bloom.Draw.Bright }, As: "everything but the bloom"),
+        new("no blur", Bloom: true, Glow: true, Outline: true, Haze: true, Refused: new[] { Ms2Bloom.Draw.Blur }, As: "everything but the bloom"),
+        new("no adding", Bloom: true, Glow: true, Outline: true, Haze: true, Refused: new[] { Ms2Bloom.Draw.Add }, As: "everything but the bloom"),
+        new("no copy", Bloom: true, Outline: true, Haze: true, Refused: new[] { Ms2Bloom.Draw.Copy }, As: "outline and bloom"),
+        new("no bending", Bloom: true, Outline: true, Haze: true, Refused: new[] { Ms2Bloom.Draw.Bend }, As: "outline and bloom"),
+        new("no depth", Bloom: true, Outline: true, Haze: true, Refused: new[] { Ms2Bloom.Draw.Depth, Ms2Bloom.Draw.DepthSamples }, As: "everything but the glow"),
+        new("no limit", Bloom: true, Glow: true, Outline: true, Haze: true, Refused: new[] { Ms2Bloom.Draw.Limit }, As: "everything"),
+        new("no outline", Bloom: true, Haze: true, Outline: true, Refused: new[] { Ms2Bloom.Draw.Outline }, As: "haze"),
+        new("no draw at all", Bloom: true, Glow: true, Outline: true, Haze: true, Refused: Enum.GetValues<Ms2Bloom.Draw>(), As: "plain"),
+    };
+
+    /// <summary>The engine's own errors since the last question.</summary>
+    sealed partial class ErrorCount : Logger
+    {
+        int errors;
+        public string Last = "";
+        public override void _LogError(string function, string file, int line, string code, string rationale, bool editorNotify, int errorType, Godot.Collections.Array<ScriptBacktrace> scriptBacktraces)
+        {
+            if (code.Contains("swapchain") || rationale.Contains("swapchain") || errorType == (int)ErrorType.Warning) return;   // the test display's
+            System.Threading.Interlocked.Increment(ref errors);
+            Last = function + ": " + (rationale.Length > 0 ? rationale : code);
+        }
+        public int Take() => System.Threading.Interlocked.Exchange(ref errors, 0);
+    }
+
     /// <summary>The probes' colours by case, from the compute passes.</summary>
     static readonly Dictionary<string, string> Want = new()
     {
@@ -46,6 +74,9 @@ public partial class ScreenEffectsCheck : Node
         ["outline and bloom"] = "177,147,119 255,255,255 169,140,111 63,72,80 190,247,141 63,72,80 241,197,141 156,137,112 63,72,80 63,72,80 63,72,80 63,72,80 165,135,106 63,72,80 63,72,83",
         ["haze"] = "177,147,119 255,255,255 169,140,111 63,72,80 63,72,80 63,72,80 63,72,80 63,72,80 63,72,80 76,86,96 198,162,127 63,72,80 165,135,106 63,72,80 63,72,83",
         ["bright glass"] = "153,127,102 255,255,255 153,127,102 51,64,76 51,64,76 51,64,76 51,64,76 51,64,76 51,64,76 51,64,76 153,147,76 51,64,76 153,127,102 51,64,76 51,64,76",
+        // these two worked out from the rows above: the haze is the wall it moved, a fifth brighter
+        ["everything but the bloom"] = "153,127,102 255,255,255 153,127,102 51,64,76 182,241,138 51,64,76 232,191,138 145,130,108 51,64,76 61,77,91 184,152,122 51,64,76 153,127,102 51,64,76 51,64,76",
+        ["everything but the glow"] = "177,147,119 255,255,255 169,140,111 63,72,80 190,247,141 63,72,80 241,197,141 156,137,112 63,72,80 76,86,96 198,162,127 63,72,80 165,135,106 63,72,80 63,72,83",
         ["everything"] = "177,147,119 255,255,255 169,140,111 63,72,80 190,247,141 63,72,80 241,197,141 156,137,112 63,72,80 76,86,96 198,162,127 63,72,80 255,240,203 93,100,104 89,97,105",
     };
 
@@ -66,7 +97,7 @@ public partial class ScreenEffectsCheck : Node
     {
         var vp = new SubViewport { Size = new Vector2I(W, H), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
         AddChild(vp);
-        var bloom = new Ms2Bloom { ConvertOnly = !c.Bloom };
+        var bloom = new Ms2Bloom { ConvertOnly = !c.Bloom, RefusedDraws = c.Refused?.Aggregate(0, (bits, d) => bits | 1 << (int)d) ?? 0 };
         var camera = new Camera3D
         {
             Projection = Camera3D.ProjectionType.Orthogonal, Size = H, Near = 1, Far = 1000, Current = true,
@@ -114,7 +145,9 @@ public partial class ScreenEffectsCheck : Node
         var args = OS.GetCmdlineUserArgs();
         string dir = null;
         for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--dir") dir = args[i + 1];
-        foreach (var c in Cases) Add(c);
+        var errors = new ErrorCount();
+        OS.AddLogger(errors);
+        foreach (var c in Ms2Bloom.NoPasses ? Cases.Concat(RefusedCases) : Cases) Add(c);
         for (int i = 0; i < 600 && views.Any(v => !v.Bloom.Ready); i++) await Frames(1);
         await Frames(30);
         var fails = new List<string>();
@@ -125,7 +158,7 @@ public partial class ScreenEffectsCheck : Node
             if (dir != null) img.SavePng($"{dir}/{c.Name.Replace(' ', '_')}.png");
             var got = Probes.Select(p => img.GetPixel(p.X, p.Y)).Select(p => new[] { p.R8, p.G8, p.B8 }).ToArray();
             if (args.Contains("--print")) GD.Print($"        [\"{c.Name}\"] = \"{string.Join(" ", got.Select(g => string.Join(",", g)))}\",");
-            if (!Want.TryGetValue(c.Name, out var row)) { fails.Add(c.Name + ": no colours to compare with"); continue; }
+            if (!Want.TryGetValue(c.As ?? c.Name, out var row)) { fails.Add(c.Name + ": no colours to compare with"); continue; }
             var want = row.Split(' ').Select(t => t.Split(',').Select(int.Parse).ToArray()).ToArray();
             int most = 0;
             for (int i = 0; i < want.Length; i++)
@@ -136,6 +169,38 @@ public partial class ScreenEffectsCheck : Node
             }
             GD.Print($"screen effects {c.Name}: at most {most} levels off");
         }
+        int shown = errors.Take();
+        GD.Print($"screen effects engine errors: {shown} {(shown > 0 ? errors.Last : "")}");
+        if (shown > 0) fails.Add($"{shown} engine errors while the cases were drawn, the last: {errors.Last}");
+
+        // a window dragged to other sizes for a while: nothing of the old sizes may take the new one's with it
+        var all = views.First(v => v.Case.Name == "everything");
+        for (int i = 0; i < 40; i++)
+        {
+            all.View.Size = new Vector2I(W + 8 * (i % 7 + 1), H + 4 * (i % 5));
+            await Frames(2);
+        }
+        int dragged = errors.Take();
+        GD.Print($"screen effects 40 sizes: {dragged} engine errors {(dragged > 0 ? errors.Last : "")}");
+        if (dragged > 0) fails.Add($"{dragged} engine errors over 40 sizes, the last: {errors.Last}");
+
+        // the first outlined target with HDR off, and the first haze: their pipelines are there before
+        foreach (var c in Ms2Bloom.NoPasses ? new Case[] { new("first outline", Outline: true), new("first haze", Bloom: true, Haze: true) } : Array.Empty<Case>())
+        {
+            Add(c);
+            var bloom = views[^1].Bloom;
+            bloom.Outline?.SetActive(false);
+            if (bloom.Shimmer != null) bloom.Shimmer.Enabled = false;
+            await Frames(20);
+            int before = bloom.DrawPipelines;
+            bloom.Outline?.SetActive(true);
+            if (bloom.Shimmer != null) bloom.Shimmer.Enabled = true;
+            await Frames(10);
+            int after = bloom.DrawPipelines;
+            GD.Print($"screen effects {c.Name}: {before} pipelines before, {after} after");
+            if (after != before || after == 0) fails.Add($"{c.Name}: {after - before} pipelines made in play, {before} ahead");
+        }
+        OS.RemoveLogger(errors);
         GD.Print($"screen effects: {RenderingServer.GetCurrentRenderingMethod()}: {(fails.Count == 0 ? "PASS" : $"FAIL ({fails.Count})\n  " + string.Join("\n  ", fails))}");
         foreach (var v in views) v.Bloom.Release();
         await Frames(2);
