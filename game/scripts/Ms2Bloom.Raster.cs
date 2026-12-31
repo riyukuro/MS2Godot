@@ -219,12 +219,10 @@ void main() {
     Drawn BufferOf(Rid texture)
     {
         if (drawn.TryGetValue(texture, out var known) && rd.FramebufferIsValid(known.Buffer)) return known;
+        // only the entries of freed textures go: this frame still draws to the scene's, asked for before its smaller targets'
         if (drawn.Count >= 32)
-        {
-            foreach (var d in drawn.Values)
-                if (rd.FramebufferIsValid(d.Buffer)) rd.FreeRid(d.Buffer);
-            drawn.Clear();
-        }
+            foreach (var (old, d) in drawn)
+                if (!rd.FramebufferIsValid(d.Buffer)) drawn.Remove(old);
         using var format = rd.TextureGetFormat(texture);
         using var one = new Godot.Collections.Array { texture };
         var buffer = rd.FramebufferCreate(new Array<Rid>(one));
