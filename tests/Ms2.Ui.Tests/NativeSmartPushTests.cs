@@ -228,6 +228,18 @@ public class NativeSmartPushTests
         Assert.That(made, Is.EqualTo(2));
     }
 
+    /// <summary>A strip that was marked before anyone waited for its first offer (its screen got another width) shows that offer too.</summary>
+    [Test, GameData]
+    public void AStripMarkedWhileEmptyStillAsksForItsCanvas()
+    {
+        var part = new Rig(true).C.Native;
+        part.MarkAll();
+        int made = 0;
+        part.OnceShown(() => part.Buttons.Count > 0, () => made++);
+        part.Add(new SmartPushView { Id = 7, Text = "a" });
+        Assert.That((made, part.Dirty), Is.EqualTo((1, true)));
+    }
+
     /// <summary>With no offer there it does not even ask for the time, and the first one after that comes in from its first frame.</summary>
     [Test, GameData]
     public void WithoutAnOfferItAsksForNothing()

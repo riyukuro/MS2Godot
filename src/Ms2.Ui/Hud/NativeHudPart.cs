@@ -73,6 +73,7 @@ public abstract class NativeHudPart : IDrawn
     public void OnceShown(Func<bool> shows, Action make)
     {
         if (shows()) { make(); return; }
+        Drawn();        // a mark set before this call would hold back every later one
         Changed = () =>
         {
             if (!shows()) { Drawn(); return; }      // no canvas takes the mark
