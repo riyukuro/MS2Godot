@@ -68,6 +68,7 @@ public partial class HudScene
 
     int gateFrame = -1;
     int gateCloseHeld;                       // the frames the kept-object read waited for the release queue
+    int gateArtHeld;                         // the frames the close waited for the open window's pictures
     const int GateCloseHoldMax = 600;
     readonly JsonObject gateOut = new();
     readonly JsonArray gateOpens = new();
@@ -79,14 +80,14 @@ public partial class HudScene
 
     /// <summary>The counters a measured window starts from.</summary>
     readonly record struct GateMark(long Main, long Total, int Gc0, int Gc1, int Gc2, double Objects, double Nodes, long Ticks,
-        long FxBytes, long FxInstances, long FxTicks, long Jit, long JitTicks, long JitAll, long WrapGodot, long WrapOther, int AtlasMainReads, int AtlasMainUnnamed, int CacheParses)
+        long FxBytes, long FxInstances, long FxTicks, long Jit, long JitTicks, long JitAll, long WrapGodot, long WrapOther, int AtlasMainReads, int AtlasMainUnnamed, long AtlasMainBytes, int CacheParses)
     {
         public static GateMark Now() => new(GC.GetAllocatedBytesForCurrentThread(), GC.GetTotalAllocatedBytes(true),
             GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2),
             Performance.GetMonitor(Performance.Monitor.ObjectCount), Performance.GetMonitor(Performance.Monitor.ObjectNodeCount),
             System.Diagnostics.Stopwatch.GetTimestamp(), EffectInstance.CountBytes, EffectInstance.CountInstances, EffectInstance.CountTicks,
             System.Runtime.JitInfo.GetCompiledMethodCount(true), System.Runtime.JitInfo.GetCompilationTime(true).Ticks,
-            System.Runtime.JitInfo.GetCompiledMethodCount(false), GateWrap(0), GateWrap(1), UiAssets.AtlasMainReads, UiAssets.AtlasMainUnnamed,
+            System.Runtime.JitInfo.GetCompiledMethodCount(false), GateWrap(0), GateWrap(1), UiAssets.AtlasMainReads, UiAssets.AtlasMainUnnamed, UiAssets.AtlasMainBytes,
             Ms2.Formats.Cache.CacheStore.FirstUseBuilds);
 
         public static double Ms(long from, long to) => (to - from) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
@@ -102,6 +103,8 @@ public partial class HudScene
         // the atlases the main thread read itself (no reader had got to a named one, or none was named): a broken read-ahead shows here
         ["atlas_main_reads"] = b.AtlasMainReads - a.AtlasMainReads,
         ["atlas_main_unnamed"] = b.AtlasMainUnnamed - a.AtlasMainUnnamed,
+        // their part of main_bytes: PerfGate takes it off an open that read more of them than the dialog's others by chance
+        ["atlas_main_bytes"] = b.AtlasMainBytes - a.AtlasMainBytes,
         // the files made on first use, on any thread: the setup step makes them all, so the gate allows none
         ["cache_parses"] = b.CacheParses - a.CacheParses,
         ["total_bytes"] = b.Total - a.Total,
@@ -246,6 +249,10 @@ public partial class HudScene
         {
             string d = GateDialogs[i];
             int k = s / 100, r = s % 100;   // k = 0: the first open; 1..GateRepeats: repeats; each 100 frames: open, close at 50
+            // the world map's field pictures come from workers: the gate stays on the frame before the close until all are
+            // there, so the open keeps the same objects however fast the readers were
+            if (r == 49 && worldMap?.View?.Native is Native.WorldMapCanvas { Map.Complete: false } && gateArtHeld < GateCloseHoldMax) { gateArtHeld++; gateFrame--; return; }
+            if (r == 0) gateArtHeld = 0;
             // each open starts GateQuiet frames after a collection (the previous open's kept-objects one, or the idle's):
             // the engine objects that collection's finalizers queued are freed by then, outside the window
             if (r == 0) { GateDumpOpen(); gateOpen = GateMark.Now(); PerfToggle(d, true); }
@@ -292,6 +299,7 @@ public partial class HudScene
                     ["window_wall_ms"] = Math.Round(closeWallMs, 1),
                     ["kept_nodes"] = (long)(Performance.GetMonitor(Performance.Monitor.ObjectNodeCount) - gateOpen.Nodes),
                     ["held_frames"] = gateCloseHeld,
+                    ["art_frames"] = gateArtHeld,   // the frames before the close that waited for the map's pictures
                 };
             }
             return;

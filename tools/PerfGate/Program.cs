@@ -123,13 +123,23 @@ static JsonObject Summarize(List<JsonObject> sessions)
     var inputs = Inputs(sessions.Select((o, i) => ($"session {i + 1}", o)));
     var m = new SortedDictionary<string, List<double>>(StringComparer.Ordinal);
     void Add(string name, JsonNode v) { if (!m.TryGetValue(name, out var l)) m[name] = l = new(); l.Add(v.GetValue<double>()); }
+    // atlas_main_bytes is no row of its own: atlas_main_reads counts those reads
     void AddAll(string prefix, JsonObject o, params string[] skip)
     {
         foreach (var (k, v) in o)
-            if (v is JsonValue jv && jv.TryGetValue<double>(out _) && !skip.Contains(k)) Add(prefix + "." + k, v);
+            if (v is JsonValue jv && jv.TryGetValue<double>(out _) && k != "atlas_main_bytes" && !skip.Contains(k)) Add(prefix + "." + k, v);
     }
     int n = 0, gpuN = 0;
     string device = null;
+    // an atlas a dialog names is read on a reader, or on the main thread when no reader had begun it as the frame took it:
+    // chance on a busy machine. atlas_main_reads counts those (its own limit); the same decode's megabytes in main_bytes would
+    // count it a second time and hold the row's limit at many times its value. So an open that read more of them than the
+    // run's least open of that dialog and kind (first, repeat) did gives main_bytes without them (total_bytes, on whatever
+    // thread, has them either way). What every open reads there stays in
+    static double MainReads(JsonObject o) => o["atlas_main_reads"]?.GetValue<double>() ?? 0;
+    static (string, string) Kind(JsonObject o) => ((string)o["dialog"], (string)o["kind"]);
+    var leastReads = sessions.Where(s => (string)s["case"] != "gpu").SelectMany(s => s["opens"].AsArray()).Select(e => e.AsObject())
+        .GroupBy(Kind).ToDictionary(g => g.Key, g => g.Min(MainReads));
     foreach (var s in sessions)
     {
         n++;
@@ -174,13 +184,6 @@ static JsonObject Summarize(List<JsonObject> sessions)
         }
         double firstMs = 0, repeatMs = 0;
         var repeats = new Dictionary<string, int>();
-        // an atlas a dialog names is read on a reader, or on the main thread when no reader had begun it as the frame took it:
-        // chance on a busy machine. atlas_main_reads counts those (its own limit); the same decode's 3.6 MB in main_bytes would
-        // count it a second time and hold the row's limit at twice its value, so a repeat that read more of them than the
-        // dialog's other repeats did is left out of main_bytes (total_bytes, on whatever thread, has it either way)
-        static double MainReads(JsonObject o) => o["atlas_main_reads"]?.GetValue<double>() ?? 0;
-        var leastReads = s["opens"].AsArray().Select(e => e.AsObject()).Where(o => (string)o["kind"] != "first")
-            .GroupBy(o => (string)o["dialog"]).ToDictionary(g => g.Key, g => g.Min(MainReads));
         foreach (var e in s["opens"].AsArray())
         {
             var o = e.AsObject();
@@ -195,7 +198,11 @@ static JsonObject Summarize(List<JsonObject> sessions)
             // wrappers the open left registered after a full collection (the tracker's count after minus before the window)
             var skip = new List<string> { "wrappers", "finalized_godot", "finalized_other" };
             if (rep == 1) skip.Add("kept_objects");
-            if (!first && MainReads(o) > leastReads[d]) skip.Add("main_bytes");
+            if (MainReads(o) > leastReads[Kind(o)] && o["atlas_main_bytes"] is { } own)
+            {
+                skip.Add("main_bytes");
+                Add(prefix + ".main_bytes", o["main_bytes"].GetValue<double>() - own.GetValue<double>());
+            }
             AddAll(prefix, o, skip.ToArray());
             Add(prefix + ".wrappers_kept", o["wrappers"].GetValue<double>() - o["finalized_godot"].GetValue<double>() - o["finalized_other"].GetValue<double>());
             if (rep == 1 && o["kept_objects"] is { } kept) Add($"open.{d}.repeat1.kept_objects", kept);

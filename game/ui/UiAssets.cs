@@ -766,10 +766,13 @@ public sealed class UiAssets
                 double waited = 0;
                 var ahead = TakeAtlasRead(file, ref waited, out bool named);
                 var entry = ahead?.Entry ?? Packs.FindByFileName("Resource/Gfx", file);
-                if (ahead == null && entry != null) { AtlasMainReads++; if (!named) { AtlasMainUnnamed++; AtlasMainUnnamedLast = file; } }
+                bool self = ahead == null && entry != null;
+                long before = self ? GC.GetAllocatedBytesForCurrentThread() : 0;
+                if (self) { AtlasMainReads++; if (!named) { AtlasMainUnnamed++; AtlasMainUnnamedLast = file; } }
                 // the texture holds its own copy: the image's pixels are let go now, not at a later collection
                 if (entry != null && AtlasCache.Load(Packs, entry, ahead, waited) is { } img)
                     using (img) { bytes = img.GetDataSize(); tex = ImageTexture.CreateFromImage(img); }
+                if (self) AtlasMainBytes += GC.GetAllocatedBytesForCurrentThread() - before;
             }
             catch (Exception e) { GD.PushWarning($"UI atlas {file}: {e.Message}"); }
             if (tex == null) GD.PushWarning($"UI atlas {file} not available");
@@ -947,6 +950,8 @@ public sealed class UiAssets
     /// <summary>The atlases <see cref="Atlas"/> read on the main thread (none read ahead), and the ones of them no dialog had
     /// named to read ahead (<see cref="AtlasMainUnnamed"/>): the read-ahead check and the perf gate count them.</summary>
     public static int AtlasMainReads, AtlasMainUnnamed;
+    /// <summary>The managed bytes of <see cref="AtlasMainReads"/> (the perf gate).</summary>
+    internal static long AtlasMainBytes;
     /// <summary>The atlases a frame waited for, because a reader was not done with them (the checks).</summary>
     internal static int AtlasWaits;
     /// <summary>The last of <see cref="AtlasMainUnnamed"/>, for the check's message.</summary>
