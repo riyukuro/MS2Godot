@@ -234,6 +234,21 @@ public class AllianceQuestWindowTests
         Assert.That(g.Sent, Has.None.InstanceOf<QuestAllianceAcceptAllRequest>());
     }
 
+    /// <summary>What a change of form keeps ends with that change: the close after it forgets the question as every close does.</summary>
+    [GameData, Test]
+    public void AClosedWindowForgetsItsQuestionAfterAChangeOfFormToo([Values] bool phone)
+    {
+        using var g = new Rig(phone);
+        if (!g.View.CanTakeAll) Assert.Ignore("no quest here is taken with others");
+        g.Press(AllianceSpot.TakeAll);
+        Assert.That(g.Boxes, Has.Count.EqualTo(1));
+        g.Hand.Switch(!phone, g.C.Keep);
+        g.C.CloseAtOnce();
+        g.Hand.Run(0.5);
+        g.Answer(0, 0);
+        Assert.That(g.Sent, Has.None.InstanceOf<QuestAllianceAcceptAllRequest>());
+    }
+
     [TestCase(37, 80)]
     [TestCase(40, 60)]
     public void TheWordsOfARowEndAboveItsButtonsAndKeepTheirMiddle(double y, double high)

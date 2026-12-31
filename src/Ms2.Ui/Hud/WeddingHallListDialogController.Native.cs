@@ -10,7 +10,6 @@ public sealed partial class WeddingHallListDialogController
 
     public WeddingHallListDialogController() => Unloaded += () =>
     {
-        if (keeps) { keeps = false; return; }
         asked.Clear();
         refresh = false;
     };
@@ -31,10 +30,6 @@ public sealed partial class WeddingHallListDialogController
 
     readonly OnceEach asked = new();
     public Func<long> Clock { set => asked.Now = value; }
-
-    bool keeps;
-    /// <summary>The window is made anew in its other form: what was asked for stays.</summary>
-    public void Keep() => keeps = true;
 
     /// <summary>A packet of the manager came: a result (2) and a refusal with its reason (0x11) answer the request.</summary>
     public void OnAnswered(byte mode)

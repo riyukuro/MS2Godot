@@ -11,7 +11,6 @@ public sealed partial class WeddingGuestDialogController
 
     public WeddingGuestDialogController() => Unloaded += () =>
     {
-        if (keeps) { keeps = false; return; }
         asked.Clear();
         all = false;
         page = null;
@@ -40,10 +39,6 @@ public sealed partial class WeddingGuestDialogController
     /// <summary>The name that is being looked for: a second one is sent only when the first is answered.</summary>
     readonly OnceEach asked = new();
     public Func<long> Clock { set => asked.Now = value; }
-
-    /// <summary>The page stays open while an open window changes its form.</summary>
-    bool keeps;
-    public void Keep() => keeps = true;
 
     /// <summary>The tick of the whole page: it stays while one of the page is still picked.</summary>
     bool all;

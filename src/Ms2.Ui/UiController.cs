@@ -542,10 +542,21 @@ public abstract class UiController
     /// <summary>A UIDialog: it opens, closes and keeps its place (public read of <see cref="IsDialog"/>).</summary>
     public bool IsDialogEntity => IsDialog;
 
+    /// <summary>An open window is about to be made anew in its other form (the movie's or the drawn one): what was picked, asked and
+    /// sent stays. It holds until the other form has loaded (<see cref="UiHost.Load"/>) and no longer: the form that goes raises no
+    /// <see cref="Unloaded"/>, and the next real close forgets everything as always.</summary>
+    public virtual void Keep() => Keeps = true;
+
+    /// <summary>The load that runs is a change of form (<see cref="Keep"/>), not an opening.</summary>
+    protected bool Keeps { get; private set; }
+
+    internal void EndKeep() => Keeps = false;
+
     /// <summary>Raises <see cref="Unloaded"/>; a close inside the load of a host that subscribes after it is held
     /// (<see cref="UiHost.HoldUnloadedInLoad"/>).</summary>
     void RaiseUnloaded()
     {
+        EndKeep();
         if (Host?.HoldUnloaded() != true) Unloaded?.Invoke();
     }
 

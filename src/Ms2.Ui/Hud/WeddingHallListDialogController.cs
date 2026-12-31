@@ -48,7 +48,6 @@ public sealed partial class WeddingHallListDialogController : UiController
 
     public override void OnLoadComplete()
     {
-        keeps = false;
         base.OnLoadComplete();
         UpdateHallLists();
     }

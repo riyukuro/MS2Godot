@@ -64,13 +64,9 @@ public sealed partial class WeddingDialogController
         Native?.Moved(WeddingChange.Waits);
     }
 
-    bool keeps;
-    /// <summary>The window is made anew in its other form: what was asked for stays.</summary>
-    public void Keep() => keeps = true;
     void OnUnloaded()
     {
         binderField?.Clear();
-        if (keeps) { keeps = false; return; }
         question.Drop();
         asked.Clear();
         gifts.Clear();

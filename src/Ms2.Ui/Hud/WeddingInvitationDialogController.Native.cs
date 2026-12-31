@@ -10,7 +10,6 @@ public sealed partial class WeddingInvitationDialogController
 
     public WeddingInvitationDialogController() => Unloaded += () =>
     {
-        if (keeps) { keeps = false; return; }
         question.Drop();
         asked.Clear();
     };
@@ -34,10 +33,6 @@ public sealed partial class WeddingInvitationDialogController
     readonly OneQuestion question = new();
     public Func<long> Clock { set => asked.Now = value; }
     public Func<MessageBoxData, bool> QuestionStands { set => question.Stands = value; }
-
-    bool keeps;
-    /// <summary>The window is made anew in its other form: the picked guests, the question and what was sent stay.</summary>
-    public void Keep() => keeps = true;
 
     public void Tick()
     {

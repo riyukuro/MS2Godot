@@ -101,7 +101,6 @@ public sealed partial class WeddingDialogController : UiController
     /// </summary>
     public override void OnLoadComplete()
     {
-        keeps = false;
         base.OnLoadComplete();
         if (Native != null)
         {

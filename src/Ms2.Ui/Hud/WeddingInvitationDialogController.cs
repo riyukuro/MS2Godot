@@ -67,8 +67,7 @@ public sealed partial class WeddingInvitationDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        bool again = keeps;
-        keeps = false;
+        bool again = Keeps;
         if (!again) { guests.Clear(); Receiver = ""; }
         ShowCard();
         if (guests.Count != 0) ShowReceivers();

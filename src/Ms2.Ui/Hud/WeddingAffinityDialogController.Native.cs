@@ -5,7 +5,7 @@ namespace Ms2.Ui.Hud;
 /// <summary>The window of the intimacy's history drawn by the engine: the same lines as the movie gets.</summary>
 public sealed partial class WeddingAffinityDialogController
 {
-    public WeddingAffinityDialogController() => Unloaded += () => { if (!keeps) tab = 0; };
+    public WeddingAffinityDialogController() => Unloaded += () => tab = 0;
 
     /// <summary>The window drawn by the engine; null while the movie shows the history.</summary>
     public WeddingHistoryView Native
@@ -20,13 +20,8 @@ public sealed partial class WeddingAffinityDialogController
     WeddingHistoryView native;
     int tab;
 
-    bool keeps;
-    /// <summary>The window is made anew in its other form: the page stays.</summary>
-    public void Keep() => keeps = true;
-
     void Show()
     {
-        keeps = false;
         if (Native is { } view) view.Begin(tab, History.Split('\n'));
         else Host.Invoke("setHistory", new object[] { History });
     }

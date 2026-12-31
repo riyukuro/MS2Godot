@@ -77,8 +77,7 @@ public sealed partial class WeddingGuestDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        int at = keeps ? Math.Max(0, Array.IndexOf(Pages, page)) : 0;
-        keeps = false;
+        int at = Keeps ? Math.Max(0, Array.IndexOf(Pages, page)) : 0;
         if (Native != null)
         {
             Native.Model = Model;
