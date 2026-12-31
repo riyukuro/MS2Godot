@@ -402,4 +402,5 @@ held_system_menu	state	place	.*	The movie counts entries it hides as its height,
 held_black_market	change	field 1	release|out	The text cursor blinks in the field that has the keys.
 pvp_guild_team	picture|change	camera \d+	click camera 4|out|server two	The camera under a resting mouse stays lit when the window changes it. The movie's is plain after the click, until the mouse comes back.
 pvp_guild_result	picture	the rest<=60	.*	The movie leaves its placeholder word "text" before the rating; the native window names the rating there.
+pvp_ranking	change	the rest<=30	click results|out	After the rows have turned the movie's names stand one pixel low for a moment. The native window has them in their place at once.
 world_champion	tooltip|state	movie|native|tooltip	over item .*|over any item .*	The items of the reward explain themselves in the native window. The movie shows them without a word.
