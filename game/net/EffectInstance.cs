@@ -21,7 +21,8 @@ static class FxParam
         CbDanger = "cb_danger", CopyRows = "copy_rows", CopyFace = "copy_face", OpacityGroup = "fx_opacity_group",
         SpecularOn = "specular_on", MatSpecular = "mat_specular", SpecPower = "spec_power", HasNormal = "has_normal", NormalClamp = "normal_clamp", NormalFilter = "normal_filter",
         HasGloss = "has_gloss", GlossR0 = "gloss_r0", GlossR1 = "gloss_r1", GlossClamp = "gloss_clamp", GlossFilter = "gloss_filter", HasHair = "has_hair", HairTex = "hair_tex",
-        HasEnv = "has_env", EnvTex = "env_tex", EnvU = "env_u", EnvV = "env_v", HasCtrl = "has_ctrl", CtrlTex = "ctrl_tex", Glass = "glass", SoftDepth = "soft_depth";
+        HasEnv = "has_env", EnvTex = "env_tex", EnvU = "env_u", EnvV = "env_v", HasCtrl = "has_ctrl", CtrlTex = "ctrl_tex", Glass = "glass", SoftDepth = "soft_depth",
+        TexFlip = "tex_flip", GlowFlip = "glow_flip", DetailFlip = "detail_flip", TexAt = "tex_at", GlowAt = "glow_at", DetailAt = "detail_at";
     public static readonly StringName[] DyeColor = { "color0", "color1", "color2" };
 }
 
@@ -42,6 +43,7 @@ public sealed partial class EffectInstance : Node3D
         public ShaderMaterial Caster;                            // its shadow twin's own material (CasterOf), or null
         public MeshInstance3D Shadow;                            // its shadow twin (CastShadows), or null
         public bool AlphaCast, CastHeld;                         // a blended mesh's twin casts by the material's alpha now (CastByAlpha), and it is held back
+        public bool Flip;                                        // it draws in the flip form (FlipForm)
         public FlipState[] Flips; public Texture2D Base; public bool Add;   // the flipbooks on drawn maps (SetupFlips), or null
         public bool NotFinite;                                   // hidden for a non-finite world transform (Place)
         public bool Shown;                                       // the effect shows it (Show)
@@ -116,8 +118,9 @@ public sealed partial class EffectInstance : Node3D
 
     /// <summary>One flipbook controller on one drawn map: its frames (shared by a master's clones), the shader parameter of
     /// that map, whether the glow-mask twin draws the map too (base, glow, detail), and the frame last set (At: its
-    /// place in T from 1, 0 the file's texture; UseFrame).</summary>
-    sealed class FlipState { public FlipAnim Def; public Texture2D[] T; public Variant[] V; public StringName Param; public bool Twin; public Texture2D Last; public int At; public FlipState Another() => (FlipState)MemberwiseClone(); }
+    /// place in T from 1, 0 the file's texture; UseFrame). With an array of its frames (EffectInstance.Flips.cs) the layer of
+    /// each frame, the parameter that takes the layer and the layer last set, in place of the textures.</summary>
+    sealed class FlipState { public FlipFrames Frames; public ModelBuilder From; public int[] Layers; public StringName AtParam; public int Layer = -1; public FlipAnim Def; public Texture2D[] T; public Variant[] V; public StringName Param; public bool Twin; public Texture2D Last; public int At; public FlipState Another() => (FlipState)MemberwiseClone(); }
 
     sealed class PSys
     {
@@ -533,9 +536,21 @@ public sealed partial class EffectInstance : Node3D
 
     sealed class FlipFrames
     {
-        public readonly Texture2D[] T; public readonly Variant[] V;
-        public FlipFrames(ModelBuilder mb, FlipAnim f)
+        public Texture2D[] T; public Variant[] V;
+        ModelBuilder.FlipBook book; bool asked;
+
+        /// <summary>All frames in one array, null when they cannot be.</summary>
+        public ModelBuilder.FlipBook Book(ModelBuilder mb, FlipAnim f)
         {
+            if (!asked) { asked = true; book = mb.EffectFlips(f.Sources); }
+            return book;
+        }
+
+        /// <summary>The frames as textures of their own (<see cref="T"/>, <see cref="V"/>), made at the first call. The builder is
+        /// lent, not kept: the scene, which outlives a field, would keep that field's builder and its textures.</summary>
+        public void Load(ModelBuilder mb, FlipAnim f)
+        {
+            if (T != null) return;
             var src = f.Sources;
             T = new Texture2D[src.Length]; V = new Variant[src.Length];
             for (int k = 0; k < src.Length; k++)
@@ -545,9 +560,9 @@ public sealed partial class EffectInstance : Node3D
 
     FlipFrames FramesOf(FlipAnim f)
     {
-        if (!mb.Keeps) return builtFlips.GetOrCreateValue(mb).GetValue(f, f => new FlipFrames(mb, f));
+        if (!mb.Keeps) return builtFlips.GetOrCreateValue(mb).GetValue(f, static _ => new FlipFrames());
         ownFlips ??= new();
-        if (!ownFlips.TryGetValue(f, out var own)) ownFlips[f] = own = new FlipFrames(mb, f);
+        if (!ownFlips.TryGetValue(f, out var own)) ownFlips[f] = own = new FlipFrames();
         return own;
     }
     // Textures and colours are taken raw (no source_color): the colour buffer holds gamma values (field_lit.gdshader).
@@ -1366,11 +1381,11 @@ LAMPSCHAR
 
     /// <param name="morphTargets">The offset targets of the mesh's morph (EffectMorph), 0 for none: the vertex adds each
     /// one (CUSTOM0-3) times its weight (morph_w), before the fog reads the vertex.</param>
-    static Shader MeshShader(ModelMesh m, bool add, bool mirrored = false, int morphTargets = 0, SurfaceForm surface = SurfaceForm.None, bool each = false)
+    static Shader MeshShader(ModelMesh m, bool add, bool mirrored = false, int morphTargets = 0, SurfaceForm surface = SurfaceForm.None, bool each = false, bool flip = false)
     {
         if (m.Shimmer) return ShimmerShader(CullMode(m.Cull.UnderWorld(mirrored)), morphTargets, surface, each);
         bool one = Unweighted(m.AlphaFlags);
-        return MeshShader(RenderModes(m, mirrored), add, one, morphTargets, surface, each);
+        return MeshShader(RenderModes(m, mirrored), add, one, morphTargets, surface, each, flip);
     }
 
     static Shader ShimmerShader(string cull, int morphTargets, SurfaceForm surface, bool each)
@@ -1381,10 +1396,10 @@ LAMPSCHAR
         return meshShaders.Of(skey, (sstate, morphTargets, surface, each), static f => ShaderStore.OnLayer(new Shader { Code = WithEach(MeshShimmerFormCode(f.sstate, f.morphTargets, f.surface), f.each) }, Field.ShimmerLayer));
     }
 
-    static Shader MeshShader(string state, bool add, bool one, int morphTargets, SurfaceForm surface, bool each)
+    static Shader MeshShader(string state, bool add, bool one, int morphTargets, SurfaceForm surface, bool each, bool flip = false)
     {
-        string key = state + (one ? " one" : add ? " add" : " mix") + SurfaceName(surface) + (morphTargets > 0 ? " morph" + morphTargets : "") + (each ? EachName : "");
-        return meshShaders.Of(key, (state, add, one, morphTargets, surface, each), static f => new Shader { Code = WithEach(MeshFormCode(f.state, f.add, f.one, f.morphTargets, f.surface), f.each) });
+        string key = state + (one ? " one" : add ? " add" : " mix") + SurfaceName(surface) + (morphTargets > 0 ? " morph" + morphTargets : "") + (each ? EachName : "") + (flip ? FlipName : "");
+        return meshShaders.Of(key, (state, add, one, morphTargets, surface, each, flip), static f => new Shader { Code = WithFlip(WithEach(MeshFormCode(f.state, f.add, f.one, f.morphTargets, f.surface), f.each), f.flip) });
     }
 
     /// <summary>The mesh forms a one-sided mesh takes under a mirrored world, the plain ones in each blend with and without z
@@ -1405,6 +1420,9 @@ LAMPSCHAR
         yield return ShimmerShader(side, 0, SurfaceForm.Vertex, false);
         yield return MeshShader(blended, false, false, 0, SurfaceForm.None, true);
         yield return MeshShader(blended, true, false, 0, SurfaceForm.None, true);
+        yield return MeshShader(blended, false, false, 0, SurfaceForm.None, false, true);
+        yield return MeshShader(blended, true, false, 0, SurfaceForm.None, false, true);
+        yield return MaskShader(blended, true, 0, false, true);
         foreach (var lit in new[] { SurfaceForm.Vertex, SurfaceForm.Pixel, SurfaceForm.Character }) yield return MeshShader(blended, false, false, 0, lit, false);
         yield return MeshShader(written, false, false, 0, SurfaceForm.Vertex, false);
         yield return MeshShader(written, false, false, 0, SurfaceForm.Character, false);
@@ -1420,10 +1438,10 @@ LAMPSCHAR
             if (em.Mesh == null || em.Mesh.Cull == FaceCull.None) continue;
             int morphs = MorphTargetsOf(em);
             bool each = EachOwn(em);
-            string kind = (em.Ho != null ? "technique" : em.Mesh.Shimmer ? "shimmer" + SurfaceName(SurfaceFormOf(em)) : SurfaceFormOf(em) != SurfaceForm.None ? SurfaceName(SurfaceFormOf(em)).Trim() : morphs > 0 ? "morph" : "plain") + (each ? EachName : "");
+            string kind = (em.Ho != null ? "technique" : em.Mesh.Shimmer ? "shimmer" + SurfaceName(SurfaceFormOf(em)) : SurfaceFormOf(em) != SurfaceForm.None ? SurfaceName(SurfaceFormOf(em)).Trim() : morphs > 0 ? "morph" : "plain") + (each ? EachName : FlipForm(em) ? FlipName : "");
             string modes = $" [{RenderModes(em.Mesh, true)}] {(Unweighted(em.Mesh.AlphaFlags) ? "one" : Adds(em.Mesh) ? "add" : "mix")}";
             if (!ShaderStore.IsReady(ShaderOf(em, Adds(em.Mesh), true, morphs, each))) yield return kind + modes;
-            if (em.GlowMask && !ShaderStore.IsReady(MaskShader(em.Mesh, true, morphs, each))) yield return "mask " + kind + modes;
+            if (em.GlowMask && !ShaderStore.IsReady(MaskShader(em.Mesh, true, morphs, each, FlipForm(em)))) yield return "mask " + kind + modes;
         }
     }
 #endif
@@ -1525,21 +1543,22 @@ LAMPSCHAR
 
     /// <summary>What decides a mesh's shader, or with <paramref name="Mask"/> its glow twin's. The shaders found so far by it: their
     /// store's key is a text put together for each lookup, which was a tenth of what building an effect allocated.</summary>
-    readonly record struct MeshForm(HoTechnique Ho, FaceCull Cull, bool ZWrite, bool ZTest, bool Shimmer, int Alpha, bool Add, int Morphs, SurfaceForm Surface, bool Each, bool Mask);
+    readonly record struct MeshForm(HoTechnique Ho, FaceCull Cull, bool ZWrite, bool ZTest, bool Shimmer, int Alpha, bool Add, int Morphs, SurfaceForm Surface, bool Each, bool Mask, bool Flip);
     static readonly System.Collections.Concurrent.ConcurrentDictionary<MeshForm, Shader> formShaders = new();
     static MeshForm FormOf(ModelMesh m, bool mirrored, int morphTargets, bool each) =>
-        new(null, m.Cull.UnderWorld(mirrored), m.ZWrite, m.ZTest, m.Shimmer, m.AlphaFlags, false, morphTargets, SurfaceForm.None, each, false);
+        new(null, m.Cull.UnderWorld(mirrored), m.ZWrite, m.ZTest, m.Shimmer, m.AlphaFlags, false, morphTargets, SurfaceForm.None, each, false, false);
 
     // an effect mesh's shader: its _HO technique's (EffectMesh.Ho), else the standard one
     static Shader ShaderOf(EffectMesh em, bool add, bool mirrored, int morphTargets, bool each = false)
     {
-        var f = FormOf(em.Mesh, mirrored, morphTargets, each) with { Ho = em.Ho, Add = add, Surface = SurfaceFormOf(em) };
-        return formShaders.TryGetValue(f, out var s) ? s : formShaders[f] = MakeShaderOf(em, add, mirrored, morphTargets, each);
+        bool flip = !each && FlipForm(em);
+        var f = FormOf(em.Mesh, mirrored, morphTargets, each) with { Ho = em.Ho, Add = add, Surface = SurfaceFormOf(em), Flip = flip };
+        return formShaders.TryGetValue(f, out var s) ? s : formShaders[f] = MakeShaderOf(em, add, mirrored, morphTargets, each, flip);
     }
 
-    static Shader MakeShaderOf(EffectMesh em, bool add, bool mirrored, int morphTargets, bool each) => em.Ho is { } h
+    static Shader MakeShaderOf(EffectMesh em, bool add, bool mirrored, int morphTargets, bool each, bool flip) => em.Ho is { } h
         ? HoShader(h, RenderModes(em.Mesh, mirrored), false, BlendOn(em.Mesh.AlphaFlags), add, Unweighted(em.Mesh.AlphaFlags), morphTargets, each)
-        : MeshShader(em.Mesh, add, mirrored, morphTargets, SurfaceFormOf(em), each);
+        : MeshShader(em.Mesh, add, mirrored, morphTargets, SurfaceFormOf(em), each, flip);
 
     static bool BlendOn(int alphaFlags) => alphaFlags >= 0 && (alphaFlags & 1) != 0;
 
@@ -1585,7 +1604,7 @@ LAMPSCHAR
             ulong format = ModelBuilder.FormOf(em.Mesh, uv2: true, vertexColor: em.Ho?.VertexColor ?? em.VertexColors.Any, effectMorphs: morphs);
             bool each = EachOwn(em);
             take(ShaderOf(em, Adds(em.Mesh), mirrored, morphs, each), format);
-            if (GlowPass.InFields && em.GlowMask) take(MaskShader(em.Mesh, mirrored, morphs, each), format);
+            if (GlowPass.InFields && em.GlowMask) take(MaskShader(em.Mesh, mirrored, morphs, each, FlipForm(em)), format);
             if (casts && Casts(em)) take(CasterShader(CullMode(em.Mesh.Cull.UnderWorld(mirrored)), AlphaTest(em.Mesh.AlphaFlags) >= 0 && em.Mesh.Textures.ContainsKey("base"), morphs), format);
         }
         foreach (var em in scene.Meshes) Mesh(em);
@@ -1695,16 +1714,16 @@ void fragment() {
     static readonly ShaderStore maskShaders = new();
 
     // the mask shader for a mesh's render modes: blend_mix with the opacity for a SRCALPHA / INVSRCALPHA mesh, no blend for an opaque one
-    static Shader MaskShader(ModelMesh m, bool mirrored, int morphTargets, bool each = false)
+    static Shader MaskShader(ModelMesh m, bool mirrored, int morphTargets, bool each = false, bool flip = false)
     {
-        var f = FormOf(m, mirrored, morphTargets, each) with { Mask = true };
-        return formShaders.TryGetValue(f, out var s) ? s : formShaders[f] = MaskShader(RenderModes(m, mirrored), BlendOn(m.AlphaFlags), morphTargets, each);
+        var f = FormOf(m, mirrored, morphTargets, each) with { Mask = true, Flip = flip };
+        return formShaders.TryGetValue(f, out var s) ? s : formShaders[f] = MaskShader(RenderModes(m, mirrored), BlendOn(m.AlphaFlags), morphTargets, each, flip);
     }
 
-    static Shader MaskShader(string state, bool blend, int morphTargets, bool each)
+    static Shader MaskShader(string state, bool blend, int morphTargets, bool each, bool flip = false)
     {
-        string key = state + (blend ? " mix" : " opaque") + (morphTargets > 0 ? " morph" + morphTargets : "") + (each ? EachName : "");
-        return maskShaders.Of(key, (state, blend, morphTargets, each), static f => ShaderStore.OnLayer(new Shader { Code = WithEach(MaskFormCode(f.state, f.blend, f.morphTargets), f.each) }, GlowPass.Bit));
+        string key = state + (blend ? " mix" : " opaque") + (morphTargets > 0 ? " morph" + morphTargets : "") + (each ? EachName : "") + (flip ? FlipName : "");
+        return maskShaders.Of(key, (state, blend, morphTargets, each, flip), static f => ShaderStore.OnLayer(new Shader { Code = WithFlip(WithEach(MaskFormCode(f.state, f.blend, f.morphTargets), f.each), f.flip) }, GlowPass.Bit));
     }
 
     /// <summary>The code of an effect mesh's glow mask shader form (<see cref="MaskShader"/>).</summary>
@@ -1737,6 +1756,9 @@ void fragment() {
                 foreach (var (bn, add, one) in blends) yield return ($"effect mesh [{st}] {bn} morph0{EachName}", WithEach(MeshFormCode(st, add, one, 0, SurfaceForm.None), true));
                 yield return ($"effect mask [{st}] opaque morph0{EachName}", WithEach(MaskFormCode(st, false, 0), true));
                 yield return ($"effect mask [{st}] mix morph0{EachName}", WithEach(MaskFormCode(st, true, 0), true));
+                foreach (var (bn, add, one) in blends) yield return ($"effect mesh [{st}] {bn} morph0{FlipName}", WithFlip(MeshFormCode(st, add, one, 0, SurfaceForm.None), true));
+                yield return ($"effect mask [{st}] opaque morph0{FlipName}", WithFlip(MaskFormCode(st, false, 0), true));
+                yield return ($"effect mask [{st}] mix morph0{FlipName}", WithFlip(MaskFormCode(st, true, 0), true));
             }
             foreach (var c in culls)
                 foreach (var surface in Enum.GetValues<SurfaceForm>().Where(f => f != SurfaceForm.Character))   // a shimmer block has no character material
@@ -1798,7 +1820,7 @@ void fragment() {
         var gm = shared;
         if (gm == null)
         {
-            gm = Own(new ShaderMaterial { Shader = ms.Copy != CopyForm.Still ? CopyMaskShader(m, ms.Copy == CopyForm.Skin) : MaskShader(m, mirrored, ms.MorphTargets, ms.Each != null), RenderPriority = ms.Mat.RenderPriority });
+            gm = Own(new ShaderMaterial { Shader = ms.Copy != CopyForm.Still ? CopyMaskShader(m, ms.Copy == CopyForm.Skin) : MaskShader(m, mirrored, ms.MorphTargets, ms.Each != null, ms.Flip), RenderPriority = ms.Mat.RenderPriority });
             foreach (var name in MaterialCopy.UniformNames(gm.Shader))
             {
                 using var v = ms.Mat.GetShaderParameter(name);   // a texture's Variant is tracked: disposed, not left to the finalizer
@@ -2231,6 +2253,7 @@ void fragment() {
         if ((ms.MorphTargets = MorphTargetsOf(em)) > 0) ms.Morph = em.Morph;
         ms.Ho = em.Ho;
         if (leads) ms.Copy = CopyFormOf(scene, em);
+        ms.Flip = ms.Copy == CopyForm.Still && each == null && FlipForm(em);
         var mat = Own(new ShaderMaterial { Shader = ms.Copy != CopyForm.Still ? CopyShader(m, ms.Copy == CopyForm.Skin) : ShaderOf(em, add, mirrored, ms.MorphTargets, each != null) });
         if (danger) mat.SetShaderParameter(FxParam.CbDanger, true);
         if (opacityGroup != EffectOpacityGroup.Full) mat.SetShaderParameter(FxParam.OpacityGroup, (int)opacityGroup);
@@ -2240,8 +2263,7 @@ void fragment() {
         // STILL-OPEN: their order among themselves is the culling (scene) order in the client; Godot sorts them by depth
         // within the priority.
         if (m.NoSort) mat.RenderPriority = NoSortPriority;
-        // under a character material custom map 0 is the dye (SurfaceSetup), never the base
-        ms.BaseKey = m.Textures.ContainsKey("base") || em.CharacterMaterial ? "base" : "shader0";
+        ms.BaseKey = BaseKeyOf(em);
         ms.Base = m.Textures.TryGetValue(ms.BaseKey, out var bn) ? mb.Texture(bn) : null;
         ms.BaseMap = m.Maps.GetValueOrDefault(ms.BaseKey);
         ms.Mat = mat; ms.Add = add;
@@ -2434,6 +2456,15 @@ void fragment() {
             var (param, twin) = FlipParam(ms, f.Slot);
             if (param == null) continue;
             var fl = FramesOf(f);
+            if (ms.Flip && ArrayFlip(ms.Def, f) && fl.Book(mb, f) is { } book)
+            {
+                var (map, at) = FlipArrayParam(param);
+                using var v = Variant.From(book.Array);
+                ms.Mat.SetShaderParameter(map, v);
+                arr[n++] = new FlipState { Def = f, Frames = fl, From = mb, Layers = book.Layer, AtParam = at, Param = param, Twin = twin };
+                continue;
+            }
+            fl.Load(mb, f);
             if (fl.T.Length == 0) continue;
             arr[n++] = new FlipState { Def = f, T = fl.T, V = fl.V, Param = param, Twin = twin, Last = param == FxParam.Tex ? ms.Base : null };
         }
@@ -2470,6 +2501,7 @@ void fragment() {
         {
             int idx = f.Def.Frame(t, started);
             if (idx < 0) continue;
+            if (f.Layers != null) { SetLayer(ms, f, idx); continue; }
             var tex = f.T[idx];
             if (tex == null || tex == f.Last) continue;
             f.Last = tex;
@@ -2714,7 +2746,7 @@ void fragment() {
             if (ms.Def.Mesh.Cull != FaceCull.None)
             {
                 ms.Mat.Shader = ShaderOf(ms.Def, ms.Add, mirrored, ms.MorphTargets);
-                if (ms.Glow != null) ms.Glow.Shader = MaskShader(ms.Def.Mesh, mirrored, ms.MorphTargets);
+                if (ms.Glow != null) ms.Glow.Shader = MaskShader(ms.Def.Mesh, mirrored, ms.MorphTargets, false, ms.Flip);
                 if (ms.Shadow != null) SetCaster(ms);
             }
         // and the clones made so far (a later one takes mirrored as it is made, BuildMeshState); a shared material is set
@@ -2727,7 +2759,7 @@ void fragment() {
                             if (ms.Def.Mesh.Cull != FaceCull.None && ms.Each == null)
                             {
                                 ms.Mat.Shader = ShaderOf(ms.Def, ms.Add, mirrored, ms.MorphTargets);
-                                if (ms.Glow != null) ms.Glow.Shader = MaskShader(ms.Def.Mesh, mirrored, ms.MorphTargets);
+                                if (ms.Glow != null) ms.Glow.Shader = MaskShader(ms.Def.Mesh, mirrored, ms.MorphTargets, false, ms.Flip);
                             }
         foreach (var ps in systems)
             if (ps.Each != null)
@@ -3573,6 +3605,7 @@ void fragment() {
             ms.Base = texture;
             if (ms.Ho == null) ms.Mat.SetShaderParameter(FxParam.HasTex, true);
             SetTexture(ms.Mat, FxParam.Tex, texture);
+            ClearBaseLayer(ms);
             if (ms.Caster != null) SetTexture(ms.Caster, FxParam.Tex, texture);
             if (ms.Glow != null)
             {

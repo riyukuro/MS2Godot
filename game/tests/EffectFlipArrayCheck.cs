@@ -1,0 +1,217 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Godot;
+using Ms2.Formats.Model;
+using Ms2.Formats.Nif;
+using Ms2.Formats.Pack;
+using Ms2Godot.Net;
+
+namespace Ms2Godot.Tests;
+
+/// <summary>
+/// A flipbook's next frame is a number to the material and no texture, and draws the same (res://tests/effect_flip_array.tscn;
+/// MS2_DATA, MS2_NIFXML). Every n-th effect file with a flipbook (MS2_FLIP_EVERY, default 4; 1: all) plays forty steps: no mesh in
+/// the standard technique whose frames have one size and format may be given another texture. On a renderer the first effects
+/// (MS2_FLIP_SHOTS, default 40) also play beside a copy that is given each frame's own texture, and the pictures are compared; the
+/// copy with a wrong frame must show a difference, or the comparison sees nothing. Quits with 0.
+/// </summary>
+public partial class EffectFlipArrayCheck : Node3D
+{
+    const string Archive = "Resource/Model/Effect";
+    const int Size = 192, Steps = 40;
+    const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+    static Type Nested(string n) => typeof(EffectInstance).GetNestedType(n, BindingFlags.NonPublic);
+    static readonly FieldInfo meshes = typeof(EffectInstance).GetField("meshes", Any), flips = Nested("MeshState").GetField("Flips", Any),
+        def = Nested("MeshState").GetField("Def", Any), mat = Nested("MeshState").GetField("Mat", Any), glow = Nested("MeshState").GetField("Glow", Any),
+        ownT = Nested("FlipState").GetField("T", Any), param = Nested("FlipState").GetField("Param", Any), twin = Nested("FlipState").GetField("Twin", Any),
+        layers = Nested("FlipState").GetField("Layers", Any), layer = Nested("FlipState").GetField("Layer", Any), at = Nested("FlipState").GetField("AtParam", Any),
+        frames = Nested("FlipState").GetField("Frames", Any);
+    static readonly MethodInfo eachOwn = typeof(EffectInstance).GetMethod("EachOwn", Any);
+    static readonly StringName[] maps = ["tex", "glow_tex", "detail_tex"];
+
+    readonly List<string> fails = new();
+
+    static IEnumerable<object> Meshes(EffectInstance fx) => ((System.Collections.IEnumerable)meshes.GetValue(fx)).Cast<object>();
+    static object[] FlipsOf(object ms) => (flips.GetValue(ms) as Array)?.Cast<object>().Where(f => f != null).ToArray() ?? [];
+    static IEnumerable<ShaderMaterial> Mats(object ms) => new[] { mat, glow }.Select(f => f.GetValue(ms) as ShaderMaterial).Where(m => m != null);
+
+    static ulong Id(ShaderMaterial m, StringName n)
+    {
+        using var v = m.GetShaderParameter(n);
+        return v.VariantType == Variant.Type.Object ? v.AsGodotObject()?.GetInstanceId() ?? 0 : 0;
+    }
+
+    /// <summary>Whether a flipbook that sets textures could be one array.</summary>
+    static bool Fits(object ms, object f)
+    {
+        var em = (EffectMesh)def.GetValue(ms);
+        if (layers?.GetValue(f) != null || em.Ho != null || em.Surface || em.Morph != null || em.Mesh.Shimmer || (bool)eachOwn.Invoke(null, [em])) return false;
+        if (ownT.GetValue(f) is not Texture2D[] { Length: > 1 } t || Array.Exists(t, static x => x is not ImageTexture)) return false;
+        return Array.TrueForAll(t, x => x.GetSize() == t[0].GetSize() && ((ImageTexture)x).GetFormat() == ((ImageTexture)t[0]).GetFormat());
+    }
+
+    public override async void _Ready()
+    {
+        int files = 0, books = 0, single = 0, needless = 0, sets = 0, numbers = 0, shots = 0, blank = 0, told = 0, worst = 0;
+        var arrays = new Dictionary<ulong, long>();
+        try
+        {
+            var packs = PackSet.Shared(Settings.DataDir);
+            var spec = ModelBuilder.SharedSpec(Settings.NifXml);
+            var builder = new ModelBuilder(spec, packs);
+            int Env(string n, int d) => int.TryParse(System.Environment.GetEnvironmentVariable(n), out int e) ? e : d;
+            int every = Env("MS2_FLIP_EVERY", 4), want = DisplayServer.GetName() == "headless" ? 0 : Env("MS2_FLIP_SHOTS", 40);
+            var list = packs.List(Archive).Where(n => n.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).ToList();
+            for (int k = 0; k < list.Count; k += every)
+            {
+                EffectScene scene;
+                try { scene = EffectScene.Load(NifFile.Load(spec, packs.Read(Archive, list[k]))); }
+                catch (Exception) { continue; }
+                if (!scene.Meshes.Exists(static m => m.Flips.Count > 0)) continue;
+                files++;
+                var fx = new EffectInstance(scene, builder, 6, 1);
+                AddChild(fx);
+                fx.SetProcess(false);
+                fx.FileSpace = Transform3D.Identity;
+                bool any = false;
+                foreach (var f in Meshes(fx).SelectMany(FlipsOf))
+                    if (layers?.GetValue(f) is int[]) { books++; any = true; } else single++;
+                foreach (var ms in Meshes(fx))
+                    foreach (var n in new StringName[] { "tex_flip", "glow_flip", "detail_flip" })
+                    {
+                        using var v = ((ShaderMaterial)mat.GetValue(ms)).GetShaderParameter(n);
+                        if (v.VariantType != Variant.Type.Object || v.AsGodotObject() is not Texture2DArray arr || arrays.ContainsKey(arr.GetInstanceId())) continue;
+                        using var img = arr.GetLayerData(0);
+                        arrays[arr.GetInstanceId()] = (img?.GetDataSize() ?? 0) * arr.GetLayers();
+                    }
+                for (int s = 0; s < Steps && !fx.Finished; s++)
+                {
+                    var before = Meshes(fx).Select(ms => Mats(ms).SelectMany(m => maps.Select(n => Id(m, n))).ToArray()).ToArray();
+                    var was = layer == null ? [] : Meshes(fx).SelectMany(FlipsOf).Select(f => (int)layer.GetValue(f)).ToArray();
+                    fx._Process(1.0 / 30);
+                    if (fx.Finished) break;
+                    int i = 0;
+                    foreach (var ms in Meshes(fx))
+                    {
+                        int changed = Mats(ms).SelectMany(m => maps.Select(n => Id(m, n))).Zip(before[i++]).Count(static p => p.First != p.Second);
+                        sets += changed;
+                        if (changed == 0 || !FlipsOf(ms).Any(f => Fits(ms, f))) continue;
+                        if (needless == 0) fails.Add($"{list[k]} step {s}: {changed} textures set for the next frame of a flipbook that fits an array");
+                        needless += changed;
+                    }
+                    if (layer != null) numbers += Meshes(fx).SelectMany(FlipsOf).Select(f => (int)layer.GetValue(f)).Zip(was).Count(static p => p.First != p.Second);
+                }
+                RemoveChild(fx); fx.QueueFree();
+                if (!any || shots >= want) continue;
+                shots++;
+                var (diff, lit, seen) = await Compare(scene, builder);
+                worst = Math.Max(worst, diff);
+                if (!lit) blank++;
+                if (seen) told++;
+                if (diff > 2) fails.Add($"{list[k]}: a pixel is {diff} of 255 off the picture with the frames' own textures");
+            }
+            if (needless > 0) fails.Add($"{needless} textures set for flipbooks that fit an array");
+            if (books < 20) fails.Add($"only {books} flipbooks have an array");
+            if (want > 0 && (blank * 2 > shots || told * 3 < shots)) fails.Add($"of {shots} effects compared {blank} show nothing and only {told} show a wrong frame");
+        }
+        catch (Exception e) { fails.Add(e.ToString()); }
+        GD.Print($"effect flip array: {files} files, {books} flipbooks with an array ({arrays.Count} arrays, {arrays.Values.Sum() / 1024} KB), {single} without; "
+            + $"{numbers} frames set as a number, {sets} textures set ({needless} needless); {shots} effects compared, {blank} blank, {told} show a wrong frame, largest difference {worst}");
+        foreach (var f in fails.Take(20)) GD.PrintErr("effect flip array: FAIL " + f);
+        GD.Print(fails.Count == 0 ? "effect flip array: PASS" : $"effect flip array: FAIL ({fails.Count})");
+        GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+    /// <summary>The effect at three times beside its copy with the frames' own textures: the largest difference of a pixel's
+    /// channel, whether anything is drawn, and whether the copy with the wrong frames differs.</summary>
+    async Task<(int Diff, bool Lit, bool Seen)> Compare(EffectScene scene, ModelBuilder builder)
+    {
+        var views = new SubViewport[2]; var fx = new EffectInstance[2]; var cams = new Camera3D[2];
+        for (int i = 0; i < 2; i++)
+        {
+            views[i] = new SubViewport { Size = new Vector2I(Size, Size), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+            views[i].AddChild(new WorldEnvironment { Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0.2f, 0.2f, 0.2f) } });
+            AddChild(views[i]);
+            views[i].AddChild(cams[i] = new Camera3D { Current = true, Fov = 40, Near = 0.05f, Far = 4000 });
+            views[i].AddChild(fx[i] = new EffectInstance(scene, builder, 6, 1));
+            fx[i].SetProcess(false);
+            fx[i].FileSpace = Transform3D.Identity;
+        }
+        int diff = 0; bool lit = false, seen = false;
+        for (int s = 1; s <= 12 && !fx[0].Finished && !fx[1].Finished; s++)
+        {
+            foreach (var f in fx) f._Process(1.0 / 15);
+            if (fx[0].Finished || fx[1].Finished) break;
+            if (s % 4 != 1) continue;
+            Aim(fx[0], cams);
+            Swap(fx[1], 0);
+            var (d, l) = await Look(views);
+            diff = Math.Max(diff, d); lit |= l;
+            if (!l) continue;
+            Swap(fx[1], 1);
+            seen |= (await Look(views)).Diff > 2;
+        }
+        foreach (var v in views) { RemoveChild(v); v.QueueFree(); }
+        return (diff, lit, seen);
+    }
+
+    /// <summary>Each frame's own texture in place of its layer, <paramref name="off"/> frames on.</summary>
+    static void Swap(EffectInstance fx, int off)
+    {
+        foreach (var ms in Meshes(fx))
+            foreach (var f in FlipsOf(ms))
+            {
+                if (layers.GetValue(f) is not int[] all || (int)layer.GetValue(f) is var now && now < 0) continue;
+                var book = frames.GetValue(f);
+                book.GetType().GetMethod("Load", Any).Invoke(book, null);
+                var t = (Texture2D[])book.GetType().GetField("T", Any).GetValue(book);
+                var tex = t[(Array.IndexOf(all, now) + off) % t.Length];
+                foreach (var m in Mats(ms))
+                {
+                    if (m == glow.GetValue(ms) && !(bool)twin.GetValue(f)) continue;
+                    m.SetShaderParameter((StringName)param.GetValue(f), tex);
+                    m.SetShaderParameter((StringName)at.GetValue(f), -1f);
+                }
+            }
+    }
+
+    static void Aim(EffectInstance fx, Camera3D[] cams)
+    {
+        Aabb box = default; bool any = false;
+        void Walk(Node n)
+        {
+            if (n is MeshInstance3D { Mesh: not null } g && g.IsVisibleInTree())
+            {
+                var b = g.GlobalTransform * g.GetAabb();
+                if (b.Size.IsFinite() && b.Position.IsFinite()) { box = any ? box.Merge(b) : b; any = true; }
+            }
+            for (int i = 0; i < n.GetChildCount(); i++) Walk(n.GetChild(i));
+        }
+        Walk(fx);
+        float r = Math.Max(box.Size.Length() * 0.5f, 0.05f);
+        var mid = box.GetCenter();
+        foreach (var c in cams) c.LookAtFromPosition(mid + new Vector3(0.5f, 0.8f, 1).Normalized() * r * 2.6f, mid, Vector3.Up);
+    }
+
+    async Task<(int Diff, bool Lit)> Look(SubViewport[] views)
+    {
+        for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        var data = new byte[2][];
+        for (int i = 0; i < 2; i++)
+        {
+            using var tex = views[i].GetTexture(); using var img = tex.GetImage();
+            img.Convert(Image.Format.Rgb8);
+            data[i] = img.GetData();
+        }
+        int diff = 0; bool lit = false;
+        for (int i = 0; i < data[0].Length; i++)
+        {
+            diff = Math.Max(diff, Math.Abs(data[0][i] - data[1][i]));
+            lit |= Math.Abs(data[0][i] - data[0][i % 3]) > 4;
+        }
+        return (diff, lit);
+    }
+}

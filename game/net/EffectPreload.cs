@@ -591,6 +591,9 @@ public sealed partial class EffectPreload : Node
         public Dictionary<string, EffectScene> Parsed;
         public List<(string Key, string Archive, string Entry)> Textures, ToDecode;
         public List<(string Key, Image Img)> Images;
+        /// <summary>The flipbooks whose frames go into an array, those of them that are not in the cache, and what the worker made.</summary>
+        public List<(string Key, List<(string Key, string Archive, string Entry)> Frames, int[] Layer)> Books, ToMake;
+        public List<(string Key, ModelBuilder.FlipBook Book, int Frames)> Made;
         /// <summary>The next part a step looks at, and whether the pixels went to the builder (<see cref="ModelBuilder.Stage"/>).</summary>
         public int Part;
         public bool Staged;
@@ -675,11 +678,20 @@ public sealed partial class EffectPreload : Node
                 case 2:
                     f.Stage = 3;
                     if (f.Textures == null) continue;
+                    var make = new List<(string, List<(string, string, string)>, int[])>();
+                    foreach (var b in f.Books ?? [])
+                    {
+                        if (!NifCache.HasModel(packs, b.Key)) { make.Add(b); continue; }
+                        NifCache.Touch(packs, b.Key, NifCache.CacheClass.DependTime, f.Holds ? lease : null);
+                        // known as no array: its frames are textures of their own, which may be gone again
+                        if (NifCache.Peek<ModelBuilder.FlipBook>(packs, b.Key) is { Array: null }) AddTextures(f.Textures, b.Frames);
+                    }
                     var decode = new List<(string, string, string)>();
                     foreach (var t in f.Textures)
                         if (!NifCache.HasTexture(packs, t.Key)) decode.Add(t);
-                    if (decode.Count == 0) continue;
+                    if (decode.Count == 0 && make.Count == 0) continue;
                     f.ToDecode = decode;
+                    f.ToMake = make;
                     f.Work = Task.Run(() => DecodeTextures(f));
                     break;
                 default:
@@ -750,16 +762,23 @@ public sealed partial class EffectPreload : Node
     {
         var parsed = new Dictionary<string, EffectScene>();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        bool casts = f.Parts.Exists(static p => p.UseShadow);
+        bool casts = f.Parts.Exists(static p => p.UseShadow), leads = f.Parts is [{ Loop: true }];   // OneLoop
+        var flips = mb.Keeps ? null : new List<string[]>();
         foreach (var entry in f.Entries)
         {
             var sc = parsed[entry] = CombatLayer.ParseScene(packs, mb.Spec, entry, "effect scene");
             if (sc == null) continue;
-            TextureNames(sc, names);
+            TextureNames(sc, names, flips, mb, casts, leads);
             EffectInstance.ReadyShaders(sc, casts, turned: f.Turned);
         }
         foreach (var sc in f.ToTurn) EffectInstance.ReadyShaders(sc, casts, straight: false, turned: true);
-        foreach (var sc in f.Known) TextureNames(sc, names);
+        foreach (var sc in f.Known) TextureNames(sc, names, flips, mb, casts, leads);
+        var books = new List<(string, List<(string, string, string)>, int[])>();
+        var bookKeys = new HashSet<string>();
+        foreach (var sources in flips ?? [])
+            if (mb.FlipKey(sources, out var frames, out var layer) is not { } key) names.UnionWith(sources);
+            else if (bookKeys.Add(key)) books.Add((key, frames, layer));
+        f.Books = books;
         var textures = new List<(string, string, string)>();
         var keys = new HashSet<string>();
         foreach (var n in names)
@@ -773,25 +792,41 @@ public sealed partial class EffectPreload : Node
     }
 
     /// <summary>Every texture file a scene's effect can load (EffectInstance's texture loads: the meshes' and the systems'
-    /// maps, the lent maps, the flipbooks' frames and the systems' textures); a name it does not load costs only a decode.</summary>
-    internal static void TextureNames(EffectScene sc, HashSet<string> names)
+    /// maps, the lent maps, the flipbooks' frames and the systems' textures); a name it does not load costs only a decode.
+    /// With <paramref name="flips"/> the flipbooks an array is asked for go there, and their frames are named only for a draw that
+    /// still sets textures: a particle system's, an alpha-tested shadow twin's, or a leader's in a form of its own.</summary>
+    internal static void TextureNames(EffectScene sc, HashSet<string> names, List<string[]> flips = null, ModelBuilder mb = null, bool casts = false, bool leads = false)
     {
-        void Mesh(EffectMesh em)
+        void Mesh(EffectMesh em, bool system = false)
         {
             if (em?.Mesh == null) return;
             foreach (var t in em.Mesh.Textures.Values) if (!string.IsNullOrEmpty(t)) names.Add(t);
             if (em.Lent != null) foreach (var t in em.Lent.Values) if (!string.IsNullOrEmpty(t)) names.Add(t);
+            bool form = flips != null && !system && EffectInstance.FlipForm(em), swaps = casts && EffectInstance.Casts(em) || leads && EffectInstance.LeaderSwaps(sc, em);
             foreach (var fl in em.Flips)
-                if (fl.Sources != null) foreach (var t in fl.Sources) if (!string.IsNullOrEmpty(t)) names.Add(t);
+                if (form && EffectInstance.ArrayFlip(em, fl))
+                {
+                    flips.Add(fl.Sources);
+                    // a map with no file of its own takes its first frame as a texture (EffectInstance.MapTexture)
+                    if (swaps) names.UnionWith(fl.Sources);
+                    else if (!em.Mesh.Textures.TryGetValue(fl.Slot, out var own) || string.IsNullOrEmpty(own) || mb.FindQuiet(own).Entry == null) names.Add(fl.Sources[0]);
+                }
+                else if (fl.Sources != null) foreach (var t in fl.Sources) if (!string.IsNullOrEmpty(t)) names.Add(t);
         }
         foreach (var em in sc.Meshes) Mesh(em);
         foreach (var d in sc.Systems)
         {
             if (!string.IsNullOrEmpty(d.Texture)) names.Add(d.Texture);
-            Mesh(d.Material);
+            Mesh(d.Material, true);
             if (d.Material?.Mesh != null)
                 foreach (var m in d.Material.Mesh.Maps.Values) if (!string.IsNullOrEmpty(m.File)) names.Add(m.File);
         }
+    }
+
+    static void AddTextures(List<(string Key, string, string)> textures, List<(string Key, string, string)> frames)
+    {
+        foreach (var t in frames)
+            if (!textures.Exists(x => x.Key == t.Key)) textures.Add(t);
     }
 
     /// <summary>The worker's pixels (<see cref="ModelBuilder.DecodeOffThread"/>), let go when the field left meanwhile.</summary>
@@ -803,19 +838,36 @@ public sealed partial class EffectPreload : Node
             if (dropped) break;
             if (mb.DecodeOffThread(archive, entry, true) is { } img) images.Add((key, img));   // a flipbook's frame is a texture of its own here too
         }
+        var made = new List<(string, ModelBuilder.FlipBook, int)>();
+        foreach (var (key, frames, layer) in f.ToMake ?? [])
+        {
+            if (dropped) break;
+            int had = images.Count;
+            var arr = mb.FlipsOffThread(frames, images);
+            made.Add((key, new ModelBuilder.FlipBook { Array = arr, Layer = layer }, arr == null ? 0 : frames.Count));
+            if (arr != null) continue;
+            // no array: textures of their own after all
+            for (int i = had; i < images.Count; i++) f.ToDecode.Add(frames[i - had]);
+            AddTextures(f.Textures, frames);
+        }
         lock (EngineCalls.Gate)
         {
             if (dropped || EngineCalls.Closed)
             {
-                if (!EngineCalls.Closed) foreach (var (_, img) in images) img.Dispose();
+                if (EngineCalls.Closed) return;
+                foreach (var (_, img) in images) img.Dispose();
+                foreach (var (_, book, _) in made) book.Array?.Dispose();
                 return;
             }
             f.Images = images;
+            f.Made = made;
         }
     }
 
     static void DropImages(FilePrep f)
     {
+        if (f.Made != null) foreach (var (_, book, _) in f.Made) book.Array?.Dispose();
+        f.Made = null;
         if (f.Images == null) return;
         foreach (var (_, img) in f.Images) img.Dispose();
         f.Images = null;
@@ -849,6 +901,13 @@ public sealed partial class EffectPreload : Node
         {
             f.Staged = true;
             if (f.Images != null) { foreach (var (key, img) in f.Images) mb.Stage(key, img); f.Images = null; DecodedOff += f.ToDecode.Count; f.Texture = 0; }
+            if (f.Made != null)
+                foreach (var (key, book, frames) in f.Made)
+                {
+                    NifCache.Model(packs, key, NifCache.CacheClass.DependTime, f.Holds ? lease : null, () => book);
+                    DecodedOff += frames;
+                }
+            f.Made = null;
             if (f.Parsed != null) ParsedOff += f.Parsed.Count;
         }
         // one texture a step, before the effect that would make them all in one

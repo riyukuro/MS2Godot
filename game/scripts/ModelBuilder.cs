@@ -2931,18 +2931,7 @@ public sealed partial class ModelBuilder
                     break;
                 }
             }
-            if (whole && list.Count > 0)
-            {
-                // the untyped array is the disposable one (Array<T> wraps it); each Variant let go once added
-                using var raw = new Godot.Collections.Array();
-                foreach (var img in list)
-                {
-                    using var v = Variant.From(img);
-                    raw.Add(v);
-                }
-                arr = new Texture2DArray();
-                if (arr.CreateFromImages(new Godot.Collections.Array<Image>(raw)) != Error.Ok) arr = null;
-            }
+            if (whole) arr = ArrayOf(list);
         }
         finally
         {
@@ -2950,6 +2939,92 @@ public sealed partial class ModelBuilder
         }
         flipArrays[key] = arr;
         return arr;
+    }
+
+    /// <summary>The images as the layers of one texture array; null without images, or when their sizes, formats or mip levels
+    /// differ. The images stay the caller's.</summary>
+    static Texture2DArray ArrayOf(List<Image> list)
+    {
+        if (list.Count == 0) return null;
+        foreach (var img in list)
+            if (img.GetSize() != list[0].GetSize() || img.GetFormat() != list[0].GetFormat() || img.HasMipmaps() != list[0].HasMipmaps()) return null;
+        // the untyped array is the disposable one (Array<T> wraps it); each Variant let go once added
+        using var raw = new Godot.Collections.Array();
+        foreach (var img in list)
+        {
+            using var v = Variant.From(img);
+            raw.Add(v);
+        }
+        var arr = new Texture2DArray();
+        if (arr.CreateFromImages(new Godot.Collections.Array<Image>(raw)) == Error.Ok) return arr;
+        arr.Dispose();
+        return null;
+    }
+
+    /// <summary>An effect flipbook's files as one array (null when they cannot be one, remembered as that) and the layer of
+    /// each of its sources; a file named twice has one layer.</summary>
+    internal sealed class FlipBook { public Texture2DArray Array; public int[] Layer; }
+
+    /// <summary>The cache's key of a flipbook's array, its files each once and each source's layer; null when a file is
+    /// missing. Any thread (<see cref="FindQuiet"/>).</summary>
+    internal string FlipKey(string[] sources, out List<(string Key, string Archive, string Entry)> frames, out int[] layer)
+    {
+        frames = new(); layer = new int[sources.Length];
+        var key = new System.Text.StringBuilder("flip:");
+        for (int i = 0; i < sources.Length; i++)
+        {
+            if (FindQuiet(sources[i]) is not { Entry: not null } at) return null;
+            string k = TextureKey(at.Archive, at.Entry);
+            if ((layer[i] = frames.FindIndex(x => x.Key == k)) < 0) { layer[i] = frames.Count; frames.Add((k, at.Archive, at.Entry)); }
+            key.Append(k).Append('|');
+        }
+        return key.ToString();
+    }
+
+    /// <summary>The array of an effect flipbook's frames, one for all effects of the process (<see cref="NifCache"/>); null when
+    /// there is none and the frames are textures of their own, as in a builder that keeps its own (<see cref="Keeps"/>)
+    /// or while a nif's own folder comes first (<see cref="FlipKey"/> does not look there).</summary>
+    internal FlipBook EffectFlips(string[] sources)
+    {
+        if (Keeps || effectNifDir != null || FlipKey(sources, out var frames, out var layer) is not { } key) return null;
+        var book = NifCache.Model(packs, key, NifCache.CacheClass.DependTime, null, () => new FlipBook { Array = MakeFlips(frames), Layer = layer });
+        return book.Array == null ? null : book;
+    }
+
+    Texture2DArray MakeFlips(List<(string Key, string Archive, string Entry)> frames)
+    {
+        var list = new List<Image>(frames.Count);
+        Texture2DArray arr = null;
+        foreach (var (key, archive, entry) in frames)
+        {
+            if (!staged.Remove(key, out var img)) { img = Decode(archive, entry); Decodes++; }
+            if (img == null) break;
+            list.Add(img);
+        }
+        if (list.Count == frames.Count) arr = ArrayOf(list);
+        for (int i = 0; i < list.Count; i++)
+            if (arr != null) list[i].Dispose(); else Stage(frames[i].Key, list[i]);   // the frames' own textures take the pixels
+        return arr;
+    }
+
+    /// <summary><see cref="MakeFlips"/> on a worker, under the engine calls' gate as <see cref="DecodeOffThread"/>; without an
+    /// array the pixels go to <paramref name="left"/>.</summary>
+    internal Texture2DArray FlipsOffThread(List<(string Key, string Archive, string Entry)> frames, List<(string, Image)> left)
+    {
+        var list = new List<Image>(frames.Count);
+        foreach (var (_, archive, entry) in frames)
+            if (DecodeOffThread(archive, entry) is { } img) list.Add(img); else break;
+        Texture2DArray Make()
+        {
+            var arr = list.Count == frames.Count ? ArrayOf(list) : null;
+            for (int i = 0; i < list.Count; i++)
+                if (arr != null) list[i].Dispose(); else left.Add((frames[i].Key, list[i]));
+            return arr;
+        }
+        if (!NativeMeshes.On) { lock (EngineCalls.Gate) return EngineCalls.Closed ? null : Make(); }
+        if (!EngineCalls.Enter()) return null;
+        try { return Make(); }
+        finally { EngineCalls.Leave(); }
     }
 
     public Texture2D Texture(string fileName)
