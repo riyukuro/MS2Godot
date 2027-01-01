@@ -72,7 +72,7 @@ public static class MeratMarketRows
     /// <summary>FUN_141b70f90 (@0x141b70f90, util.cpp:1098): a time in a format of year, month, day, hour, minute and second.</summary>
     static string Date(long time, string format)
     {
-        var tm = Ms2.Net.MsTime.LocalTm(time);
+        var tm = Ms2.Net.MsTime.Parts(time);
         return Ms2.Quest.ClientFormat.Format(format ?? "", tm.Year, tm.Month, tm.Day, tm.Hour, tm.Minute, tm.Second);
     }
 
