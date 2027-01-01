@@ -464,6 +464,9 @@ public abstract class UiController
     /// <summary>The dialog's place in m_listLayers[m_e0]: 0 while it is not in the list; a larger one is nearer the tail.</summary>
     internal long LayerPlace { get; private set; }
 
+    /// <summary>The next place at the tail, for an entity of the layers that is no dialog (the talk window).</summary>
+    protected static long NextLayerPlace() => System.Threading.Interlocked.Increment(ref layerClock);
+
     /// <summary>UISwfEntityManager::AddToLayer (uiswfentitymanager.cpp:749), at the open (uidialog.cpp:582): appended to the
     /// tail only when it is not in the list already.</summary>
     internal void AddToLayer()
@@ -545,10 +548,21 @@ public abstract class UiController
     /// <summary>A UIDialog: it opens, closes and keeps its place (public read of <see cref="IsDialog"/>).</summary>
     public bool IsDialogEntity => IsDialog;
 
+    /// <summary>An open window is about to be made anew in its other form (the movie's or the drawn one): what was picked, asked and
+    /// sent stays. It holds until the other form has loaded (<see cref="UiHost.Load"/>) and no longer: the form that goes raises no
+    /// <see cref="Unloaded"/>, and the next real close forgets everything as always.</summary>
+    public virtual void Keep() => Keeps = true;
+
+    /// <summary>The load that runs is a change of form (<see cref="Keep"/>), not an opening.</summary>
+    protected bool Keeps { get; private set; }
+
+    internal void EndKeep() => Keeps = false;
+
     /// <summary>Raises <see cref="Unloaded"/>; a close inside the load of a host that subscribes after it is held
     /// (<see cref="UiHost.HoldUnloadedInLoad"/>).</summary>
     void RaiseUnloaded()
     {
+        EndKeep();
         if (Host?.HoldUnloaded() != true) Unloaded?.Invoke();
     }
 

@@ -28,8 +28,8 @@ public partial class HudScene
 
     void OpenWedding()
     {
-        if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("wedding: no game server, the window needs the wedding proxy"); return; }
-        if (!WeddingDialogController.IsMarried(live.Wedding.Proxy))
+        if (Wedding() is not { } world) { GD.Print("wedding: no game server, the window needs the wedding proxy"); return; }
+        if (!WeddingDialogController.IsMarried(world.Manager.Proxy))
         {
             SystemNotice("s_wedding_result_only_marriage_user");    // ShowError(0x32): ShowSystemNotice(text, 1, 1)
             return;
@@ -38,14 +38,15 @@ public partial class HudScene
         if (weddingMovie != null) { weddingMovie.Host.Unload(); weddingMovie.QueueFree(); weddingMovie = null; }
         var log = QuestLogSource();
         var side = WeddingSide();
-        side.ProxyOf = () => Ms2Godot.Net.LiveSession.Instance?.Wedding.Proxy;
-        side.CharacterId = live.CharacterId;
-        side.Now = () => Ms2Godot.Net.LiveSession.Instance?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        side.HasItem = id => Ms2Godot.Net.LiveSession.Instance?.FirstItemUid(id) is long uid && uid != 0;
+        side.ProxyOf = () => world.Manager.Proxy;
+        side.CharacterId = world.CharacterId();
+        side.Now = world.Now;
+        side.HasItem = world.HasItem;
         side.ProfilePath = (id, key) => Ms2Godot.Net.ProfileImageService.Wedding.Path(id, key);
+        side.Wedding = world.Table;
         side.Quests = questTable;
         side.State = log?.State;
-        weddingMovie = new MovieDialog(assets, side, hudModel, ScreenMode.PixelSize(GetWindow()));
+        weddingMovie = NewWeddingView();
         uiRoot.AddChild(weddingMovie);
     }
 
@@ -57,15 +58,13 @@ public partial class HudScene
         weddingSide.SendDivorce += () => SendWedding(new WeddingRequest(WeddingRequest.Divorce));
         weddingSide.SendMessage += text => SendWedding(new WeddingRequest(WeddingRequest.CoupleMessage, Message: text));
         weddingSide.SendSkillItem += id => SendWedding(new WeddingRequest(WeddingRequest.SkillItem, SkillId: id));
-        weddingSide.SendQuestReward += id =>
-        {
-            if (Ms2Godot.Net.LiveSession.Instance is { } s) s.SendTalk(new QuestWeddingRewardRequest(id));
-        };
+        weddingSide.SendQuestReward += id => Wedding()?.SendQuest(new QuestWeddingRewardRequest(id));
         weddingSide.NoticeText += SystemNoticeTyped;
         weddingSide.ToggleAffinityInfo += ToggleWeddingAffinity;
         weddingSide.ProfileUpload += () => Ugc().OpenWeddingProfileUpload();
         weddingSide.Unloaded += () =>
         {
+            if (formChanges) return;
             weddingMovie?.Host.Unload();
             weddingMovie?.QueueFree();
             weddingMovie = null;
@@ -73,9 +72,9 @@ public partial class HudScene
         return weddingSide;
     }
 
-    static void SendWedding(WeddingRequest request)
+    void SendWedding(WeddingRequest request)
     {
-        if (Ms2Godot.Net.LiveSession.Instance is { } live) live.SendBirthdayWedding(request);
+        if (Wedding() is { } world) world.Send(request);
         else GD.Print($"wedding: {request} not sent (offline)");
     }
 
@@ -88,15 +87,23 @@ public partial class HudScene
             // FUN_140fc81a0: not in a dungeon, a local player, married: m_nTab = 1 and the open
             if (live.InDungeonField || !hudModel.HasLocalPlayer || !WeddingDialogController.IsMarried(live.Wedding.Proxy)) return;
             WeddingSide().SelectMissionTab();
-            if (!WeddingOpen) OpenWedding();
+            if (WeddingOpen) return;
+            OpenWedding();
+            if (WeddingOpen && weddingMovie.View?.Native is Native.PhonePageCanvas page) page.Page.ComesUnasked();
         };
         Action onProfile = () => { if (WeddingOpen) weddingSide.SetOwnProfile(); };
         Action<long, string> onWeddingDownload = (_, _) => { if (WeddingOpen) weddingSide.SetOwnProfile(); };
+        Action onProxy = () => weddingSide?.OnAnswered(0);
+        Action<WeddingPacket> onAnswer = p => weddingSide?.OnAnswered(p.Mode);
+        live.Wedding.ProxyChanged += onProxy;
+        live.Wedding.Applied += onAnswer;
         live.DailyReset += onReset;
         live.Wedding.OwnProfileChanged += onProfile;
         Ms2Godot.Net.ProfileImageService.Wedding.Ready += onWeddingDownload;
         unwatchWedding = () =>
         {
+            live.Wedding.ProxyChanged -= onProxy;
+            live.Wedding.Applied -= onAnswer;
             live.DailyReset -= onReset;
             live.Wedding.OwnProfileChanged -= onProfile;
             Ms2Godot.Net.ProfileImageService.Wedding.Ready -= onWeddingDownload;

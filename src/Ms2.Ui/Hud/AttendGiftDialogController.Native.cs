@@ -94,15 +94,9 @@ public sealed partial class AttendGiftDialogController
         if (Item.Create(Model.Tables.Items, e.Gifts[day].ItemId, e.Gifts[day].Rank) is { } item && IsPreviewHudOn()) PreviewItem(item);
     }
 
-    // ---- the window in its other form
-
-    bool keeps;
-    /// <summary>The window is about to be made anew while it is open: it shows the same event again, and the server is not told of a second opening.</summary>
-    public void Keep() => keeps = true;
-
+    /// <summary>The window is shut; a change of its form (<see cref="UiController.Keep"/>) does not come here.</summary>
     void OnUnloaded()
     {
-        if (keeps) return;
         question.Drop();
         asked.Clear();
         state.Unload();

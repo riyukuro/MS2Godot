@@ -26,6 +26,7 @@ public class NativeArtSiteTests
         ["NoticeDialogCanvas.Ask"] = "the tab's handle stands at the edge from the first frame of a field",
         ["GuideCanvas.Ask"] = "a tutorial's line may come with the first frames of a field",
         ["EventWidgetCanvas.Ask"] = "the widgets of running events open as a field is entered",
+        ["AdPushCanvas.Ask"] = "the signs of running offers stand beside the widgets as a field is entered",
         ["MinimapCanvas.Ask"] = "always shown",
         ["MainBarCanvas.AskBar"] = "always shown: values, slots and buttons",
         ["ExpBarCanvas.AskExp"] = "always shown",

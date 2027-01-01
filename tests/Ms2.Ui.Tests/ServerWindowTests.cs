@@ -15,7 +15,7 @@ public partial class ServerWindowTests
 {
     const int AnItem = 20000021, Another = 13000001, AnNpc = 11003520;
 
-    sealed partial class Rig
+    internal sealed partial class Rig
     {
         public double Now = 100;
         public readonly List<IOutPacket> Sent = [];
@@ -101,7 +101,7 @@ public partial class ServerWindowTests
         public string Clocks() => string.Join(" ", Enumerable.Range(0, Column.Blocks.Count).SelectMany(i => Column.Blocks[i].Pieces.Where(p => p.Kind == ServerPieceKind.Time).Select(p => ServerWindowLayout.Clock(Column.Left(View, i, p)))));
     }
 
-    static readonly string Full = $$"""
+    internal static readonly string Full = $$"""
         {"title":"Event board","tabs":[{"id":"one","title":"Today","parts":[
           {"part":"text","id":"info","text":"Goals of the day","style":"heading"},
           {"part":"picture","id":"face","picture":{"npc":{{AnNpc}} } },

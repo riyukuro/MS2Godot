@@ -23,6 +23,8 @@ public sealed class OneQuestion
     {
         box = question;
         show(question);
+        // the second press of a double click on the button that asks is no answer to a question nobody has read
+        if (question != null && MessageBoxQueue.Current() == question) MessageBoxQueue.Layer?.StartInputGrace();
     }
 
     /// <summary>A button of <paramref name="question"/> was pressed; false when it is not the open one any more.</summary>

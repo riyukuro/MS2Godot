@@ -64,8 +64,8 @@ public class WeddingAffinityDialogTests
             Assert.That(c.History.Split('\n')[1], Does.Contain("123").Or.Not.Contain("{0}"), $"type {type}: {text}");
         }
         TestContext.WriteLine($"{DataSets.Name}: {found} s_wedding_dialog_exp_* strings");
-        // the GMS2 string table has none of them: the client shows the empty text there too (data, not a client gap)
-        if (DataSets.HoldsKmsData) Assert.That(found, Is.GreaterThan(1), "the data names log entry types");
+        // the global string table has none of them: there our own texts stand (translations/)
+        Assert.That(found, Is.EqualTo(DataSets.HoldsKmsData ? 13 : 12), "every type has its text");
     }
 
     [Test]

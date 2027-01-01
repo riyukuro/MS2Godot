@@ -280,6 +280,14 @@ sealed class ServiceBillCase : TableCase
         FeeType = fee, Price = price, CheckText = coupon, Checked = has, Warning = coupon.Length > 0 ? "The coupon is taken from the bag." : "",
     };
 
+    /// <summary>A wedding hall's, as its reservation makes it: its lines have no end of line.</summary>
+    BillData Hall(string coupon = "") => new()
+    {
+        Answer = (r, c) => answers.Add((r, c)), Category = Model.Tables.Common("s_wedding_reservation_hall_bill_category_grade_1") ?? "Hall", ShopKind = 3,
+        Rows = [("Tria Amore Wedding Hall", string.Format(Model.Tables.Common(0x987) ?? "{0}", "1,500"))], FeeType = 4, Price = 1500, CheckText = coupon, Checked = true,
+        Warning = coupon.Length > 0 ? "The coupon is taken from the bag." : "",
+    };
+
     public override void Prepare() => next ??= () => Bill(1);
     public override void Open() => D.Call("OpenServiceBill", new BillDialogController
     {
@@ -309,6 +317,8 @@ sealed class ServiceBillCase : TableCase
         await Now("dye", () => Bill(0, 1));
         await Now("dye-three", () => Bill(0, 3));
         await Now("wedding", () => Bill(3, 3));
+        await Now("hall", () => Hall());
+        await Now("hall-coupon", () => Hall("Use a hall coupon"));
         await Now("again", () => Bill(1));
     }
 }

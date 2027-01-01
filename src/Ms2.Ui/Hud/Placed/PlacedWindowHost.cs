@@ -46,7 +46,11 @@ public abstract class PlacedWindowHost : NativeWindowHost
         view.Report = (name, args) => Send(name, args);
         this.released = released;
     }
-    public override void Release() => released();
+    public override void Release()
+    {
+        view?.Left();
+        released();
+    }
 
     protected override (double Width, double Height, double BarWidth, double BarHeight) Sizes => (window.Width, window.Height, window.Width, window.BarHeight);
 

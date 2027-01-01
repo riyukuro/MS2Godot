@@ -82,7 +82,8 @@ code, and each stands in the file once:
 To change such an English text, change it in the code and in `en.resx` together. A translation never needs a change in the English file.
 
 Keys without the `$` are common strings of the game (`stringcommon.xml`): the item name, price and refusals of the limit
-break. They are used where the data has no text for them in the player's language.
+break, and the labels and questions of the wedding windows, which the global data lacks. They are used where the data
+has no text for them in the player's language.
 
 ## Which text wins
 

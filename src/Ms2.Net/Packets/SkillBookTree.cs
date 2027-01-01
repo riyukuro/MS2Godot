@@ -157,7 +157,7 @@ public sealed record SkillBookTreeAddPaid(bool Coupon) : IProfileOutPacket {
     public Outbound Op => Outbound.RequestSkillBookTree;
     public void Write(ByteWriter w) => Write(w, ProtocolProfile.Kms2525);
     public void Write(ByteWriter w, ProtocolProfile profile) {
-        w.WriteByte(4); w.WriteInt(profile == ProtocolProfile.Gms2 ? 0x4f30 : 0x4f2d); w.WriteBool(Coupon);
+        w.WriteByte(4); w.WriteInt(profile?.IsGms2 == true ? 0x4f30 : 0x4f2d); w.WriteBool(Coupon);
     }
 }
 

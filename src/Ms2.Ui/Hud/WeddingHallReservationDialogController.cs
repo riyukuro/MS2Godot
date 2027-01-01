@@ -17,13 +17,11 @@ namespace Ms2.Ui.Hud;
 /// the bill dialog (0x4e7b, OpenReservationBill @0x140fdc180); its result sends the reservation, a change sends the change, the cancel page
 /// the cancel; each closes the dialog and ends the NPC talk.
 /// </summary>
-public sealed class WeddingHallReservationDialogController : UiController
+public sealed partial class WeddingHallReservationDialogController : UiController
 {
     /// <summary>The talk window's GetLowerCutGlobalY and GetIllustGlobalX (FindTalkCinematic(0x4e40)); -1 without it.</summary>
     public Func<int> LowerCutGlobalY = () => -1, IllustGlobalX = () => -1;
 
-    /// <summary>vfunc_43 (uiweddinghallreservationdialog.cpp:171): beside the talk window when it is open, else top centre.</summary>
-    public override void Layout(double stageW, double stageH) => TalkCinematicController.PlaceBesideTalk(Host, LowerCutGlobalY(), IllustGlobalX());
 
     public const int UiId = 0x4f8d;
     const string EntityClass = "scaleform.ms2.controls.dialog.Wedding.WeddingHallReservationDialog";
@@ -40,7 +38,6 @@ public sealed class WeddingHallReservationDialogController : UiController
     public override int LoadLayer => CommonDepth.CinematicDialog;   // m_2c = 0x1b (uiweddinghallreservationdialog.cpp:99): shown during the npc talk that opens it
     protected override bool TweenEnabled => true;   // UIWeddingHallReservationDialog ctor: SetTweenEnabled(1) (uiweddinghallreservationdialog.cpp:101)
     protected override string EntityMethod => "";
-    public override AsObject FindEntity() => FindByClass(EntityClass);
     /// <summary>GetTypeName.</summary>
     public override string TypeName => "WeddingHallReservationDialog";
     public override bool KeysWhileTextFocused => true;   // FUN_1422dc3b0(1) in the ctor (uiweddinghallreservationdialog.cpp:100)
@@ -66,6 +63,8 @@ public sealed class WeddingHallReservationDialogController : UiController
     public Func<int, bool> HasCoupon = _ => false;
     /// <summary>Opens the bill dialog (0x4e7b) with the data and this dialog as the owner.</summary>
     public Action<BillData> ShowBill = _ => { };
+    /// <summary>Takes back the bill that is still open when the dialog closes: nothing is paid for a booking that is gone from the screen.</summary>
+    public Action CloseBill = () => { };
     /// <summary>The character's user is in the own field (<see cref="WeddingReservationRules.InField"/>).</summary>
     public Func<long, bool> InField = _ => false;
     /// <summary>GetPartnerProfileIconPath @0x140fdab30 (weddinghallreservationdata.cpp:41-48): the partner's profile picture while their
@@ -86,7 +85,7 @@ public sealed class WeddingHallReservationDialogController : UiController
 
     // the schedule page's state (m_date, m_bPrivate)
     long scheduleDate;
-    bool schedulePrivate;
+    bool schedulePublic;
 
     /// <summary>The page names of the mode, in tab order.</summary>
     public IReadOnlyList<string> Pages => Mode switch
@@ -117,17 +116,58 @@ public sealed class WeddingHallReservationDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        Hall = 0;
-        Time = 0;
-        // the schedule page's vfunc_7 (@0x140fe3a20): the shown day starts at the day four hours ahead, the public flag off
-        scheduleDate = TruncateToDay(Now() + 4 * 3600);
-        schedulePrivate = false;
+        bool again = Keeps;
+        int tab = again ? Tab : 0;
+        CurrentPage = null;
+        if (!again)
+        {
+            leaving = false;
+            Hall = 0;
+            Time = 0;
+            Night = false;
+            // the schedule page's vfunc_7 (@0x140fe3a20): the shown day starts at the day four hours ahead, the public flag off
+            scheduleDate = TruncateToDay(Now() + 4 * 3600);
+            schedulePublic = false;
+        }
         Rules ??= new WeddingReservationRules
         {
-            Manager = Manager, Halls = Halls, Now = Now, CharacterId = CharacterId, InField = InField,
+            Now = () => Now(), CharacterId = () => CharacterId(), InField = id => InField(id),
             ModifyLimitHour = Model?.Tables?.WeddingHallModifyLimitHour ?? 3, PromiseLimitDay = Model?.Tables?.WeddingPromiseLimitDay ?? 7,
         };
+        (Rules.Manager, Rules.Halls) = (Manager, Halls);
+        shown = (Manager.Proxy, Manager.OwnTicket);
         FillTabs();
+        UpdateTabEnable();
+        if (tab > 0) SelectTab(tab);      // the other form of an open window goes on where it was
+    }
+
+    /// <summary>The couple and the booking the pages were filled from.</summary>
+    (WeddingProxyState Couple, WeddingHallTicket Booking) shown;
+
+    /// <summary>The server changed the couple or its booking (the partner's answer, a change, a cancel): the open page shows what holds now,
+    /// so a price is the one that is paid. A picked hall the new booking does not allow is picked again.</summary>
+    public void OnManagerChanged()
+    {
+        if (IsClosed || leaving || Host?.Entity == null || CurrentPage == null) return;
+        var now = (Manager.Proxy, Manager.OwnTicket);
+        if (shown == now) return;
+        shown = now;
+        if (Mode == ModeChange && Hall != 0 && Halls.Grade(Package, Hall) < TicketGrade())
+        {
+            Hall = 0;
+            if (CurrentPage is PageSchedule or PageConfirm)
+            {
+                UpdateTabEnable();
+                SelectTab(TabEnabled(PageSelect) ? 1 : 0);
+                return;
+            }
+        }
+        switch (CurrentPage)
+        {
+            case PageSelect: SetupSelect(); break;
+            case PageSchedule: RefreshSchedule(); break;
+            default: SetupSummary(); break;
+        }
         UpdateTabEnable();
     }
 
@@ -136,6 +176,12 @@ public sealed class WeddingHallReservationDialogController : UiController
     {
         if (Host?.Entity == null) return;
         var pages = Pages;
+        if (Native is { } view)
+        {
+            view.ShowTabs(pages.Select(PageLabel).ToArray());
+            SelectTab(0);
+            return;
+        }
         Host.Invoke(Host.Entity, "setupTabSize", pages.Count);
         if (Host.Child("m_tab") is not { } bar) return;
         var dp = Host.Get(bar, "dataProvider");
@@ -154,6 +200,7 @@ public sealed class WeddingHallReservationDialogController : UiController
     {
         if (Host?.Entity == null) return;
         var pages = Pages;
+        if (Native is { } view) { view.EnableTabs(pages.Select(TabEnabled).ToArray()); return; }
         for (int i = 0; i < pages.Count; i++) Host.Invoke(Host.Entity, "setTabEnable", i, TabEnabled(pages[i]));
     }
 
@@ -190,6 +237,11 @@ public sealed class WeddingHallReservationDialogController : UiController
     public void UpdateTabButtons()
     {
         if (Host?.Entity == null || CurrentPage == null) return;
+        if (Native is { } view)
+        {
+            view.ShowButtons(Tab, ButtonLabel(CurrentPage, true), ButtonLabel(CurrentPage, false), !(CurrentPage == PageSelect && Tab == 0));
+            return;
+        }
         if (Host.Child("m_leftButton") is { } l)
         {
             Host.Set(l, "label", ButtonLabel(CurrentPage, true));
@@ -259,6 +311,7 @@ public sealed class WeddingHallReservationDialogController : UiController
     /// <summary>The pages' vfunc_5.</summary>
     void ButtonLeft()
     {
+        if (leaving) return;
         switch (CurrentPage)
         {
             case PageChange: ChangeStart(); break;
@@ -270,6 +323,7 @@ public sealed class WeddingHallReservationDialogController : UiController
     /// <summary>The pages' vfunc_6.</summary>
     void ButtonRight()
     {
+        if (leaving) return;
         switch (CurrentPage)
         {
             case PageSelect:
@@ -285,7 +339,15 @@ public sealed class WeddingHallReservationDialogController : UiController
 
     void SelectTab(int index)
     {
-        if (index < 0 || index >= Pages.Count || Host?.Child("m_tab") is not { } bar) return;
+        if (index < 0 || index >= Pages.Count) return;
+        if (Native != null)
+        {
+            if (index == Tab && CurrentPage != null) return;
+            Tab = index;
+            AddPage(Pages[index]);
+            return;
+        }
+        if (Host?.Child("m_tab") is not { } bar) return;
         Host.Set(bar, "selectedIndex", index);
     }
 
@@ -364,7 +426,7 @@ public sealed class WeddingHallReservationDialogController : UiController
         bool hasCoupon = coupon != 0 && HasCoupon(coupon);
         var bill = new BillData
         {
-            Answer = BillAnswered,
+            Answer = AnswerOf(Package, Hall, Time, Night),
             Category = Str($"s_wedding_reservation_hall_bill_category_grade_{h.Value.Grade}"),
             Rows = new() { (HallName(HallFieldId()), MeratText(h.Value.Merat)) },
             ShopKind = 3,
@@ -377,22 +439,40 @@ public sealed class WeddingHallReservationDialogController : UiController
             bill.Warning = Str("s_wedding_reservation_coupon_warn");
             bill.Checked = true;
         }
+        billUp = true;
         ShowBill(bill);
         return true;
     }
 
-    /// <summary>The bill's answer (OnMessage 0x4e7b): result 0 with the coupon check sends the reservation, then the dialog closes.</summary>
-    public void BillAnswered(int result, bool coupon)
+    /// <summary>The bill's answer (OnMessage 0x4e7b): result 0 with the coupon check sends the reservation, then the dialog closes. What
+    /// is sent is what the bill named, whatever has been picked since; a bill answers once, only the last one that was opened, and only
+    /// while the dialog is open.</summary>
+    Action<int, bool> AnswerOf(int package, int hall, long time, bool night)
     {
-        if (result != 0) return;
-        Dispatch(WeddingAction.Reserve(Package, Hall, Time, Night, coupon));
-        Close();
+        int bill = ++bills;
+        return (result, coupon) =>
+        {
+            if (bill != bills) return;
+            bills++;
+            billUp = false;
+            if (result != 0) return;
+            Dispatch(WeddingAction.Reserve(package, hall, time, night, coupon));
+            Close();
+        };
     }
+    int bills;
+    bool billUp;
+
+    /// <summary>The dialog has begun to close: its buttons do nothing more.</summary>
+    bool leaving;
 
     /// <summary>vfunc_67: the dialog closes and the NPC talk ends (SendNpcTalkMode0).</summary>
     public override void Close()
     {
+        leaving = true;
+        bills++;
         base.Close();
+        if (billUp) { billUp = false; CloseBill(); }
         EndTalk();
     }
 
@@ -429,7 +509,7 @@ public sealed class WeddingHallReservationDialogController : UiController
                 if (CurrentPage == PageSchedule && args is { Length: > 0 }) SelectTime((int)Num(args, 0));
                 return true;
             case "onselectpublic":
-                if (CurrentPage == PageSchedule && args is { Length: > 0 }) { schedulePrivate = (int)Num(args, 0) == 0; Night = schedulePrivate; }
+                if (CurrentPage == PageSchedule && args is { Length: > 0 }) { schedulePublic = (int)Num(args, 0) == 0; Night = schedulePublic; }
                 return true;
         }
         return false;
@@ -444,6 +524,7 @@ public sealed class WeddingHallReservationDialogController : UiController
     /// booking's), the kept hall or, with none kept, the first enabled one selected.</summary>
     void SetupSelect()
     {
+        if (Native != null) { ShowHalls(); return; }
         var clip = PageClip();
         if (clip == null || Host.Child("m_list", clip) is not { } list) return;
         var dp = Host.Get(list, "dataProvider");
@@ -472,6 +553,7 @@ public sealed class WeddingHallReservationDialogController : UiController
     {
         if (Halls.Find(Package, id) is not { } h) return;
         Hall = id;
+        if (Native != null) { ShowHall(id, h); return; }
         var clip = PageClip();
         if (clip == null) return;
         bool night = PageNight;
@@ -501,12 +583,13 @@ public sealed class WeddingHallReservationDialogController : UiController
     {
         // vfunc_1 (@0x140fe3440): a picked time shows its day, else the day stays the one shown last (set on open, moved by the arrows)
         if (Time != 0) scheduleDate = TruncateToDay(Time);
-        schedulePrivate = Night;
+        schedulePublic = Night;
         RefreshSchedule();
+        if (Native != null) return;
         var clip = PageClip();
         if (clip == null) return;
         if (Host.Get(clip, "m_publicGroup") is { } pg && !Rt.IsNullish(pg))
-            Host.Invoke(pg, "setSelectedButtonByIndex", schedulePrivate ? 0 : 1, true);
+            Host.Invoke(pg, "setSelectedButtonByIndex", schedulePublic ? 0 : 1, true);
         if (Time != 0 && Host.Get(clip, "m_timeGroup") is { } tg && !Rt.IsNullish(tg))
             Host.Invoke(tg, "setSelectedButtonByIndex", MsTime.LocalTm(Time).Hour, true);
     }
@@ -531,18 +614,22 @@ public sealed class WeddingHallReservationDialogController : UiController
     public void RefreshSchedule()
     {
         var clip = PageClip();
-        if (clip == null) return;
+        if (clip == null && Native == null) return;
         var (from, to) = EnableHours(Manager.Proxy == null ? 0 : Manager.ProxyState, Manager.Proxy?.N28 ?? 0, Now(), scheduleDate);
+        if (Native != null) { ShowDay(from, to); return; }
         Host.Invoke(clip, "setEnableTime", from, to);
         for (int i = 0; i < 24; i++)
             if (Table.IsMaintenance(World(), scheduleDate + i * 3600L)) Host.Invoke(clip, "setDisabledTime", i);
         if (Host.Child("m_prev", clip) is { } prev) Host.Set(prev, "enabled", from == 0);
         if (Host.Child("m_next", clip) is { } next) Host.Set(next, "enabled", to == 24);
         if (Host.Child("m_date", clip) is { } date)
-        {
-            var d = MsTime.LocalTm(scheduleDate);
-            Host.Set(date, "text", Fmt("s_common_month_day", d.Month, d.Day));
-        }
+            Host.Set(date, "text", DayText());
+    }
+
+    string DayText()
+    {
+        var d = MsTime.LocalTm(scheduleDate);
+        return Fmt("s_common_month_day", d.Month, d.Day);
     }
 
     /// <summary>onSelectTime(hour): -1 clears the time, else the time is the date's hour.</summary>
@@ -564,7 +651,7 @@ public sealed class WeddingHallReservationDialogController : UiController
     void SetupSummary()
     {
         var clip = PageClip();
-        if (clip == null) return;
+        if (clip == null && Native == null) return;
         var t = Manager.GetTicket(Now());
         bool fromTicket = CurrentPage is PageCancel or PageChange;
         int pkg = fromTicket ? t.PackageId : Package, hall = fromTicket ? t.HallId : Hall;
@@ -574,10 +661,18 @@ public sealed class WeddingHallReservationDialogController : UiController
         string groom = ShownName(proxy?.Groom.Name), bride = ShownName(proxy?.Bride.Name);
         long price = Halls.Merat(pkg, hall);
         if (CurrentPage == PageConfirm && Mode == ModeChange) price -= Halls.Merat(t.PackageId, t.HallId);
+        string groomPicture = proxy == null ? DefaultPortrait : Portrait(proxy.Groom), bridePicture = proxy == null ? DefaultPortrait : Portrait(proxy.Bride);
+        string hallName = HallName(Halls.FieldId(pkg, hall, WeddingHallTable.IsNight(time)));
+        if (Native is { } view)
+        {
+            view.ShowSummary(PageOf(CurrentPage), new WeddingSummary(groom, groomPicture, bride, bridePicture, hallName, YearMonthDayHour(time), night, MeratText(price)),
+                CurrentPage == PageCancel ? WeddingBookingSpot.Left : CurrentPage == PageConfirm && Mode == ModeChange ? WeddingBookingSpot.Right : WeddingBookingSpot.None);
+            return;
+        }
         Host.Invoke(clip, "setData", Host.Obj(
-            ("groom", Host.Obj(("name", groom), ("iconPath", proxy == null ? DefaultPortrait : Portrait(proxy.Groom)))),
-            ("bride", Host.Obj(("name", bride), ("iconPath", proxy == null ? DefaultPortrait : Portrait(proxy.Bride)))),
-            ("hall", HallName(Halls.FieldId(pkg, hall, WeddingHallTable.IsNight(time)))),
+            ("groom", Host.Obj(("name", groom), ("iconPath", groomPicture))),
+            ("bride", Host.Obj(("name", bride), ("iconPath", bridePicture))),
+            ("hall", hallName),
             ("date", YearMonthDayHour(time)),
             ("isPublic", night),
             ("price", MeratText(price))));

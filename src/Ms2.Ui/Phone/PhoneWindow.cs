@@ -438,7 +438,7 @@ public abstract partial class PhoneWindow : IDrawnWindow
 
     /// <summary>The window comes by itself, when the server or a talk says so, maybe under a finger that is busy with the field: what is pressed in
     /// its first moment was meant for what stood there before. At the end of a fight the fingers need longer to stop (<paramref name="fight"/>).</summary>
-    protected void ComesUnasked(bool fight = false) => deafUntil = Clock() + (fight ? AfterFightTime : AgainTime);
+    public void ComesUnasked(bool fight = false) => deafUntil = Clock() + (fight ? AfterFightTime : AgainTime);
     double deafUntil = double.NegativeInfinity;
 
     /// <summary>A press so soon after a tap at the same place belongs to that tap.</summary>

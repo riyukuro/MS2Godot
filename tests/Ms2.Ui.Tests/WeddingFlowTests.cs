@@ -265,6 +265,18 @@ public sealed class WeddingFlowTests
         var act = (WeddingAction)sent[0];
         Assert.That(act.Mode, Is.EqualTo(WeddingAction.Propose));
         Assert.That(act.Name, Is.EqualTo("Bride"));
+
+        // one proposal is out until the server answers, or does not for five seconds
+        long ms = 0;
+        flow.Clock = () => ms;
+        flow.HandlePacket(new WeddingPacket(0x02) { Result = 3 });
+        Assert.That((flow.SendPropose("Bride"), flow.SendPropose("Bride"), sent.Count), Is.EqualTo((true, false, 2)));
+        ms = 4900;
+        Assert.That(flow.SendPropose("Bride"), Is.False);
+        ms = 5100;
+        Assert.That((flow.SendPropose("Bride"), sent.Count), Is.EqualTo((true, 3)));
+        flow.HandlePacket(new WeddingPacket(0x02) { Result = 3 });
+        Assert.That((flow.SendPropose("Bride"), sent.Count), Is.EqualTo((true, 4)));
     }
 
     [Test]
@@ -312,6 +324,7 @@ public sealed class WeddingFlowTests
             FacePartner = n => faced = n,
             EnterEmotionState = p => { entered.Add(p); curState = WeddingFlowController.WeddingEmotionStateId; },
             ExitEmotionState = () => { exits++; curState = 1; },
+            QuestionStands = _ => true,
         };
         state.Applied += m => flow.HandlePacket(m);
 
@@ -382,6 +395,12 @@ public sealed class WeddingFlowTests
         Assert.That(((WeddingAction)sent.Last()).Mode, Is.EqualTo(WeddingAction.DivorceAnswer));
         Assert.That(((WeddingAction)sent.Last()).Answer, Is.EqualTo((short)0x0d));
         boxes[0].Callback(1, boxes[0]);
+        Assert.That(sent, Has.Count.EqualTo(1), "one answer");
+        // the same question twice is one box
+        state.OnPacket(new WeddingPacket(0x08));
+        state.OnPacket(new WeddingPacket(0x08));
+        Assert.That(boxes.Count, Is.EqualTo(2));
+        boxes[1].Callback(1, boxes[1]);
         Assert.That(((WeddingAction)sent.Last()).Answer, Is.EqualTo((short)0x0e));
     }
 

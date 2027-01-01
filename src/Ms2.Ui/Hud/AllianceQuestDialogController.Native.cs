@@ -58,15 +58,9 @@ public sealed partial class AllianceQuestDialogController
         return slots;
     }
 
-    // ---- the window in its other form
-
-    bool keeps;
-    /// <summary>The window is about to be made anew while it is open: a question that is open stays.</summary>
-    public void Keep() => keeps = true;
-
+    /// <summary>The window is shut; a change of its form (<see cref="UiController.Keep"/>) does not come here, so a question that is open stays.</summary>
     void OnUnloaded()
     {
-        if (keeps) { keeps = false; return; }
         Question.Drop();
         asked.Clear();
     }
