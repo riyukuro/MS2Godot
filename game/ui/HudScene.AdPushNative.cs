@@ -20,7 +20,7 @@ public partial class HudScene
     void PrepareAdPushArt()
     {
         if (!Settings.OriginalInventory && adPushArt == null && adPushArtStarted == null && !adPushArtBroken)
-            adPushArtStarted = Native.NativeWindowArt.Start(assets, Native.AdPushCanvas.Movie, Native.AdPushCanvas.Ask);
+            adPushArtStarted = Native.NativeWindowArt.StartPart(assets, Native.AdPushCanvas.Movie, Native.AdPushCanvas.Ask);
     }
 
     Native.NativeWindowArt AdPushArt() =>
