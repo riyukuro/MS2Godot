@@ -533,6 +533,24 @@ sealed class WedBookingCase : WeddingCase
         }
     }
 
+    public override IEnumerable<Rect2> CutTexts => [new(38, (float)WeddingBookingWindow.TabY, 748, (float)WeddingBookingWindow.TabHigh)];
+    /// <summary>What else the movie cuts off or writes too small to read on the page that shows, and the window writes whole; and the film.</summary>
+    public override IEnumerable<Rect2> OwnParts
+    {
+        get
+        {
+            if (C.Native is not { } view) yield break;
+            if (view.Page == WeddingBookingPage.Halls)
+            {
+                yield return new((float)WeddingBookingWindow.ListX + 36, (float)WeddingBookingWindow.ListY, 188, 2 * (float)WeddingBookingWindow.RowStep);
+                yield return new(345, 168, 395, 240);       // the hall's film, seen at another moment
+                yield return new(330, 415, 430, 105);       // the name on the ribbon and the two lines about the hall
+            }
+            else if (view.OnSummary) yield return new(300, 562, 335, 32);      // who may come
+            if (view.Tabs.Count != 3) yield return new((float)WeddingBookingWindow.LeftX, (float)WeddingBookingWindow.FootY, 328, (float)WeddingBookingWindow.FootHigh);
+        }
+    }
+
     void Booked() => Stock.Book(Halls[1], 50);
     WeddingHallReservationDialogController C => D.Field<WeddingHallReservationDialogController>(ControllerField);
 
@@ -579,6 +597,9 @@ sealed class WedBookingCase : WeddingCase
         await press(WeddingBookingSpot.Left, 0, 2);
         D.Check(Stock.Sent is [WeddingAction { Mode: 0x10 }], $"two presses call it off once: {string.Join("; ", Stock.Sent)}");
         Stock.Sent.Clear();
+        await D.Seconds(1);     // that closed it, and what comes after looks at it at rest
+        Open(0);
+        await D.Seconds(1);
     }
 
     public override Task Mouse(PlacedWindow window) => Steps((part, i, n) => D.Click(part, i, n));

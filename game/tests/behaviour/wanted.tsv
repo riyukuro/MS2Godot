@@ -418,6 +418,27 @@ wedding_guests	sound	button_click .* times, the native window 1.	(click|press) (
 wedding_guests	picture|change	pick \d+|all 0|the rest	click (any )?(pick \d+|all 0)|out|over .*|press .*	The box stays lit while the mouse rests on it. In the movie its light goes out with the click.
 wedding_guests	state|picture|change	guests|pick \d+|the rest	click (any )?(all 0|pick \d+)|out	Select All takes the whole list. The movie takes the rows that are on the screen only.
 wedding_guests	picture|change	find 0|the rest	click (any )?find 0|server (finds|unknown|refuses)|out	The button rests grey until the server has answered. The movie's asks again with each click.
-wedding_guests	picture	the rest	release|over any pick \d+|wheel any pick \d+ .*|over .*|out|press .*	A name too long for its row is written smaller and whole. The movie cuts its end off.
+wedding_guests	picture	the rest	click tab 1|click track 0|release|over any pick \d+|wheel any pick \d+ .*|over .*|out|press .*	A name too long for its row is written smaller and whole. The movie cuts its end off.
 wedding_guests	motion|time	name 0|the rest|window	click name 0|type .*	A field that is written in has a steady frame. In the movie it pulses.
-wedding_guests	sound	only the movie asks sound button_click	out	The movie's tab clicks once more when a held press leaves it. One press is one sound in the native window.
+wedding_guests	sound	button_click	out	The movie's tab clicks once more when a held press leaves it. One press is one sound in the native window.
+wedding_booking	picture	tab [012]	.*	The words on the tab stand whole and in their full size. The movie writes them tiny in two lines.
+wedding_booking	picture	hall [01]	.*	The hall's name stands whole, a long one in two lines. The movie cuts its end off.
+wedding_booking	picture|change	(right|left) 0<=62	click (any )?(right|left) 0|out|over .*|press .*|wheel .*|server refuses	The button stays lit while the mouse rests on it. In the movie its light goes out with the click.
+wedding_booking_change	picture	tab [12]	.*	The words on the tab stand whole and in their full size. The movie writes them tiny in two lines.
+wedding_booking_change	picture	hall [01]	.*	The hall's name stands whole, a long one in two lines. The movie cuts its end off.
+wedding_booking_change	picture|change	(right|left) 0<=62	click (any )?(right|left) 0|out|over .*|press .*|wheel .*|server refuses	The button stays lit while the mouse rests on it. In the movie its light goes out with the click.
+wedding_booking_change	picture	left 0<=62	open|reopen|over .*|out|pull .*	The button's words stand whole in two lines. The movie cuts the second line off.
+wedding_booking_cancel	picture	right 0<=56	.*	The button's words stand whole in two lines. The movie cuts the second line off.
+wedding_booking_change	picture	who may come	.*	The line about the notice board stands whole, written smaller. The movie cuts its name and its end off.
+wedding_booking_cancel	picture	who may come	.*	The line about the notice board stands whole, written smaller. The movie cuts its name and its end off.
+wedding_booking	picture|change	public [01]<=69	click (any )?public [01]|out	The button stays lit while the mouse rests on it. In the movie its light goes out with the click.
+wedding_booking	picture|change	the rest<=41	click (any )?public [01]|out	The button stays lit while the mouse rests on it. In the movie its light goes out with the click.
+wedding_booking	change	(right|left) 0<=62	click (any )?(hall|hour|later|earlier|tab|public) \d+	The button stays lit while the mouse rests on it. In the movie its light goes out with the click.
+wedding_booking_change	picture|change	public [01]<=69	click (any )?public [01]|out	The button stays lit while the mouse rests on it. In the movie its light goes out with the click.
+wedding_booking_change	picture|change	the rest<=41	click (any )?public [01]|out	The button stays lit while the mouse rests on it. In the movie its light goes out with the click.
+wedding_booking_change	change	(right|left) 0<=62	click (any )?(hall|hour|later|earlier|tab|public) \d+	The button stays lit while the mouse rests on it. In the movie its light goes out with the click.
+wedding_booking	picture	about the hall|who may come	.*	The line about the hall and its name on the plate stand whole. The movie cuts their ends off.
+wedding_booking_change	picture	about the hall	.*	The line about the hall and its name on the plate stand whole. The movie cuts their ends off.
+wedding_booking	picture	hour \d+<=64	click (any )?later 0|click (any )?earlier 0|out	The picked hour stays marked when its day shows again. The movie forgets to draw the mark there.
+wedding_booking	picture	the rest<=54	click (any )?later 0|click (any )?earlier 0|out	The picked hour stays marked when its day shows again. The movie forgets to draw the mark there.
+wedding_booking_change	picture	left 0<=62	click (any )?(tab 0|hall \d+|public \d|later 0|earlier 0)|release	The button's words stand whole in two lines. The movie cuts the second line off.

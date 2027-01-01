@@ -7,6 +7,7 @@ using Ms2.Quest;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
 using Ms2Godot.Ui;
+using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Tests.Behaviour;
 
@@ -62,6 +63,10 @@ public sealed class WeddingCoupleBehaviour : WeddingBehaviour
 
     public override void Open() => Call("OpenWedding");
     public override void CloseAtOnce() { if (Dialog != null) C.CloseAtOnce(); }
+
+    /// <summary>The heart on the gauge beats all the time, at another moment in each.</summary>
+    public override IEnumerable<WindowPart> Parts => C?.Native is not { } v ? base.Parts
+        : base.Parts.Append(new("heart", -1, WeddingCanvas.HeartBox(v), Runs: true));
 
     public override IEnumerable<(string, string)> State()
     {
@@ -328,6 +333,13 @@ public sealed class WeddingBookingBehaviour : WeddingBehaviour
     }
     public override void CloseAtOnce() { if (Dialog != null) C.CloseAtOnce(); }
 
+    /// <summary>The film of the hall and the glitter on its frame, and the medal: they never stand still, and play at another moment in each.</summary>
+    /// <remarks>The light of the picked hour neither. The texts the movie cuts are parts of their own.</remarks>
+    public override IEnumerable<WindowPart> Parts => C?.CurrentPage != WeddingHallReservationDialogController.PageSelect
+        ? base.Parts.Select(p => p.Kind == "hour" && p.Index == C.Native.Hour ? p with { Runs = true } : p)
+            .Concat(C?.Native is { OnSummary: true } ? [new WindowPart("who may come", -1, new Rect2(165, 562, 470, 32))] : [])
+        : base.Parts.Append(new("about the hall", -1, new Rect2(330, 415, 430, 105))).Append(new("film", -1, new Rect2(340, 140, 400, 275), Runs: true)).Append(new("medal", -1, new Rect2(710, 140, 90, 110), Runs: true));
+
     public override IEnumerable<(string, string)> State()
     {
         if (C == null) yield break;
@@ -354,20 +366,20 @@ public sealed class WeddingBookingBehaviour : WeddingBehaviour
         1 => new[]
         {
             "over left 0; over right 0; over tab 1; over close; out",
-            "click left 0; over any hall 0; click any hall 0; out; wheel any hall 2 5; click any hall 5; out; click right 0; out",
-            "click later 0; click any hour 12; click public 0; out; click left 0; click right 0; click right 0; out; click right 0; reopen",
-            "click tab 1; out; click tab 2; out; click close; reopen",
+            "click left 0; over hall 0; click hall 0; out; wheel hall 1 5; click hall 1; out; click right 0; out",
+            "click left 0; click hall 0; click right 0; click later 0; click hour 12; click public 0; out; click right 0; out; click right 0; out; reopen",
+            "click tab 1; out; click left 0; click tab 1; out; click tab 0; out; click close; reopen",
             "pull title by 60,40; click right 0; reopen",
         },
         2 => new[] { "over left 0; over right 0; over close; out", "click left 0; reopen", "click right 0; reopen", "press left 0; out; release; press close; out; release; key Escape" },
         _ => new[]
         {
-            "over hall 1; over gift 0; over gift 1; over tab 1; over tab 2; over close; over left 0; over right 0; out",
-            "click hall 1; out; click hall 1; out; wheel hall 1 3; wheel hall 4 -3; click down 0; click up 0; press down 0; out; release; click track 0; out",
+            "over hall 1; over gift 0; over tab 1; over tab 2; over close; over left 0; over right 0; out",
+            "click hall 1; out; click hall 1; out; wheel hall 1 3; wheel hall 0 -3; click hall 0; out",
             "click right 0; out; click right 0; out; over info 0; over any hour 1; over any hour 21; over public 0; over later 0; over earlier 0; out",
-            "click any hour 1; out; click any hour 21; out; click any hour 22; out; click later 0; out; click any hour 9; out; click earlier 0; out; click later 0; out",
-            "click public 0; out; click public 0; out; click public 1; out; click public 0; out; click right 0; out",
-            "over left 0; over right 0; click right 0; server refuses; out; click right 0; out; server pays; reopen",
+            "click right 0; click hour 1; out; click hour 21; out; click hour 22; out; click later 0; out; click hour 9; out; click earlier 0; out; click later 0; out",
+            "click right 0; click public 0; out; click public 0; out; click public 1; out; click public 0; out; click right 0; out",
+            "click right 0; click later 0; click hour 12; click right 0; over left 0; over right 0; click right 0; server refuses; out; click right 0; out; server pays; reopen",
             "click right 0; click left 0; out; click tab 1; out; click tab 0; out; click tab 2; out",
             "press right 0; out; release; press close; out; release; key Escape",
             "pull title by 60,40; pull title by -900,0; click close; reopen",
@@ -376,15 +388,15 @@ public sealed class WeddingBookingBehaviour : WeddingBehaviour
 
     public override string Wander(Random r) => Let(r) ?? r.Next(13) switch
     {
-        0 => "click any hall " + r.Next(9),
-        1 => "wheel any hall 1 " + Pick(r, "1", "-1"),
-        2 or 3 => "click right 0",
-        4 => "click left 0",
-        5 => "click tab " + r.Next(3),
+        0 => "click any hall " + r.Next(2),
+        1 => "wheel any hall 0 " + Pick(r, "1", "-1"),
+        2 or 3 => "click any right 0",
+        4 => "click any left 0",
+        5 => "click any tab " + r.Next(3),
         6 => "click any " + Pick(r, "later 0", "earlier 0"),
         7 => "click any hour " + r.Next(24),
         8 => "click any public " + r.Next(2),
-        9 => "over any " + Pick(r, "gift 1", "info 0", "hall 2", "hour 20"),
+        9 => "over any " + Pick(r, "gift 0", "info 0", "hall 1", "hour 20"),
         10 => Hold("press any down 0"),
         11 => "out",
         _ => "reopen",

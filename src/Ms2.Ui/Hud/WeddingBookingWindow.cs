@@ -14,7 +14,7 @@ public sealed class WeddingBookingWindow : PlacedWindow
     public const double TabY = 62.5, TabWide = 180, TabHigh = 56, TabStep = 187;
     public const double ListX = PageX + 8, ListY = PageY + 8, ListWidth = 225, RowStep = 55;
     public const int RowsShown = 9;
-    public const double BarX = PageX + 242, BarY = PageY + 3, BarWide = 24, Arrow = 25, BarTrack = 477;
+    public const double BarX = PageX + 242, BarY = PageY + 3, BarWide = 24, Arrow = 25, BarTrack = 477.5;
     public const double GiftX = PageX + 451, GiftY = PageY + 413, GiftStep = 60, GiftSize = 50;
     /// <summary>So many gifts have a place.</summary>
     public const int Gifts = 5;
@@ -22,7 +22,7 @@ public sealed class WeddingBookingWindow : PlacedWindow
     public const double MorningX = PageX + 123.5, AfternoonX = PageX + 409.5, HoursY = PageY + 180, HourWide = 59, HourHigh = 51, HourStep = 63;
     public const int HoursInRow = 4;
     public const double PublicX = PageX + 101, PrivateX = PageX + 424, RadioY = PageY + 454, Radio = 22;
-    public const double InfoSize = 24;
+    public const double InfoSize = 22;
     public const double LeftX = 252, RightX = 424, FootY = 678, FootWide = 156, FootHigh = 42;
 
     static readonly PressSounds sounds = PressSounds.Of(

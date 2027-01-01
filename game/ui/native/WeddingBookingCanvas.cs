@@ -18,8 +18,8 @@ public sealed partial class WeddingBookingCanvas : PlacedCanvas
     const int Quarter = 6;
     static readonly StringName NodeName = "WeddingBookingCanvas";
     static readonly Vector2 page = At(WeddingBookingWindow.PageX, WeddingBookingWindow.PageY);
-    /// <summary>Where the picture of one of the couple stands on their card.</summary>
-    static readonly Rect2 portrait = new(67, 32, 154, 154);
+    /// <summary>Where the picture of one of the couple stands on their card. The movie presses the square picture into it (measured).</summary>
+    static readonly Rect2 portrait = new(67, 32, 154, 135);
     static readonly Rect2 footLines = new(6, 3, (float)WeddingBookingWindow.FootWide - 12, (float)WeddingBookingWindow.FootHigh - 6);
     static readonly Vector2 hoverAt = new(-76.75f, -72.65f), pickedAt = new(-7, -7);
     static readonly Func<string, string, bool> unnamed = static (n, _) => n == null;
@@ -103,7 +103,6 @@ public sealed partial class WeddingBookingCanvas : PlacedCanvas
         (medal, medalLight, medalWords) = (NewLayer(), NewLayer(true), NewLayer());
         for (int i = 0; i < hours.Length; i++) hours[i] = NewPart(HourSymbol(i), i, p => DrawPicture(p.Layer, HourOf(pics, p.Symbol, p.Frame), Vector2.Zero));
         (over, picked, pickedLight) = (NewLayer(true), NewLayer(), NewLayer(true));
-        Play(over, HoverLight, true); Play(picked, PickedLight, false); Play(pickedLight, PickedLight, true);
         for (int i = 0; i < clocks.Length; i++) clocks[i] = NewPart(HourSymbol(i), i, DrawClock);
         for (int i = 0; i < hours.Length; i++)
         {
@@ -121,7 +120,8 @@ public sealed partial class WeddingBookingCanvas : PlacedCanvas
         NativeSweep.FillStencil(hole, Array.ConvertAll(Geometry2D.TriangulatePolygon(line), i => line[i]));
     }
 
-    void Play(DrawLayer l, string clip, bool add) => Playing(pics, clip).Play(l.Id, Vector2.Zero, pics.Rate, 0, add);
+    /// <summary>The light of an hour plays from its first frame each time it comes on.</summary>
+    void Play(DrawLayer l, string clip, bool add) { l.Clear(); Playing(pics, clip).Play(l.Id, Vector2.Zero, pics.Rate, FrameRateClock.RenderTime, add); }
 
     static string HourSymbol(int hour) => hour / Quarter is 0 or 3 ? Blue : Pink;
     Vector2 CardAt(int i) => page + (pics.PlaceOf(Confirm, i == 0 ? "m_groom" : "m_bride") ?? At(i == 0 ? 69 : 428, 56));
@@ -156,7 +156,7 @@ public sealed partial class WeddingBookingCanvas : PlacedCanvas
         if (view.Hall is not { } hall) return;
         Line(front, Named(Only(pics, HallPage, "m_name"), "m_name"), hall.Name, page);
         DrawRich(front, Named(Only(pics, HallPage, "m_desc"), "m_desc"), hall.Text, page, shrinks: true);
-        DrawRich(front, Named(Only(pics, Pack, "price"), "price"), hall.Price, pack, shrinks: true);
+        DrawRich(front, Named(Only(pics, Pack, "price"), "price"), hall.Price, pack - new Vector2(1.5f, 0), shrinks: true);     // measured: the movie ends its line there
         for (int i = 0; i < Math.Min(WeddingBookingWindow.Gifts, hall.Gifts.Count); i++)
             GroundSlot(At(WeddingBookingWindow.GiftX + i * WeddingBookingWindow.GiftStep, WeddingBookingWindow.GiftY), WeddingBookingWindow.GiftSize, view, hall.Gifts[i], bare: true,
                 hit: new((int)WeddingBookingSpot.Gift, i));
@@ -231,6 +231,8 @@ public sealed partial class WeddingBookingCanvas : PlacedCanvas
             }
             Turn(hours[i], state); Turn(clocks[i], state);
         }
+        if (lit != litHour && (litHour = lit) >= 0) Play(over, HoverLight, true);
+        if (on != onHour && (onHour = on) >= 0) { Play(picked, PickedLight, false); Play(pickedLight, PickedLight, true); }
         Move(over, lit, hoverAt); Move(picked, on, pickedAt); Move(pickedLight, on, pickedAt);
         bool halls = view.Page == WeddingBookingPage.Halls;
         if (halls == framed) return;
@@ -240,6 +242,8 @@ public sealed partial class WeddingBookingCanvas : PlacedCanvas
     }
     /// <summary>The frame of the film shows, as from the start.</summary>
     bool framed = true;
+    /// <summary>The hours whose lights play.</summary>
+    int litHour = -1, onHour = -1;
 
     void Turn(Part p, string state)
     {

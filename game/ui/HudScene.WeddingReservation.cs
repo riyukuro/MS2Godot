@@ -57,10 +57,20 @@ public partial class HudScene
             };
         }
         var c = weddingResv;
-        (c.Manager, c.Halls, c.Table, c.Now) = (world.Manager, WeddingHallsOf(world), WeddingTableOf(world), world.Now);
-        (c.CharacterId, c.World, c.InField, c.Portrait) = (world.CharacterId, world.Server, world.InField, world.Portrait);
-        (c.Send, c.EndTalk, c.HasCoupon, c.ShowBill) = (world.Send, world.EndTalk, world.HasCoupon, world.ShowBill);
-        (c.Package, c.Mode) = (weddingResvPackage, weddingResvMode);
+        c.Manager = world.Manager;
+        c.Halls = WeddingHallsOf(world);
+        c.Table = WeddingTableOf(world);
+        c.Now = world.Now;
+        c.CharacterId = world.CharacterId;
+        c.World = world.Server;
+        c.InField = world.InField;
+        c.Portrait = world.Portrait;
+        c.Send = world.Send;
+        c.EndTalk = world.EndTalk;
+        c.HasCoupon = world.HasCoupon;
+        c.ShowBill = world.ShowBill;
+        c.Package = weddingResvPackage;
+        c.Mode = weddingResvMode;
         weddingResvMovie = NewWeddingBookingView();
         uiRoot.AddChild(weddingResvMovie);
     }

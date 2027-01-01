@@ -100,7 +100,7 @@ public sealed class PhoneWeddingBookingWindow : PhoneProgressWindow
         int high = Math.Max(M.Tap, (l.View.H - 2 * head - 2 * lines * g) / (2 * lines)), wide = (l.View.W - (Columns - 1) * g) / Columns, y = 0;
         for (int part = 0; part < 2; part++)
         {
-            l.Parts.Add(Kit.Text(part == 0 ? "am" : "pm", T(part == 0 ? WeddingBookingView.Morning : WeddingBookingView.Afternoon), M.S(40), Soft, g, y + head / 2, width: l.View.W - 2 * g));
+            l.Parts.Add(Kit.Text(part == 0 ? "am" : "pm", T(part == 0 ? WeddingBookingView.Morning : WeddingBookingView.Afternoon), M.S(44), Soft, g, y + head / 2, width: l.View.W - 2 * g));
             y += head;
             for (int i = 0; i < half; i++)
             {
