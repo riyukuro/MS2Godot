@@ -1925,28 +1925,31 @@ void fragment() {
     public EffectInstance(EffectScene scene, ModelBuilder mb, float duration, int seed, bool useLighting = true, bool effectLod = false, bool partDuration0 = false, bool cycleLit = false, bool danger = false, EffectOpacityGroup opacityGroup = EffectOpacityGroup.Full, bool leads = false, (int From, int End)? only = null)
     {
         this.scene = scene; this.mb = mb; this.useLighting = useLighting; this.cycleLit = cycleLit; this.danger = danger; this.opacityGroup = opacityGroup; this.leads = leads; rng = new Random(seed); turbulence = ParticleForces.RandomState(seed);
-        world = new Transform3D[scene.Nodes.Count]; done = new bool[scene.Nodes.Count];
-        hidden = new bool[scene.Nodes.Count]; hidDone = new bool[scene.Nodes.Count];
-        if (effectLod && scene.AnyLod) { lodCulled = new bool[scene.Nodes.Count]; ApplyLod(); }
-        SetLife(duration, partDuration0);
-        var still = stills.GetValue(scene, static s => new Still(s));
-        rest = still.Rest; restBasis = still.RestBasis; restScale = still.RestScale;
-        dynNodes = still.DynNodes;
-        needCam = still.NeedCam; needAxes = still.NeedAxes; anyWorld = still.AnyWorld; visDyn = still.VisDyn;
-        // every skinned emitter source's matrix cache is made here: an emitter with several refs picks one per particle, so
-        // a ref first picked late would otherwise make its cache (and grow the table) inside a frame
-        foreach (var d in scene.Systems)
-            foreach (var e in d.Emitters)
-                if (e.MeshSources != null)
-                    foreach (var s in e.MeshSources)
-                        if (s is { Skinned: true } && !(skinCaches ??= new()).ContainsKey(s))
-                        {
-                            var c = new SkinCache { Bones = new NMatrix[s.BoneNodes.Length], BoneStamp = new int[s.BoneNodes.Length] };
-                            Array.Fill(c.BoneStamp, -1);
-                            skinCaches[s] = c;
-                        }
         AddChild(z);
-        try { Build(still, only); }
+        try
+        {
+            world = new Transform3D[scene.Nodes.Count]; done = new bool[scene.Nodes.Count];
+            hidden = new bool[scene.Nodes.Count]; hidDone = new bool[scene.Nodes.Count];
+            if (effectLod && scene.AnyLod) { lodCulled = new bool[scene.Nodes.Count]; ApplyLod(); }
+            SetLife(duration, partDuration0);
+            var still = stills.GetValue(scene, static s => new Still(s));
+            rest = still.Rest; restBasis = still.RestBasis; restScale = still.RestScale;
+            dynNodes = still.DynNodes;
+            needCam = still.NeedCam; needAxes = still.NeedAxes; anyWorld = still.AnyWorld; visDyn = still.VisDyn;
+            // every skinned emitter source's matrix cache is made here: an emitter with several refs picks one per particle, so
+            // a ref first picked late would otherwise make its cache (and grow the table) inside a frame
+            foreach (var d in scene.Systems)
+                foreach (var e in d.Emitters)
+                    if (e.MeshSources != null)
+                        foreach (var s in e.MeshSources)
+                            if (s is { Skinned: true } && !(skinCaches ??= new()).ContainsKey(s))
+                            {
+                                var c = new SkinCache { Bones = new NMatrix[s.BoneNodes.Length], BoneStamp = new int[s.BoneNodes.Length] };
+                                Array.Fill(c.BoneStamp, -1);
+                                skinCaches[s] = c;
+                            }
+            Build(still, only);
+        }
         catch { Abandoned(); throw; }
     }
 

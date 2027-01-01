@@ -8,6 +8,7 @@ using Ms2.Formats.Model;
 using Ms2.Formats.Nif;
 using Ms2.Formats.Options;
 using Ms2.Formats.Pack;
+using Ms2.Formats.World;
 using Ms2Godot.Net;
 
 namespace Ms2Godot.Tests;
@@ -179,7 +180,11 @@ public partial class EffectSameCheck : Node3D
                         if (again++ == 0) fails.Add($"{list[k]}: a second copy of the effect sets up a material of its own for mesh {i}");
                     }
                 }
-                if (files % 8 == 1) Fails(list[k], scene, builder);
+                if (files % 8 == 1)
+                {
+                    Fails(list[k], scene, builder);
+                    FailsUnread(list[k], EffectScene.Load(NifFile.Load(spec, packs.Read(Archive, list[k]))), builder);
+                }
                 void Both(Action<EffectInstance> act) { Own(true, () => act(own)); act(same); }
                 // in every fifth effect a mesh is given a picture of its own in play, as a portal's is: only that copy shows it
                 var pictured = files % 5 != 0 ? null : b.Select(o => (EffectMesh)def.GetValue(o)).FirstOrDefault(m => m.Mesh.Name != null && m.Mesh.Maps.ContainsKey("base") && EffectInstance.DrawsSame(m))?.Mesh.Name;
@@ -259,6 +264,25 @@ public partial class EffectSameCheck : Node3D
 
     static Dictionary<object, int> Users() => ((System.Collections.IDictionary)shares.GetValue(null)).Values.Cast<object>().ToDictionary(static d => d, static d => (int)d.GetType().GetField("Users").GetValue(d));
     static int Orphans() => (int)Performance.GetMonitor(Performance.Monitor.ObjectOrphanNodeCount);
+
+    /// <summary><paramref name="act"/> throws and leaves no node and no use of a shared material behind.</summary>
+    void Throws(string at, Action act)
+    {
+        var users = Users(); int orphans = Orphans(); bool threw = false;
+        try { act(); } catch (Exception) { threw = true; }
+        if (!threw) { fails.Add(at + ": nothing failed"); return; }
+        failed++;
+        var now = Users();
+        if (now.Count != users.Count || now.Any(u => users.GetValueOrDefault(u.Key) != u.Value)) fails.Add($"{at}: {now.Values.Sum() - users.Values.Sum()} uses of shared materials are left");
+        if (Orphans() != orphans) fails.Add($"{at}: {Orphans() - orphans} nodes are left");
+    }
+
+    /// <summary>A scene whose nodes cannot be read fails before the effect has a mesh.</summary>
+    void FailsUnread(string name, EffectScene scene, ModelBuilder builder)
+    {
+        scene.Nodes.Add(null);
+        Throws(name + ", a node that cannot be read", () => new EffectInstance(scene, builder, 6, 1).Free());
+    }
 
     /// <summary>Two copies of the effect side by side in one world, one of them ahead in time, half faded from the second picture
     /// on, larger and turned: three pictures of them with materials of their own, with shared ones, and with shared ones and both at one time and as new.
