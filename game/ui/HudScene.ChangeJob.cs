@@ -134,6 +134,9 @@ public partial class HudScene
     /// <summary>The longest it waits, in ms; it shows then and its first frames wait instead.</summary>
     const ulong ChangeJobEffectWait = 500;
 
+    /// <summary>The effect shows or waits for its pictures. On a phone the page of the next lesson, which the same quest opens, would cover all of it.</summary>
+    bool ChangeJobEffectRuns => changeJobEffectAsked.Job != 0 || changeJobEffectMovie != null;
+
     /// <summary>The player's rank went up. The pages of the effect are large and go with each one that ends, so they are read again
     /// first, beside the game; the frame that first draws it would stand still for them.</summary>
     void AskChangeJobEffect(int subJob)

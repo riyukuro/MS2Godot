@@ -45,6 +45,8 @@ public sealed partial class LearningQuestController : UiController
     /// <summary>GFxSceneService::GetSubSceneId is 0x620001d (the field scene): not the talk, a cut scene, the cinematic key mode
     /// or one of the other sub scenes. The host feeds it (the default is for a test).</summary>
     public Func<bool> InFieldScene = () => true;
+    /// <summary>Ours: the page that opens by itself would hide something that plays only once (a phone's page covers the screen).</summary>
+    public Func<bool> WouldCover = static () => false;
     /// <summary>
     /// The field entry's two bytes (OnRequestFieldEnter, scenestategame.cpp:2341-2342): the field type (DAT_143ab2878) and the
     /// instance type (DAT_143ab287c). The statics are 0 before any entry, so the default (an offline client) allows the guide.
@@ -204,11 +206,12 @@ public sealed partial class LearningQuestController : UiController
         return () => quests.Rewarded -= completed;
     }
 
-    /// <summary>vfunc_72 (@0x140ea1580), each frame: after a <see cref="MarkDirty"/>, <see cref="PickFirst"/>(1).</summary>
+    /// <summary>vfunc_72 (@0x140ea1580), each frame: after a <see cref="MarkDirty"/>, <see cref="PickFirst"/>(1). Ours: while
+    /// it <see cref="WouldCover"/> something, the look waits.</summary>
     public void Update()
     {
         claims.Expire();
-        if (!dirty) return;
+        if (!dirty || WouldCover()) return;
         PickFirst(true);
         dirty = false;
     }

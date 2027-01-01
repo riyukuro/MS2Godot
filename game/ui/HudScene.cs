@@ -4853,6 +4853,7 @@ public partial class HudScene : Node, IUiStageHost
             HasLocalPlayer = () => true,
             PlayerLevel = () => hudModel.Player.Level,
             FieldId = () => live?.FieldId ?? xblockFieldId,
+            WouldCover = () => PhoneHelps && ChangeJobEffectRuns,
             // GetSubSceneId() == 0x620001d, as the EP gauge reads it (PlayerEpGauge.cs)
             InFieldScene = () => MovieLayerHost.Layers.InFieldSubScene && Ms2Godot.Net.LiveSession.Instance?.Cinematic.KeyMode != true,
             // DAT_143ab2878 / DAT_143ab287c, the last RequestFieldEnter (the quest buttons read them the same way)

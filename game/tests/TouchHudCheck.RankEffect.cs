@@ -90,6 +90,7 @@ public partial class TouchHudDriver
 
                 // pressed while it plays
                 Again();
+                Check(Lesson?.WouldCover() == true, $"{when}: the page of the next lesson may come over the effect");
                 for (int i = 0; i < 600 && Effect?.Native is not { Frame: > 100 }; i++) yield return 1;
                 Shot("rank-effect-" + when);
                 Check(Size() == size, $"{when}: the effect that came while one still played is {Size():0.###} times its size, not {size:0.###}");
@@ -107,6 +108,7 @@ public partial class TouchHudDriver
                 foreach (int w in TurnPage()) yield return w;
                 Check(Reader.Page != page, $"{when}: a flick turns no page while the effect plays");
                 Call("DropChangeJobEffect");
+                Check(Lesson?.WouldCover() == false, $"{when}: the next lesson still waits when the effect is over");
                 yield return Settle(1500);
             }
         }
@@ -122,6 +124,7 @@ public partial class TouchHudDriver
         }
     }
 
+    LearningQuestController Lesson => (LearningQuestController)Get("learningQuest");
     ChangeJobEffectController Effect => (ChangeJobEffectController)Get("changeJobEffect");
     IEnumerable<TouchButton> Buttons() => Enumerable.Range((int)TouchButton.Slot1, TouchButton.Cancel - TouchButton.Slot1).Select(b => (TouchButton)b).Where(layout.Shown);
     Image Grab() => GetViewport().GetTexture().GetImage();

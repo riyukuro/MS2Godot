@@ -76,6 +76,25 @@ public class LearningQuestGateTests
         Assert.That(allowed, Is.EqualTo(255), "every field type but 2, with instance type 0");
     }
 
+    /// <summary>What plays once under the page is seen to its end: the guide keeps its look for then, and opens once.</summary>
+    [Test]
+    public void TheGuideWaitsForWhatItWouldCover()
+    {
+        var c = Guide(out var log);
+        c.FieldEntry = () => (0, 0);
+        c.InFieldScene = () => true;
+        bool plays = true;
+        c.WouldCover = () => plays;
+        c.OnChangeServer();
+        c.Update();
+        c.Update();
+        Assert.That(log, Is.Empty, "the page stays away");
+        plays = false;
+        c.Update();
+        c.Update();
+        Assert.That(log, Is.EqualTo(new[] { "open" }), "and comes once");
+    }
+
     /// <summary>The field entries the client names: the instance types 7 (skillslot.cpp:3324), 8 (FUN_140930b40), 0xd (the
     /// instance entry sub scene, scenestategame.cpp:2360) and 0xf (the wedding progress, itemfunctiondispatch.cpp:1834).</summary>
     [TestCase(0, 0, true)]
