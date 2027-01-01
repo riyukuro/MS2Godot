@@ -901,6 +901,17 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
         else PushSlot(i);
     }
 
+    /// <summary>The bag gives quick slot <paramref name="i"/> an item of another rarity or icon than it shows, or none any more, with the
+    /// count as before. The client binds an item's slot anew when that item is added, changed or removed (UpdateSlotForItem,
+    /// RefreshSlotForItem and ClearSlotForItem, uimainplayerinfo.cpp:1357-1393).</summary>
+    bool ShowsAnotherItem(int i, in Ms2.Net.Packets.QuickSlotEntry e, Skills.SlotWorld w)
+    {
+        if (!HasSlot(i) || e.IsEmpty) return false;
+        var item = Skills.SkillSlotState.ItemOf(w, (uint)e.SkillId, e.ItemId, e.ItemUid);
+        if ((item?.Rarity ?? NoItem) != told[i].Data.Grade) return true;
+        return item != null && new Skills.SkillSlotState(w, (uint)e.SkillId, e.ItemId, e.ItemUid).IconName() != shownIcon[i];
+    }
+
     /// <summary>The cooldown a slot shows: its replacement's, unless that one is shown without an effect, else its skill's.</summary>
     static ulong ShownCooldownKey(Skills.SkillSlotState s)
     {
@@ -1060,7 +1071,7 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
                     }
                 }
                 if (!changed && (flags & RefreshItemCount) != 0
-                    && Skills.SkillSlotState.ItemCountOf(w, (uint)e.SkillId, e.ItemId, e.ItemUid, false) != was.ItemCount)
+                    && (Skills.SkillSlotState.ItemCountOf(w, (uint)e.SkillId, e.ItemId, e.ItemUid, false) != was.ItemCount || ShowsAnotherItem(i, e, w)))
                     changed = true;
                 if (!changed && (flags & RefreshRecharge) != 0
                     && Skills.SkillSlotState.RechargeRemainingOf(w, (uint)e.SkillId) != was.Recharge)
@@ -1176,8 +1187,7 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
 
     /// <summary>
     /// Pushes every slot again (each SkillSlot's vfunc_8 rebuild): when the player state the slots read first arrives or is
-    /// replaced (the own FieldAddUser's skill book, a Job packet), and for a bag change, where the client's UpdateSlotForItem
-    /// (uimainplayerinfo.cpp:1357) rebinds the item's slot (vfunc_10) before queueing the gray refresh.
+    /// replaced. A bag change tells only the item's slot (<see cref="ShowsAnotherItem"/>).
     /// </summary>
     public void RebindSlots()
     {
