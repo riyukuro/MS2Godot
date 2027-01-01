@@ -22,8 +22,6 @@ public sealed class WeddingNoteField(WeddingView view)
     public int Percent { get; private set; } = 100;
     /// <summary>A layout that places the field itself, with its text's size.</summary>
     public Action<AsTextField> PlaceOwn;
-    /// <summary>Something was typed.</summary>
-    public Action Typed = static () => { };
 
     public void Make(Func<string, AsTextField> make, Player player, Action<AsObject, string, Action<AsMouseEvent>> listen)
     {
@@ -33,9 +31,7 @@ public sealed class WeddingNoteField(WeddingView view)
         (Field.multiline, Field.wordWrap, Field.maxChars) = (true, true, WeddingView.NoteMax);
         listen(Field, "change", _ =>
         {
-            if (filling) return;
-            view.Type(Field.text);
-            Typed();
+            if (!filling) view.Type(Field.text);
         });
         writing = false;
         placed = default;

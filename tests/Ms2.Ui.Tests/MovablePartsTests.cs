@@ -297,7 +297,12 @@ public abstract partial class MovablePartsTests
                 if (x0 + x >= FullW || y0 + y >= FullH || y0 + y < 0) continue;
                 s.Drag(x0 + x, y0 + y, 0, 0);
                 tried.Add((x, y));
-                if (s.Gone || s.C.IsClosed) close = tried.TakeLast(12).First(t => Closes(Open(row, true), x0 + t.X, y0 + t.Y));   // one of the last presses
+                if (s.Gone || s.C.IsClosed)
+                {
+                    // one of the last presses; on the very edge of the button it may miss at a place between two pixels, so a little inside where that closes too
+                    var c = tried.TakeLast(12).First(t => Closes(Open(row, true), x0 + t.X, y0 + t.Y));
+                    close = Closes(Open(row, true), x0 + c.X - 3, y0 + c.Y) ? (c.X - 1.5, c.Y) : c;
+                }
                 else if (s.At != (x0, y0)) s.PutAt((x0, y0));
             }
 
