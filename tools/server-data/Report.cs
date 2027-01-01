@@ -12,6 +12,9 @@ sealed class Report
     /// <summary>A line for each file, always.</summary>
     public bool All;
 
+    /// <summary>The author's folder, for the lines of its files; null for none.</summary>
+    public string Folder;
+
     /// <summary>A line for each file, or one for many of a folder with the same fault.</summary>
     /// <param name="files">A file, what is said of it alone, and what is said of many like it.</param>
     /// <param name="what">What the many are, if not files.</param>
@@ -33,9 +36,10 @@ sealed class Report
 
     public void Write(TextWriter to)
     {
+        var lines = new Lines(Folder);
         foreach (string line in Notes) to.WriteLine(line);
-        foreach (string line in Warnings) to.WriteLine("warning: " + line);
-        foreach (string line in Errors) to.WriteLine("error: " + line);
+        foreach (string line in Warnings) to.WriteLine("warning: " + lines.Put(line));
+        foreach (string line in Errors) to.WriteLine("error: " + lines.Put(line));
         to.WriteLine($"{Count(Errors.Count, "error")}, {Count(Warnings.Count, "warning")}");
     }
 

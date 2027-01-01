@@ -55,6 +55,7 @@ static class Tool
             else folders.Add(args[i]);
         }
         var models = new ModelFiles(nifXml);
+        if (folders.Count == 1) report.Folder = folders[0];
         try
         {
             switch (args.FirstOrDefault())

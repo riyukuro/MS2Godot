@@ -143,19 +143,21 @@ public static class ServerPackRules
         try
         {
             using var x = Reader(b);
+            string At(string fault, int line = 0) => $"{fault} (line {(line > 0 ? line : ((IXmlLineInfo)x).LineNumber)})";
             var texts = new StringBuilder();            // a reader joins the texts of an element, whatever stands between them
             while (x.Read())
             {
-                if (x.Depth > MaxXmlDepth) return $"it is more than {MaxXmlDepth} elements deep";
+                if (x.Depth > MaxXmlDepth) return At($"it is more than {MaxXmlDepth} elements deep");
                 // the readers of the game obey the declaration
                 if (x.NodeType == XmlNodeType.XmlDeclaration && x.GetAttribute("encoding") is { } other && !other.Equals("utf-8", StringComparison.OrdinalIgnoreCase))
-                    return "it names another encoding than UTF-8";
-                if (x.NodeType is XmlNodeType.EntityReference or XmlNodeType.DocumentType) return "it has a document type or an entity of its own";
-                if (HasAddress(x.Value)) return "it has a web address in it";
-                if (map != null && x.NodeType == XmlNodeType.Element && map.Fault(x) is { } wild) return wild;
+                    return At("it names another encoding than UTF-8");
+                if (x.NodeType is XmlNodeType.EntityReference or XmlNodeType.DocumentType) return At("it has a document type or an entity of its own");
+                if (HasAddress(x.Value)) return At("it has a web address in it");
+                int line = ((IXmlLineInfo)x).LineNumber;
+                if (map != null && x.NodeType == XmlNodeType.Element && map.Fault(x) is { } wild) return At(wild, line);
                 if (x.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) texts.Append(x.Value);
                 while (x.MoveToNextAttribute())
-                    if (HasAddress(x.Value) || NamesAddress(x.Name) && x.Value.Length > 0) return $"it has a web address in it ({x.Name})";
+                    if (HasAddress(x.Value) || NamesAddress(x.Name) && x.Value.Length > 0) return At($"it has a web address in it ({x.Name})");
             }
             return HasAddress(texts.ToString()) ? "it has a web address in it" : null;
         }

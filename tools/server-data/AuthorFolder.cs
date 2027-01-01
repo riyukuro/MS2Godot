@@ -139,9 +139,9 @@ sealed partial class AuthorFolder
         foreach (var f in files) CheckMap(f, plain, warnings);
         Say(report, report.Warning, warnings);
         Say(report, report.Error, errors);
-        Opened(report, report.Error, pack =>
+        Opened(report, line => report.Error(Placed(line)), pack =>
         {
-            if (pack.Fits(plain) is { } fault) { report.Error(then == null ? fault : fault + "; the data folder of a server's import is merged with --import"); return; }
+            if (pack.Fits(plain) is { } fault) { fault = $"{Head}: \"base\": {fault}"; report.Error(then == null ? fault : fault + "; the data folder of a server's import is merged with --import"); return; }
             CheckAssets(pack, plain, report.Error, report);
             var tables = CheckRows(pack, plain, report.Error, report);
             report.Note($"{Report.Count(changes.Count, "row change")} in {Report.Count(tables.Count == 0 ? 0 : pack.Tables.Count, "table")}");
@@ -152,6 +152,13 @@ sealed partial class AuthorFolder
             }
             else if (report.Errors.Count == 0) then(pack);
         });
+    }
+
+    /// <summary>A client's line about a change for a table that is not there, with the change's place in the folder.</summary>
+    string Placed(string line)
+    {
+        int i = line.EndsWith(PackLayer.NoTable, StringComparison.Ordinal) ? rows.FindIndex(r => line.StartsWith(r + ": ", StringComparison.Ordinal)) : -1;
+        return i < 0 ? line : $"{changes[i]}: {line}";
     }
 
     /// <summary>Opens the folder the way a client opens the built pack.</summary>

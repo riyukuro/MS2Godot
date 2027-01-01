@@ -166,7 +166,7 @@ public class AuthorToolTests
         TestContext.Out.WriteLine(text);
         Assert.That(code, Is.EqualTo(1));
         Assert.That(Directory.Exists(a.Built), Is.False);
-        foreach (string line in (string[])["rows/a.json: change 1: ", "rows/a.json: change 3: ", "table/none.xml: ", "rows/b.json: change 1: ", "Resource/Image/server/copy.png: it is the game's own Resource/Image/item/icon/1.png",
+        foreach (string line in (string[])["rows/a.json: change 1: ", "rows/a.json: change 3: ", "rows/a.json: change 4: table/none.xml: ", "rows/b.json: change 1: ", "Resource/Image/server/copy.png: it is the game's own Resource/Image/item/icon/1.png",
             "Resource/Image/server/no.png: ", "Xml/table/a.xml: the game has this file", "Resource/Model/Item/x.nif: ", "Resource/Shaders/x.png: ", "Resource/Image/server/x.exe: "])
             Assert.That(text, Does.Contain("\nerror: " + line));
         // the rows that a too short name fits, and the languages a * change is not for
@@ -191,6 +191,30 @@ public class AuthorToolTests
         var (code, text) = Run("check", a.Folder, "--data", game.Dir);
         Assert.That(code, Is.EqualTo(1));
         Assert.That(text, Does.Contain(says));
+    }
+
+    [Test]
+    public void A_message_has_the_line_of_the_file()
+    {
+        using var game = Game();
+        using var a = new Author();
+        a.Put("rows/a.json", "\ufeff{\n  \"note\": [1,\n 2],\n  \"changes\": [\n    { \"file\": \"string/*/itemname.xml\", \"set\": \"key[@id='2']\", \"to\": { \"name\": \"x\" } },\n\n"
+            + "    {\n      \"file\": \"table/none.xml\", \"remove\": \"a\" }\n  ]\n}\n");
+        a.Put("rows/b.json", "{ \"changes\": [\n  { \"file\": \"string/*/itemname.xml\" }\n] }");
+        a.Put("rows/c.json", "{ \"changes\": [\n  { \"file\": \"string/*/itemname.xml\",\n ! } ] }");
+        a.Put("Xml/table/server/new.xml", "<ms2>\n  <a/>\n  <b c='http://x'/>\n</ms2>");
+        var (code, text) = Run("check", a.Folder, "--data", game.Dir);
+        Assert.That(code, Is.EqualTo(1));
+        Assert.That(text, Does.Match(@"(?m)^error: rows/b\.json: change 1: .*\(line 2\)$").And.Match(@"(?m)^error: rows/c\.json: .*[^|]\(line 3\)$")
+            .And.Match(@"(?m)^error: Xml/table/server/new\.xml: .*web address.*\(line 3\)$").And.Not.Contain("LineNumber"));
+        File.Delete(Path.Combine(a.Folder, "rows", "b.json"));
+        File.Delete(Path.Combine(a.Folder, "rows", "c.json"));
+        File.Delete(Path.Combine(a.Folder, "Xml", "table", "server", "new.xml"));
+        Assert.That(Run("check", a.Folder, "--data", game.Dir).Text, Does.Match(@"(?m)^error: rows/a\.json: change 2: .*\(line 7\)$"));
+        File.Delete(Path.Combine(a.Folder, "rows", "a.json"));
+        a.Put("pack.json", "{\n  \"id\": \"a\",\n  \"name\": \"A\",\n  \"revision\": 1,\n  \"base\": \"GMS2\",\n  \"needed\": true,\n  \"odd\": 1\n}");
+        a.Put("Xml/table/server/new.xml", "<ms2><own/></ms2>");
+        Assert.That(Run("check", a.Folder, "--data", game.Dir).Text, Does.Match(@"(?m)^error: pack\.json: ""base"" .*\(line 5\)$").And.Match(@"(?m)^warning: pack\.json: ""odd"" .*\(line 7\)$"));
     }
 
     [Test]
@@ -284,7 +308,7 @@ public class AuthorToolTests
 
         (code, text) = Run("merge", a.Folder, "--data", game.Dir, "--out", Path.Combine(a.Dir, "plain"));
         Assert.That((code, Directory.Exists(Path.Combine(a.Dir, "plain"))), Is.EqualTo((1, false)), "without the word it is the client's layout");
-        Assert.That(text, Does.Contain("error: npcdata/110.xml: "));
+        Assert.That(text, Does.Contain("error: rows/a.json: change 5: npcdata/110.xml: "));
         a.Put("pack.json", "{`id`:`mine`,`name`:`M`,`revision`:1,`base`:{`region`:`GMS2`,`version`:12},`needed`:true}");
         Assert.That(Run("merge", a.Folder, "--data", game.Dir, "--out", Path.Combine(a.Dir, "plain")).Text, Does.Contain("made for GMS2 game data").And.Contain("merged with --import"));
     }
