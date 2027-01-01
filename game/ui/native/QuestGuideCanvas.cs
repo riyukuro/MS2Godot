@@ -83,6 +83,7 @@ public sealed partial class QuestGuideCanvas : NativeWindowCanvas
         Rests(pics, FoldButton);
         Rests(pics, Arrow);
         Rests(pics, Star);
+        foreach (string state in new[] { "on", "off" }) pics.Get(Star, pics.FrameOf(Star, state));
         foreach (string part in PageButtonParts) Rests(pics, PageBar + "/" + part);
         foreach (string label in new[] { TitleLabel, GoalLabel, PeriodLabel }) pics.Get(label, 0);
         pics.Get(PageGround, 0);

@@ -47,7 +47,7 @@ public sealed class BalloonSignArt : HeadSignArt
     {
         pics.Tracks(Whole);
         foreach (string skin in (ReadOnlySpan<string>)[Plain, Plain + "_dead"])
-            if (Read(pics, skin) is { } s) { Under(pics, s); Between(pics, s); Over(pics, s); }
+            if (Read(pics, skin) is { } s) AllOf(pics, s);
     }
 
     internal double Fps => whole.Fps;
@@ -85,7 +85,45 @@ public sealed class BalloonSignArt : HeadSignArt
         };
     }
 
+    // the background at its own height: a longer text's is the same pieces at other places
+    static NativePicture[] AllOf(NativePictures pics, Skin s) => [Ground(pics, s, s.BackHeight), Under(pics, s), Between(pics, s), Over(pics, s)];
+
+    /// <summary>Whether the movies have a class for the skin, without reading its parts.</summary>
+    internal bool Named(string skin) => Art.Pictures.Has(Plain + "_" + skin);
+
+    /// <summary>A skin somebody wears, read by the worker that makes its pictures.</summary>
+    sealed class Wear
+    {
+        public Skin Skin;
+    }
+
+    readonly Dictionary<string, Wear> worn = new();
+
+    /// <summary>Has a worker find the parts of a skin somebody wears, make their pictures and read their atlases. A balloon that opens
+    /// before they are there does it itself.</summary>
+    internal void Worn(string skin)
+    {
+        if (skin.Length == 0 || !Named(skin)) return;
+        worn.TryAdd(skin, new Wear());
+        MadeOf(skin);
+    }
+
+    /// <summary>The pictures of a worn skin, null while they are not there.</summary>
+    internal NativePicture[] MadeOf(string skin)
+    {
+        if (!worn.TryGetValue(skin, out var wear)) return null;
+        string symbol = Plain + "_" + skin;
+        if (!Art.Pictures.Later(symbol, Transform2D.Identity, 0,
+            pics => (wear.Skin = Read(pics, symbol)) is { } s ? AllOf(pics, s) : [], out var made) || made.Length != 4) return null;
+        skins.TryAdd(skin, wear.Skin);
+        return made;
+    }
+
     static readonly Func<string, string, bool> still = static (name, _) => name is not (Back or Words or Image);
+
+    /// <summary>The background, as high as the text needs it.</summary>
+    static NativePicture Ground(NativePictures pics, Skin s, float height) =>
+        pics.Playing(s.Symbol + "/" + Back, s.Back * new Transform2D(0, new Vector2(1, height / s.BackHeight), 0, Vector2.Zero));
 
     static NativePicture Under(NativePictures pics, Skin s) =>
         pics.Part(s.Symbol, "under", still, 0, Transform2D.Identity, to: Math.Min(s.TextDepth, s.ImageDepth), nested: NativePictures.Plays);
@@ -97,6 +135,7 @@ public sealed class BalloonSignArt : HeadSignArt
     /// <summary>Draws a balloon; one of a skin the movie lacks shows nothing. Its text may have markup, as the movie's field reads it.</summary>
     internal void Paint(PopupInk ink, CanvasItem host, float zoom, string text, string skin, Texture2D image)
     {
+        var made = MadeOf(skin);        // first: it knows the skin's parts
         if (SkinOf(skin) is not { } s) return;
         var pics = Art.Pictures;
         Art.Text.Follow(host);
@@ -104,16 +143,16 @@ public sealed class BalloonSignArt : HeadSignArt
         var block = text.Length == 0 ? null : Art.Text.Rich(s.Text.Style, text, s.Text.Rect.Size.X, box);
         // the field takes its text's height, and the background grows by what the field does
         float height = (block?.Height ?? 0) + TextRoom, back = s.BackHeight + Math.Max(0, height - s.Text.Rect.Size.Y);
-        ink.Put(pics.Playing(s.Symbol + "/" + Back, s.Back * new Transform2D(0, new Vector2(1, back / s.BackHeight), 0, Vector2.Zero)));
-        ink.Put(Under(pics, s));
+        ink.Put(made != null && back == s.BackHeight ? made[0] : Ground(pics, s, back));
+        ink.Put(made?[1] ?? Under(pics, s));
         var field = new Rect2(s.Text.Rect.Position, s.Text.Rect.Size.X, height);
         if (block is { Lines.Length: 1, Formatted: false })
             Art.Text.Draw(ink.Layer.Id, s.Text.Style, block.Text, field, s.Text.Start, Vector2.One, s.Text.Style.Color, ink.Layer.Pages);
         else if (block != null)
             Art.Text.Draw(ink.Layer.Id, s.Text.Style, block, field, s.Text.Start, s.Text.Style.Color, ink.Layer.Pages);
-        ink.Put(Between(pics, s));
+        ink.Put(made?[2] ?? Between(pics, s));
         if (image != null) ink.Put(image, new Rect2(s.Image, ImageSize));
-        ink.Put(Over(pics, s));
+        ink.Put(made?[3] ?? Over(pics, s));
         Art.Text.Zoom = 1;
         TextPainter.End();
         Painted();

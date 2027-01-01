@@ -255,6 +255,8 @@ public partial class ItemTooltipLookCheck
             Expect(Lies(pin) == null, "the pinned tooltip's button did not close it");
         }
         else Expect(false, "a pinned tooltip has no button");
+        var unasked = Ms2Godot.Ui.Native.NativePictures.InFrame;
+        Expect(unasked.Count == 0, "frames flattened or read what no worker was asked for: " + string.Join(", ", unasked));
         await DamagedPack(gear.Data);
         Settings.OriginalInventory = original;
         GD.Print($"item tooltip same: {(wrong.Count == 0 ? "ok" : wrong.Count + " failed")}");

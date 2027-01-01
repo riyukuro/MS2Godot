@@ -49,6 +49,7 @@ public partial class As3View
         public Func<Node2D> Make;
         public Action<string> Failed;
         public Node2D Node;
+        public Entry At;        // the object's, whose content it is
         public Action TextChanged;
     }
 
@@ -69,8 +70,19 @@ public partial class As3View
     /// <summary>The view draws the object itself again.</summary>
     public void RemoveNative(AsDisplayObject root)
     {
-        if (nativeParts == null || !nativeParts.Remove(root)) return;
+        if (nativeParts == null || !nativeParts.Remove(root, out var part)) return;
         if (nativeParts.Count == 0) nativeParts = null;
+        // now: a hidden object is not walked until it shows, and the node would hold its pictures for as long
+        if (part.At is { } e && e.ContentKey == (object)part && entries.Contains(e))
+        {
+            e.ContentKey = null;
+            if (Rs) RsDropContent(e);
+            else if (e.Content != null)
+            {
+                if (IsInstanceValid(e.Content)) { e.Content.GetParent()?.RemoveChild(e.Content); e.Content.QueueFree(); }
+                e.Content = null;
+            }
+        }
         root.MarkChanged();
     }
 
@@ -93,7 +105,7 @@ public partial class As3View
         if (!nativeParts.TryGetValue(e.Obj, out var part)) return false;
         if (e.ContentKey == (object)part) return true;
         if (e.Content != null) { e.Content.GetParent()?.RemoveChild(e.Content); e.Content.QueueFree(); }
-        e.ContentKey = part;
+        (e.ContentKey, part.At) = (part, e);
         e.Content = MakeNative(part);
         e.ContentMaterial = null;
         if (e.Content != null) e.Holder.AddChild(e.Content);
@@ -106,7 +118,7 @@ public partial class As3View
         if (!nativeParts.TryGetValue(e.Obj, out var part)) return false;
         if (e.ContentKey == (object)part) return true;
         RsDropContent(e);
-        e.ContentKey = part;
+        (e.ContentKey, part.At) = (part, e);
         if (MakeNative(part) is { } node) RsPutContent(e, e.Obj, node);
         e.ContentMaterial = null;
         return true;

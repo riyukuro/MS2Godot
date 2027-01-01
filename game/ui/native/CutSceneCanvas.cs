@@ -17,6 +17,9 @@ public sealed partial class CutSceneCanvas : NativeWindowCanvas
         CaptionClip = "UICutSceneCinematic_caption_movie", CaptionBody = "UICutSceneCinematic_caption_";
     static readonly StringName NodeName = "CutScene";
 
+    // its bars and its black stand between the field and the scene
+    protected override bool WaitsForPictures => false;
+
     static readonly (Ground Is, string Symbol)[] Grounds =
     {
         (Ground.Bars, "cscinematic_movie_movieCinematic"), (Ground.Fade, "cscinematic_movie_movieFadeInOut"), (Ground.CutH, "cscinematic_movie_movieCutH"),

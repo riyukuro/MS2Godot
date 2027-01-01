@@ -795,6 +795,9 @@ void fragment() {
     public bool FontLoaded(int id) => fonts.Loaded(id) &&
         (signs.Expected ? signs.FontReady(fonts.Name(id)) : fontMovies.ContainsKey(fonts.Name(id)));
 
+    /// <summary>The words in the look of a loaded font are there too (the checks).</summary>
+    internal bool FontWordsRead(int id) => !signs.Engine || signs.FontWordsRead(fonts.Name(id));
+
     /// <summary>UIDamageText::UnloadFont / unloadDamageFont: the font's movie and the glyphs pooled from it go.</summary>
     void UnloadFont(string name)
     {

@@ -101,6 +101,14 @@ public partial class OwnBorePreloadCheck : Node3D
                 pc.FaceEmotion.SetBattle(true, now);
                 for (int f = 0, at = 0; f < fight.Frames.Count; at += fight.Frames[f++].Delay) pc.FaceEmotion.Tick(now + at + 1);
             }
+            // and the face it goes back to out of the fight, all the blink of it
+            if (pc.FaceEmotion?.Group.Find("default")?.Texture is { } rest)
+            {
+                now += 60_000;
+                pc.FaceEmotion.SetBattle(false, now);
+                pc.FaceEmotion.Play("default", false, now, effects: false);
+                for (int f = 0, at = 0; f < rest.Frames.Count; at += rest.Frames[f++].Delay) pc.FaceEmotion.Tick(now + at + 1);
+            }
             GD.Print($"own bore preload: {bodyDir}, {bores.Count} sequences, {task.Result.Count} keys, {reads} kf reads, {played.Count} played, {listed.Count} listed: {string.Join(", ", listed)}");
             Expect(played.Count > 0 && emotions > 0, $"{bodyDir}: the sequences play {played.Count} effects and {emotions} emotions (the check sees nothing)");
             Expect(builder.Decodes == decodes, $"{bodyDir}: {builder.Decodes - decodes} textures of the face were decoded as it showed them");
@@ -111,6 +119,7 @@ public partial class OwnBorePreloadCheck : Node3D
             Death(packs, builder);
             Broken(packs, builder);
             Ended(packs, builder);
+            Beam(packs);
             Expect(extra.Count == 0, $"{bodyDir}: listed effects no sequence plays: {string.Join(", ", extra)}");
         }
         catch (Exception e) { fails.Add($"{e.InnerException ?? e}"); }
@@ -215,5 +224,26 @@ public partial class OwnBorePreloadCheck : Node3D
         }
         Expect(gem != null, "no tomb gem with an effect (the check sees nothing)");
         Store(packs, builder, Ms2.Formats.Text.PackXml.Parse(packs.Read("Xml", "table/itemgemproperty_tomb.xml")).Root!.Elements("tomb").Select(e => (int)e.Attribute("id")));
+    }
+
+    /// <summary>The quest beam: listed as the field lists it (Field.AddFieldEffects), then drawn as the HUD draws it
+    /// (HudScene.CreateQuestNavigationBeam). Its builder searches other archives than the field's, so the preload has to too.</summary>
+    void Beam(Ms2.Formats.Pack.PackSet packs)
+    {
+        var field = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), packs) { TextureArchives = [.. FieldBuilder.FieldTextureArchives] };
+        using var lease = new NifCache.Lease();
+        var pre = new Net.EffectPreload(packs, field, lease);
+        int before = pre.DecodedOff;
+        pre.AddScene(Ui.HudScene.QuestBeamEntry, Ui.HudScene.QuestBeamBuilder(packs));
+        while (pre.Step()) { }
+        Expect(pre.DecodedOff > before, "quest beam: the preload made none of its textures (the check sees nothing)");
+        Expect(pre.GetChildCount() == 0, $"quest beam: the preload made {pre.GetChildCount()} beam(s) of its own beside the one the HUD keeps");
+        var draws = Ui.HudScene.QuestBeamBuilder(packs);
+        var scene = EffectScene.Load(GlowWeights.Load(draws.Spec, packs, Ui.HudScene.QuestBeamArchive, Ui.HudScene.QuestBeamEntry), started: false);
+        var beam = new Net.EffectInstance(scene, draws, 1e7f, 1);
+        Expect(draws.Decodes == 0, $"quest beam: {draws.Decodes} of its textures were decoded when it was made");
+        GD.Print($"quest beam: {pre.DecodedOff - before} textures made ahead, {draws.Decodes} when it was made");
+        beam.Free();
+        pre.Free();
     }
 }

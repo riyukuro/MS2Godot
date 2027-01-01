@@ -52,7 +52,9 @@ public partial class GroundEffects : Node3D
         {
             groundReads[ground] = System.Threading.Tasks.Task.Run(() =>
                 steps.SoundsOfGrounds([ground], new List<string>(), new HashSet<string>(StringComparer.OrdinalIgnoreCase)));
-            return false;
+            if (!Preload.InFrame) return false;
+            read = groundReads[ground];
+            ((System.IAsyncResult)read).AsyncWaitHandle.WaitOne();
         }
         if (!read.IsCompleted) return false;
         // a read that failed is not asked again: the step reads the file itself and reports what is wrong with it
@@ -64,7 +66,7 @@ public partial class GroundEffects : Node3D
     /// <summary>Plays the nif parts of an effect file at a Godot point, turned by <paramref name="yawRadians"/> about the up axis.</summary>
     public void Play(string effectFile, Vector3 at, float yawRadians)
     {
-        if (Preload != null && !FieldContents.CoverOpaque && !Preload.Ready(effectFile)) { Preload.Urgent(effectFile, CasterKind); return; }
+        if (Preload != null && !FieldContents.CoverOpaque && !Preload.Here(effectFile, CasterKind)) return;
         var parts = table.Get(effectFile);
         if (parts == null) return;
         // a random part makes one child (CRandomEffect::vfunc_3, randomeffectparam.cpp:143-178)

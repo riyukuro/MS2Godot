@@ -61,6 +61,8 @@ public sealed partial class MinimapCanvas : NativeWindowCanvas
         Rests(pics, PathOf(NativeMinimap.Resize));
         Rests(pics, SliderThumb);
         Rests(pics, CheckBox);
+        pics.Get(PathOf(NativeMinimap.Channel), 0);
+        foreach (int f in new[] { 0, pics.FrameOf(Row, "selected_up") }) pics.Get(Row, f);
         foreach (double wide in new[] { NativeMinimap.RowWidth, NativeMinimap.RowBesideScroll }) Rests(pics, Row, f => pics.Get(Row, f, RowScale((float)wide)));
         foreach (string part in new[] { Up, Down, Thumb }) Rests(pics, part);
         float w = (float)NativeMinimap.BaseWidth, h = (float)NativeMinimap.BaseHeight;

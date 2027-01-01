@@ -241,7 +241,7 @@ public sealed class NativeSidePopup : NativeHudPart
             stage = (player.StageW, player.StageH);
             Changes();
         }
-        for (int n = clock.Frames(now()); n > 0 && Any; n--) Turn();
+        for (int n = clock.Frames(now(), PicturesComing); n > 0 && Any; n--) Turn();
     }
 
     internal void Turn()
