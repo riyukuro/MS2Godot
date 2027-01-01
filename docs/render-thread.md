@@ -73,9 +73,9 @@ the game itself says `engine: WRONG BUILD` at its start (`EngineNeeds.cs`).
 3. The same line with `--public` looks once more, makes it public and prints the lines for `engine/release.txt`.
 4. One commit changes these lines. From then on the client is exported with the new engine.
 
-`engine/repro/run.sh <godot> <txtrace|quit|matstress|handles|compositor|shaderfree|resize|quitpool|nandepth|arraylayers>
+`engine/repro/run.sh <godot> <txtrace|quit|matstress|handles|compositor|shaderfree|resize|quitpool|nandepth|arraylayers|subwindow>
 <safe|separate> <runs> <out dir> [display]`
-runs one of the ten repro projects below and counts the errors of each bug.
+runs one of the eleven repro projects below and counts the errors of each bug.
 
 ## The bugs and the fixes
 
@@ -659,6 +659,32 @@ Repro: `engine/repro/writewrite/run.sh <editor> <out dir> [gpu index]` writes a 
 seven ways under the validation layer's synchronisation check. Without the barriers the layer reports 199 writes after a write for
 each of the seven, with the one for buffers alone still for four (a storage image, the slices of one, a colour target, a depth
 target), with both none. The layer needs two settings for this that are off by default, which the script sets.
+
+### 21. Android: a changed surface ends the frame another thread is recording (engine commit 9d3a91556c)
+
+On Android the game runs on a thread of its own that also hears of every change of the surface; the first changes come while the app
+opens. At each change that thread freed the swap chain and made a new one. Freeing it first ends and submits the frame in
+work, and with the separate render thread another thread was recording that frame. The render graph then counted and sorted
+commands while more were added: the app died with `Index p_index = N is out of bounds (count = N)` or SIGSEGV, or the picture
+stood still for good. In a test app that changes its size 24 times within five seconds, 35 of 60 starts failed.
+
+The fix: the render thread frees and makes the swap chain itself, between two frames, and the game thread waits for it.
+
+A second gap beside it: Android takes the surface away when the app goes to the background, and nothing may draw on it once the
+app has answered. The app answered at once. It now waits until every frame handed to the renderer is drawn, two seconds at most:
+the game thread can be in a long load, or wait for the thread that asks. After two seconds it answers anyway, with a warning in the
+log. A frame can then still be drawn on the lost surface; the graphics driver refuses it and the app runs on.
+
+Both cost nothing in a frame; they run only when the surface changes or goes.
+
+On the PC the same happens when a second window of the system is closed while the main one draws. The game opens none: the setting
+`display/window/subwindows/embed_subwindows` keeps its default (on), so its pop-ups and dialogs are drawn inside the main window, and
+the system's own file dialog has no swap chain of the engine. The change above does not fit there as it is, because Windows expects
+the thread that closes a window to answer its messages meanwhile. This gap is open.
+
+Repro: `engine/repro/subwindow` opens and closes a second window for 10 s (on the PC, for the open gap). On Mesa's software Vulkan
+an engine with the gap failed in 10 of 10 runs with the separate render thread (9 stood still, 1 crashed) and in none of 5 with the
+safe one.
 
 ### Results
 
