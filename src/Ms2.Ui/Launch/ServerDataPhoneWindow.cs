@@ -85,7 +85,7 @@ public sealed class ServerDataPhoneWindow : PhoneWindow
             if (s.Length == 0) return;
             size = M.Text(size);
             int pitch = PhoneKit.LinePitch(size);
-            var lines = Kit.Wrap(new[] { new PhoneRun(s, color) }, size, wide);
+            var lines = s.Split('\n').SelectMany(part => Kit.Wrap(new[] { new PhoneRun(part, color) }, size, wide)).ToList();
             for (int i = 0; i < lines.Count; i++, y += pitch)
                 list.Parts.Add(Kit.Text(name + " " + i, string.Concat(lines[i].Select(static r => r.Text)), size, color, wide / 2, y + pitch / 2, PhoneAlign.Middle, wide));
             y += g;

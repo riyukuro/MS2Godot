@@ -265,6 +265,21 @@ public class ServerDataWindowTests
         }
     }
 
+    /// <summary>A text of two lines keeps them: without the break two sentences would stand with no room between them.</summary>
+    [Test]
+    public void ATextKeepsItsLineBreaks([Values] bool long_)
+    {
+        var a = new Asked(long_: long_).At(ServerDataStep.Close);
+        a.Form.Text = static k => LaunchText.Of(k);
+        Assert.That(a.Form.Line, Does.Contain("\n"));
+        var lines = new Hand(a).W.Page.List.Parts.Where(static p => p.Name.StartsWith("line ")).Select(static p => string.Concat(p.Texts.Select(static t => t.Text))).ToArray();
+        foreach (string part in a.Form.Line.Split('\n'))
+        {
+            Assert.That(lines.Any(l => l.Length > 0 && part.StartsWith(l.Trim())), Is.True, $"no line begins with: {part}");
+            Assert.That(lines.Any(l => l.Length > 0 && part.EndsWith(l.Trim())), Is.True, $"no line ends with: {part}");
+        }
+    }
+
     [Test]
     public void EachTapDoesItsThingOnce()
     {
