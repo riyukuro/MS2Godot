@@ -75,7 +75,10 @@ public sealed class ChangeJobTable
     /// <summary>CanChange @0x1401d6ce0: the level is at least Client::Constants ChangeJobLevel, the sub job is the job group's
     /// first (JobTable::GetSubJob1) and the table has a row for it.</summary>
     public bool CanChange(int jobGroup, int subJob, int level, int changeJobLevel, JobTable jobs)
-        => level >= changeJobLevel && jobs.GetSubJob1(jobGroup) == subJob && map.ContainsKey(subJob);
+        => Fits(jobGroup, subJob, level, changeJobLevel, jobs) && map.ContainsKey(subJob);
+    /// <summary>The part of <see cref="CanChange"/> that needs no row.</summary>
+    public static bool Fits(int jobGroup, int subJob, int level, int changeJobLevel, JobTable jobs)
+        => level >= changeJobLevel && jobs.GetSubJob1(jobGroup) == subJob;
 
     /// <summary>GetStartQuestId @0x1401d6d70 (0 when no row).</summary>
     public int GetStartQuestId(int subJob) => Get(subJob)?.StartQuestId ?? 0;

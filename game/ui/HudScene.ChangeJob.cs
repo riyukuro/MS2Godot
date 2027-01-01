@@ -34,7 +34,7 @@ public partial class HudScene
         var live = Ms2Godot.Net.LiveSession.Instance;
         if (live != null && live.SkillBook == null) return false;
         var jobs = LocalJobs();
-        return ChangeJobDialogController.CanChangeJob(ChangeJobs(), hudModel.Tables.Skills.Jobs, hudModel.Tables.ChangeJobLevel,
+        return ChangeJobDialogController.CanChangeJob(ChangeJobs, hudModel.Tables.Skills.Jobs, hudModel.Tables.ChangeJobLevel,
             hudModel.HasLocalPlayer, jobs.JobGroupId, jobs.SubJob, hudModel.Player.Level, id => live?.Quests.Get(id)?.State ?? 0);
     }
 

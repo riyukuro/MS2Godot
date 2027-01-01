@@ -90,11 +90,13 @@ public sealed class ChangeJobDialogController : UiController
     }
 
     /// <summary>CanChangeJob @0x140bd88e0: a local player, CChangeJobTable::CanChange(job group, sub job, level), and the
-    /// sub job's start quest neither accepted (1) nor completed (2).</summary>
-    public static bool CanChangeJob(ChangeJobTable table, JobTable jobs, int changeJobLevel, bool hasPlayer, int jobGroup, int subJob,
+    /// sub job's start quest neither accepted (1) nor completed (2). The table is asked for last: below the level and after the
+    /// change nobody needs it, and its file is not read.</summary>
+    public static bool CanChangeJob(Func<ChangeJobTable> rows, JobTable jobs, int changeJobLevel, bool hasPlayer, int jobGroup, int subJob,
         int level, Func<int, int> questState)
     {
-        if (!hasPlayer) return false;
+        if (!hasPlayer || !ChangeJobTable.Fits(jobGroup, subJob, level, changeJobLevel, jobs)) return false;
+        var table = rows();
         if (!table.CanChange(jobGroup, subJob, level, changeJobLevel, jobs)) return false;
         int state = questState(table.GetStartQuestId(subJob));
         return state != 1 && state != 2;
