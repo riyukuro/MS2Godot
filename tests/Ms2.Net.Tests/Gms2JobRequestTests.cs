@@ -71,7 +71,7 @@ public class Gms2JobRequestTests {
     [Test]
     public void APaidSkillTabNamesTheSkillWindowOfTheProfile() {
         // UISkillBookTreeDialog::OnAddTabPayConfirm: u8 4, i32 the window's own UI id (@0x140ec8f60 0x4f2d, @gms 0x1407fb370 0x4f30), bool coupon
-        foreach (var (profile, ui) in new[] { (ProtocolProfile.Kms2525, 0x2d), (ProtocolProfile.Gms2, 0x30) }) {
+        foreach (var (profile, ui) in new[] { (ProtocolProfile.Kms2525, 0x2d), (ProtocolProfile.Gms2, 0x30), (ProtocolProfile.Gms2Extended, 0x30) }) {
             foreach (bool coupon in new[] { false, true }) {
                 IOutPacket packet = new SkillBookTreeAddPaid(coupon);
                 var w = new ByteWriter();
