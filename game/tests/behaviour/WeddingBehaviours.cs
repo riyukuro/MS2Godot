@@ -96,7 +96,8 @@ public sealed class WeddingCoupleBehaviour : WeddingBehaviour
         "over tab 0; over tab 1; over tab 2; over history 0; over picture 0; over write 0; over close; out",
         "click write 0; over drop 0; over save 0; out; type Hi; click drop 0; out",
         "click write 0; type Oh; click save 0; key Escape; click write 0; click save 0; key Enter; out; server noted; reopen; out",
-        "click write 0; type A; key Escape; reopen; click write 0; server silent; reopen; click tab 1; click tab 0; out",
+        "click write 0; type A; key Escape",      // the movie is closed now: a list goes on from two different windows
+        "click write 0; server silent; reopen; click tab 1; click tab 0; out",
         "click tab 1; over any take 1; over any gift 0; over any exp 0; click any take 1; out; server rewarded; out",
         "click tab 2; over any skill 0; over any skill 1; over any receive 0; click any receive 0; out; reopen",
         "server asks; reopen; over divorce 0; click divorce 0; key Escape; click divorce 0; key Enter; server refuses; out; server married; reopen; out",
@@ -289,7 +290,7 @@ public sealed class WeddingGuestsBehaviour : WeddingBehaviour
         "click tab 1; click all 0; out; click pick 3; out; click all 0; out",
         "wheel pick 0 1; out; wheel pick 3 2; out; wheel pick 4 -1; click down 0; click up 0; press down 0; out; release; click track 0; out",
         "click tab 2; over name 0; over find 0; click name 0; type Quill; click find 0; server finds; out; click pick 0; out; click tab 0; click tab 2; out",
-        "click tab 2; click name 0; type Zed; click find 0; server unknown; out; click find 0; server refuses; out; click name 0; type A; key Escape; out",
+        "click tab 2; click name 0; type Zed; click find 0; server unknown; out; click find 0; server refuses; out; click name 0; type A; key Escape",
         "press tab 1; out; release; press add 0; out; release; press pick 1; out; release; press close; out; release; key Escape",
         "pull title by 60,40; pull title by -900,0; click tab 1; click close; reopen; double tab 2",
     };
