@@ -19,14 +19,15 @@ The boot line in the log names the model that is running: `UI code: ...; librari
 
 ## Getting the patched engine
 
-- **Release (players).** Download it from the repository's Releases page: the newest release tagged
-  `engine-4.8-stable-msN` has `godot-4.8-stable-ms2-linux-x86_64.tar.xz` and `godot-4.8-stable-ms2-windows-x86_64.zip`, plus
+- **Release (players).** `engine/release.txt` names its page and its tag: the
+  [releases of our fork of Godot](https://github.com/riyukuro/godot-ms2/releases), tagged `4.8-stable-msN`, and for the ones up to
+  ms19 the Releases page of this repository, tagged `engine-4.8-stable-msN`. It has `godot-4.8-stable-ms2-linux-x86_64.tar.xz` and `godot-4.8-stable-ms2-windows-x86_64.zip`, plus
   `SHA256SUMS.txt` to check them against (`sha256sum -c --ignore-missing SHA256SUMS.txt`). Each archive holds the .NET
   editor with its `GodotSharp` folder, and the release export template. The two `godot-4.8-stable-ms2-symbols-*`
   archives are for reading crash reports (bug 13 below); nobody needs them to play.
 - **CI artifact.** The `Engine` workflow (`.github/workflows/engine.yml`) builds the same archives when a push to
-  `main` changes `engine/`, and when it is run by hand from the Actions tab (Engine > Run workflow). They are kept on the
-  run's page for 14 days. A pushed `engine-*` tag, or a run by hand with a release tag, also publishes them as a release.
+  `main` changes what the engine is built from, and when it is run by hand from the Actions tab (Engine > Run workflow). They are
+  kept on the run's page for 14 days. It releases nothing ("A new engine release", below).
 - **Build it.** `engine/build.sh <work dir>` (below) on Linux. CI runs the same script.
 
 Unpack the archive and use the editor binary in place of `godot-mono` (keep the `GodotSharp` folder next to it). For
@@ -51,11 +52,26 @@ compiler is the one on the build machine, not the official build SDK. The editor
 The Linux source and build come to about 17 GB. `SCONS_CACHE_DIR` turns on the scons cache (CI keeps it between runs).
 
 Our changes leave the C# API of stock 4.8-stable as it is. What they add is the path tracer's (a class, properties of
-Environment and Viewport, methods of RenderingServer), and the game reaches it by name:
+Environment and Viewport, methods of RenderingServer) and the class AudioStreamMPEGFrames, and the game reaches it by name:
 
 - The game builds against the stock `Godot.NET.Sdk/4.8.0` packages (GodotSharp 4.8 targets .NET 10) and runs on both engines.
 - An export builds against and ships the engine's own `GodotSharp.dll`: patch 0096 has a half in C#
   ([client-builds.md](client-builds.md), step 3).
+
+The C# library belongs to the editor it was made with. With the library of an older engine a new class has no wrapper: the game runs,
+says "Wrapper class not found" in the log and does without. `engine/build.sh` therefore ends its `glue` step with
+`engine/check-sharp.py`, which looks for every class and method of the editor in the library; the export asks the same before it imports, and
+the game itself says `engine: WRONG BUILD` at its start (`EngineNeeds.cs`).
+
+### A new engine release
+
+1. The commits go on a branch of the fork, with a tag `4.8-stable-msN` on the last one. Then `engine/source.txt` changes on `main`, and the
+   `Engine` workflow builds it (about two and a half hours).
+2. `python3 -I engine/publish.py <run id> <folder>` takes the files of that run, on the maintainer's own computer (the workflow has no
+   right to write to the fork). It compares them with the run's `SHA256SUMS.txt`, checks that the fork's tag leads to the commit that was built, and
+   makes a draft of the release, which nobody else sees. Then it downloads the draft and compares every file again.
+3. The same line with `--public` looks once more, makes it public and prints the lines for `engine/release.txt`.
+4. One commit changes these lines. From then on the client is exported with the new engine.
 
 `engine/repro/run.sh <godot> <txtrace|quit|matstress|handles|compositor|shaderfree|resize|quitpool|nandepth|arraylayers>
 <safe|separate> <runs> <out dir> [display]`

@@ -1,34 +1,33 @@
 # Builds our Godot 4.8-stable mono engine from the commit of our fork that engine/source.txt names (engine/build.sh): the .NET editor and the release
 # export template for Linux x86_64 and Windows x86_64, and the release export template for Android arm64 (docs/android.md), one
-# archive per platform (workflow artifacts, kept 14 days).
-# Runs by hand (Actions > Engine > Run workflow) and on pushes to main that change engine/. Pushing a tag
-# engine-4.8-stable-msN, or running it by hand with a release tag, also publishes the archives and their SHA-256 sums as a
-# GitHub Release under that tag.
+# archive per platform and their SHA-256 sums (workflow artifacts, kept 14 days).
+# Runs by hand (Actions > Engine > Run workflow) and on pushes to main that change what the engine is built from. It releases nothing:
+# engine/publish.py takes a finished run's files, on the maintainer's own computer, and makes the release on the page of our fork of Godot.
 name: Engine
 
 on:
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: "Also publish a GitHub Release under this new tag (engine-4.8-stable-msN); empty = artifacts only"
-        required: false
-        default: ""
   push:
     branches: [main]
+    # all that engine/build.sh reads; the rest of engine/ (the release main exports with, the plugins) needs no new engine
     paths:
-      - "engine/**"
-    tags:
-      - "engine-*"
+      - ".github/workflows/engine.yml"
+      - "engine/android-sdk.sh"
+      - "engine/android-sdk.txt"
+      - "engine/build.sh"
+      - "engine/check-notices.py"
+      - "engine/check-sharp.py"
+      - "engine/denoiser/pt_denoiser_api.h"
+      - "engine/gradle-verification.xml"
+      - "engine/source.txt"
 
 permissions:
   contents: read
 
-# A newer push to main stops an older build that only makes artifacts. A run that publishes (a release tag given by
-# hand, or a pushed engine-* tag) has a group of its own and is never stopped: neither by a push to main nor by a
-# second start.
+# A newer push to main stops an older build. A run started by hand has a group of its own and is never stopped.
 concurrency:
-  group: engine-${{ inputs.release_tag && format('release-{0}', inputs.release_tag) || github.ref }}
-  cancel-in-progress: ${{ !inputs.release_tag && github.ref_type != 'tag' }}
+  group: engine-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 env:
   WORK: ${{ github.workspace }}/_engine
@@ -265,23 +264,13 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-  release:
-    # Publishes the three archives, their symbols and SHA256SUMS.txt as a GitHub Release: on a pushed engine-* tag, or by hand from main
-    # with a release tag (the tag is then made on the commit that was built). A release needs all three: after a failed job, "Re-run
-    # failed jobs" builds only that one again.
+  sums:
+    # The sums of all archives, the last thing a run makes: a run without them is not finished, and engine/publish.py takes nothing from
+    # it. After a failed job, "Re-run failed jobs" builds only that one again.
     needs: [linux, windows, android]
-    if: >-
-      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/engine-')) ||
-      (github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: godot-4.8-stable-ms2-*
@@ -292,25 +281,10 @@ jobs:
           cd dist
           sha256sum godot-4.8-stable-ms2-*.tar.xz godot-4.8-stable-ms2-*.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
-      - name: Publish
-        run: |
-          [[ "$TAG" =~ ^engine-4\.8-stable-ms[0-9]+$ ]] || { echo "release tag must look like engine-4.8-stable-ms1: $TAG" >&2; exit 1; }
-          field() { awk -v f="$1" '$1 == f { print $2 }' engine/source.txt; }
-          source=$(field repository); source=${source%.git}; commit=$(field commit)
-          [ -n "$source" ] && [ -n "$commit" ] || { echo "engine/source.txt names no source" >&2; exit 1; }
-          cat > notes.md <<EOF
-          Our Godot 4.8-stable (mono), built by engine/build.sh of commit $GITHUB_SHA. Its source is
-          [our fork of Godot at $commit]($source/tree/$commit); what it changes:
-          [docs/engine-changes.md](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/engine-changes.md). It runs the game with the separate render thread;
-          see [docs/render-thread.md](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/render-thread.md).
-
-          The Linux and Windows archives each hold the .NET editor (with its GodotSharp folder) and the release export template.
-          The Android archive holds only the release export template (android_release.apk, 64-bit ARM): the Linux editor makes
-          the APK of the game with it; see [docs/android.md](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/android.md).
-          It is not an app to install.
-          Check the downloads against SHA256SUMS.txt. The three symbols archives are not needed to run anything: they turn
-          the addresses of a crash report into function names (engine/crash-names.py).
-          EOF
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
-            --title "Godot 4.8-stable engine for MS2Godot ($TAG)" --notes-file notes.md \
-            dist/godot-4.8-stable-ms2-*.tar.xz dist/godot-4.8-stable-ms2-*.zip dist/SHA256SUMS.txt
+      - name: Upload sums
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-sums
+          path: dist/SHA256SUMS.txt
+          retention-days: 14
+          if-no-files-found: error
