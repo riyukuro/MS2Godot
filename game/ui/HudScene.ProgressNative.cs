@@ -30,6 +30,8 @@ public partial class HudScene
         public Func<bool> Covered;
         /// <summary>A phone shows a page of its own for it; false: what is drawn here, only larger.</summary>
         public bool Paged = true;
+        /// <summary>Its page plays clips of the window's movie: it needs the pictures that are made for the desktop.</summary>
+        public bool Films;
         public PhoneWindow Page => Shown()?.View?.Native is Native.PhonePageCanvas c ? c.Page : null;
     }
 
@@ -41,6 +43,7 @@ public partial class HudScene
     {
         MovieDialog m = null;
         var model = look.Model?.Invoke() ?? hudModel;
+        var clips = look.Films && PagesFor(look) ? BoardArt(look) : null;
         if (PagesFor(look) && PhoneUi.For(assets, GetWindow(), phoneWidth) is { } set)
         {
             var (host, page) = phone(set.Kit());
@@ -50,7 +53,7 @@ public partial class HudScene
                 GD.PushWarning($"{look.Movie}: the desktop's window opens, the UI packs lack a part of the phone's ({what})");
                 look.PhoneBroken = true;
                 if (look.Shows(m) && IsInsideTree()) ShowAnew(look);
-            }));
+            }) { Clips = clips?.Pictures });
             return m;
         }
         var art = BoardArt(look);
@@ -67,10 +70,10 @@ public partial class HudScene
     }
 
     /// <summary>The window opens as a page for fingers.</summary>
-    bool PagesFor(ProgressLook look) => look.Paged && (look.Covered?.Invoke() ?? (!look.PhoneBroken && PhoneUi.Chosen(GetWindow())));
+    bool PagesFor(ProgressLook look) => look.Paged && !(look.Films && look.Broken) && (look.Covered?.Invoke() ?? (!look.PhoneBroken && PhoneUi.Chosen(GetWindow())));
 
-    /// <summary>A page draws nothing of the desktop's pictures: they are not made for it.</summary>
-    void PrepareProgressArts(Action<DrawnLook> prepare) { foreach (var look in ProgressLooks) if (!PagesFor(look)) prepare(look); }
+    /// <summary>A page draws nothing of the desktop's pictures, but for one with clips of the movie: they are not made for it.</summary>
+    void PrepareProgressArts(Action<DrawnLook> prepare) { foreach (var look in ProgressLooks) if (look.Films || !PagesFor(look)) prepare(look); }
 
     /// <summary>Every window of this kind, made at the first ask.</summary>
     List<ProgressLook> ProgressLooks
@@ -80,7 +83,7 @@ public partial class HudScene
             if (progressLooks.Count == 0) progressLooks.AddRange([AchieveLook(), DailyLook(), AdventureLook(), AbilityLook(), MasteryLook(), PackageLook(), GuideLook(), LearningLook(), DictionaryLook(), FishingLook(), PetSystemLook(), OtherPetLook(), LockLook(), InstrumentLook(), SystemShopLook(), WatchLook(), SurvivalWatchLook(), SurvivalLobbyLook(), SurvivalResultLook(), ArenaLook(), RankDuelLook(), DuelResultLook(),
                 VipLook(), VipGoodsLook(), OfferLook(), SmartBillLook(), LimitedOfferLook(), SalonsLook(), BeautyLook(), ClosetLook(), ServiceBillLook(), SceneExitLook(),
                 EmoteLook(), CoupleEmoteLook(), EmoticonLook(), SymbolLook(), SuperChatLook(), ChatTabLook(), LootLook(), PresetLook(), PetUseLook(), SkillPreviewLook(), SkillSetLook(),
-                MeratMarketLook(), MarketBillLook(), CashShopLook(), PopupRewardLook(), RoomLook(), FinderLook(), BossRewardLook(), SearchLook(), SelectPickLook(), SettingPickLook(), AttendLook(), ClubLook(), AllianceLook(), HomeInfoLook(), HomeMenuLook(), BuildKeysLook(), HousingPointLook(), CubeBillLook(), PaletteLook(), PvpRankingLook(), PvpResultLook(), TeamScoreLook(), TeamResultLook(), GuildResultLook(), GuildTeamLook(), WorldChampionLook(), .. ExtendedLooks()]);
+                MeratMarketLook(), MarketBillLook(), CashShopLook(), PopupRewardLook(), RoomLook(), FinderLook(), BossRewardLook(), SearchLook(), SelectPickLook(), SettingPickLook(), AttendLook(), ClubLook(), AllianceLook(), HomeInfoLook(), HomeMenuLook(), BuildKeysLook(), HousingPointLook(), CubeBillLook(), PaletteLook(), TreasureMapLook(), JobChangeLook(), GambleLook(), ChangeJobLook(), CartoonLook(), PvpRankingLook(), PvpResultLook(), TeamScoreLook(), TeamResultLook(), GuildResultLook(), GuildTeamLook(), WorldChampionLook(), .. ExtendedLooks()]);
             return progressLooks;
         }
     }

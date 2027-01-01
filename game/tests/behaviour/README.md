@@ -70,7 +70,7 @@ check; the others still run.
 ## The steps
 
 `over P`, `out`, `click P`, `right P`, `double P`, `shift-click P`, `press P`, `release`, `drag P -> P` (or `-> outside`),
-`pull P by dx,dy` (in the window's units), `wheel P n` (n below 0 is up), `type text`, `key Escape`, `server what`, `reopen`.
+`pull P by dx,dy` (in the window's units), `wheel P n` (n below 0 is up), `type text`, `key Escape`, `server what`, `wait seconds`, `reopen`.
 P is a part and its number from 0: `tab 3`, `slot 12`, `search`. With the button held the mouse slides to the next place, a few
 pixels a frame; else it jumps there.
 

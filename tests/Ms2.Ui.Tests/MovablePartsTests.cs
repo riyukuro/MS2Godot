@@ -405,7 +405,8 @@ public abstract partial class MovablePartsTests
         || p.X > width - 44                                            // the close button and the frame's end, a few units apart
         || row.Controller == "RevivalDialog" && p.Y > 60            // its buttons stand by how many there are
         || row.Controller == "HousingPointDialog" && p.Y is > 83 and < 107      // the sign that explains stands after the title, as wide as it is drawn
-        || row.Controller == "CommunityQuery" && p.Y is > 90 and < 101;   // the name's box is a little higher in ours
+        || row.Controller == "CommunityQuery" && p.Y is > 90 and < 101   // the name's box is a little higher in ours
+        || row.Controller == "CartoonDialog" && p.X >= 1102 && p.Y is (>= 82 and < 130) or (>= 520 and < 568) or (>= 618 and < 666);   // in ours a button is a button in all its box, the movie's lets a few points between its drawn parts through
 
     [Test, GameData]
     public void AWindowMovesAsInItsMovie()

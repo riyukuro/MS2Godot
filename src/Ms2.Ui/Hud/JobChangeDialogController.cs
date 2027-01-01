@@ -17,7 +17,7 @@ namespace Ms2.Ui.Hud;
 /// The ctor (@0x1419db000) sets m_2c 0xc (the scene layer) and the open tween, and loads its tables (<see cref="JobPreviewTable"/>).
 /// vfunc_28 is UIDialog's alone: the movie calls back nothing of its own.
 /// </summary>
-public sealed class JobChangeDialogController : UiController
+public sealed partial class JobChangeDialogController : UiController
 {
     public const int UiId = 0x4e7c;
     /// <summary>The talk's open-dialog name (CompareNoCase, uitalkcinematic.cpp:1123).</summary>
@@ -72,8 +72,9 @@ public sealed class JobChangeDialogController : UiController
         ShowPreview(Job);
     }
 
-    /// <summary>vfunc_13 @0x1419db4a0: 0, so Esc never closes it (the talk's Esc ends the talk, which closes it).</summary>
-    public override bool EscapeKey() => false;
+    /// <summary>vfunc_13 @0x1419db4a0: 0, so Esc never closes it (the talk's Esc ends the talk, which closes it). Ours: on a phone's
+    /// page Back closes the open skill first.</summary>
+    public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true;
 
     /// <summary>
     /// FUN_1419dc1e0 (:298-325): with the job's description, the m_jobDesc and m_jobHistory texts, setJobName(main, sub),
@@ -83,6 +84,7 @@ public sealed class JobChangeDialogController : UiController
     {
         if (Host?.Entity == null) return;
         if (Table.Description(job) is not { } d) return;
+        if (Native != null) { Native.SetJob(job, d.Main, d.Sub, d.Specific, d.History); return; }
         Host.SetChildText("m_jobDesc", d.Specific);
         Host.SetChildText("m_jobHistory", d.History);
         Host.Invoke("setJobName", new object[] { d.Main, d.Sub });
@@ -100,13 +102,16 @@ public sealed class JobChangeDialogController : UiController
         if (Host?.Entity == null) return;
         if (Table.Preview(job) is not { } p) return;
         if (p.Skills.Count != p.Levels.Count) return;
+        var shown = Native != null ? new List<PreviewSkill>(p.Skills.Count) : null;
         for (int i = 0; i < p.Skills.Count; i++)
         {
             uint skill = p.Skills[i];
             if (SkillData(skill) is not { } data) continue;
             string level = Ms2.Quest.ClientFormat.Format(Common(0x582) ?? "", p.Levels[i]);
+            if (shown != null) { shown.Add(new PreviewSkill(i, skill, SkillName(skill) ?? "", level, data.Icon ?? "")); continue; }
             Host.Invoke("setSkill", (uint)i, Host.Obj(("skillName", SkillName(skill) ?? ""), ("skillLevel", level), ("imgPath", data.Icon ?? "")));
         }
+        if (shown != null) { Native.SetSkills(shown, p.Difficulty); return; }
         Host.Invoke("setDifficulty", (uint)p.Difficulty);
     }
 
@@ -132,6 +137,7 @@ public sealed class JobChangeDialogController : UiController
     public override void Layout(double stageW, double stageH)
     {
         if (Host?.Entity == null) return;
+        if (CoversStage) { Host.Align(Host.Entity, 5, 0, 0); return; }
         int line = LowerCutGlobalY();
         if (line != -1)
         {
@@ -139,6 +145,8 @@ public sealed class JobChangeDialogController : UiController
             Host.Align(Host.Entity, 1, 0, (int)((line - height) * 0.5));
             return;
         }
+        // without a talk the movie stands in the middle of the client's window
+        if (Native != null) { Host.Align(Host.Entity, 0, 0, 0); return; }
         if (ClientSize != null) (ClientWidth, ClientHeight, MovieScale) = ClientSize();
         Host.Invoke("setStageSize", ClientWidth, ClientHeight, MovieScale);
     }

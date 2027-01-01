@@ -23,7 +23,9 @@ public class FieldShowTests
     static void Load(UiController c, NativePartHost host, double w = 1920, double h = 1080)
     {
         (host.Player.StageW, host.Player.StageH) = (w, h);
-        Assert.That(new UiHost(host.Player, c, HudTests.Model()).Load(), Is.True);
+        var model = HudTests.Model();
+        model.HasLocalPlayer = true;
+        Assert.That(new UiHost(host.Player, c, model).Load(), Is.True);
         c.LayoutAndClear(w, h);
     }
 
@@ -331,5 +333,33 @@ public class FieldShowTests
         g.C.QueueOpening(some);
         Assert.That((held, g.C.Pending.Count()), Is.EqualTo((true, 1)));
         Assert.That(g.C.Native.Clip, Does.StartWith(NativeFameNotify.Opening));
+    }
+
+    /// <summary>The job rank's effect plays once, says the job's name, and ends once; in its other form it goes on where it was.</summary>
+    [Test, GameData]
+    public void ANewJobRankPlaysOnceAndGoesOnInItsOtherForm()
+    {
+        var g = new Rig<ChangeJobEffectController> { C = new() { SubJob = static () => 301 } };
+        g.C.TickMs = () => (uint)g.Now;
+        int over = 0;
+        g.C.Hidden += () => over++;
+        Load(g.C, NativeChangeJobEffect.NewHost(g.C), 2560, 1080);
+        var n = g.C.Native;
+        g.Step = () => g.C.Native.Step();
+        Assert.That((n.Job, n.Frame, n.Root.visible), Is.EqualTo((301, NativeChangeJobEffect.First, true)));
+        Assert.That(n.Text, Does.Contain(HudTests.Model().Tables.JobNameOrEmpty(301)));
+        Assert.That((g.C.PartHost.Entity.x, g.C.PartHost.Entity.y), Is.EqualTo((1280d, 540d)));
+        for (int i = 0; i < 100; i++) { g.Now += 17; n.Step(false); }
+        Assert.That(n.Frame, Is.EqualTo(NativeChangeJobEffect.First), "nobody saw it yet");
+        g.Go(100);
+        int at = n.Frame;
+        Assert.That(at, Is.InRange(99, 103));
+        g.C.KeepEffect();
+        Load(g.C, NativeChangeJobEffect.NewHost(g.C));
+        Assert.That((g.C.Native == n, g.C.Native.Frame), Is.EqualTo((false, at)));
+        Assert.That(g.Until(() => over > 0), Is.InRange(NativeChangeJobEffect.Frames - at - 1, NativeChangeJobEffect.Frames - at + 1));
+        Assert.That((g.C.Native.Frame, g.C.Native.Root.visible), Is.EqualTo((-1, false)));
+        g.Go(400);
+        Assert.That(over, Is.EqualTo(1));
     }
 }

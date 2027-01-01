@@ -137,7 +137,7 @@ public sealed class PhonePvpTeamResultWindow : PhoneProgressWindow
         bool over = view.Over;
         view.Moved = () =>
         {
-            if (over != view.Over) ComesUnasked();       // the button that closed it leaves the field now
+            if (over != view.Over) ComesUnasked(fight: true);       // the button that closed it leaves the field now
             over = view.Over;
             MarkAll();
         };
@@ -145,7 +145,7 @@ public sealed class PhonePvpTeamResultWindow : PhoneProgressWindow
         view.Rows(PvpTeamResultView.Blue).Changed = _ => Mark(blue);
     }
 
-    public override void Start() { ComesUnasked(); SetTitle(PhoneMarkup.Text(T(PvpTeamResultView.TitleKey)), null); MarkAll(); }
+    public override void Start() { ComesUnasked(fight: true); SetTitle(PhoneMarkup.Text(T(PvpTeamResultView.TitleKey)), null); MarkAll(); }
 
     static int At(int width, int hundredths) => width * hundredths / 100;
 

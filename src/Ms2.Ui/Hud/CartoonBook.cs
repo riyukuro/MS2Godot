@@ -152,6 +152,22 @@ public sealed class CartoonBook
         Buttons(v);
     }
 
+    /// <summary>The pages one turn on and one turn back would show, for their pictures to be read ahead.</summary>
+    public IEnumerable<StoryBookTable.Page> Beside()
+    {
+        if (Book is not { } b) yield break;
+        int shown = Step() / 2;
+        for (int n = Page + 1; n <= Page + shown; n++) if (b.Pages.TryGetValue(n, out var on)) yield return on;
+        for (int n = Page - 2 * shown + 1; n <= Page - shown; n++) if (b.Pages.TryGetValue(n, out var back)) yield return back;
+    }
+
+    /// <summary>The pages shown once more, for the viewer's other form: a draw has counted them already, so it starts that many back.</summary>
+    public void Again(ICartoonPages v)
+    {
+        Page = Math.Max(0, Page - Step() / 2);
+        Show(v);
+    }
+
     /// <summary>FUN_1418e0230: m_prev on while a step back stays at page 0 or later, m_next while pages beyond the drawn ones
     /// remain (m_17c &lt; GetMaxPage).</summary>
     void Buttons(ICartoonPages v)

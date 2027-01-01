@@ -20,7 +20,6 @@ public partial class HudScene
     void OpenGambleDialog()
     {
         if (GambleOpen || Ms2Godot.Net.LiveSession.Instance is not { } live) return;
-        CloseGambleMovie();
         var c = new GambleDialogController
         {
             LowerCutGlobalY = () => Ms2Godot.World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
@@ -28,15 +27,20 @@ public partial class HudScene
             ClearReward = () => Ms2Godot.World.NpcTalk.Current?.TalkRewardData?.Clear(),
             SendTalkNext = () => live.SendTalk(new NpcTalkNextRequest(0)),     // SendNpcTalkMode2(0)
         };
-        c.Unloaded += CloseGambleMovie;
-        gamble = c;
+        ShowGamble(c);
         Action<GambleMessage> answer = m => gamble?.OnGamble(m.Result);
         live.GambleReceived += answer;
         unwatchGamble = () => live.GambleReceived -= answer;
         if (Ms2Godot.World.NpcTalk.Current is { } talk) talk.GambleDialogOpen = () => GambleOpen;
-        gambleMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         GD.Print($"gamble: load={gambleMovie.Loaded}");
-        uiRoot.AddChild(gambleMovie);
+    }
+
+    void ShowGamble(GambleDialogController c)
+    {
+        CloseGambleMovie();
+        c.Unloaded += CloseGambleMovie;
+        gamble = c;
+        uiRoot.AddChild(gambleMovie = NewGambleView());
     }
 
     /// <summary>StartGambleDialog: Gamble mode 0 (uitalkcinematic.cpp:1146).</summary>

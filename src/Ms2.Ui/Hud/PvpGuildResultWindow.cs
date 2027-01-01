@@ -114,7 +114,7 @@ public sealed class PhonePvpGuildResultWindow : PhoneProgressWindow
         view.Moved = () => { SetTitle(PhoneMarkup.Text(View.Title), null); MarkAll(); };
     }
 
-    public override void Start() { ComesUnasked(); SetTitle(PhoneMarkup.Text(View.Title), null); MarkAll(); }
+    public override void Start() { ComesUnasked(fight: true); SetTitle(PhoneMarkup.Text(View.Title), null); MarkAll(); }
 
     protected override void Build(PhoneArea area)
     {

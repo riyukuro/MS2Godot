@@ -4854,6 +4854,7 @@ public partial class HudScene : Node, IUiStageHost
             HasLocalPlayer = () => true,
             PlayerLevel = () => hudModel.Player.Level,
             FieldId = () => live?.FieldId ?? xblockFieldId,
+            WouldCover = () => PhoneHelps && ChangeJobEffectRuns,
             // GetSubSceneId() == 0x620001d, as the EP gauge reads it (PlayerEpGauge.cs)
             InFieldScene = () => MovieLayerHost.Layers.InFieldSubScene && Ms2Godot.Net.LiveSession.Instance?.Cinematic.KeyMode != true,
             // DAT_143ab2878 / DAT_143ab287c, the last RequestFieldEnter (the quest buttons read them the same way)
@@ -8659,6 +8660,7 @@ public partial class HudScene : Node, IUiStageHost
         if (ClubOpen) club.Tick();
         if (AllianceQuestOpen) allianceQuest.Tick();                          // what changed since the last frame, and the time to the reset
         if (itemLock is { IsClosed: false }) itemLock.Tick();                 // UIItemLockDialog::vfunc_15 (uiitemlockdialog.cpp:333)
+        if (TreasureMapOpen) treasureMap.Tick();                              // a question the server never answers
         TickPartySearch();                                                   // UIPartySearchDialog::vfunc_15
         TickPartyDps();                                                      // UIPartyDPSDialog::vfunc_72
         TickChaosDps();                                                      // UIChaosDPSDialog::vfunc_72
@@ -8687,6 +8689,7 @@ public partial class HudScene : Node, IUiStageHost
         TickNativeUpperHud();
         TickNativeGlobalPortal();
         TickFameNotify();
+        TickChangeJobEffect();
         globalPortal?.Update();                                  // UIGlobalPortalDialog::vfunc_72, open or closed
         recallNotify?.Update();                                  // UIRecallScrollNotifyDialog::vfunc_72
         if (systemMailMovie != null) Ms2Godot.Net.LiveSession.Instance?.SystemMailNotify.Update();   // UISystemMailNotifyDialog::vfunc_72

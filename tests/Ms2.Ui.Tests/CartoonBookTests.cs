@@ -179,6 +179,28 @@ public class CartoonBookTests
             r.Pages.Select(n => new System.Xml.Linq.XElement("page", new System.Xml.Linq.XAttribute("number", n),
                 new System.Xml.Linq.XAttribute("string", "p" + n), new System.Xml.Linq.XAttribute("image", "a/b.png"))))), "R/", null);
 
+    /// <summary>A viewer whose form changes while it is open shows the same pages again, and the pictures one turn away are known beforehand.</summary>
+    [TestCase("book", 2), TestCase("sketchbook", 1)]
+    public void TheSamePagesComeAgainAndTheNextAreKnown(string type, int step)
+    {
+        var t = Table((7, type, new[] { 1, 2, 3, 4, 5 }));
+        var book = new CartoonBook(() => t);
+        var v = new Recorder();
+        book.OnPacket(7, v, static () => { });
+        for (int page = step; ; page += step)
+        {
+            var (left, right, prev, next) = (v.Left, v.Right, v.Prev, v.Next);
+            var again = new Recorder();
+            book.Again(again);
+            Assert.That((again.Left, again.Right, again.Prev, again.Next, book.Page), Is.EqualTo((left, right, prev, next, page)));
+            var near = book.Beside().Select(p => p.Number).ToList();
+            Assert.That(near, Is.EquivalentTo(Enumerable.Range(1, 5).Where(n => (n > page && n <= page + step) || (n <= page - step && n > page - 2 * step))), $"after {page}");
+            if (!next) break;
+            book.Next(v);
+        }
+        Assert.That(book.Page, Is.GreaterThanOrEqualTo(5));
+    }
+
     /// <summary>OnBookPacket: an unknown book or a type-0 one opens nothing; an open viewer redraws from page 1 instead of
     /// opening again; book 0 is unknown too.</summary>
     [Test]

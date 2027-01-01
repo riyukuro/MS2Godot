@@ -63,6 +63,8 @@ static class PhoneUi
         (PhoneEmoteWindow.LayoutWidth, PhoneEmoteWindow.Pictures), (PhoneChatTabWindow.LayoutWidth, Array.Empty<string>()), (PhoneSuperChatWindow.LayoutWidth, Array.Empty<string>()), (PhoneLootOptionWindow.LayoutWidth, Array.Empty<string>()),
         (PhonePvpTeamScoreCard.LayoutWidth, Array.Empty<string>()), (PhonePvpRankingCard.LayoutWidth, PhonePvpRankingCard.Pictures), (PhonePvpResultWindow.LayoutWidth, PhonePvpResultWindow.Pictures), (PhonePvpTeamResultWindow.LayoutWidth, PhonePvpTeamResultWindow.Pictures), (PhonePvpGuildResultWindow.LayoutWidth, PhonePvpGuildResultWindow.Pictures), (PhonePvpGuildTeamCard.LayoutWidth, PvpGuildJobs.Pictures), (PhoneWorldChampionWindow.LayoutWidth, PhoneWorldChampionWindow.Pictures),
         (PhonePetUseWindow.LayoutWidth, Array.Empty<string>()), (PhoneSkillPresetWindow.LayoutWidth, Array.Empty<string>()), (PhoneSkillSetWindow.LayoutWidth, Array.Empty<string>()),
+        (PhoneTreasureMapWindow.LayoutWidth, Array.Empty<string>()), (PhoneJobChangeWindow.LayoutWidth, PhoneJobChangeWindow.Pictures),
+        (PhoneGambleWindow.LayoutWidth, Array.Empty<string>()), (PhoneChangeJobWindow.LayoutWidth, PhoneChangeJobWindow.Pictures), (PhoneCartoonWindow.LayoutWidth, Array.Empty<string>()),
     };
 
     /// <summary>The signs only a window described by a server shows, as <see cref="PhoneArt.Missing"/> names them.</summary>

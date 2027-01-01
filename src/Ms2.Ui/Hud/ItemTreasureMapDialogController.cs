@@ -15,7 +15,7 @@ namespace Ms2.Ui.Hud;
 /// which the button goes back to the select page.
 /// vfunc_43 (@0x140c55260) places it beside the talk window: <see cref="Layout"/>.
 /// </summary>
-public sealed class ItemTreasureMapDialogController : UiController
+public sealed partial class ItemTreasureMapDialogController : UiController
 {
     public override string Movie => "uiitemtreasuremapdialog";
     /// <summary>The CommonDepth layer of the movie: UIItemTreasureMapDialog's ctor sets m_2c to 0xc (uiitemtreasuremapdialog.cpp:89).</summary>
@@ -24,8 +24,9 @@ public sealed class ItemTreasureMapDialogController : UiController
     public override string TypeName => Name;   // GetTypeName (@0x140c55210)
     /// <summary>vfunc_13 (uiitemtreasuremapdialog.cpp:167) returns 0 without UIDialog's: Esc passes the dialog. The movie has no
     /// close button; the talk's end closes it (ResetTalk's CUIService::FUN_141adc2c0, <see cref="DialogGates.CloseTalkDialogs"/>:
-    /// the talk window takes Esc while the talk runs), and after that the field Esc's CloseAllDialogs and the field's leave.</summary>
-    public override bool EscapeKey() => false;
+    /// the talk window takes Esc while the talk runs), and after that the field Esc's CloseAllDialogs and the field's leave. Ours: on
+    /// a phone's page Back closes the open item first.</summary>
+    public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true;
     /// <summary>The type name, also the name the talk opens it by.</summary>
     public const string Name = "ItemTreasureMapDialog";
 
@@ -36,8 +37,13 @@ public sealed class ItemTreasureMapDialogController : UiController
 
     /// <summary>vfunc_43 (@0x140c55260, uiitemtreasuremapdialog.cpp:107-125): with the talk window's lower cut line and illustration x
     /// (neither -1), aligned vfunc_2(5, illustX - 0x50, line - GetHeightCeil + 0x46); else vfunc_2(1, 0, 0).</summary>
-    public override void Layout(double stageW, double stageH) =>
-        TalkCinematicController.PlaceBesideTalk(Host, LowerCutGlobalY(), IllustGlobalX(), 0x46);
+    public override void Layout(double stageW, double stageH)
+    {
+        if (CoversStage) { Host.Align(Host.Entity, 5, 0, 0); return; }
+        int line = LowerCutGlobalY(), x = IllustGlobalX() - 0x50;
+        if (Native != null && line != -1 && x != -1) Host.Align(Host.Entity, 5, x - (int)ItemTreasureMapWindow.OriginX, line - ItemTreasureMapWindow.MovieHigh + 0x46 - (int)ItemTreasureMapWindow.OriginY);
+        else TalkCinematicController.PlaceBesideTalk(Host, line, x + 0x50, 0x46);
+    }
     public const string Function = "TreasureMap", FreeArgument = "free";
     /// <summary>The inventory category of the maps (RefreshTreasureMapBag: GetItemUidsInCategory(7)).</summary>
     public const int Category = 7;
@@ -96,9 +102,15 @@ public sealed class ItemTreasureMapDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        board = Host.Child("m_board");
-        if (Host.Child("m_targetItems") is { } targets) itemBag = Host.Child("m_itemBag", targets);
-        ShowSelectPage();
+        bool again = loaded;
+        loaded = true;
+        board = submit = itemBag = null;
+        if (Native == null)
+        {
+            board = Host.Child("m_board");
+            if (Host.Child("m_targetItems") is { } targets) itemBag = Host.Child("m_itemBag", targets);
+        }
+        if (again) ShowAgain(); else ShowSelectPage();
         if (itemBag != null)
         {
             Func<object[], object> f = _ => { Host.RT.Guard("treasure map listIndexChange", OnBagIndexChange); return null; };
@@ -126,7 +138,9 @@ public sealed class ItemTreasureMapDialogController : UiController
         target = null;
         items.Clear();
         board = submit = itemBag = null;
-        targetUid = 0;
+        targetUid = askedUid = 0;
+        asked.Clear();
+        (loaded, picked, shownSlot, title, price, ready) = (false, -1, null, "", "", false);
         Free = false;
         base.Close();
     }
@@ -135,7 +149,7 @@ public sealed class ItemTreasureMapDialogController : UiController
 
     /// <summary>
     /// vfunc_79 @0x140c55960 for ItemScript: loaded only; sub 2 the cost (<see cref="OnAppraiseCost"/>); sub 3 the appraised
-    /// item (<see cref="ShowAppraisedItem"/>), or its end: state 2 and back to the select page.
+    /// item (<see cref="ShowAppraisedItem"/>), or its end: state 2 and back to the select page, while the appraise is awaited.
     /// </summary>
     public void OnItemScript(ItemScriptTreasureMap m)
     {
@@ -145,6 +159,8 @@ public sealed class ItemTreasureMapDialogController : UiController
             case ItemScriptTreasureMap.Cost c: OnAppraiseCost(c.Uid, c.Amount); break;
             case ItemScriptTreasureMap.Result { Ok: true } r: ShowAppraisedItem(r.ItemId, r.Rank); break;
             case ItemScriptTreasureMap.Result:
+                // ours: one that nothing waits for any more takes away neither the map picked since nor the item that is shown
+                if (State != 1) break;
                 State = 2;
                 ReturnToSelectPage();
                 break;
@@ -154,18 +170,35 @@ public sealed class ItemTreasureMapDialogController : UiController
     /// <summary>SendTreasureMapMode2 @0x140c55ba0: the select state only; the bag's selected map's uid with the free flag.</summary>
     void OnBagIndexChange()
     {
-        if (itemBag == null || State != 0) return;
+        if (itemBag == null) return;
         var sel = Host.Get(itemBag, "selectedIndex");
-        int index = Rt.IsNullish(sel) ? -1 : Rt.ToInt32(sel);
-        if (index < 0 || index >= items.Count) return;
-        if (items[index] is not { } item) return;
-        Send(new TreasureMapCostRequest(item.Uid, Free));
+        Picked(Rt.IsNullish(sel) ? -1 : Rt.ToInt32(sel));
+    }
+
+    void Picked(int index)
+    {
+        if (index == picked) return;
+        picked = index;
+        Native?.SetPicked(index);
+        if (State != 0 || index < 0 || index >= items.Count) return;
+        AskCost(items[index].Uid);
+    }
+
+    /// <summary>The mark of the bag goes to a row, and nothing is asked.</summary>
+    void MarkRow(int index)
+    {
+        picked = index;
+        Native?.SetPicked(index);
+        if (itemBag == null) return;
+        Host.Set(itemBag, "selectedIndex", index);
+        Host.Invoke(itemBag, "validateNow");
     }
 
     /// <summary>A pick of bag row <paramref name="index"/>: the list's selectedIndex set and validated (the CLIK list keeps the new
     /// index until its next validation, which fires listIndexChange; validateNow stands in for that frame).</summary>
     public void SelectRow(int index)
     {
+        if (Native != null) { Picked(index); return; }
         if (itemBag == null) return;
         Host.Set(itemBag, "selectedIndex", index);
         Host.Invoke(itemBag, "validateNow");
@@ -181,7 +214,7 @@ public sealed class ItemTreasureMapDialogController : UiController
         ReturnToSelectPage();
         if (targetUid > 0)
         {
-            if (FindByUid(targetUid) is { Count: > 0 }) Send(new TreasureMapCostRequest(targetUid, Free));
+            if (FindByUid(targetUid) is { Count: > 0 }) AskCost(targetUid);
             targetUid = 0;
         }
     }
@@ -190,18 +223,24 @@ public sealed class ItemTreasureMapDialogController : UiController
     /// descriptions hidden.</summary>
     void ShowSelectPage()
     {
-        if (board == null) return;
+        if (!HasBoard) return;
         Cost = 0;
         RefreshTreasureMapBag();
+        ShowNothing();
+        FillBoard();
+    }
+
+    void ShowNothing()
+    {
         SetChild(board, "m_submit", "label", Common(AppraiseButtonKey));
-        SetChild(board, "m_submit", "enabled", false);
-        SetChild(board, "m_desc1", "visible", false);
-        SetChild(board, "m_desc2", "visible", false);
+        SetButton(false);
+        SetWords("", "");
     }
 
     /// <summary>RefreshTreasureMapBag @0x140c560f0: the treasure maps of category 7 (<see cref="IsTreasureMap"/>) as the bag
     /// (CreateItemSlotBag 0x415, 8); the list unselected, cleaned up, given the bag id and redrawn.</summary>
-    void RefreshTreasureMapBag()
+    /// <param name="mark">The map that stays marked, for a window that takes the place of the open one.</param>
+    public void RefreshTreasureMapBag(int mark = -1)
     {
         items.Clear();
         foreach (var it in CategoryItems(Category)) if (IsTreasureMap(it)) items.Add(it);
@@ -212,8 +251,10 @@ public sealed class ItemTreasureMapDialogController : UiController
             Model.ItemSlots[name] = new ItemInfoSlot(name, items[i], i, IconType, BagFlags);
             bagSlots.Add(name);
         }
+        picked = mark < items.Count ? mark : -1;
+        FillMaps();
         if (itemBag == null) return;
-        Host.Set(itemBag, "selectedIndex", -1);
+        Host.Set(itemBag, "selectedIndex", picked);
         if (Host.Get(itemBag, "dataProvider") is { } dp && !Rt.IsNullish(dp)) Host.Invoke(dp, "cleanUp");   // FUN_1422dd1d0
         Host.Set(itemBag, "bagId", Bag);
         Host.Invoke(itemBag, "invalidate");                                                                  // vfunc_24(true)
@@ -222,37 +263,34 @@ public sealed class ItemTreasureMapDialogController : UiController
 
     /// <summary>StartAppraise @0x140c563d0: the select state with a picked map only; mesos short of the cost: notice 0x34;
     /// else the map's use with "free" (free) or nothing, and when sent: waiting, the map's uid kept, the descriptions hidden and
-    /// the button disabled.</summary>
+    /// the button disabled. Ours: while the cost of a newly picked map is still out, a press does nothing: it would pay for the
+    /// map picked before.</summary>
     public void StartAppraise()
     {
-        if (State != 0 || target == null || board == null) return;
+        if (State != 0 || target == null || !HasBoard || asked.Out(CostAsked)) return;
         if (Mesos() < Cost) { CommonNotice(NotEnoughMesoNotice); return; }
         if (!RequestUse(target, Free ? FreeArgument : "")) return;
+        asked.End(AppraiseAsked);
+        asked.Begin(AppraiseAsked);
         State = 1;
         targetUid = target.Uid;
         target = null;
-        SetChild(board, "m_desc1", "visible", false);
-        SetChild(board, "m_desc2", "visible", false);
-        SetChild(board, "m_submit", "enabled", false);
+        SetWords("", "");
+        SetButton(false);
+        FillBoard();
     }
 
     /// <summary>ReturnToSelectPage @0x140c56670: the result state only; select state, no target, the shown slot released and
     /// m_slot emptied (its effects shown), the board on "wait", the descriptions hidden, the select page.</summary>
     void ReturnToSelectPage()
     {
-        if (State != 2 || board == null) return;
+        if (State != 2 || !HasBoard) return;
         State = 0;
         target = null;
+        asked.End(AppraiseAsked);
         Model.UnregisterItemSlot(Bind);
-        if (Host.Child("m_slot", board) is { } slot)
-        {
-            Host.Invoke(slot, "setData", Host.Obj(("binding", Bind)));
-            SetChild(slot, "eff1", "visible", true);
-            SetChild(slot, "eff2", "visible", true);
-        }
-        Host.Invoke(board, "gotoAndPlay", "wait");
-        SetChild(board, "m_desc1", "visible", false);
-        SetChild(board, "m_desc2", "visible", false);
+        ShowSlot(null, true);
+        if (board != null) Host.Invoke(board, "gotoAndPlay", "wait");
         ShowSelectPage();
     }
 
@@ -260,34 +298,29 @@ public sealed class ItemTreasureMapDialogController : UiController
     /// OnAppraiseCost @0x140c56a50: the select state only; the cost kept; a held treasure map of the uid becomes the target,
     /// bound to the shown slot (0x415, 8) with its name; the cost text (s_item_treasure_map_appraise_cost with the grouped
     /// mesos), or for a negative cost the cannot text with the button disabled; m_desc1 the map's name, m_desc2 the cost text,
-    /// and the choice sound.
+    /// and the choice sound. Ours: the answer for another map than the one asked last is dropped, or a quick second pick would
+    /// show and appraise the first one.
     /// </summary>
     public void OnAppraiseCost(long uid, long cost)
     {
-        if (State != 0 || board == null) return;
+        if (State != 0 || !HasBoard || askedUid != 0 && uid != askedUid) return;
+        asked.End(CostAsked);
         Cost = cost;
         if (FindByUid(uid) is not { } item || !IsTreasureMap(item)) return;
         target = item;
-        string name = ItemName(item);
+        if (markLost) MarkRow(items.FindIndex(i => i.Uid == uid));
+        markLost = false;
         Model.ItemSlots[Bind] = new ItemInfoSlot(Bind, item, 0, IconType, BagFlags);
-        if (Host.Child("m_slot", board) is { } slot)
-        {
-            Host.Invoke(slot, "setData", Host.Obj(("itemName", name), ("binding", Bind)));
-            SetChild(slot, "eff1", "visible", true);
-            SetChild(slot, "eff2", "visible", true);
-        }
-        string text = ClientFormat.Format(Common(CostKey), NumberText.Group(Cost.ToString(CultureInfo.InvariantCulture)));
-        if (cost < 0)
-        {
-            text = Common(CantAppraiseKey);
-            SetChild(board, "m_submit", "enabled", false);
-        }
-        else SetChild(board, "m_submit", "enabled", true);
-        SetChild(board, "m_desc1", "visible", true);
-        SetHtml(board, "m_desc1", name);
-        SetChild(board, "m_desc2", "visible", true);
-        SetHtml(board, "m_desc2", text);
+        ShowCost();
+        FillBoard();
         PlaySound(ChoiceSound);
+    }
+
+    void ShowCost()
+    {
+        ShowSlot(Model.ItemSlots[Bind], true);
+        SetButton(Cost >= 0);
+        SetWords(ItemName(target), Cost < 0 ? Common(CantAppraiseKey) : ClientFormat.Format(Common(CostKey), NumberText.Group(Cost.ToString(CultureInfo.InvariantCulture))));
     }
 
     /// <summary>
@@ -297,27 +330,56 @@ public sealed class ItemTreasureMapDialogController : UiController
     /// </summary>
     public void ShowAppraisedItem(int itemId, int rank)
     {
-        if (board == null) return;
+        if (!HasBoard) return;
+        asked.End(AppraiseAsked);
         var item = Item.Create(Model.Tables.Items, itemId, rank);
-        if (item != null)
-        {
-            Model.ItemSlots[Bind] = new ItemInfoSlot(Bind, item, 0, IconType, ResultFlags);
-            if (Host.Child("m_slot", board) is { } slot)
-            {
-                Host.Invoke(slot, "setData", Host.Obj(("itemName", ItemName(item)), ("binding", Bind)));
-                SetChild(slot, "eff1", "visible", false);
-                SetChild(slot, "eff2", "visible", false);
-            }
-        }
-        Host.Invoke(board, "gotoAndPlay", "appraise");
-        if (Host.Child("m_eff1", board) is { } eff) Host.Invoke(eff, "gotoAndPlay", 1);
-        SetChild(board, "m_desc1", "visible", true);
-        SetHtml(board, "m_desc1", item != null ? ItemName(item) : "");
-        SetChild(board, "m_submit", "enabled", true);
-        SetChild(board, "m_submit", "label", Common(BackButtonKey));
+        if (item != null) Model.ItemSlots[Bind] = shownSlot = new ItemInfoSlot(Bind, item, 0, IconType, ResultFlags);
+        title = item != null ? ItemName(item) : "";
+        stamps++;
+        State = 2;
+        ShowResult();
         PlaySound(StampSound);
         RefreshTreasureMapBag();
-        State = 2;
+        FillBoard();
+    }
+
+    void ShowResult()
+    {
+        ShowSlot(shownSlot, false);
+        if (board != null)
+        {
+            Host.Invoke(board, "gotoAndPlay", "appraise");
+            if (Host.Child("m_eff1", board) is { } eff) Host.Invoke(eff, "gotoAndPlay", 1);
+        }
+        SetWords(title, "", true);
+        SetButton(true);
+        SetChild(board, "m_submit", "label", Common(BackButtonKey));
+    }
+
+    /// <summary>What stands in m_slot, and whether its two effects show; an empty one is bound to nothing.</summary>
+    void ShowSlot(ItemInfoSlot item, bool lit)
+    {
+        shownSlot = item;
+        if (board == null || Host.Child("m_slot", board) is not { } slot) return;
+        Host.Invoke(slot, "setData", item?.Item is { } it ? Host.Obj(("itemName", ItemName(it)), ("binding", Bind)) : Host.Obj(("binding", Bind)));
+        SetChild(slot, "eff1", "visible", lit);
+        SetChild(slot, "eff2", "visible", lit);
+    }
+
+    /// <summary>m_desc1 and m_desc2; without words they are hidden.</summary>
+    void SetWords(string name, string cost, bool named = false)
+    {
+        (title, price) = (name, cost);
+        SetChild(board, "m_desc1", "visible", named || name.Length > 0);
+        SetChild(board, "m_desc2", "visible", cost.Length > 0);
+        if (named || name.Length > 0) SetHtml(board, "m_desc1", name);
+        if (cost.Length > 0) SetHtml(board, "m_desc2", cost);
+    }
+
+    void SetButton(bool on)
+    {
+        ready = on;
+        SetChild(board, "m_submit", "enabled", on);
     }
 
     /// <summary>IsTreasureMap @0x140c57a70: an item with data whose function is "TreasureMap".</summary>
@@ -336,7 +398,7 @@ public sealed class ItemTreasureMapDialogController : UiController
     /// <summary>SetChildVisible / SetChildEnabled / SetButtonText: the named child of the clip, its member set; none: nothing.</summary>
     void SetChild(object parent, string name, string member, object value)
     {
-        if (Host.Child(name, parent) is { } c) Host.Set(c, member, value);
+        if (parent != null && Host.Child(name, parent) is { } c) Host.Set(c, member, value);
     }
 
     /// <summary>SetChildHtmlText (gemstoneslot.cpp:299): the named child's htmlText.</summary>

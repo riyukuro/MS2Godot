@@ -45,7 +45,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         public int To { get; init; } = int.MaxValue;
         /// <summary>The pieces from that depth on are faint while the button is off: the movie brightens them by a filter. 0 for none.</summary>
         public int Fades { get; init; }
-        /// <summary>The colour the pieces from <see cref="Fades"/> on take then, more than 1 makes them lighter; null for faint ones.</summary>
+        /// <summary>The colour the pieces from <see cref="Fades"/> on take then, more than 1 makes them lighter; null for faint ones. Without
+        /// <see cref="Fades"/> all of the button takes it with its label, in any state.</summary>
         public Color? Faded { get; init; }
         /// <summary>The room of the text in the place instead of the symbol's own field.</summary>
         public Rect2? Room { get; init; }
@@ -92,6 +93,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         public PlaceHit Hit;
         public Face Face;
         public Vector2 At, Size;
+        public Color Tone = Colors.White;
         public bool Used, Fresh;
         /// <summary>The most width its line was given when it was drawn.</summary>
         public float Line;
@@ -764,6 +766,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         var at = b.At + face.Off;
         double by = face.Wide > 0 ? b.Size.X / face.Wide : 1, byHeight = face.High > 0 ? b.Size.Y / face.High : 1;
         bool own = by == 1 && byHeight == 1;
+        if (((face.Fades == 0 ? face.Faded : null) ?? Colors.White) is var tone && tone != b.Tone) RenderingServer.CanvasItemSetModulate(part.Layer.Id, b.Tone = tone);
         var pic = face.Part != null ? pics.Part(part.Symbol, "face", face.Part, part.Frame, own ? Transform2D.Identity : Scaled(by, byHeight), from: face.From, to: face.To) : own ? pics.Get(part.Symbol, part.Frame) : pics.Get(part.Symbol, part.Frame, Scaled(by, byHeight));
         b.Add.Clear(); b.Top?.Clear();
         if (face.Pulses) { DrawPulse(part.Layer, b.Add, part.Symbol, own ? Transform2D.Identity : Scaled(by, byHeight), at, part.Frame); return; }

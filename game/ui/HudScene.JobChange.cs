@@ -13,7 +13,6 @@ public partial class HudScene
 {
     JobChangeDialogController jobChange;
     MovieDialog jobChangeMovie;
-    MovieVideo jobChangeVideo;
     Action<int> jobChangeTalkClose;
 
     bool JobChangeOpen => jobChange != null && !jobChange.IsClosed;
@@ -22,12 +21,20 @@ public partial class HudScene
     {
         var live = Ms2Godot.Net.LiveSession.Instance;
         if (live == null) { GD.Print("job change: needs the live session"); return; }
-        CloseJobChangeMovie();
+        ShowJobChange(NewJobChange(job));
+        if (World.NpcTalk.Current is { } talk) talk.JobChangeHard = () => JobChangeOpen && jobChange.IsHardJob();
+        Action<int> onClose = id => { if (id == JobChangeDialogController.UiId) jobChange?.Close(); };
+        jobChangeTalkClose = onClose;
+        live.TalkUiClose += onClose;
+        GD.Print($"job change: job {job} load={jobChangeMovie.Loaded}");
+    }
+
+    JobChangeDialogController NewJobChange(int job)
+    {
         var tables = hudModel.Tables;
         var jobs = LocalJobs();
         var tipPlayer = SkillTooltipPlayer(jobs);
-        var size = ScreenMode.PixelSize(GetWindow());
-        var c = new JobChangeDialogController
+        return new JobChangeDialogController
         {
             Job = job,
             Table = tables.JobPreviews,
@@ -43,19 +50,14 @@ public partial class HudScene
             LowerCutGlobalY = () => World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
             ClientSize = () => MovieDialog.ClientSize(GetWindow(), jobChangeMovie),
         };
+    }
+
+    void ShowJobChange(JobChangeDialogController c)
+    {
+        CloseJobChangeMovie();
         c.Unloaded += CloseJobChangeMovie;
         jobChange = c;
-        if (World.NpcTalk.Current is { } talk) talk.JobChangeHard = () => JobChangeOpen && jobChange.IsHardJob();
-        Action<int> onClose = id => { if (id == JobChangeDialogController.UiId) jobChange?.Close(); };
-        jobChangeTalkClose = onClose;
-        live.TalkUiClose += onClose;
-        var m = jobChangeMovie = new MovieDialog(assets, c, hudModel, size);
-        // setVideo(true, job): Common/jobPreview_<job>.usm in m_video's VideoPlayer
-        jobChangeVideo = new MovieVideo(m, assets.Packs, () =>
-            m.Host.Child("m_video") is Ms2.Avm2.Flash.AsContainer video ? video.getChildByName("videoPlayer") : null);
-        m.AddChild(jobChangeVideo);
-        GD.Print($"job change: job {job} load={m.Loaded}");
-        uiRoot.AddChild(m);
+        uiRoot.AddChild(jobChangeMovie = NewJobChangeView());
     }
 
     void CloseJobChangeMovie()
@@ -64,7 +66,6 @@ public partial class HudScene
         if (live != null && jobChangeTalkClose != null) live.TalkUiClose -= jobChangeTalkClose;
         jobChangeTalkClose = null;
         if (World.NpcTalk.Current is { } talk) talk.JobChangeHard = () => false;
-        jobChangeVideo = null;
         if (jobChangeMovie == null) return;
         var m = jobChangeMovie;
         jobChangeMovie = null;
