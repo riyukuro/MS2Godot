@@ -142,6 +142,7 @@ static class PhoneUi
         typeof(EqualityComparer<(Rid, long)>), EqualityComparer<(Rid, long)>.Default.GetType(), typeof(EqualityComparer<(string, int, int)>), EqualityComparer<(string, int, int)>.Default.GetType(), typeof((string, int, int)),
         typeof(EqualityComparer<PhoneLook>), EqualityComparer<PhoneLook>.Default.GetType(), typeof(Dictionary<PhoneLook, object>), typeof(Dictionary<(string, int, int), object>), typeof(Dictionary<(string, int), object>),
         typeof(Dictionary<(string, int), double>), typeof(Dictionary<double, object>), typeof(Dictionary<double, (object, object)>), typeof(Dictionary<string, (float, float)>),
+        typeof(PhoneScreen?), typeof((object, PhoneRect)?), typeof((object, PhoneRect, object)?), typeof((int, int, int, int, int)?), typeof(BagSlotLayer?), typeof(int?), typeof(StyleBox), typeof(MovieDialog),
         PhoneMarkup.ReadType, PhoneMarkup.ReadWalkType, typeof(PhoneWindows), typeof(UiAudio), typeof(MusicVoice));
 
     static void Begin(UiAssets assets, PhoneMetrics m)

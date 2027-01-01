@@ -26,7 +26,12 @@ public static class CodeAhead
 
     static void Prepare(RuntimeMethodHandle h, RuntimeTypeHandle[] arguments)
     {
-        try { RuntimeHelpers.PrepareMethod(h, arguments); }
+        try
+        {
+            // a virtual method nobody has called or named yet has no entry point, and the runtime then prepares nothing and says nothing
+            h.GetFunctionPointer();
+            RuntimeHelpers.PrepareMethod(h, arguments);
+        }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException or NotSupportedException) { }
     }
 }
