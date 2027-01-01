@@ -44,8 +44,8 @@ sealed class ProgressData
 }
 
 /// <summary>A window of the player's progress and its phone page.</summary>
-sealed class ProgressHand(UiController controller, UiModel model, bool phone, Func<(PlacedWindowHost, PlacedWindow)> pc, Func<PhoneKit, (PhoneProgressWindow, PhoneProgressHost)> page, PhoneScreen? screen = null, double text = 1)
-    : WindowHand<PhoneProgressWindow, PhoneProgressHost>(controller, model, phone, pc, page, screen, text);
+sealed class ProgressHand(UiController controller, UiModel model, bool phone, Func<(PlacedWindowHost, PlacedWindow)> pc, Func<PhoneKit, (PhoneProgressWindow, PhoneProgressHost)> page, PhoneScreen? screen = null, double text = 1, double waits = 0.4)
+    : WindowHand<PhoneProgressWindow, PhoneProgressHost>(controller, model, phone, pc, page, screen, text, waits: waits);
 
 /// <summary>A window over its real controller, as the engine draws it for a mouse or as a phone's page: presses go
 /// through the places the player sees.</summary>
@@ -72,10 +72,10 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
     public PlacedWindowHost PcHost { get; private set; }
     public TPage Page { get; private set; }
 
-    public WindowHand(UiController controller, UiModel model, bool phone, Func<(PlacedWindowHost, PlacedWindow)> pc, Func<PhoneKit, (TPage, THost)> page, PhoneScreen? screen = null, double text = 1, int phoneWidth = PhoneWorkWindow.LayoutWidth)
+    public WindowHand(UiController controller, UiModel model, bool phone, Func<(PlacedWindowHost, PlacedWindow)> pc, Func<PhoneKit, (TPage, THost)> page, PhoneScreen? screen = null, double text = 1, int phoneWidth = PhoneWorkWindow.LayoutWidth, double waits = 0.4)
     {
         (this.controller, this.model, this.pc, this.page, this.screen, this.text) = (controller, model, pc, page, screen, text);
-        this.phoneWidth = phoneWidth;
+        (this.phoneWidth, Waits) = (phoneWidth, waits);
         Open(phone);
     }
 
@@ -106,7 +106,7 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
         Page?.Settle();
     }
     /// <summary>The seconds a finger leaves a page that opened alone: one that comes by itself takes no press in its first moment.</summary>
-    public double Waits = 0.4;
+    public double Waits;
     Action unload;
     /// <summary>The words of the texts that are not shown by their name.</summary>
     public readonly Dictionary<string, string> Words = new();

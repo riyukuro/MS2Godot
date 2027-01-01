@@ -30,22 +30,22 @@ public class PvpWindowsTests
         public UiController C;
     }
 
-    static ProgressHand Open(Shown what, bool phone, PhoneScreen? on = null, double size = 1, Line line = null)
+    static ProgressHand Open(Shown what, bool phone, PhoneScreen? on = null, double size = 1, Line line = null, double waits = 0.4)
     {
-        var hand = Made(what, phone, on, size, line ?? new());
+        var hand = Made(what, phone, on, size, line ?? new(), waits);
         // in the game the scene looks for room for a card
         if (hand.Page is PhoneCardWindow { M: var m } card) card.Place(new PhoneRect(m.SafeLeft, m.SafeTop, m.SafeRight - m.SafeLeft, m.SafeBottom - m.SafeTop), [], 0);
         return hand;
     }
 
-    static ProgressHand Made(Shown what, bool phone, PhoneScreen? on, double size, Line line)
+    static ProgressHand Made(Shown what, bool phone, PhoneScreen? on, double size, Line line, double waits)
     {
         var model = ProgressData.Of.Model(60);
         static void Let() { }
         ProgressHand Hand<TView>(UiController c, TView view, Func<(PlacedWindowHost, PlacedWindow)> pc, Func<PhoneKit, PhoneProgressWindow> page) where TView : WindowView
         {
             line.C = c;
-            return new(c, model, phone, pc, kit => { var p = page(kit); return (p, new PhoneProgressHost(c, p, Let)); }, on, size);
+            return new(c, model, phone, pc, kit => { var p = page(kit); return (p, new PhoneProgressHost(c, p, Let)); }, on, size, waits);
         }
         switch (what)
         {
@@ -282,10 +282,7 @@ public class PvpWindowsTests
     public void AFingerThatStillFightsDoesNotLeaveAResult([Values(Shown.ResultOver, Shown.TeamResultOver, Shown.GuildResult)] Shown what)
     {
         var line = new Line();
-        var hand = Open(what, true, line: line);
-        hand.Close();
-        hand.Waits = 0;
-        hand.Reopen(true);
+        var hand = Open(what, true, line: line, waits: 0);
         for (int i = 0; i < 4; i++) { hand.Tap("leave"); hand.Run(0.15); }
         Assert.That(line.C.IsClosed, Is.False, "the taps of the fight");
         Assert.That(line.Sent, Is.Empty);
