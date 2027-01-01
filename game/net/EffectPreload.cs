@@ -1107,6 +1107,7 @@ public sealed partial class EffectPreload : Node
             if (sc == null || built.TryGetValue(sc, out _)) continue;
             if (sc != f.Meshing) { f.Meshing = sc; f.Mesh = 0; f.Shown = 0; }
             if (EffectInstance.BuildNextMesh(sc, mb, ref f.Mesh)) { f.Part--; break; }   // one mesh a step, then the effect
+            if (f.Builder != null) break;              // AddScene: whoever asked makes the one the field keeps, a second would only be freed
             var range = (f.Shown, f.Shown += MeshesAStep);
             if (f.Shown < sc.Meshes.Count) f.Part--;   // an effect of many meshes is made in parts, one a step
             else built.Add(sc, null);

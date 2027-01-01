@@ -237,6 +237,7 @@ public partial class OwnBorePreloadCheck : Node3D
         pre.AddScene(Ui.HudScene.QuestBeamEntry, Ui.HudScene.QuestBeamBuilder(packs));
         while (pre.Step()) { }
         Expect(pre.DecodedOff > before, "quest beam: the preload made none of its textures (the check sees nothing)");
+        Expect(pre.GetChildCount() == 0, $"quest beam: the preload made {pre.GetChildCount()} beam(s) of its own beside the one the HUD keeps");
         var draws = Ui.HudScene.QuestBeamBuilder(packs);
         var scene = EffectScene.Load(GlowWeights.Load(draws.Spec, packs, Ui.HudScene.QuestBeamArchive, Ui.HudScene.QuestBeamEntry), started: false);
         var beam = new Net.EffectInstance(scene, draws, 1e7f, 1);
