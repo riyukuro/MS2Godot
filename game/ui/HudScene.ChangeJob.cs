@@ -18,22 +18,22 @@ public partial class HudScene
     Ms2.Ui.Skills.ChangeJobTable ChangeJobs() => changeJobs ??= Ms2.Ui.Skills.ChangeJobTable.Load(assets.Packs, hudModel.IsFeatureEnabled, hudModel.Tables);
 
     /// <summary>The local player's job system (PC::GetJobSystem): the live book, else the fixture's.</summary>
-    Ms2.Ui.Skills.JobSystem LocalJobs()
-    {
-        var live = Ms2Godot.Net.LiveSession.Instance;
-        var tables = hudModel.Tables.Skills;
-        var book = live != null ? live.SkillBook : UiFixture.NewCharacterSkillBook(tables.Jobs, hudModel.Player.SubJob / 10);
-        var jobs = new Ms2.Ui.Skills.JobSystem(tables) { IsFeatureEnabled = hudModel.IsFeatureEnabled };
-        if (book != null) jobs.Read(book);
-        return jobs;
-    }
+    Ms2.Ui.Skills.JobSystem LocalJobs() => new Ms2.Ui.Skills.BookJobs().Of(hudModel, LocalBook());
+
+    /// <summary><see cref="LocalJobs"/> for a question: one object as long as the book is the same, not to be changed or kept.</summary>
+    Ms2.Ui.Skills.JobSystem AskJobs() => bookJobs.Of(hudModel, LocalBook());
+
+    readonly Ms2.Ui.Skills.BookJobs bookJobs = new();
+
+    Ms2.Net.Packets.SkillBook LocalBook() => Ms2Godot.Net.LiveSession.Instance is { } live
+        ? live.SkillBook : UiFixture.NewCharacterSkillBook(hudModel.Tables.Skills.Jobs, hudModel.Player.SubJob / 10);
 
     /// <summary>UIChangeJobDialog::CanChangeJob @0x140bd88e0 for the local player.</summary>
     bool CanChangeJob()
     {
         var live = Ms2Godot.Net.LiveSession.Instance;
         if (live != null && live.SkillBook == null) return false;
-        var jobs = LocalJobs();
+        var jobs = AskJobs();
         return ChangeJobDialogController.CanChangeJob(ChangeJobs, hudModel.Tables.Skills.Jobs, hudModel.Tables.ChangeJobLevel,
             hudModel.HasLocalPlayer, jobs.JobGroupId, jobs.SubJob, hudModel.Player.Level, id => live?.Quests.Get(id)?.State ?? 0);
     }
@@ -50,14 +50,14 @@ public partial class HudScene
         || def.EnabledBy == Ms2.Ui.Extended.ExtendedMenu.EnabledBy && ExtendedHost.MenuShows(def.Id);
 
     /// <summary>The sub job's start quest, for the menu's FUN_14193b4a0.</summary>
-    int ChangeJobStartQuest() => hudModel.HasLocalPlayer ? ChangeJobs().GetStartQuestId(LocalJobs().SubJob) : 0;
+    int ChangeJobStartQuest() => hudModel.HasLocalPlayer ? ChangeJobs().GetStartQuestId(AskJobs().SubJob) : 0;
 
     /// <summary>UIGameMenuDialog::UpdateSkillUpgradeNotify (@0x141938700, uigamemenudialog.cpp:1256-1275).</summary>
     bool CanUpgradeAnySkill()
     {
         if (!hudModel.HasLocalPlayer || Ms2Godot.Net.LiveSession.Instance is not { SkillBook: not null } live) return false;
         var t = hudModel.Tables;
-        var jobs = LocalJobs();
+        var jobs = AskJobs();
         ushort level = (ushort)hudModel.Player.Level;
         return SkillBookTreeController.HasUpgradableSkill(jobs, t.Skills, level,
             rank => live.SkillPoints.Remaining(rank, level, jobs.GetUsedPoint(rank), t.SkillPointLimitLevel1, t.SkillPointLimitLevel2),
@@ -87,7 +87,7 @@ public partial class HudScene
                 gameMenu?.UpdateSkillUpgradeNotify();
             }
             if (mode != 2 || !hudModel.IsFeatureEnabled(0xca)) return;
-            int sub = LocalJobs().SubJob;
+            int sub = AskJobs().SubJob;
             if (ChangeJobs().IsChangeTarget(sub)) ShowChangeJobEffect(sub);
         };
         Action onSkillPoints = () => gameMenu?.UpdateSkillUpgradeNotify();

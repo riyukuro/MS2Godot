@@ -60,7 +60,7 @@ public partial class HudScene
         0x4f2f => LevelUpPackageNotifyCount(),                   // uigamemenudialog.cpp:1342-1349
         0x4eb8 => Ms2Godot.Net.LiveSession.Instance?.AttendDialog.GetTotalUsablePoints() ?? 0,     // UIAttendGiftDialog::GetTotalUsablePoints (uigamemenudialog.cpp:1359)
         0x4eb9 => Ms2Godot.Net.LiveSession.Instance?.CashAttendDialog.GetTotalUsablePoints() ?? 0,   // UICashAttendDialog::GetTotalUsablePoints
-        0x4f2d => hudModel.HasLocalPlayer ? LocalJobs().ChangedMainSkills() : 0,     // JobSystemCli::ChangedMainSkills (uigamemenudialog.cpp:1329)
+        0x4f2d => hudModel.HasLocalPlayer ? AskJobs().ChangedMainSkills() : 0,     // JobSystemCli::ChangedMainSkills (uigamemenudialog.cpp:1329)
         0x4f43 => TimeRunNotifyCount(),                                     // UITimeRunEventDialog::GetClaimableCount (@0x140ee45c0)
         0x4f1b => VipNotifyCount(),                                         // UIVIPDialog::GetClaimableBenefitCount (@0x140fb8680, uigamemenudialog.cpp:1355)
         0x4f71 => coupleDanceEvent?.CompletedSteps ?? 0,                   // UICoupleDanceEventDialog::FUN_140bfe180, m_1c0 (uigamemenudialog.cpp:1381)
