@@ -25,7 +25,8 @@ namespace Ms2Godot.Tests;
 /// order, also after the inventory was brought to the front of its layer.</item>
 /// </list>
 /// Each is whole on the screen; the windows drawn by the engine are above the talk's line, or over the talk on a screen without that room. The bill
-/// of the reservation is over both. <c>--shot &lt;dir&gt;</c> saves the screen at each step, <c>--size WxH</c> is the screen's size. Quits with 0 when all hold, else 1.
+/// of the reservation is over both. <c>--shot &lt;dir&gt;</c> saves the screen at each step, <c>--size WxH</c> is the screen's size,
+/// <c>--interface PERCENT</c> the option's size of the interface. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class WeddingTalkLayerCheck : Node
 {
@@ -37,6 +38,7 @@ public partial class WeddingTalkLayerCheck : Node
         for (int i = 0; i + 1 < args.Length; i++) 
         {
             if (args[i] == "--shot") driver.ShotDir = args[i + 1];
+            if (args[i] == "--interface") driver.InterfaceSize = int.Parse(args[i + 1]) / 100f;
             if (args[i] == "--size" && args[i + 1].Split('x') is [var w, var h]) GetTree().Root.Size = new Vector2I(int.Parse(w), int.Parse(h));
         }
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, driver);
@@ -50,6 +52,7 @@ public partial class WeddingTalkLayerDriver : Node
     /// <summary>A wedding planner of the data (table weddingpackage) whose talk opens the reservation.</summary>
     const int Planner = 11004707;
     public string ShotDir;
+    public float InterfaceSize = 1;
     readonly ulong startMs = Time.GetTicksMsec();
     HudScene hud;
     Net.LiveSession session;
@@ -117,6 +120,7 @@ public partial class WeddingTalkLayerDriver : Node
 
     async Task Run()
     {
+        if (InterfaceSize != 1) { UiScale.SetOptionScale(InterfaceSize); await Frames(10); }
         typeof(HudScene).GetMethod("ToggleInventory", Private)!.Invoke(hud, null);
         Check(await Until(() => Drawn(Movie("inventoryMovie")), 600), "the inventory is open before the talk");
         var talk = NpcTalk.Current;
@@ -215,7 +219,13 @@ public partial class WeddingTalkLayerDriver : Node
     /// <summary>The bill a hall is paid with comes over the reservation and the talk, and Esc closes it alone.</summary>
     async Task Bill(CanvasLayer talkCanvas)
     {
-        typeof(HudScene).GetMethod("OpenServiceBill", Private)!.Invoke(hud, new object[] { new BillDialogController { Data = new BillData { Category = "Wedding", Rows = [("A hall for a wedding", "1,500")], ShopKind = 3, FeeType = 4, Price = 1500 } } });
+        // the way a reservation shows its bill, with a player who has the merets
+        var shop = (Ms2.Ui.Shop.ShopController)typeof(HudScene).GetMethod("ColoringShop", Private)!.Invoke(hud, [new Ms2Godot.Net.LiveSession()]);
+        typeof(HudScene).GetMethod("OpenServiceBill", Private)!.Invoke(hud, [new BillDialogController
+        {
+            Data = new BillData { Category = "Wedding", Rows = [("A hall for a wedding", "1,500")], ShopKind = 3, FeeType = 4, Price = 1500 },
+            HasPlayer = () => true, PlayerLevel = () => 50, Wallet = () => [0, 0, 5000, 0], PriceText = (type, _, amount, _) => shop.PriceText(type, 0, amount, ""),
+        }]);
         bool there = await Until(() => Drawn(Movie("billMovie")), 300);
         await Frames(40);
         var bill = Movie("billMovie");
