@@ -19,14 +19,15 @@ The boot line in the log names the model that is running: `UI code: ...; librari
 
 ## Getting the patched engine
 
-- **Release (players).** Download it from the repository's Releases page: the newest release tagged
-  `engine-4.8-stable-msN` has `godot-4.8-stable-ms2-linux-x86_64.tar.xz` and `godot-4.8-stable-ms2-windows-x86_64.zip`, plus
+- **Release (players).** `engine/release.txt` names its page and its tag: the
+  [releases of our fork of Godot](https://github.com/riyukuro/godot-ms2/releases), tagged `4.8-stable-msN`, and for the ones up to
+  ms19 the Releases page of this repository, tagged `engine-4.8-stable-msN`. It has `godot-4.8-stable-ms2-linux-x86_64.tar.xz` and `godot-4.8-stable-ms2-windows-x86_64.zip`, plus
   `SHA256SUMS.txt` to check them against (`sha256sum -c --ignore-missing SHA256SUMS.txt`). Each archive holds the .NET
   editor with its `GodotSharp` folder, and the release export template. The two `godot-4.8-stable-ms2-symbols-*`
   archives are for reading crash reports (bug 13 below); nobody needs them to play.
 - **CI artifact.** The `Engine` workflow (`.github/workflows/engine.yml`) builds the same archives when a push to
-  `main` changes `engine/`, and when it is run by hand from the Actions tab (Engine > Run workflow). They are kept on the
-  run's page for 14 days. A pushed `engine-*` tag, or a run by hand with a release tag, also publishes them as a release.
+  `main` changes what the engine is built from, and when it is run by hand from the Actions tab (Engine > Run workflow). They are
+  kept on the run's page for 14 days. It releases nothing ("A new engine release", below).
 - **Build it.** `engine/build.sh <work dir>` (below) on Linux. CI runs the same script.
 
 Unpack the archive and use the editor binary in place of `godot-mono` (keep the `GodotSharp` folder next to it). For
@@ -51,15 +52,30 @@ compiler is the one on the build machine, not the official build SDK. The editor
 The Linux source and build come to about 17 GB. `SCONS_CACHE_DIR` turns on the scons cache (CI keeps it between runs).
 
 Our changes leave the C# API of stock 4.8-stable as it is. What they add is the path tracer's (a class, properties of
-Environment and Viewport, methods of RenderingServer), and the game reaches it by name:
+Environment and Viewport, methods of RenderingServer) and the class AudioStreamMPEGFrames, and the game reaches it by name:
 
 - The game builds against the stock `Godot.NET.Sdk/4.8.0` packages (GodotSharp 4.8 targets .NET 10) and runs on both engines.
 - An export builds against and ships the engine's own `GodotSharp.dll`: patch 0096 has a half in C#
   ([client-builds.md](client-builds.md), step 3).
 
-`engine/repro/run.sh <godot> <txtrace|quit|matstress|handles|compositor|shaderfree|resize|quitpool|nandepth|arraylayers>
+The C# library belongs to the editor it was made with. With the library of an older engine a new class has no wrapper: the game runs,
+says "Wrapper class not found" in the log and does without. `engine/build.sh` therefore ends its `glue` step with
+`engine/check-sharp.py`, which looks for every class and method of the editor in the library; the export asks the same before it imports, and
+the game itself says `engine: WRONG BUILD` at its start (`EngineNeeds.cs`).
+
+### A new engine release
+
+1. The commits go on a branch of the fork, with a tag `4.8-stable-msN` on the last one. Then `engine/source.txt` changes on `main`, and the
+   `Engine` workflow builds it (about two and a half hours).
+2. `python3 -I engine/publish.py <run id> <folder>` takes the files of that run, on the maintainer's own computer (the workflow has no
+   right to write to the fork). It compares them with the run's `SHA256SUMS.txt`, checks that the fork's tag leads to the commit that was built, and
+   makes a draft of the release, which nobody else sees. Then it downloads the draft and compares every file again.
+3. The same line with `--public` looks once more, makes it public and prints the lines for `engine/release.txt`.
+4. One commit changes these lines. From then on the client is exported with the new engine.
+
+`engine/repro/run.sh <godot> <txtrace|quit|matstress|handles|compositor|shaderfree|resize|quitpool|nandepth|arraylayers|subwindow>
 <safe|separate> <runs> <out dir> [display]`
-runs one of the ten repro projects below and counts the errors of each bug.
+runs one of the eleven repro projects below and counts the errors of each bug.
 
 ## The bugs and the fixes
 
@@ -622,6 +638,55 @@ Repro: `engine/repro/arraylayers` makes and lets go arrays of 30 layers on two t
 10 s under the validation layer (`validation_errors` in the output of `run.sh`). It is run by hand: on an NVIDIA card this scene
 counts errors without a crash, on a Radeon the unpatched engine crashes, and Mesa's software Vulkan is too slow to show it each
 time.
+
+### 20. A resource written in two frames in a row has no barrier between them (engine commits 9a128c3034 and 36dd9234e0)
+
+The render graph puts a barrier between two writes of one resource when it knows a command of this frame that wrote it before. It
+forgets the commands of a frame at the frame's end, so the first write of a frame got a barrier only when the kind of use had changed
+since the frame before. A resource written once a frame in the same way, and not read in between, had none: the graphics card may
+then run the two writes in any order, or at the same time. Vulkan gives no order between render passes either, also not within one
+command buffer.
+
+The graph does remember in which stages the frame before used the resource. When it did, the first write of a frame now gets its
+barrier as well, for buffers (9a128c3034) and for textures (36dd9234e0). The game meets the case some hundred times a frame with
+buffers and twice with depth targets; nearly all of it goes into barriers that were recorded anyway (town, fight and a boss: the same
+number of barrier calls, two more textures in them). The frame time did not change measurably.
+
+One case is left, by reading: a part of a texture written in the same way in two frames, when another part of it is read first in the
+second frame.
+
+Repro: `engine/repro/writewrite/run.sh <editor> <out dir> [gpu index]` writes a buffer or a texture once a frame for 200 frames in
+seven ways under the validation layer's synchronisation check. Without the barriers the layer reports 199 writes after a write for
+each of the seven, with the one for buffers alone still for four (a storage image, the slices of one, a colour target, a depth
+target), with both none. The layer needs two settings for this that are off by default, which the script sets.
+
+### 21. Android: a changed surface ends the frame another thread is recording (engine commit 9d3a91556c)
+
+On Android the game runs on a thread of its own that also hears of every change of the surface; the first changes come while the app
+opens. At each change that thread freed the swap chain and made a new one. Freeing it first ends and submits the frame in
+work, and with the separate render thread another thread was recording that frame. The render graph then counted and sorted
+commands while more were added: the app died with `Index p_index = N is out of bounds (count = N)` or SIGSEGV, or the picture
+stood still for good. In a test app that changes its size 24 times within five seconds, 35 of 60 starts failed.
+
+The fix: the render thread frees and makes the swap chain itself, between two frames, and the game thread waits for it.
+
+A second gap beside it: Android takes the surface away when the app goes to the background, and nothing may draw on it once the
+app has answered. The app answered at once. It now waits until every frame handed to the renderer is drawn, two seconds at most:
+the game thread can be in a long load, or wait for the thread that asks. After two seconds it answers anyway, with a warning in the
+log. A frame can then still be drawn on the lost surface; the graphics driver refuses it and the app runs on.
+
+Both cost nothing in a frame; they run only when the surface changes or goes.
+
+On the PC the same happens when a second window of the system is closed while the main one draws. The game opens none: the setting
+`display/window/subwindows/embed_subwindows` keeps its default (on), so its pop-ups and dialogs are drawn inside the main window, and
+the system's own file dialog has no swap chain of the engine. The change above does not fit there as it is, because Windows expects
+the thread that closes a window to answer its messages meanwhile. This gap is open.
+
+Repro: `engine/repro/subwindow` opens and closes a second window for 10 s (on the PC, for the open gap). On Mesa's software Vulkan
+an engine with the gap failed in 10 of 10 runs with the separate render thread (9 stood still, 1 crashed) and in none of 5 with the
+safe one.
+`VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json engine/repro/run.sh <godot> subwindow separate 10 <out dir>`
+Without that variable it runs on the real GPU, where it was not tried.
 
 ### Results
 
