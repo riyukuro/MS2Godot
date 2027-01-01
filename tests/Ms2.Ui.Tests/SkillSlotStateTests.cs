@@ -194,6 +194,72 @@ public class SkillSlotStateTests
         Assert.That(new SkillSlotState(World(t), 200, 0, 0).IsDisabled(30), Is.True);
     }
 
+    /// <summary>A slot asks the bag's lists by item and by skill (FindById, FindBySkillId, CountById, GetItemCountBySkillId:
+    /// inventory.cpp:650, :570, :782, :875): the same answer as a walk over the bag, and no look at the other items.</summary>
+    [Test]
+    public void ABagAnswersLikeAWalkAndLooksOnlyAtTheItemsAskedFor()
+    {
+        var t = Skills(Potion);
+        var data = new Dictionary<int, ItemData>(items)
+        {
+            [20000002] = ItemData.Load(20000002, XElement.Parse("<e><property type=\"2\" slotMax=\"100\"/><skill skillID=\"200\"/></e>")),
+            [40000001] = ItemData.Load(40000001, XElement.Parse("<e><property type=\"2\" slotMax=\"100\"/><skill skillID=\"200\"/></e>")),
+        };
+        for (int i = 1; i <= 120; i++)
+            data[50000000 + i] = ItemData.Load(50000000 + i, XElement.Parse("<e><property type=\"2\" slotMax=\"100\"/></e>"));
+        int looks = 0;
+        int Tab(int id) => id / 10000000 == 2 ? 3 : id / 10000000 == 4 ? 1 : id == 30000001 ? -1 : 2;
+        var random = new Random(7);
+        var book = new ItemBook { TabOf = Tab, BaseSlots = _ => 200, SkillOf = id => data.GetValueOrDefault(id)?.SkillId ?? 0 };
+        var bag = new List<EquipItem>();
+        long uid = 1;
+        foreach (int id in new[] { 20000001, 20000001, 20000001, 20000002, 20000002, 40000001, 40000001, 30000001, 30000002 })
+            bag.Add(new EquipItem { Id = id, Uid = uid++, Amount = random.Next(1, 20), Rarity = random.Next(1, 3), InventorySlot = (short)(150 - uid) });
+        for (int i = 1; i <= 120; i++) bag.Add(new EquipItem { Id = 50000000 + i, Uid = uid++, Amount = 1, InventorySlot = (short)i });
+        foreach (var item in bag) book.Apply(new ItemMessage.Add(item));
+        Assert.That(book.All, Has.Count.EqualTo(bag.Count), "the stage: everything is in the bag");
+
+        SlotWorld Of(ItemBook b) => new()
+        {
+            Tables = t, ItemData = id => { looks++; return data.GetValueOrDefault(id); }, Jobs = new JobSystem(t), Level = 30,
+            Field = new SlotField(), Inventory = bag, Bag = b, TabOf = id => { looks++; return Tab(id); },
+            CanUseItem = i => i.Uid != 7,
+        };
+        SlotWorld with = Of(book), walk = Of(null);
+        walk.Inventory = bag;
+        void Same(string after)
+        {
+            foreach (int id in new[] { 0, 20000001, 20000002, 40000001, 30000001, 30000002, 50000005, 99999999 })
+                foreach (uint skill in new uint[] { 0, 200, 300 })
+                    foreach (long u in new long[] { 0, 3, 7, 999 })
+                    {
+                        var a = new SkillSlotState(with, skill, id, u);
+                        var b = new SkillSlotState(walk, skill, id, u);
+                        string what = $"{after}: skill {skill} item {id} uid {u}";
+                        Assert.That(a.Item(), Is.SameAs(b.Item()), what);
+                        Assert.That((a.ItemCount(false), a.ItemCount(true)), Is.EqualTo((b.ItemCount(false), b.ItemCount(true))), what);
+                    }
+            for (int rarity = 0; rarity < 3; rarity++) Assert.That(with.CountById(20000001, rarity), Is.EqualTo(walk.CountById(20000001, rarity)), after);
+        }
+        Same("the full bag");
+        Assert.That(with.CountById(20000001, 0), Is.GreaterThan(0));
+        Assert.That(new SkillSlotState(with, 200, 0, 0).Item().Id, Is.EqualTo(40000001), "the lowest tab first");
+
+        looks = 0;
+        new SkillSlotState(with, 200, 0, 0).Item();
+        new SkillSlotState(with, 200, 20000001, 3).Item();
+        new SkillSlotState(with, 200, 20000001, 3).ItemCount(false);
+        Assert.That(looks, Is.LessThan(40), "only the seven potions, not the 120 other items");
+        Assert.That(Alloc.Least(() => { new SkillSlotState(with, 200, 0, 0).Item(); new SkillSlotState(with, 200, 20000001, 3).ItemCount(false); }), Is.Zero);
+
+        foreach (long gone in new long[] { 2, 6 })
+        {
+            book.Apply(new ItemMessage.Remove(gone));
+            bag.RemoveAll(i => i.Uid == gone);
+            Same($"item {gone} gone");
+        }
+    }
+
     [Test]
     public void TheHeldWeaponActionFollowsTheTable()
     {

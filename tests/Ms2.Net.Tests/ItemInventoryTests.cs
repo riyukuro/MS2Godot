@@ -46,6 +46,54 @@ public class ItemInventoryTests {
         Assert.That(Read(book, w => w.WriteByte(99)), Is.TypeOf<ItemMessage.Other>());
     }
 
+    /// <summary>The bag's lists by item and by skill say what a walk over the bag says, whatever came.</summary>
+    [Test] public void TheListsByItemAndSkillFollowEveryChange() {
+        var random = new System.Random(5);
+        int Id() => (random.Next(2, 5) * 10000000) + random.Next(1, 7);
+        static int SkillA(int id) => id % 3 * 100;
+        static int SkillB(int id) => id % 2 * 7;
+        EquipItem New(long uid) => new() { Id = Id(), Uid = uid, InventorySlot = (short) random.Next(0, 12), Amount = random.Next(1, 9), Rarity = random.Next(1, 3) };
+        var unlisted = new HashSet<int> { 20000006, 30000006 };
+        var book = new ItemBook { TabOf = id => id / 10000000, BaseSlots = _ => 8, Unlisted = unlisted.Contains };
+        int changes = 0;
+        void Check(string after) {
+            for (int id = 20000000; id < 50000000; id += 10000000)
+                for (int k = 0; k < 8; k++) {
+                    Assert.That(book.OfId(id + k), Is.EquivalentTo(book.Values.Where(i => i.Id == id + k)), after);
+                    Assert.That(book.CountOf(id + k, 1), Is.EqualTo(book.Values.Where(i => i.Id == id + k && i.Rarity == 1).Sum(i => i.Amount)), after);
+                    Assert.That(book.CountById(id + k, 0), Is.EqualTo(book.Values.Where(i => i.Id == id + k).Sum(i => i.Amount)), after);
+                }
+            if (book.SkillOf is not { } skill) { Assert.That(book.OfSkill(100), Is.Empty); return; }
+            Assert.That(book.OfSkill(0), Is.Empty);
+            foreach (int s in new[] { 7, 100, 200 }) Assert.That(book.OfSkill(s), Is.EquivalentTo(book.Values.Where(i => skill(i.Id) == s)), after);
+        }
+        for (int k = 0; k < 3000; k++) {
+            long uid = random.Next(1, 40);
+            int tab = random.Next(2, 5);
+            ItemMessage m = random.Next(0, 24) switch {
+                < 8 => new ItemMessage.Add(New(uid)),
+                < 10 => new ItemMessage.Load(Enumerable.Range(0, 5).Select(_ => New(random.Next(1, 40))).ToArray()),
+                < 12 => new ItemMessage.LoadTab(tab, Enumerable.Range(0, 5).Select(_ => New(random.Next(1, 40))).ToArray()),
+                < 15 => new ItemMessage.Remove(uid),
+                < 17 => new ItemMessage.Amount(uid, random.Next(0, 9)),
+                < 19 => new ItemMessage.Move(uid, 3, random.Next(0, 40), 5),
+                < 22 => new ItemMessage.Update(uid, book.Get(uid) == null ? null : New(uid)),
+                22 => new ItemMessage.ExpandCount(tab, random.Next(0, 5)),
+                _ => new ItemMessage.Reset(tab),
+            };
+            if (k == 200) book.SkillOf = SkillA;
+            if (k == 1500) book.SkillOf = SkillB;
+            if (k == 2500) book.Clear();
+            book.Apply(m);
+            if (book.All.Count > 0) changes++;
+            Check($"{k}: {m.GetType().Name}");
+        }
+        Assert.That(changes, Is.GreaterThan(1000));
+        book.Clear();
+        Check("cleared");
+        Assert.That(book.OfId(20000001), Is.Empty);
+    }
+
     // Unk_Inventory::AddItem (0x140a5d120): a duplicate uid, an occupied slot or a slot out of range is refused and the old item stays.
     [Test] public void AddRefusesDuplicateUidOccupiedAndOutOfRangeSlot() {
         var book = new ItemBook { TabOf = id => id / 10000000, BaseSlots = tab => 4 };

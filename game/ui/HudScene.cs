@@ -8074,6 +8074,17 @@ public partial class HudScene : Node, IUiStageHost
         w.IsBattleRiding = m?.Data.Type == Ms2.Ui.RideOff.TypeBattle;
     }
 
+    /// <summary>The bag with the skill of its items known, so a slot finds its item without a walk over the bag.</summary>
+    Ms2.Net.Packets.ItemBook SlotBag(Ms2.Net.Packets.ItemBook book)
+    {
+        if (book != null && book.SkillOf == null)
+        {
+            var items = hudModel.Tables.Items;
+            book.SkillOf = id => items.Get(id)?.SkillId ?? 0;
+        }
+        return book;
+    }
+
     Ms2.Ui.Skills.SlotWorld QuickSlotWorld()
     {
         var live = Ms2Godot.Net.LiveSession.Instance;
@@ -8113,7 +8124,7 @@ public partial class HudScene : Node, IUiStageHost
             Jobs = slotJobs, HasPc = hudModel.HasLocalPlayer,
             Level = p.Level, Hp = p.HpCur, Sp = p.SpCur, Ep = p.EpCur, Meso = p.Mesos,
             MaxHp = p.HpMax, MaxSp = p.SpMax, MaxEp = p.EpMax, AdditionalLevel = hudModel.Tables.Additional.GetLevel,
-            Inventory = live != null ? live.Items.All : (OfflineInventory() != null ? offlineBook.All : Array.Empty<Ms2.Net.Packets.EquipItem>()), TabOf = slotKinds.TabOf,
+            Bag = SlotBag(live != null ? live.Items : OfflineInventory() != null ? offlineBook : null), TabOf = slotKinds.TabOf,
             Field = slotField,
             SkillSetActive = hudModel.SkillSets.Current != null,                 // FUN_140930d70
             // MyPC::CanUseItem = PC::CanUseItem (pc.cpp:4683) on the own player: the PC bang grade, the premium time, the wedding
