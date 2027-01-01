@@ -291,7 +291,7 @@ not loaded. 1 GB must stay free on the disk. What was loaded stays, so a broken 
 **A change during play.** A server keeps offering the pack it started with until it is restarted, so an owner who copies a new build throws nobody out.
 When a needed pack is another one after a restart, the next channel or map change ends in the same question as the login.
 
-**The question.** Before the first download the player sees the server's name from the player's own list, the pack's name, the size to fetch, and that
+**The question.** Before the first download the player sees the server's name from the player's own list, the pack's name, its whole size, and that
 the pack changes how the game looks and reads on this server only. Yes or no. Esc, the back button of a phone and the cancel button of a pad never
 say yes or no for good: they go back to the login screen, and a download that runs stops.
 
@@ -318,7 +318,8 @@ start. Loose files (`Sound/`) are given to the sound engine by their path, so fo
 
 **Removing.** The server's edit window shows the pack's size and name, with a button to remove it; after a no the same line has a button to be asked again. Both
 take effect when the dialog is saved. Removing the server removes its pack. Files that another
-server's pack also names stay. Several clients may share one store: the one that loads or uses a pack holds it, and only a client that has it alone deletes.
+server's pack also names stay. What no server of the list names any more, like the older build of a pack, goes when the client opens
+the server list; a client that is always started for one server from the command line never does. Several clients may share one store: the one that loads or uses a pack holds it, and only a client that has it alone deletes.
 Anything a later version of the client makes from a pack and keeps goes with that pack.
 
 **Players who cannot restart by themselves.** The Flatpak client cannot start itself again. It offers to close, and the next start goes on to the
