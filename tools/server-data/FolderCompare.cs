@@ -56,7 +56,7 @@ static class FolderCompare
         {
             string fault = ServerPackRules.PlaceFault(null, rel);
             if (fault != null) { Lost(rel, fault); return; }
-            if (new FileInfo(path).Length > ServerPackRules.MaxFile) { Lost(rel, "it is too large"); return; }
+            if (FolderFiles.Fault(path, ServerPackRules.MaxFile) is { } unread) { Lost(rel, unread); return; }
             byte[] now = File.ReadAllBytes(path);
             if (Whole(rel, null, rel, now, Lost) && Write(output, rel, now)) files++;
         }, Lost);
@@ -97,8 +97,8 @@ static class FolderCompare
     static void CompareLoose(string game, string changed, IEnumerable<string> archives, Action<string, string> differs, Action<string, string> lost)
     {
         var packed = archives.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        Dictionary<string, string> Of(string root) => Directory.EnumerateFiles(root, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 })
-            .Select(f => (Path: f, Rel: Path.GetRelativePath(root, f).Replace('\\', '/')))
+        Dictionary<string, string> Of(string root) => FolderFiles.Below(root)
+            .Select(f => (f.Path, Rel: Path.GetRelativePath(root, f.Path).Replace('\\', '/')))
             .Where(f => !f.Rel.Split('/').Any(p => p[0] is '!' or '.') && Path.GetExtension(f.Rel).ToLowerInvariant() is not (".m2d" or ".m2h") && !packed.Any(p => f.Rel.StartsWith(p + ".", StringComparison.OrdinalIgnoreCase)))
             .GroupBy(f => f.Rel, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Path, StringComparer.OrdinalIgnoreCase);
         var a = Of(game);
@@ -115,6 +115,7 @@ static class FolderCompare
         var (x, y) = (Real(a), Real(b));
         if (x.FullName == y.FullName) return true;
         if (!x.Exists || !y.Exists || x.Length != y.Length) return false;
+        if (x.Length == 0) return true;         // a device and a pipe have that size too: they are not opened
         using var s = x.OpenRead();
         using var t = y.OpenRead();
         var (p, q) = (new byte[1 << 20], new byte[1 << 20]);

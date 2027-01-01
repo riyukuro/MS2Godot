@@ -34,7 +34,8 @@ sealed class Lines(string folder)
 
     byte[] Bytes(string file)
     {
-        try { return File.ReadAllBytes(Path.Combine(folder, file)); }
+        string path = Path.Combine(folder, file);
+        try { return FolderFiles.Fault(path, ServerPackRules.MaxFile) == null ? File.ReadAllBytes(path) : []; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
 

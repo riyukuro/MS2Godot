@@ -436,6 +436,9 @@ corner around everything a player may reach (without them nobody can take a step
 own in `map/` in GMS2 data); and `Xml/mapxblock/<name of the map file>.xml` for the sky, the fog and the small map. The tool names the first,
 second and last when they are missing.
 
+A file or a folder in the author's folder may be a link. The tool follows it, and warns of each file that lies outside the folder, as it would be
+given away with the pack: read these lines before you build a folder that came from somebody else.
+
 To try a pack, start the client with the user argument `--server-data=<built folder>`. It is a setting for developers and authors and in no menu.
 
 A pack must hold only what its author may give away. The tool does not put a table's unchanged rows into a pack, it refuses exact copies of the game's

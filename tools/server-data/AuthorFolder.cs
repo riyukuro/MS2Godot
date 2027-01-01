@@ -44,6 +44,7 @@ sealed partial class AuthorFolder
     {
         string path = Path.Combine(folder, Head);
         if (!File.Exists(path)) throw new ToolException($"{Head} is missing in {folder}");
+        if (FolderFiles.Fault(path, ServerPackRules.MaxList) is { } fault) throw new ToolException($"{Head}: {fault}");
         try
         {
             byte[] b = File.ReadAllBytes(path);
@@ -66,10 +67,13 @@ sealed partial class AuthorFolder
     {
         bool optional = head["needed"] is JsonValue v && v.TryGetValue(out bool needed) && !needed;
         var found = new List<(string Path, string Rel)>();
-        foreach (string path in Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }))
+        var outside = new Dictionary<string, string>();
+        string home = new DirectoryInfo(folder).ResolveLinkTarget(true)?.FullName ?? folder;
+        foreach (var (path, real) in FolderFiles.Below(folder))
         {
             string rel = Path.GetRelativePath(folder, path).Replace('\\', '/');
             if (rel.Split('/').Any(p => p.StartsWith('.')) || rel is Head or LeftOut) continue;
+            if (real != null && !Within(real, home)) outside[rel] = real;
             if (Under(rel, Server) || Under(rel, Rows + "/" + Server)) serverOnly.Add((path, rel));
             else found.Add((path, rel));
         }
@@ -97,8 +101,7 @@ sealed partial class AuthorFolder
             string fault = name == null ? null : ServerPackRules.PlaceFault(archive, name);
             if (fault == null && optional && (name == null || !ServerPackRules.MayBeOptional(archive, name))) fault = "it can only be in a pack that every player needs (\"needed\": true)";
             if (fault == null && name != null && !names.TryAdd(archive + ":" + name, rel)) fault = $"it has the same name as {names[archive + ":" + name]}";
-            long size = new FileInfo(path) is { LinkTarget: not null } link ? (link.ResolveLinkTarget(true) as FileInfo)?.Length ?? 0 : new FileInfo(path).Length;
-            if (fault == null && size is < 1 or > ServerPackRules.MaxFile) fault = $"a file of {size} bytes; at most {ServerPackRules.MaxFile}";
+            fault ??= FolderFiles.Fault(path, ServerPackRules.MaxFile);
             if (fault != null) { report.Error($"{rel}: {fault}"); continue; }
 
             byte[] b = File.ReadAllBytes(path);
@@ -114,6 +117,8 @@ sealed partial class AuthorFolder
             }
             catch (ServerPackException e) { report.Error(e.Message); }
         }
+        Say(report, report.Warning, files.Select(f => f.Shown).Concat(serverOnly.Select(f => f.Rel)).Where(outside.ContainsKey)
+            .Select(f => (f, $"it lies outside this folder, at {outside[f]}, and is taken from there", "lie outside this folder, behind a link, and are taken from there")).ToList());
     }
 
     void ReadRows(string rel, byte[] b, Report report)

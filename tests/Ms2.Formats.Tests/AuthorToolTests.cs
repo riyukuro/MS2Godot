@@ -417,7 +417,7 @@ public class AuthorToolTests
         Assert.That(Run("merge", a.Folder, "--data", game.Dir, "--out", a.Built).Text, Does.Contain("error: table/a,b.xml: an archive can not have a name with a comma"));
         Assert.That(Directory.GetFileSystemEntries(a.Dir), Has.Length.EqualTo(1), "and the half of a folder is gone");
         a.Put("Server/a.txt", "");
-        Assert.That(Run("merge", a.Folder, "--data", game.Dir, "--out", a.Built).Text, Does.Contain("error: a.txt: an archive can not have an empty file"));
+        Assert.That(Run("merge", a.Folder, "--data", game.Dir, "--out", a.Built).Text, Does.Contain("error: Server/a.txt: a file of 0 bytes"));
         File.Delete(Path.Combine(a.Folder, "Server/a.txt"));
         File.Delete(Path.Combine(a.Folder, "Xml/table/a,b.xml"));
         Directory.CreateDirectory(a.Built);
@@ -557,6 +557,70 @@ public class AuthorToolTests
         string sky = Encoding.UTF8.GetString(laid.Read("Xml", "mapxblock/server_example_meadow.xml"));
         Assert.That(plain.FindByFileName("Resource/Image", System.Xml.Linq.XDocument.Parse(sky.TrimStart('\ufeff')).Descendants("clientProperty").First().Attribute("bgDay")?.Value ?? "none"), Is.Not.Null, "the sky's picture is the game's");
         Assert.That(FieldData.FindById(plain, 90099901), Is.Null, "and the game itself does not know it");
+    }
+
+    /// <summary>A folder from a stranger. Each of these once hung the tool, ended it or packed a file of its user without a word.</summary>
+    [Test, Platform(Exclude = "Win", Reason = "links need rights there")]
+    public void Links_in_an_author_folder_do_no_harm()
+    {
+        using var game = Game();
+        (int, string) Of(Action<Author> with, params string[] more)
+        {
+            using var a = new Author();
+            a.Put("Xml/server/own.xml", "<ms2><own/></ms2>");
+            with(a);
+            return Run([more.Length > 0 ? "build" : "check", a.Folder, "--data", game.Dir, .. more.Length > 0 ? (string[])["--out", a.Built] : []]);
+        }
+        static void Link(Author a, string rel, string to)
+        {
+            string at = Path.Combine(a.Folder, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(at));
+            File.CreateSymbolicLink(at, to);
+        }
+
+        // in circles: two of them are 2^40 folders
+        var (code, text) = Of(a => { Link(a, "Xml/a", "."); Link(a, "Xml/b", ".."); Link(a, "Xml/server/c", a.Folder); Link(a, "Xml/d", "d"); });
+        Assert.That((code, text), Is.EqualTo((1, text)));
+        Assert.That(text, Does.Contain("error: Xml/d: ").And.Contains("1 error, "));
+        // no circle, and still more folders than anybody can read
+        (code, text) = Of(a =>
+        {
+            for (int i = 0; i < 30; i++) { Directory.CreateDirectory(Path.Combine(a.Dir, $"s{i}")); foreach (string n in (string[])["a", "b"]) File.CreateSymbolicLink(Path.Combine(a.Dir, $"s{i}", n), Path.Combine(a.Dir, $"s{i + 1}")); }
+            Directory.CreateDirectory(Path.Combine(a.Dir, "s30"));
+            Link(a, "Xml/many", Path.Combine(a.Dir, "s0"));
+        });
+        Assert.That(code, Is.EqualTo(1), text);
+        Assert.That(text, Does.Contain("has more than 200000 files and folders"));
+
+        // a device has no end, and a link may lead to nothing
+        (code, text) = Of(a => { Link(a, "Xml/server/zero.xml", "/dev/zero"); Link(a, "Xml/server/none.xml", "nowhere.xml"); });
+        Assert.That(code, Is.EqualTo(1), text);
+        Assert.That(text, Does.Contain("Xml/server/zero.xml: a file of 0 bytes").And.Contains("Xml/server/none.xml: a link to a file that is not there").And.Contains("2 errors"));
+        (code, text) = Of(a => { File.Delete(Path.Combine(a.Folder, "pack.json")); Link(a, "pack.json", "/dev/zero"); });
+        Assert.That(code, Is.EqualTo(1), text);
+        Assert.That(text, Does.Contain("error: pack.json: a file of 0 bytes"));
+
+        // own links work, and what they bring from outside the folder is said
+        (code, text) = Of(a =>
+        {
+            foreach (string n in (string[])["x", "shared/y"]) { Directory.CreateDirectory(Path.Combine(a.Dir, "shared")); File.WriteAllText(Path.Combine(a.Dir, n + ".xml"), $"<ms2 a=\"{n}\"/>"); }
+            Link(a, "Xml/server/x.xml", Path.Combine(a.Dir, "x.xml"));
+            Link(a, "Xml/server/shared", "../../../shared");
+            Link(a, "Xml/server/inside.xml", "own.xml");
+        }, "build");
+        Assert.That(code, Is.Zero, text);
+        Assert.That(text, Does.Contain("warning: Xml/server/x.xml: it lies outside this folder, at ").And.Contains("warning: Xml/server/shared/y.xml: it lies outside").And.Contains("2 warnings"));
+    }
+
+    [Test, Platform(Exclude = "Win", Reason = "no such names there")]
+    public void A_name_does_not_steer_the_terminal()
+    {
+        using var game = Game();
+        using var a = new Author();
+        a.Put("\u001b[2Jx.txt", "x");
+        string text = Run("check", a.Folder, "--data", game.Dir).Text;
+        Assert.That(text, Does.Contain("?[2Jx.txt: it is left out"));
+        Assert.That(text.Contains('\u001b'), Is.False);
     }
 
     /// <summary>On the game's own data: an icon of the game under a new name is found among all its archives, and an own one is not.</summary>
