@@ -24,7 +24,8 @@ namespace Ms2Godot.Tests;
 /// <item>opens the invitation, the guest list and the hall list (12) beside the inventory without a talk: they keep their depth
 /// order, also after the inventory was brought to the front of its layer.</item>
 /// </list>
-/// <c>--shot &lt;dir&gt;</c> saves the screen at each step. Quits with 0 when all hold, else 1.
+/// Each is whole on the screen; the windows drawn by the engine are above the talk's line, or over the talk on a screen without that room. The bill
+/// of the reservation is over both. <c>--shot &lt;dir&gt;</c> saves the screen at each step, <c>--size WxH</c> is the screen's size. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class WeddingTalkLayerCheck : Node
 {
@@ -33,7 +34,11 @@ public partial class WeddingTalkLayerCheck : Node
         GetTree().Root.Size = new Vector2I(1280, 720);
         var driver = new WeddingTalkLayerDriver();
         var args = OS.GetCmdlineUserArgs();
-        for (int i = 0; i + 1 < args.Length; i++) if (args[i] == "--shot") driver.ShotDir = args[i + 1];
+        for (int i = 0; i + 1 < args.Length; i++) 
+        {
+            if (args[i] == "--shot") driver.ShotDir = args[i + 1];
+            if (args[i] == "--size" && args[i + 1].Split('x') is [var w, var h]) GetTree().Root.Size = new Vector2I(int.Parse(w), int.Parse(h));
+        }
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, driver);
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
     }
@@ -132,6 +137,7 @@ public partial class WeddingTalkLayerDriver : Node
             await InTalk("the hall reservation", "weddingResvMovie", talkCanvas, Reserve);
             await HallMovie();
             await Shot("talk-reservation");
+            await Bill(talkCanvas);
             Movie("weddingResvMovie")?.Host.Controller.Close();
             await Until(() => Movie("weddingResvMovie") == null, 120);
         }
@@ -190,7 +196,36 @@ public partial class WeddingTalkLayerDriver : Node
         if (m == null) return;
         Check(Drawn(m), $"{what} is drawn in the talk (layer {m.DepthLayer})");
         Check(m.DepthLayer == CommonDepth.CinematicDialog, $"{what} is in the layer CinematicDialog ({m.DepthLayer})");
-        Check(talkCanvas != null && CanvasOf(m)?.Layer < talkCanvas.Layer, $"{what} is under the talk window (canvas {CanvasOf(m)?.Layer}, the talk's {talkCanvas?.Layer})");
+        var placed = m.Host.Controller switch
+        {
+            WeddingHallReservationDialogController c => c.Native,
+            WeddingInvitationDialogController c => c.Native,
+            WeddingGuestDialogController c => (WindowView)c.Native,
+            _ => null,
+        };
+        bool over = placed is { OverTalk: true };
+        Check(talkCanvas != null && CanvasOf(m)?.Layer < talkCanvas.Layer != over, $"{what} is {(over ? "over" : "under")} the talk window (canvas {CanvasOf(m)?.Layer}, the talk's {talkCanvas?.Layer})");
+        if (placed == null) return;     // the original's own place goes over the screen's edge
+        double y = System.Convert.ToDouble(m.Host.Get(m.Host.Entity, "y"));
+        double foot = y + placed.Counted.Height, stage = m.Host.Player.StageH;
+        int line = NpcTalk.Current.LowerCutGlobalY;
+        Check(y >= 0 && foot <= (over ? stage : line) + .5, $"{what} is whole: {y:0} to {foot:0} at {placed.Fit:0.00}, the talk's line {line}, the stage {stage:0}");
+    }
+
+    /// <summary>The bill a hall is paid with comes over the reservation and the talk, and Esc closes it alone.</summary>
+    async Task Bill(CanvasLayer talkCanvas)
+    {
+        typeof(HudScene).GetMethod("OpenServiceBill", Private)!.Invoke(hud, new object[] { new BillDialogController { Data = new BillData { Category = "Wedding", Rows = [("A hall for a wedding", "1,500")], ShopKind = 3, FeeType = 4, Price = 1500 } } });
+        bool there = await Until(() => Drawn(Movie("billMovie")), 300);
+        await Frames(40);
+        var bill = Movie("billMovie");
+        Check(there && bill != null, "the bill is drawn in the talk");
+        if (bill == null) return;
+        Check(CanvasOf(bill)?.Layer > talkCanvas.Layer && CanvasOf(bill)?.Layer > CanvasOf(Movie("weddingResvMovie"))?.Layer, $"the bill is over the talk and the reservation (canvas {CanvasOf(bill)?.Layer})");
+        await Shot("talk-bill");
+        foreach (bool down in new[] { true, false }) GetViewport().PushInput(new InputEventKey { Keycode = Key.Escape, PhysicalKeycode = Key.Escape, Pressed = down });
+        await Until(() => Movie("billMovie") == null, 120);
+        Check(Movie("billMovie") == null && Drawn(Movie("weddingResvMovie")) && NpcTalk.Current.Open, "Esc closes the bill and leaves the reservation and the talk");
     }
 
     /// <summary>Lowest first: the hall list (12), the inventory (25), then the invitation and the guest list (27) in the order opened.</summary>

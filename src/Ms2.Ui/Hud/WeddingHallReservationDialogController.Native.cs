@@ -75,12 +75,12 @@ public sealed partial class WeddingHallReservationDialogController
     public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true || base.EscapeKey();
     public override AsObject FindEntity() => Native != null ? Native.Open(Host) : FindByClass(EntityClass);
     public override bool CoversStage => Native is { CoversStage: true };
-    protected override void FitTo(double stageW, double stageH) => Native?.FitTo(stageW, stageH);
+    protected override void FitTo(double stageW, double stageH) => Native?.FitTo(stageW, stageH, LowerCutGlobalY());
 
     /// <summary>vfunc_43 (uiweddinghallreservationdialog.cpp:171): beside the talk window when it is open, else top centre.</summary>
     public override void Layout(double stageW, double stageH)
     {
-        if (Native is { } view) view.Layout(this, Place, stageW, stageH);
+        if (Native is { } view) view.Layout(this, Place, stageW, stageH, LowerCutGlobalY());
         else Place(stageW, stageH);
     }
     void Place(double stageW, double stageH) => TalkCinematicController.PlaceBesideTalk(Host, LowerCutGlobalY(), IllustGlobalX(), size: Native?.Counted);

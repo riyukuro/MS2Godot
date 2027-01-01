@@ -196,6 +196,14 @@ public sealed partial class NpcTalk : Node
 
     /// <summary>The talk window's GetLowerCutGlobalY (uitalkcinematic.cpp:731): -1 without the window.</summary>
     public int LowerCutGlobalY => side?.GetLowerCutGlobalY() ?? -1;
+    readonly HashSet<object> over = new();
+    /// <summary>A window that finds no room beside the talk stands over it while <paramref name="stands"/>: the talk's canvas goes behind the HUD's.</summary>
+    public void StandOver(object window, bool stands)
+    {
+        if (!(stands ? over.Add(window) : over.Remove(window)) || layer == null) return;
+        layer.Layer = CanvasPlace;
+    }
+    int CanvasPlace => over.Count > 0 ? Ms2Godot.Ui.UiCanvasOrder.TalkBehind : Ms2Godot.Ui.UiCanvasOrder.Talk;
     /// <summary>The height of the talk window's stage, which that line is on: 0 without the window.</summary>
     public double StageH => window?.Player.StageH ?? 0;
     /// <summary>The talk window's GetIllustGlobalX (uitalkcinematic.cpp:739): -1 without the window.</summary>
@@ -868,7 +876,7 @@ public sealed partial class NpcTalk : Node
             live.TalkDialogs.TalkLoaded = talkLoadedHook;
             side.LoadComplete += live.TalkDialogs.OpenPending;
         }
-        layer = new CanvasLayer { Layer = Ms2Godot.Ui.UiCanvasOrder.Talk, Name = "TalkCinematic" };   // Cinematic (28): under the message box, cut scene, guide and system lines
+        layer = new CanvasLayer { Layer = CanvasPlace, Name = "TalkCinematic" };   // Cinematic (28): under the message box, cut scene, guide and system lines
         AddChild(layer);
         MovieLayerHost.Layers.EnterTalk();             // the field's scene gives way to the talk scene (0x6200031)
         wasScripted = player.ScriptDriven;

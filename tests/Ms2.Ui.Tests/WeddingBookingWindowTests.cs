@@ -192,6 +192,40 @@ public class WeddingBookingWindowTests
         Assert.That(r.V.Page, Is.EqualTo(WeddingBookingPage.Confirm));
     }
 
+    /// <summary>On a large screen the window is whole above the talk's line; on a small one it stands over the talk, which comes back with its end.</summary>
+    [GameData, Test]
+    public void TheWindowIsWholeBesideTheTalk()
+    {
+        var r = new Rig(false);
+        var over = new List<bool>();
+        r.V.CoversTalk = over.Add;
+        int line = 702;
+        (r.C.LowerCutGlobalY, r.C.IllustGlobalX) = (() => line, () => 1300);
+        r.C.Layout(1920, 1080);
+        var (_, y) = r.C.Position();
+        Assert.That(y, Is.GreaterThanOrEqualTo(0), "its bar is on the screen");
+        Assert.That(y + r.V.Counted.Height, Is.LessThanOrEqualTo(line + .5), "its last button is above the talk");
+        Assert.That(r.V.Fit, Is.GreaterThanOrEqualTo(.8));
+        Assert.That(over, Is.Empty);
+
+        line = 468;
+        r.C.Layout(1280, 720);
+        (_, y) = r.C.Position();
+        Assert.That(r.V.OverTalk);
+        Assert.That(r.V.Fit, Is.EqualTo(Math.Min(1, 720 / (739.0 + 8))).Within(.001), "as large as the stage lets it be");
+        Assert.That(y, Is.EqualTo((720 - r.V.Counted.Height) / 2).Within(.51));
+        r.C.Layout(1280, 720);
+        Assert.That(over, Is.EqualTo(new[] { true }), "said once");
+
+        line = 702;
+        r.C.Layout(1920, 1080);
+        Assert.That(over, Is.EqualTo(new[] { true, false }));
+        line = 468;
+        r.C.Layout(1280, 720);
+        r.Hand.Close();
+        Assert.That(over, Is.EqualTo(new[] { true, false, true, false }), "the talk is back when the window is gone");
+    }
+
     [GameData, Test]
     public void ThePageFillsTheScreenBesideTheTalkWindow([Values] bool talking)
     {

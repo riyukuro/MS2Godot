@@ -54,6 +54,9 @@ public partial class HudScene
             kit => { var page = new PhoneWeddingHallListWindow(kit); return (new PhoneWeddingHallListHost(c, page), page); });
     }
 
+    /// <summary>A window an npc's talk opens, which the talk makes room for where there is none beside it.</summary>
+    static void BesideTalk(WindowView view) => view.CoversTalk = over => World.NpcTalk.Current?.StandOver(view, over);
+
     ProgressLook weddingGuestLook;
     ProgressLook WeddingGuestLook() => weddingGuestLook ??= new(WeddingGuestCanvas.Movie, WeddingGuestCanvas.Ask)
     {
@@ -64,7 +67,7 @@ public partial class HudScene
     {
         var c = weddingGuest; c.Native = null; _ = ProgressLooks;
         return NewProgressView(WeddingGuestLook(), c, PhoneWeddingGuestWindow.LayoutWidth,
-            () => { var h = new WeddingGuestWindowHost(c); return (h, (art, image, missing) => new WeddingGuestCanvas(h, assets, art, image, missing)); },
+            () => { var h = new WeddingGuestWindowHost(c); BesideTalk(h.Window.View); return (h, (art, image, missing) => new WeddingGuestCanvas(h, assets, art, image, missing)); },
             kit => { var page = new PhoneWeddingGuestWindow(kit); return (new PhoneWeddingGuestHost(c, page), page); });
     }
 
@@ -78,7 +81,7 @@ public partial class HudScene
     {
         var c = weddingInvitation; c.Native = null; _ = ProgressLooks;
         return NewProgressView(WeddingInvitationLook(), c, PhoneWeddingInvitationWindow.LayoutWidth,
-            () => { var h = new WeddingInvitationWindowHost(c); return (h, (art, image, missing) => new WeddingInvitationCanvas(h, assets, art, image, missing)); },
+            () => { var h = new WeddingInvitationWindowHost(c); BesideTalk(h.Window.View); return (h, (art, image, missing) => new WeddingInvitationCanvas(h, assets, art, image, missing)); },
             kit => { var page = new PhoneWeddingInvitationWindow(kit); return (new PhoneWeddingInvitationHost(c, page), page); });
     }
 
@@ -92,7 +95,7 @@ public partial class HudScene
     {
         var c = weddingResv; c.Native = null; _ = ProgressLooks;
         var view = NewProgressView(WeddingBookingLook(), c, PhoneWeddingBookingWindow.LayoutWidth,
-            () => { var h = new WeddingBookingWindowHost(c); return (h, (art, image, missing) => new WeddingBookingCanvas(h, assets, art, image, missing)); },
+            () => { var h = new WeddingBookingWindowHost(c); BesideTalk(h.Window.View); return (h, (art, image, missing) => new WeddingBookingCanvas(h, assets, art, image, missing)); },
             kit => { var page = new PhoneWeddingBookingWindow(kit); return (new PhoneWeddingBookingHost(c, page), page); });
         if (c.Native == null) view.AddChild(MovieVideo.ForOwnVideo(view, assets.Packs));     // the hall page's movie (weddingpackage.xml videoPath)
         return view;

@@ -56,8 +56,34 @@ public abstract class WindowView
     const double FitMargin = 4;
     double laidFit = 1;   // of the last layout
 
-    /// <summary>Takes the size for a stage.</summary>
-    internal void FitTo(double stageW, double stageH)
+    /// <summary>Ours: a window beside an npc's talk stands on the line the talk leaves free, and the original's goes over the stage's upper
+    /// edge with its bar and its close button where it is higher than that room. This one is drawn smaller to stay in it; where that would
+    /// make it smaller than <see cref="LeastBesideTalk"/>, it has the whole height of the stage and stands over the talk.</summary>
+    public bool OverTalk { get; private set; }
+    /// <summary><see cref="OverTalk"/> changed: the talk goes behind the windows, or comes back.</summary>
+    public Action<bool> CoversTalk = static _ => { };
+    const double LeastBesideTalk = .8;
+
+    void StandOverTalk(bool over)
+    {
+        if (OverTalk == over) return;
+        OverTalk = over;
+        CoversTalk(over);
+    }
+    /// <summary>The window is gone from the stage.</summary>
+    internal void Left() => StandOverTalk(false);
+
+    /// <summary>Takes the size for a stage; <paramref name="talkLine"/>: the line an npc's talk leaves free above it, -1 without one.</summary>
+    internal void FitTo(double stageW, double stageH, int talkLine = -1)
+    {
+        bool beside = talkLine > 0 && talkLine < stageH && !CoversStage;
+        bool over = beside && talkLine < LeastBesideTalk * (CentredSize.Height + Above + 2 * Math.Max(Above, FitMargin));
+        if (beside && !over) stageH = talkLine;
+        Fits(stageW, stageH);
+        StandOverTalk(over);
+    }
+
+    void Fits(double stageW, double stageH)
     {
         var (w, h) = (CentredSize.Width + Beside, CentredSize.Height);
         double now = CoversStage || stageW <= 0 || stageH <= 0 || w <= 0 || h <= 0 ? 1
@@ -79,19 +105,20 @@ public abstract class WindowView
 
     /// <summary>A controller's layout for a stage: a window that is drawn smaller to fit it stays whole on it, unless the
     /// player put it where it is: that place is the original's, which lets a window's lower half go below the stage.</summary>
-    public void Layout(UiController controller, Action<double, double> own, double stageW, double stageH)
+    public void Layout(UiController controller, Action<double, double> own, double stageW, double stageH, int talkLine = -1)
     {
-        FitTo(stageW, stageH);
+        FitTo(stageW, stageH, talkLine);
         bool other = Fit != laidFit;
         laidFit = Fit;
         own(stageW, stageH);
         // the original's place beside another window is not a page's that fills the screen
         if (CoversStage && controller.Host is { Entity: not null } page) Put(page, 0, 0);
-        if (CoversStage || controller.Host is not { Entity: not null } host || Fit == 1 && !other || controller.KeepsPlace(stageW, stageH)) return;
-        var (x, y) = controller.Position();
+        if (CoversStage || controller.Host is not { Entity: not null } host || Fit == 1 && !other && !OverTalk || controller.KeepsPlace(stageW, stageH)) return;
+        (double x, double y) = controller.Position();
         double top = Above * Fit;
+        if (OverTalk) y = top + (stageH - top - CentredSize.Height * Fit) / 2;
         var (nx, ny) = (Math.Clamp(x, 0, Math.Max(0, stageW - (CentredSize.Width + Beside) * Fit)), Math.Clamp(y, top, Math.Max(top, stageH - CentredSize.Height * Fit)));
-        if (nx != x || ny != y) Put(host, nx, ny);
+        if ((nx, ny) != controller.Position()) Put(host, nx, ny);
     }
 
     static void Put(UiHost host, double x, double y)
