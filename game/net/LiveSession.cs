@@ -2311,7 +2311,6 @@ public partial class LiveSession : Node
         LastVersionMismatch = false;
         LastWaitingTicketCancelled = false;
         LastPasswordHeld = LastDataHeld = false;
-        lastReturnStop = null;
         consent = AskPlainPassword();   // a yes counts for this login: the server list and the connect that follows
         try
         {
@@ -2385,7 +2384,7 @@ public partial class LiveSession : Node
         }
         catch (PasswordHeldException) { PasswordStays(); return null; }
         catch (ServerDataHeldException) { LastDataHeld = true; return null; }
-        catch (ReturnStoppedException ex) { lastReturnStop = ex.Why; GD.Print("live: " + ex.Message); return null; }
+        catch (ReturnStoppedException ex) { if (returning != null) returning.Why = ex.Why; GD.Print("live: " + ex.Message); return null; }
         catch (Exception ex) { GD.PushWarning("live: login failed: " + ex.Message); return null; }
         finally { Ms2.Ui.SessionBoxes.CloseWaitingTicket(); Busy = false; }
     }
@@ -2403,7 +2402,6 @@ public partial class LiveSession : Node
         LastVersionMismatch = false;
         LastWaitingTicketCancelled = false;
         LastPasswordHeld = LastDataHeld = false;
-        lastReturnStop = null;
         try
         {
             var args = LaunchArgs();
@@ -2507,7 +2505,7 @@ public partial class LiveSession : Node
         }
         catch (PasswordHeldException) { PasswordStays(); return false; }
         catch (ServerDataHeldException) { LastDataHeld = true; return false; }
-        catch (ReturnStoppedException ex) { lastReturnStop = ex.Why; GD.Print("live: " + ex.Message); return false; }
+        catch (ReturnStoppedException ex) { if (returning != null) returning.Why = ex.Why; GD.Print("live: " + ex.Message); return false; }
         catch (Exception ex) { GD.PushWarning("live: login failed: " + ex.Message); return false; }
         finally { Ms2.Ui.SessionBoxes.CloseWaitingTicket(); Busy = false; }
     }

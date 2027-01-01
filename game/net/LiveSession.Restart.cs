@@ -24,14 +24,19 @@ public partial class LiveSession
     public RestartCount Restart => restart ??= new RestartCount { Ask = r => Send(r) };
 
     /// <summary>A way back after a restart that is under way: what it shows instead of a password, and the player's word to stop.</summary>
-    sealed record Return(ReturnNote Note, string User, CancellationToken Stop);
+    sealed class Return(ReturnNote note, string user, CancellationToken stop)
+    {
+        public ReturnNote Note { get; } = note;
+        public string User { get; } = user;
+        public CancellationToken Stop { get; } = stop;
+        /// <summary>Why the login server did not take the note; null when it was not about that.</summary>
+        public ReturnStop? Why { get; set; }
+        /// <summary>The server came back with other data than this run has: asked once the wait's window is gone.</summary>
+        public ServerDataHeldException Data { get; set; }
+    }
 
     /// <summary>Set only while the two logins of a return run.</summary>
     Return returning;
-    /// <summary>Why the login server did not take the last login's note; null when it was not about that.</summary>
-    ReturnStop? lastReturnStop;
-    /// <summary>The server came back with other data than this run has: asked once the wait's window is gone.</summary>
-    ServerDataHeldException dataOfReturn;
 
     /// <summary>A game connection opened: a server without the extension has no plan, and one with it tells it anew.</summary>
     void RestartConnected(TcpTransport g)
@@ -72,19 +77,20 @@ public partial class LiveSession
         string name = ServerNameShown();
         GD.Print($"live: the server restarts; waiting for it ({(note is { Ready: true } ? "with" : "without")} a note)");
         ReturnToLoginScene();
+        Return last = null;
         var wait = new RestartWait(note, backAt, spread)
         {
             Text = key => LaunchText.Of(key, UiAssets.OwnText),
             Server = name, Reason = reason,
             LookAt = LookForServerAsync,
-            Enter = (n, stop) => ReturnAsync(n, back, stop),
+            Enter = (n, stop) => ReturnAsync(last = new Return(n, back.User, stop), back),
         };
         wait.Ended += how =>
         {
             GD.Print("live: the wait for the server ended: " + how);
             if (how != RestartEnd.Login) return;
             // once this window is gone
-            if (dataOfReturn is { } held) Callable.From(() => AskDataAgain(this, held)).CallDeferred();
+            if (last?.Data is { } held) Callable.From(() => AskDataAgain(this, held)).CallDeferred();
             else if (!Busy && LastLoginRefusal == null && !LastVersionMismatch) Callable.From(TicketConnects).CallDeferred();
         };
         ServerDataLayer.Show(this, wait);
@@ -133,13 +139,13 @@ public partial class LiveSession
 
     /// <summary>The login with the note and the way into the game, as far as it gets. Every end that the login screen explains itself is
     /// <see cref="RestartTry.Told"/>.</summary>
-    async Task<RestartTry> ReturnAsync(ReturnNote note, ReturnPlace to, CancellationToken stop)
+    async Task<RestartTry> ReturnAsync(Return way, ReturnPlace to)
     {
+        var stop = way.Stop;
         try
         {
             if (Busy) return RestartTry.Later;
-            dataOfReturn = null;
-            returning = new Return(note, to.User, stop);
+            returning = way;
             bool inside;
             try { inside = await LoginAgainAsync(to); }
             finally { returning = null; }
@@ -151,7 +157,7 @@ public partial class LiveSession
                 return RestartTry.Told;
             }
             if (inside) return await GameFlow.ReturnInto(this, to.CharacterId) ? RestartTry.In : RestartTry.Told;
-            var how = RestartTries.Of(lastReturnStop, LastLoginRefusal?.State, LastVersionMismatch || LastDataHeld || LastWaitingTicketCancelled);
+            var how = RestartTries.Of(way.Why, LastLoginRefusal?.State, LastVersionMismatch || LastDataHeld || LastWaitingTicketCancelled);
             if (how == RestartTry.Told && LastLoginRefusal is { } refused)
             {
                 MessageBoxLayer.Ensure(this);
