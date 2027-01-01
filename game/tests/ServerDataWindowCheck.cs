@@ -547,6 +547,7 @@ public partial class ServerDataWindowDriver : Node
         Middle("pack", OnScreen(x - 4, ServerDataWindow.NameY, w + 8, ServerDataWindow.NameHeight), 0, 90, 3.5);
         var (y, high) = desk.Window.LineRoom;
         Middle("line", OnScreen(x - 4, y, w + 8, high), 0, 90, 5, shown.Line);
+        Check(shown.SizeText.Length == 0 || y + high <= ServerDataWindow.SizeY, name + ": the line's room reaches over the line under it");
         if (shown.SizeText.Length > 0) Middle("size", OnScreen(x - 4, ServerDataWindow.SizeY, w + 8, ServerDataWindow.SizeHeight), 0, 90, 3.5);
         if (shown.What.Length > 0) Middle("what", OnScreen(x - 4, ServerDataWindow.WhatY, w + 8, ServerDataWindow.WhatHeight), 0, 70, 5, shown.What);
         if (shown.Note.Length > 0) Middle("note", OnScreen(x - 4, ServerDataWindow.NoteY, w + 8, ServerDataWindow.NoteHeight), 0, 70, 5, shown.Note);

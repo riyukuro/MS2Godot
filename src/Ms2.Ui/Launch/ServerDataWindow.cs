@@ -71,8 +71,8 @@ public sealed class ServerDataWindow : PlacedWindow
     public override double BarHeight => 0;
     public override PressSounds Sounds => sounds;
 
-    /// <summary>The line has the room of what the step does not say.</summary>
-    public (double Y, double Height) LineRoom => Form.What.Length > 0 || Form.HasBar ? (LineY, LineHeight) : (LineY, WhatY + WhatHeight - LineY);
+    /// <summary>The line has the room of what the step does not say: down to the buttons when nothing stands under it.</summary>
+    public (double Y, double Height) LineRoom => Form.What.Length > 0 || Form.HasBar || Form.SizeText.Length > 0 ? (LineY, LineHeight) : (LineY, WhatY + WhatHeight - LineY);
 
     protected override void Lay(PlaceList into)
     {

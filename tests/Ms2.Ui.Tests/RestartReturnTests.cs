@@ -257,7 +257,7 @@ public class RestartReturnTests
     Func<RestartTry> login;
     int logins;
 
-    RestartWait Wait(int down = 600, int spread = 20, bool note = true)
+    RestartWait Wait(int down = 600, int spread = 20, bool note = true, string reason = "New maps")
     {
         ends.Clear(); looks.Clear(); logins = 0;
         server = () => RestartLook.NotYet;
@@ -266,7 +266,7 @@ public class RestartReturnTests
         if (note) Assert.That(mine.Take(Note(mine.Request())));
         var w = new RestartWait(mine, now + down * 1000L, spread)
         {
-            Text = k => k, Server = "Garden", Reason = "New maps", Now = () => now, Chance = () => chance, TimeOfDay = at => $"at {at}",
+            Text = k => k, Server = "Garden", Reason = reason, Now = () => now, Chance = () => chance, TimeOfDay = at => $"at {at}",
             LookAt = (_, _) => { looks.Add(now); return Task.FromResult(server()); },
             Enter = (_, _) => { logins++; return Task.FromResult(login()); },
             Ended = ends.Add,
@@ -276,6 +276,19 @@ public class RestartReturnTests
     }
 
     void Run(RestartWait w, int ms) { for (long to = now + ms; now < to && w.Works && ends.Count == 0;) { now += 200; w.LookAsync().GetAwaiter().GetResult(); } }
+
+    /// <summary>The clock stands under the sentence, and the sentence never takes its room: with no reason given, and when it is this client's turn.</summary>
+    [Test] public void TheClockAndTheSentenceStandApart([Values("", "New maps")] string reason, [Values] bool turn)
+    {
+        chance = .5;
+        var w = Wait(spread: 600, reason: reason);
+        server = () => turn ? RestartLook.Ready : RestartLook.NotYet;
+        for (int i = 0; turn && i < 1000 && w.Step != RestartStep.Turn; i++) Run(w, 200);
+        Assert.That(w.Step, Is.EqualTo(turn ? RestartStep.Turn : RestartStep.Waiting));
+        Assert.That(w.SizeText, Is.Not.Empty);
+        var (y, high) = new ServerDataWindow(w).LineRoom;
+        Assert.That(y + high, Is.LessThanOrEqualTo(ServerDataWindow.SizeY));
+    }
 
     [Test] public void ItLooksAtGrowingPausesAndNotAtOnce()
     {
