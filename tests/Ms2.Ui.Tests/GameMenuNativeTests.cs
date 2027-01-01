@@ -529,6 +529,75 @@ public partial class GameMenuTests
         Assert.That(Stand(), Is.EqualTo(home));
     }
 
+    /// <summary>A refresh that lists what is there already, as each level up brings one: the entries stay the same objects at their
+    /// places, and look as if they were made new.</summary>
+    [Test, GameData]
+    public void OurMenuKeepsTheSameEntriesAtARefresh()
+    {
+        var f = new MenuForm(true);
+        var menu = f.Own.Menu;
+        string Look() => string.Join("\n", menu.Entries.SelectMany(e => new[] { e }.Concat(e.Rows ?? [])).Select(e =>
+            $"{e.Name} {e.Face} {e.Caption} {e.Enabled} {e.Selected} {e.Count} {e.New} {e.Up} {e.Circle} {e.Popup} {menu.StateOf(e)}")) + $"\n{menu.Open?.Name} {menu.HoverPart} {menu.Pressing}";
+        f.C.RefreshMenu();
+        string fresh = Look();
+        var entries = menu.Entries.ToList();
+        var objects = entries.Select(e => f.Object(e.Name)).ToList();
+        int builds = f.C.Builds;
+        var group = menu.Find("charactergroup");
+        f.P.MouseMove(f.Middle("charactergroup").X, f.Middle("charactergroup").Y); f.Run(30);
+        f.P.MouseButton(true); f.Run(1);
+        foreach (var e in entries)
+        {
+            foreach (var r in e.Rows ?? []) Spoil(r.Name);
+            Spoil(e.Name);
+            void Spoil(string name)
+            {
+                menu.SetCount(e, name, 3); menu.SetNew(e, name, true); menu.SetUp(e, name, true); menu.SetCircle(e, name, true);
+                menu.SetEnabled(e, name, false); menu.SetPopup(e, name, "a"); menu.SetCaption(name, "b");
+            }
+            menu.SetFace(e, "c"); menu.SetSelected(e, true);
+        }
+        Assert.That(menu.Open, Is.SameAs(group));
+        Assert.That(Look(), Is.Not.EqualTo(fresh));
+        f.C.RefreshMenu();
+        Assert.That(Look(), Is.EqualTo(fresh));
+        Assert.That(menu.Entries, Is.EqualTo(entries));
+        Assert.That(entries.Select(e => f.Object(e.Name)), Is.EqualTo(objects));
+        Assert.That(f.C.Builds, Is.EqualTo(builds), "nothing stands at its first place again");
+        f.P.MouseButton(false); f.Run(1);
+
+        // an entry kept off, and the next field's refresh without what was kept
+        f.C.SetMenuEnable(0x16, false);
+        f.C.RefreshMenu();
+        string home = f.C.Table.Find(0x16).Name;
+        bool On() => menu.Entries.SelectMany(e => new[] { e }.Concat(e.Rows ?? [])).First(e => e.Name == home).Enabled;
+        Assert.That(On(), Is.False);
+        f.C.OnFieldUnloaded();
+        f.C.RefreshMenu();
+        Assert.That(On(), Is.True);
+        Assert.That(Look(), Is.EqualTo(fresh));
+        Assert.That(menu.Entries, Is.EqualTo(entries));
+
+        // another entry is a new menu, with the tag on what came
+        f.C.Table.SetServerEntries(["A"]);
+        f.C.RefreshMenu();
+        Assert.That(f.C.Builds, Is.EqualTo(builds + 1));
+        Assert.That(menu.Find("contentsgroup").Rows.Any(r => r.Name == "serverwindow0"), Is.True);
+        Assert.That(menu.Find("contentsgroup").New, Is.True);
+        Assert.That(menu.Find("charactergroup").New, Is.False);
+    }
+
+    /// <summary>That refresh makes the words of the rows with a key and little else (making the entries new: 57 KB and more).</summary>
+    [Test, GameData]
+    public void OurMenusRefreshAllocatesLittle()
+    {
+        var f = new MenuForm(true);
+        f.C.RefreshMenu();
+        long bytes = Alloc.Least(() => f.C.RefreshMenu());
+        TestContext.Out.WriteLine($"{bytes} bytes");
+        Assert.That(bytes, Is.LessThan(12_000));
+    }
+
     /// <summary>All the entries a server can bring, on a low stage: the list gets smaller, and its first row can be seen and pressed.</summary>
     [Test, GameData]
     public void OurMenusListStaysOnALowStage()

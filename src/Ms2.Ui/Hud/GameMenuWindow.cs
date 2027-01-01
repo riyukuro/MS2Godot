@@ -12,8 +12,22 @@ public sealed class GameMenuEntry
     internal GameMenuEntry(in GameMenuRow from, GameMenuEntry parent, bool rings)
     {
         this.rings = rings;
+        (given, givenOn) = (from.Caption ?? "", from.Enabled ?? true);
         (Name, Face, Caption, Row, Col, Parent) = (from.Name, from.Name, from.Caption ?? "", from.Row, from.Col, parent);
         Enabled = from.Enabled ?? true;
+    }
+
+    readonly string given;
+    readonly bool givenOn;
+
+    /// <summary>As it was when it was made, but for its place.</summary>
+    internal void Renew()
+    {
+        (Face, Caption, Enabled, Selected, Popup) = (Name, given, givenOn, false, "");
+        count = 0;
+        isNew = circle = up = tag = false;
+        if (Rows == null) return;
+        foreach (var r in Rows) r.Renew();
     }
 
     public readonly string Name;
@@ -147,6 +161,19 @@ public sealed class GameMenuWindow : IDrawnWindow
     public void Clear()
     {
         entries.Clear();
+        Rest();
+    }
+
+    /// <summary>The same entries again, as they were when they were made; they keep their places.</summary>
+    public void Renew()
+    {
+        foreach (var e in entries) e.Renew();
+        Rest();
+    }
+
+    /// <summary>No list is open and nothing under the mouse, until it moves again.</summary>
+    void Rest()
+    {
         shut = null;
         (pressPart, pressEntry) = (GameMenuPart.None, null);
         Close();
