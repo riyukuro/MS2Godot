@@ -15,10 +15,13 @@ public static class WindowReader
     static readonly JsonDocumentOptions Strict = new() { MaxDepth = WindowLimits.Depth };
 
     /// <summary>The JSON tree of a body: one object, every name in an object once.</summary>
-    public static JsonObject Tree(byte[] json) => Guarded(() =>
+    public static JsonObject Tree(byte[] json) => Node(json) as JsonObject ?? throw Bad("a body that is not an object");
+
+    /// <summary>The same for a body that can also be a list; null for the JSON null.</summary>
+    internal static JsonNode Node(byte[] json) => Guarded(() =>
     {
         if (json == null) throw Bad("a body that does not unpack");
-        var tree = JsonNode.Parse(json, null, Strict) as JsonObject ?? throw Bad("a body that is not an object");
+        var tree = JsonNode.Parse(json, null, Strict);
         Walk(tree);
         return tree;
     });
@@ -62,15 +65,17 @@ public static class WindowReader
 
     internal static InvalidDataException Bad(string what) => new("a server window with " + what);
 
-    // an object with a name twice says so only when it is first looked into: here, not later in the middle of a change
+    // an object with a name twice, and a text that is no UTF-8, say so only when they are first looked into: here, not later in the
+    // middle of a change
     static void Walk(JsonNode node)
     {
         if (node is JsonObject o) foreach (var (_, child) in o) Walk(child);
         else if (node is JsonArray a) foreach (var child in a) Walk(child);
+        else String(node);
     }
 
-    /// <summary>What one window counts over all its parts.</summary>
-    sealed class Reading
+    /// <summary>What one window, or one panel of a server, counts over all its parts.</summary>
+    internal sealed class Reading
     {
         readonly HashSet<string> ids = [WindowDescription.WindowName, WindowDescription.FootName];
         readonly List<ServerPart> entries = [];
@@ -94,10 +99,19 @@ public static class WindowReader
             int first = 0;
             if (o["tab"] is { } tab && (first = tabs.FindIndex(t => t.Id == String(tab))) < 0) throw Bad("a first tab that is not there");
             var foot = Buttons(o, WindowDescription.FootName, WindowLimits.Foot);
+            Check();
+            return new(title, parts, tabs, first, foot, entries, unknown, lacks);
+        }
+
+        /// <summary>The numbers and choices that were read so far.</summary>
+        public IReadOnlyList<ServerPart> Entries => entries;
+
+        /// <summary>What can only be checked when every part is read.</summary>
+        public void Check()
+        {
             foreach (string id in times)
                 if (!entries.Any(e => e is ServerPart.Number && e.Id == id)) throw Bad($"a price times '{id}', which is no number of it");
             if (entries.Count > WindowLimits.NumbersAndChoices) throw Bad($"{entries.Count} numbers and choices");
-            return new(title, parts, tabs, first, foot, entries, unknown, lacks);
         }
 
         List<ServerPart> Parts(JsonObject o)
@@ -109,7 +123,8 @@ public static class WindowReader
             return parts;
         }
 
-        ServerPart Part(JsonObject o)
+        /// <summary>A part of a window by its kind, or null for a kind this client does not draw.</summary>
+        public ServerPart Part(JsonObject o)
         {
             string kind = String(o["part"]) ?? throw Bad("a part without a kind");
             string id = o["id"] is null ? null : Fresh(IdOf(o), ids);
@@ -213,7 +228,7 @@ public static class WindowReader
                 r["button"] is null ? null : Button(r["button"] as JsonObject ?? throw Bad("a button that is no object")), Bool(r, "mark", false));
         }
 
-        List<ServerButton> Buttons(JsonObject o, string field, int most)
+        public List<ServerButton> Buttons(JsonObject o, string field, int most)
         {
             var buttons = new List<ServerButton>();
             var seen = new HashSet<string>();
@@ -278,7 +293,7 @@ public static class WindowReader
     }
 
     /// <summary>The path of a pack's picture: plain names with single slashes between them, so it cannot leave the pack's folder.</summary>
-    static string PackPath(string path)
+    internal static string PackPath(string path)
     {
         if (string.IsNullOrEmpty(path) || path.Length > WindowLimits.PackPath) throw Bad("a picture of a pack without a fitting name");
         foreach (string name in path.Split('/'))
@@ -288,7 +303,7 @@ public static class WindowReader
 
     static bool IsNameLetter(char c) => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '-' or '.';
 
-    static ServerText Text(JsonObject o, string field, int most, bool needed = false) =>
+    internal static ServerText Text(JsonObject o, string field, int most, bool needed = false) =>
         o[field] is { } node ? Text(node, most) : needed ? throw Bad($"no {field} where one is needed") : null;
 
     // a text by which the player knows what a window, a tab, an option or a button is
@@ -362,25 +377,25 @@ public static class WindowReader
 
     internal static string String(JsonNode node) => node is JsonValue v && v.TryGetValue(out string s) ? s : null;
 
-    static bool Bool(JsonObject o, string field, bool without) =>
+    internal static bool Bool(JsonObject o, string field, bool without) =>
         o[field] is not { } node ? without : node is JsonValue v && v.TryGetValue(out bool b) ? b : throw Bad($"a {field} that is neither true nor false");
 
     static long Long(JsonObject o, string field, long least) => Long(o, field, least, WindowLimits.Most);
 
-    static int Int(JsonObject o, string field, int least, int most) => (int) Long(o, field, least, most);
+    internal static int Int(JsonObject o, string field, int least, int most) => (int) Long(o, field, least, most);
 
-    static long Long(JsonObject o, string field, long least, long most) =>
+    internal static long Long(JsonObject o, string field, long least, long most) =>
         o[field] is JsonValue v && v.TryGetValue(out long n) && n >= least && n <= most ? n
             : throw Bad(string.Create(CultureInfo.InvariantCulture, $"a {field} that is no whole number from {least} to {most}"));
 
-    static IEnumerable<JsonNode> Array(JsonObject o, string field, int most, bool needed = false)
+    internal static IEnumerable<JsonNode> Array(JsonObject o, string field, int most, bool needed = false)
     {
         if (o[field] is not { } node) return needed ? throw Bad($"no {field} where they are needed") : [];
         var array = node as JsonArray ?? throw Bad($"{field} that are no list");
         return array.Count <= most ? array : throw Bad($"{array.Count} {field}");
     }
 
-    static IEnumerable<JsonObject> Objects(JsonObject o, string field, int most, bool needed = false)
+    internal static IEnumerable<JsonObject> Objects(JsonObject o, string field, int most, bool needed = false)
     {
         foreach (var node in Array(o, field, most, needed)) yield return node as JsonObject ?? throw Bad($"{field} that are no objects");
     }

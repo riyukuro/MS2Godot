@@ -148,7 +148,7 @@ public partial class LiveSession
         var (xblock, entities) = attachedField;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         HudChannelLeft?.Invoke();
-        LeaveField();
+        LeaveField(stays: true);
         fieldEntry.TornDown();
         DropOwnPc(keepBody: true);
         channelBody = player;

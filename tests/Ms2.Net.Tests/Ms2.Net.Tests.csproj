@@ -24,6 +24,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/Alloc.cs" Link="Alloc.cs" />
+    <Compile Include="../Shared/HostileBytes.cs" Link="HostileBytes.cs" />
     <Compile Include="../Shared/KeyWalk.cs" Link="KeyWalk.cs" />
     <Compile Include="../Shared/SequenceEndClock.cs" Link="SequenceEndClock.cs" />
     <Compile Include="../Shared/DataSets.cs" Link="DataSets.cs" />

@@ -75,13 +75,22 @@ public abstract record ServerPart(string Id)
 {
     public enum TextStyle : byte { Normal, Heading, Small }
 
+    /// <summary>Its buttons, each with its row, which is empty outside a list.</summary>
+    public virtual IEnumerable<(string Row, ServerButton Button)> Pressable => [];
+
     public sealed record Words(string Id, ServerText Text, TextStyle Style) : ServerPart(Id);
     public sealed record Image(string Id, ServerPicture Picture, ServerText Text) : ServerPart(Id);
     public sealed record Items(string Id, IReadOnlyList<ServerItem> Cells) : ServerPart(Id);
     public sealed record Bar(string Id, ServerText Text, long Value, long Of) : ServerPart(Id);
     public sealed record Countdown(string Id, ServerText Text, ServerText Over, long Seconds) : ServerPart(Id);
-    public sealed record Buttons(string Id, IReadOnlyList<ServerButton> Each) : ServerPart(Id);
-    public sealed record List(string Id, IReadOnlyList<ServerRow> Rows, ServerText Empty) : ServerPart(Id);
+    public sealed record Buttons(string Id, IReadOnlyList<ServerButton> Each) : ServerPart(Id)
+    {
+        public override IEnumerable<(string Row, ServerButton Button)> Pressable => Each.Select(b => ("", b));
+    }
+    public sealed record List(string Id, IReadOnlyList<ServerRow> Rows, ServerText Empty) : ServerPart(Id)
+    {
+        public override IEnumerable<(string Row, ServerButton Button)> Pressable => Rows.Where(r => r.Button != null).Select(r => (r.Id, r.Button));
+    }
     public sealed record Table(string Id, IReadOnlyList<ServerColumn> Columns, IReadOnlyList<ServerTableRow> Rows, ServerText Empty) : ServerPart(Id);
     public sealed record Choice(string Id, ServerText Text, IReadOnlyList<(string Id, ServerText Text)> Options, int Value) : ServerPart(Id);
     public sealed record Number(string Id, ServerText Text, int Min, int Max, int Step, int Value) : ServerPart(Id)
@@ -128,12 +137,7 @@ public sealed record WindowDescription(ServerText Title, IReadOnlyList<ServerPar
     public ServerButton Button(string part, string row, string button)
     {
         if (part == FootName) return row.Length == 0 ? Foot.FirstOrDefault(b => b.Id == button) : null;
-        return All.FirstOrDefault(p => p.Id == part) switch
-        {
-            ServerPart.Buttons b when row.Length == 0 => b.Each.FirstOrDefault(x => x.Id == button),
-            ServerPart.List l => l.Rows.FirstOrDefault(r => r.Id == row)?.Button is { } own && own.Id == button ? own : null,
-            _ => null,
-        };
+        return All.FirstOrDefault(p => p.Id == part)?.Pressable.FirstOrDefault(p => p.Row == row && p.Button.Id == button).Button;
     }
 }
 

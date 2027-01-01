@@ -35,6 +35,9 @@ public enum ServerExtension {
     ServerData = 12,
     /// <summary>Windows a server describes as data and this client draws (extension command ServerWindows, docs/server-windows.md).</summary>
     ServerWindows = 13,
+    /// <summary>Panels on the HUD and in windows of the game, marks in the world and words, all described by the server (extension
+    /// command ServerBlocks, docs/server-blocks.md).</summary>
+    ServerBlocks = 14,
 }
 
 /// <summary>A set of extension bits. Bits past 63 are dropped: none is defined, and a reader ignores bits it does not know.</summary>
@@ -45,7 +48,8 @@ public readonly record struct ExtensionSet(ulong Bits) {
     public static readonly ExtensionSet Implemented =
         Of(ServerExtension.ChannelLoad, ServerExtension.RemoteMotion, ServerExtension.SessionResume, ServerExtension.PacketCompression,
             ServerExtension.SeamlessChannel, ServerExtension.WebLogin, ServerExtension.BalanceTables, ServerExtension.DesignLabScript,
-            ServerExtension.Register, ServerExtension.ServerData, ServerExtension.ServerWindows);
+            ServerExtension.Register, ServerExtension.ServerData, ServerExtension.ServerWindows,
+            ServerExtension.ServerBlocks);
 
     public bool IsEmpty => Bits == 0;
 

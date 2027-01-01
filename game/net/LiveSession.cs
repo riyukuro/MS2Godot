@@ -2320,6 +2320,7 @@ public partial class LiveSession : Node
             if (string.IsNullOrEmpty(host) || port <= 0) { GD.PushWarning("live: no login server"); return null; }
             ResetBalance();
             serverWindows?.Reset();
+            serverBlocks?.Reset();
             NoteServer(host);
             Ms2.Net.ServerDialects.Current = Ms2.Net.ServerDialects.Select(host, args.Dialect);   // the login, game and reconnect hellos read in it
             if (Ms2.Net.ServerDialects.Current != Ms2.Net.ServerDialect.Stock) GD.Print($"live: server dialect {Ms2.Net.ServerDialects.Current}");
@@ -2433,6 +2434,7 @@ public partial class LiveSession : Node
             gameRanking?.Clear();
             ResetBalance();
             serverWindows?.Reset();
+            serverBlocks?.Reset();
             WebLoginOnFile();
             var word = Ms2.Ui.Launch.PasswordConsent.Last(ref consent, AskPlainPassword);
             // the same server under both names: the list may tell an address of its own
@@ -2834,7 +2836,7 @@ public partial class LiveSession : Node
             leavingLogin = true;   // the login server ends this session now
             NoteServer(GameClient.HostOf(go.Address, host));
             GD.Print($"live: game entry connects to {ShownEndpoint(GameClient.HostOf(go.Address, host), go.Port)}");
-            try { (entry, game) = await GameClient.EnterAsync(go, accountId, machine, host, requestGlobalFactor: !Factors.Applied, banWordVersion: BanWords.Version); }
+            try { (entry, game) = await GameClient.EnterAsync(go, accountId, machine, host, requestGlobalFactor: !Factors.Applied, banWordVersion: BanWords.Version, greet: ServerBlocksHello); }
             catch (System.Net.Sockets.SocketException e)
             {
                 GD.PushWarning($"live: game connect failed, socket error {(int)e.SocketErrorCode}: {e.Message}");
@@ -3742,7 +3744,8 @@ public partial class LiveSession : Node
     /// worldservice_1.cpp:3320, :3353), and OnGameToGame runs the same FUN_141bbc580 (networkservice.cpp:953). It clears the
     /// region skills (m_3a0, worldservice_1.cpp:10068), the field properties (:10093) and fishing (:10132).
     /// </summary>
-    void LeaveField()
+    /// <param name="stays">The field on the screen stays for another channel: what a server showed on it stands until the new one shows its own.</param>
+    void LeaveField(bool stays = false)
     {
         // StateUseFurniture::vfunc_5 runs before the old field's effects are cleared (its end effect, its kept start effect)
         if (player != null && IsInstanceValid(player)) player.LeaveUseFurniture();
@@ -3757,6 +3760,7 @@ public partial class LiveSession : Node
         Cinematic.FieldUnloaded();
         Movie.FieldLeft();      // the trigger that would answer the movie's skip or end stays behind
         serverWindows?.FieldLeft();
+        if (!stays) serverBlocks?.FieldLeft();
         FishingFieldLeft();     // FUN_141bbc580 (worldservice_1.cpp:10132) → FUN_140cdac20: fishing ends with the old field
         ClearUgcBanners();      // FUN_141bbc580 empties the banner map m_708 (worldservice_1.cpp:10084)
         ClearQuestUserFind();   // drop polled user_find target, candidates, and caption on field leave / migration
@@ -4167,6 +4171,7 @@ public partial class LiveSession : Node
         guide?.OwnPcTick();   // MyPC::vfunc_53 (mypc.cpp:2976): only once the own pc is in the entered field
         TickNametag();        // MyPC::SendNametag, the end of MyPC::vfunc_53 (mypc.cpp:3007)
         LogGuideStatus();
+        serverBlocks?.Tick();   // nothing while no server gave any (LiveSession.ServerBlocks.cs)
         TickTaxi(delta);
         TickAutoFind(delta);   // the OnceCallbackTimer and FUN_1409f1cb0 (LiveSession.AutoFind.cs)
         Me.ExpireRevival((uint)game.Session.ServerTick);   // PC::FUN_141661ac0 (pc.cpp:2043), in PC's per-frame update

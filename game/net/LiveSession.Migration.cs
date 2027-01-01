@@ -69,6 +69,7 @@ public partial class LiveSession
         game = null;
         gameGeneration++;   // the old transport's late events are not this move's
         old?.Dispose();
+        ServerBlocksLeft(fieldStays: keep != 0);
         Migrating = true;
         ServerLeft?.Invoke();
         int ticket = NextMove(out var moveCt);
@@ -114,14 +115,14 @@ public partial class LiveSession
             try
             {
                 GD.Print($"live: GameToGame connects to {ShownEndpoint(targetHost, targetPort)} (attempt {attempt + 1})");
-                var (e, t) = await GameClient.EnterEndpointAsync(targetHost, targetPort, m.Token, accountId, machine, ct: ct, requestGlobalFactor: !Factors.Applied, banWordVersion: BanWords.Version);
+                var (e, t) = await GameClient.EnterEndpointAsync(targetHost, targetPort, m.Token, accountId, machine, ct: ct, requestGlobalFactor: !Factors.Applied, banWordVersion: BanWords.Version, greet: ServerBlocksHello);
                 // the move was given up while the entry ran: nothing is taken, the connection goes
                 if (Stale()) { t.Dispose(); return; }
                 bool swap = keptMap != 0 && SeamlessChannelMove.Kept(e, keptMap) && KeepableMap() == keptMap;
                 if (!swap) DropKeptField(m.FieldId, ticket);
                 (entry, game) = (e, t);
                 NoteGameEndpoint(targetHost, targetPort);
-                AttachGameReconnect(game);
+                AttachGameReconnect(game, swap);
                 Migrations++;
                 GD.Print($"live: GameToGame entry after {moveClock.ElapsedMilliseconds} ms ({attempt + 1} attempt(s)){(swap ? ", the field stays" : "")}");
                 if (swap) { SwapChannel(); return; }

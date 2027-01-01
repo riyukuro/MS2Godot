@@ -28,6 +28,8 @@ public enum ExtensionCommand : byte {
     ServerData = 11,
     /// <summary>Extension bit ServerWindows: windows the server describes, and the player's presses in them (<see cref="ServerWindowMessage"/>).</summary>
     ServerWindows = 12,
+    /// <summary>Extension bit ServerBlocks: panels, marks and words the server describes, and the player's presses (<see cref="ServerBlockMessage"/>).</summary>
+    ServerBlocks = 13,
 }
 
 /// <summary>
@@ -237,8 +239,9 @@ public sealed record ServerDataOffer(string List, bool Needed, long Size, string
         return new(Convert.ToHexString(hash).ToLowerInvariant(), needed == 1, size, name, address);
     }
 
-    // the same characters a pack's own name may have: none that hide, break the line or turn the writing direction
-    static bool Showable(string text) => !text.EnumerateRunes().Any(r => r.Value == 0xFFFD || System.Text.Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.Format
+    /// <summary>The strict filter for a text of one line: no character that hides, breaks the line or turns the writing direction. The same
+    /// characters a pack's own name may have.</summary>
+    public static bool Showable(string text) => !text.EnumerateRunes().Any(r => r.Value == 0xFFFD || System.Text.Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.Format
         or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned);
 }
 
