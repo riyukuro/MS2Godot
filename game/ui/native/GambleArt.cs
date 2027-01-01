@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Ms2.Ui.Hud;
@@ -18,8 +19,10 @@ sealed class GambleArt : IUpgradeFilm
         BoxPart = "m_gambleBox", RowsPart = "m_resultItem", SlotPart = "m_item_slot", NameClip = "m_item_name", NamePart = NameClip + "/textField";
     /// <summary>The rows' clip has a run of its own for one, two and three items.</summary>
     const int RowsFrames = 45;
-    /// <summary>On a phone: how much larger than the film the names may get, and the room they have in it.</summary>
-    const float MostLetters = 1.7f, PhoneRoom = 276, PhoneHigh = 64;
+    /// <summary>On a phone: how much larger than the film the names may get; and the room a name has in its row.</summary>
+    const float MostLetters = 1.7f, RowRoom = 276, RowHigh = 64;
+    /// <summary>A name whose letters one line makes smaller than this share of the movie's is broken, there too.</summary>
+    internal const float LeastLetters = .8f;
 
     static readonly string[] itemParts = [.. Enumerable.Range(1, Slots).Select(static i => FormattableString.Invariant($"m_result_item_0{i}"))];
     static readonly NoticeFilm.Rules body = new() { Holes = [BoxPart] },
@@ -41,6 +44,7 @@ sealed class GambleArt : IUpgradeFilm
     NoticeFilm bodyFilm, boxFilm, rowsFilm;
     DrawLayer rowsLayer;
     float scale = 1, smallest, narrow = 1;
+    readonly List<(PictureText Field, string Text, bool Breaks, float Letters)> written = new(Slots);
 
     public GambleArt(NativeWindowCanvas canvas, NativePictures pics, GambleView view) => (this.canvas, this.pics, this.view) = (canvas, pics, view);
 
@@ -82,8 +86,12 @@ sealed class GambleArt : IUpgradeFilm
     /// no room in its line is broken.</summary>
     public void Enlarge(float by, float least) => (scale, smallest) = (by, least);
 
+    /// <summary>The smallest letters of the names, as a share of the movie's (checks).</summary>
+    internal float SmallestDrawn => written.Min(w => canvas.LettersOf(w.Field, w.Text, w.Breaks) * w.Letters);
+
     public void DrawResult()
     {
+        written.Clear();
         for (int i = 0; i < Slots; i++)
         {
             if (items[i].Text(NamePart) is not { } name) continue;
@@ -98,14 +106,17 @@ sealed class GambleArt : IUpgradeFilm
         // the name's clip is stretched, and its layer with it; its letters are not
         var field = w.Field with { Scale = new Vector2(w.Field.Scale.Y * narrow, w.Field.Scale.Y) };
         float letters = Math.Clamp(smallest / (field.Style.Size * scale), 1, MostLetters);
-        if (letters > 1)
+        bool breaks = letters > 1 || canvas.LettersOf(field, w.Text) < LeastLetters;
+        if (breaks)
         {
             // up to the ground's soft end, and as high as the row
-            var size = new Vector2(PhoneRoom, PhoneHigh);
-            field = field with { Scale = field.Scale * letters, Rect = new Rect2(field.Rect.Position.X, field.Rect.GetCenter().Y - size.Y / 2, size) };
+            var size = new Vector2(RowRoom, RowHigh);
+            // the movie's own field is one line
+            field = field with { Style = field.Style.Wrapped(), Scale = field.Scale * letters, Rect = new Rect2(field.Rect.Position.X, field.Rect.GetCenter().Y - size.Y / 2, size) };
         }
         if (scale != 1) canvas.Painter.Zoom = scale;
-        canvas.DrawRich(w.Layer, field, w.Text, Vector2.Zero, middle: true, shrinks: true, freely: letters > 1);
+        canvas.DrawRich(w.Layer, field, w.Text, Vector2.Zero, middle: true, shrinks: true, freely: breaks);
+        written.Add((field, w.Text, breaks, letters));
     }
 
     public void Step()

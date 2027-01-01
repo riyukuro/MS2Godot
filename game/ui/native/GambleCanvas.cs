@@ -13,6 +13,7 @@ public sealed partial class GambleCanvas : PlacedCanvas
 
     readonly GambleView view;
     readonly GambleArt film;
+    internal GambleArt Film => film;
     readonly BagSlotLook look = new();
     readonly List<(string Name, object Value)> members = new();
     int drawn = -1;

@@ -11,6 +11,7 @@ sealed partial class PhonePageCanvas
     const double GambleLetters = 38;
 
     GambleArt gamble;
+    internal GambleArt Gamble => gamble;
     /// <summary>The film's frame that is on the screen (checks).</summary>
     internal int GambleRan => gambleRan;
     DrawLayer gambleRoot;

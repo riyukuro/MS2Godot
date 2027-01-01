@@ -722,6 +722,10 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         return (block, size);
     }
 
+    /// <summary>How large the letters of a text are that <see cref="DrawRich"/> makes smaller until it fits, as a share of the movie's.</summary>
+    protected internal float LettersOf(PictureText t, string html, bool freely = false) =>
+        string.IsNullOrEmpty(html) ? 1 : LaidOut(t, html, true, freely).Size * StyleOf(t).Grown;
+
     /// <summary>Whether a field drawing this text as the movie does would leave out rows it has no height for.</summary>
     protected bool LosesRows(PictureText t, string html)
     {

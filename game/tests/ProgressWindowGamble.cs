@@ -109,6 +109,8 @@ sealed class GambleCase : TableCase
         stock.Give(3, words: true);
         await D.Seconds(4);
         await D.Look("words");
+        var film = D.Canvas switch { GambleCanvas c => c.Film, PhonePageCanvas p => p.Gamble, _ => null };
+        D.Check(film?.SmallestDrawn >= GambleArt.LeastLetters, $"the longest names can be read ({film?.SmallestDrawn:0.00} of the movie's letters)");
         stock.Give(3, money: true, words: true);
         await D.Seconds(4);
         await D.Look("words-money");
