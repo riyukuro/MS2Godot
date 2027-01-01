@@ -490,7 +490,7 @@ public partial class ProgressDriver : Node
         {
             var art = ((PhonePageCanvas)Movie.View.Native).Set.Art;
             foreach (var name in art.Missing) Check(false, "no picture for " + name);
-            foreach (var fault in PhonePictures.Lacking(art, it.Page.GetField("Pictures")?.GetValue(null) as string[] ?? [])) Check(false, fault);
+            foreach (var fault in LackingPictures.Of(art, it.Page.GetField("Pictures")?.GetValue(null) as string[] ?? [])) Check(false, fault);
         }
         await it.Pictures();
         if (Settings.OriginalInventory && it.Light is { } there) await Shines(there);

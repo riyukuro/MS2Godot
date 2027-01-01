@@ -7,13 +7,13 @@ namespace Ms2Godot.Tests;
 
 /// <summary>A picture asked for by its name alone is its lowest layer: a page that shows one of several layers has to say so (":all"), or the
 /// sign on a plate is missing without a word.</summary>
-static class PhonePictures
+static class LackingPictures
 {
     /// <summary>What a mean difference of the pixels says: a rim's light is less, a sign on a plate more.</summary>
     const double Seen = 4;
 
     /// <summary>The names whose picture has more on it than the page gets.</summary>
-    public static IEnumerable<string> Lacking(PhoneArt art, IEnumerable<string> names)
+    public static IEnumerable<string> Of(PhoneArt art, IEnumerable<string> names)
     {
         foreach (string name in names.Where(n => n.Contains('#') && !n.Contains(':') && !n.Contains('*')))
             if (art.Sprite(name) is { } one && art.Sprite(name, all: true) is { } all && Differ(one.Trim(64), all.Trim(64)) is > Seen and var by) yield return $"{name} lacks a layer ({by:0.#})";
