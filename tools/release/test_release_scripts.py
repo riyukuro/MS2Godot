@@ -602,6 +602,11 @@ sys.exit(open(sys.argv[-1], 'rb').read().endswith(b'BAD'))
             r = self.sign()
             self.assertEqual(0, r.returncode, r.stdout + r.stderr)
             self.assertEqual([said + n for n in there], [line for line in r.stdout.splitlines() if said in line])
+            # where the person who signs sees it: below the lines of the package checks, right above the signed text
+            lines = r.stdout.splitlines()
+            at = lines.index("MS2Godot update 1")
+            self.assertEqual([said + n for n in there], lines[at - len(there):at])
+            self.assertTrue(lines[at - len(there) - 1].startswith("checked --platform "), r.stdout)
             with open(self.path("uploaded"), "rb") as f:
                 text = f.read()
             self.assertNotIn(b"server-data", text)
@@ -624,6 +629,30 @@ sys.exit(open(sys.argv[-1], 'rb').read().endswith(b'BAD'))
             self.sums()
             self.about()
             self.refused(f"{name} is no file of a release")
+
+    def test_the_tool_for_server_data_in_a_release_named_by_its_number(self):
+        write(self.path("repo/tools/release/version.txt"), "number 0.827\ntag version\n")
+        self.git("commit", "-qam", "0.827")
+        self.git("push", "-q", "origin", "main")
+        beside = list(release_name.tools("version-0.827").values())
+        self.assertEqual(["server-data-0.827-linux-x86_64.tar.xz", "server-data-0.827-windows-x86_64.zip"], beside)
+        for there in ([], beside[:1], beside):
+            self.release("version-0.827")
+            for name in there:
+                write(self.path("release", name), "the tool")
+            self.sums()
+            self.about()
+            r = self.sign(commit=self.sha)
+            self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+            self.assertEqual(there, re.findall("not in the signed text: (.*)", r.stdout))
+            self.assertNotIn("server-data", read(self.path("uploaded")))
+        for name in (release_name.tools("version-0.826")["linux"], release_name.tools("client-" + self.sha[:9])["linux"], beside[0].replace("0.827", "0.827.0"), beside[0] + " ", " " + beside[0], "S" + beside[0][1:]):
+            self.release("version-0.827")
+            write(self.path("release", name), "x")
+            self.sums()
+            self.about()
+            # a name with a space at an end does not get as far as the names of a release
+            self.refused("a line of another form" if name != name.strip() else "is no file of a release", commit=self.sha)
 
     def test_a_package_of_another_release_is_not_signed(self):
         for other in ({"listed": "client-123456789"}, {"repository": "o/other"}, {"time": "1700000000"}):

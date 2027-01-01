@@ -66,7 +66,7 @@ time=$(git -C "$root" show -s --format=%ct "$commit")
 
 gh release download "$tag" --repo "$repo" --dir "$tmp/release" || stop "the release cannot be downloaded"
 [ "$(tail -n +2 "$tmp/about" | sed 's/^uploaded //' | LC_ALL=C sort)" = "$(cd "$tmp/release" && LC_ALL=C ls -A)" ] || stop "not every file of $tag was downloaded"
-python3 -IB "$here/update_text.py" write "$tmp/release" "$repo" "$tag" "$commit" "$time" "$tmp/work" || stop "nothing is signed"
+python3 -IB "$here/update_text.py" write "$tmp/release" "$repo" "$tag" "$commit" "$time" "$tmp/work" > "$tmp/work/beside" || stop "nothing is signed"
 # the packages are held against the source of their own commit, whatever is checked out here
 source=$tmp/source
 # its files are only read: no setting of this computer may start a hook or a filter for them, and a link in them is a plain file
@@ -90,6 +90,8 @@ else
     python3 -IB "$here/update_text.py" keys "$tmp/work/UpdateKeys.cs" "$tmp/work" || stop "the game of $tag has no keys"
     public=("$tmp/work/key-1.pem" "$tmp/work/key-2.pem")
 fi
+# the last words before the key is used: above the lines of the package checks nobody would see them
+cat "$tmp/work/beside"
 openssl dgst -sha256 -sign "$key" -out "$tmp/work/signature" "$tmp/work/body" 2> /dev/null || stop "openssl cannot sign with this key"
 signed=$tmp/work/MS2Godot-update.txt
 { cat "$tmp/work/body"; printf 'signature %s\n' "$(base64 -w 0 "$tmp/work/signature")"; } > "$signed"
