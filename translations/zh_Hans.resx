@@ -1377,6 +1377,84 @@
   <data name="$s_ms2godot_server_web_goes" xml:space="preserve">
     <value>保存后忘记</value>
   </data>
+  <data name="$s_ms2godot_server_pack" xml:space="preserve">
+    <value>服务器数据</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_goes" xml:space="preserve">
+    <value>保存后删除</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_refused" xml:space="preserve">
+    <value>你已选择不下载</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_asks" xml:space="preserve">
+    <value>下次会再次询问</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_ask_again" xml:space="preserve">
+    <value>再次询问</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_needed" xml:space="preserve">
+    <value>“{0}”使用自己的游戏数据，在该服务器游玩需要这些数据。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_offered" xml:space="preserve">
+    <value>“{0}”提供自己的游戏数据，不下载也可以游玩。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_changed" xml:space="preserve">
+    <value>“{0}”的游戏数据有更新。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_size" xml:space="preserve">
+    <value>下载大小：{0}</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_what" xml:space="preserve">
+    <value>仅在此服务器上更改文本、图片、道具和地图。你自己的游戏文件保持不变。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_mobile" xml:space="preserve">
+    <value>当前使用移动数据网络。仍要下载 {0} 吗？</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_load" xml:space="preserve">
+    <value>下载</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_without" xml:space="preserve">
+    <value>不下载直接玩</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_try" xml:space="preserve">
+    <value>重试</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_looking" xml:space="preserve">
+    <value>正在确认下载内容...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_loading" xml:space="preserve">
+    <value>正在下载服务器数据...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_testing" xml:space="preserve">
+    <value>正在检查服务器数据...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_stays" xml:space="preserve">
+    <value>中途停止后，下次会继续下载。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_bad_address" xml:space="preserve">
+    <value>服务器数据的地址不被允许，只有服务器的管理者可以更改。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_unreachable" xml:space="preserve">
+    <value>无法获取服务器数据，请检查网络连接。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_moved" xml:space="preserve">
+    <value>服务器数据与服务器公布的内容不一致，可能刚刚更新过。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_broken" xml:space="preserve">
+    <value>服务器数据无法与你的游戏文件一起使用。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_newer" xml:space="preserve">
+    <value>服务器数据需要更新版本的客户端，请先更新。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_larger" xml:space="preserve">
+    <value>服务器数据比服务器公布的大小更大，已停止下载。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_no_space" xml:space="preserve">
+    <value>可用空间不足，需要 {0} 的可用空间。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_disk" xml:space="preserve">
+    <value>无法将服务器数据保存到此设备。</value>
+  </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve">
     <value>创建账号</value>
   </data>

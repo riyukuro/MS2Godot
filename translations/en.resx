@@ -1878,6 +1878,110 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Forgotten once saved</value>
     <comment>Server page: value of that line after a press on the button Forget. It is forgotten when the dialog is saved.</comment>
   </data>
+  <data name="$s_ms2godot_server_pack" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Server Data</value>
+    <comment>Server page: the line of the edit window, and the title of the question, for the game data a server brings itself: changed texts, pictures, items, maps. The server's own, not the player's game files.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_goes" xml:space="preserve" weblate-flags="max-length:34">
+    <value>Deleted once saved</value>
+    <comment>Server page, edit window: the downloaded server data is deleted when the player presses Save.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_refused" xml:space="preserve" weblate-flags="max-length:34">
+    <value>You said no to it</value>
+    <comment>Server page, edit window: the player did not want the server's own data and plays without it. The button beside it is "Ask Again".</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_asks" xml:space="preserve" weblate-flags="max-length:34">
+    <value>You will be asked again</value>
+    <comment>Server page, edit window: after a press on "Ask Again". The game asks about the server's data at the next login.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_ask_again" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Ask Again</value>
+    <comment>Button, server page, edit window: the question about the server's data is to come again.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_needed" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>"{0}" uses its own game data. You need it to play there.</value>
+    <comment>Question before the login. {0} is the name of the server. The server lets nobody in without its own data.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_offered" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>"{0}" offers its own game data. You can also play there without it.</value>
+    <comment>Question before the login. {0} is the name of the server. The player may also play there without its data.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_changed" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The game data of "{0}" has changed.</value>
+    <comment>Question before the login. {0} is the name of the server. The player has its data already, and a new version of it is large.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_size" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Download size: {0}</value>
+    <comment>Line in the question about a server's data. {0} is a size with its unit, such as 12 MB.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_what" xml:space="preserve">
+    <value>It changes texts, pictures, items and maps on this server only. Your own game files stay as they are.</value>
+    <comment>In the question about a server's data: what it does. It can hold texts, pictures, items, monsters and maps, no programs.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_mobile" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>You are on mobile data. Download {0} anyway?</value>
+    <comment>Second question on a phone without Wi-Fi. {0} is a size with its unit, such as 12 MB.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_load" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Download</value>
+    <comment>Button: downloads the server's data, then the game starts again.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_without" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Play Without It</value>
+    <comment>Button: plays on the server without its own data.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_try" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Try Again</value>
+    <comment>Button after a download that failed.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_looking" xml:space="preserve">
+    <value>Looking up what to download...</value>
+    <comment>While the game asks which files the server's data has.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_loading" xml:space="preserve">
+    <value>Downloading the server data...</value>
+    <comment>Over the progress bar while the server's data is downloaded.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_testing" xml:space="preserve">
+    <value>Checking the server data...</value>
+    <comment>After the download, while the game checks every file of the server's data.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_stays" xml:space="preserve">
+    <value>If you stop, the next download goes on from there.</value>
+    <comment>Under a download that runs or was stopped.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_bad_address" xml:space="preserve">
+    <value>The address of the server data is not allowed. Only the server's owner can change that.</value>
+    <comment>The download failed: the address of the server's data is one the game does not go to, for the player's safety.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_unreachable" xml:space="preserve">
+    <value>The server data could not be reached. Check your connection.</value>
+    <comment>The download failed: no connection, or no answer for a long time.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_moved" xml:space="preserve">
+    <value>The server data does not match what the server announced. It may just have been changed.</value>
+    <comment>The download failed: the files are not those the server named, most likely because its owner just changed them.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_broken" xml:space="preserve">
+    <value>The server data cannot be used with your game files.</value>
+    <comment>The download came, but the game cannot use it: a file of it is wrong or does not fit the player's game files.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_newer" xml:space="preserve">
+    <value>The server data needs a newer version of this client. Update it first.</value>
+    <comment>The server's data was made for a later version of this game client.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_larger" xml:space="preserve">
+    <value>The server data is larger than the server said. Nothing more was downloaded.</value>
+    <comment>The download was not started: it is larger than the size the server told the player.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_no_space" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>There is not enough free space. {0} must be free.</value>
+    <comment>The disk is too full for the download. {0} is a size with its unit, such as 2.4 GB.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_disk" xml:space="preserve">
+    <value>The server data could not be saved on this device.</value>
+    <comment>The download failed: a file could not be written or read on the player's disk.</comment>
+  </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve" weblate-flags="max-length:24">
     <value>Create Account</value>
     <comment>Login screen: the button that opens the window for a new account, and that window's title.</comment>

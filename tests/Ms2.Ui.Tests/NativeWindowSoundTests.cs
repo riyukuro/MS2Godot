@@ -5,6 +5,7 @@ using Ms2.Ui.Hud;
 using Ms2.Ui.Shop;
 using Ms2.Ui.ServerWindows;
 using NUnit.Framework;
+using ServerDataWindow = Ms2.Ui.Launch.ServerDataWindow;
 
 namespace Ms2.Ui.Tests;
 
@@ -22,6 +23,7 @@ public class NativeWindowSoundTests
         [nameof(WantedBoardWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Item" },
         [nameof(DamageCountWindow)] = new[] { "None", "Body", "Bar" },
         [nameof(ServerWindow)] = new[] { "None", "Body", "Bar", "Item", "Cut", "Line" },
+        [nameof(ServerDataWindow)] = new[] { "None", "Body", "Bar" },
         [nameof(DungeonSearchWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Slot" },
         [nameof(RoomPickWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Track" },
         [nameof(PopupRewardWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Slot" },
@@ -299,6 +301,7 @@ public class OwnWindowSoundTests
         ["ui/launch/ServerPlainPage.cs"] = "the double click on a row, whose button clicks",
         ["ui/launch/ServerDesktopPage.cs"] = "ServerWindow",
         ["ui/launch/ServerPhonePage.cs"] = "ServerPhoneWindow",
+        ["ui/launch/ServerDataPage.cs"] = "ServerDataWindow and ServerDataPhoneWindow",
         ["ui/launch/RegisterPage.cs"] = "RegisterWindow",
         ["ui/launch/RegisterPhonePage.cs"] = "RegisterPhoneWindow",
         ["ui/launch/RegisterEntry.cs"] = "RegisterButton and RegisterPhoneButton",
@@ -312,14 +315,15 @@ public class OwnWindowSoundTests
             Is.EquivalentTo(TakesTheMouse.Keys), "a page of ours takes the mouse: give its buttons their sound and list it here");
 
     /// <summary>The windows of ours that are no native windows of the original's take the mouse from their page. Each is pressed part by part in
-    /// its own tests (ServerBrowserTests, RegisterWindowTests).</summary>
+    /// its own tests (ServerBrowserTests, RegisterWindowTests, ServerDataWindowTests).</summary>
     [Test]
     public void EveryWindowOfOursIsPressedInATest()
     {
         var own = typeof(Launch.ServerWindow).Assembly.GetTypes().Where(t => t is { IsClass: true, IsAbstract: false } && t.Namespace == typeof(Launch.ServerWindow).Namespace
             && t.GetMethods().Any(m => m.Name == "MouseDown"));
         Assert.That(own.Select(t => t.Name), Is.EquivalentTo(new[] { nameof(Launch.ServerWindow), nameof(Launch.ServerPhoneWindow), nameof(Launch.RegisterWindow),
-            nameof(Launch.RegisterPhoneWindow), nameof(Launch.RegisterButton), nameof(Launch.RegisterPhoneButton) }));
+            nameof(Launch.RegisterPhoneWindow), nameof(Launch.RegisterButton), nameof(Launch.RegisterPhoneButton),
+            nameof(Launch.ServerDataWindow), nameof(Launch.ServerDataPhoneWindow) }));
     }
 }
 

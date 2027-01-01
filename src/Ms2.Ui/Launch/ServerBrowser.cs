@@ -67,11 +67,15 @@ public sealed class ServerBrowser
     /// <summary>The folder this run plays with, and the one of all servers without their own.</summary>
     public Func<string> LoadedFiles = () => null, CommonFiles = () => null;
     public Func<ServerKind> LoadedGame = () => ServerKind.Unknown;
+    /// <summary>Whether this run is right for a server with this data pack (the hash of its list, null = the plain game).</summary>
+    public Func<string, bool> LoadedPack = _ => true;
+    /// <summary>A server's data pack is not named any more: its files can go.</summary>
+    public Action PackGone;
     /// <summary>Checks a folder, on a worker: a disk can be slow or gone.</summary>
     public Func<string, Task<FolderAnswer>> ReadFiles = dir => Task.Run(() => GameFolder.Read(dir));
     /// <summary>Opens the choice of a folder; <see cref="ChoseFiles"/> gets the answer.</summary>
     public Action PickFiles;
-    /// <summary>The game is to start again with this folder (null = the common one) and to go on to the server.</summary>
+    /// <summary>The game is to start again with this folder (null = the common one) and the server's data pack, and to go on to the server.</summary>
     public Func<ServerEntry, string, RestartAnswer> Restart = (_, _) => RestartAnswer.Cannot;
     /// <summary>The game ends, and its next start goes on to the server with this folder; false when that cannot be kept.</summary>
     public Func<ServerEntry, string, bool> EndFor = (_, _) => false;
@@ -255,7 +259,7 @@ public sealed class ServerBrowser
     int going;
 
     /// <summary>
-    /// Connects, when the server's game files are the loaded ones; else the game starts again with them, once they are checked. Files of
+    /// Connects, when the server's game files and its data pack are the loaded ones; else the game starts again with them, once they are checked. Files of
     /// the other version than the server's are told first: the player may still want to connect with them.
     /// </summary>
     async void Join()
@@ -263,9 +267,9 @@ public sealed class ServerBrowser
         var e = At(Chosen);
         int turn = ++going;
         string wanted = e.Files ?? CommonFiles(), loaded = LoadedFiles();
-        bool there = loaded == null || wanted == null || GameFolder.Same(wanted, loaded);
+        bool files = loaded == null || wanted == null || GameFolder.Same(wanted, loaded), there = files && LoadedPack(e.Data?.List);
         ServerKind game;
-        if (there) game = LoadedGame();
+        if (files) game = LoadedGame();
         else
         {
             Say(LaunchText.FilesChecking);
@@ -351,6 +355,25 @@ public sealed class ServerBrowser
         Tell();
     }
 
+    /// <summary>What is kept of the server's data pack when the dialog opens: a line with its name and size has a button that lets the files go
+    /// with the save. After a no to a pack the button lets the question come again.</summary>
+    KeptPack pack;
+    public bool HasPack => pack != null;
+    public bool PackGoes { get; private set; }
+    bool PackHasFiles => (pack?.List ?? pack?.Loading) != null;
+    public string PackText => pack == null ? "" : !PackHasFiles ? Text(PackGoes ? LaunchText.PackAsks : LaunchText.PackRefused)
+        : PackGoes ? Text(LaunchText.PackGoes) : ByteText.Of(pack.Size) + " \u00b7 " + pack.Name;
+    public string PackButton => Text(PackHasFiles ? LaunchText.Remove : LaunchText.PackAskAgain);
+    public void ForgetPack()
+    {
+        if (!HasPack || PackGoes) return;
+        PackGoes = true;
+        Tell();
+    }
+
+    /// <summary>The lines of the dialog for a server: name, address, files, and what is known of it.</summary>
+    public int Lines => 3 + (HasWeb ? 1 : 0) + (HasPack ? 1 : 0);
+
     /// <summary>What a folder that was just chosen brings with it, "" for nothing to say.</summary>
     public string Hint { get; private set; } = "";
     string Named(ServerKind kind) => kind switch { ServerKind.Korean => Text(LaunchText.Korean), ServerKind.Global => Text(LaunchText.Global), ServerKind.Chinese => Text(LaunchText.Chinese), _ => "" };
@@ -370,12 +393,13 @@ public sealed class ServerBrowser
     /// <summary>A third answer, "" when there is none: to connect with the files as they are.</summary>
     public string AlsoText => Question == ServerAsk.Files ? Text(LaunchText.Connect) : "";
 
-    void Open(ServerAsk what, string name = "", string address = "", string files = null, bool atFiles = false, bool web = false)
+    void Open(ServerAsk what, string name = "", string address = "", string files = null, bool atFiles = false, bool web = false, KeptPack data = null)
     {
         if (Leaving) return;
         going++;
         filesTurn++;
         (Files, filesGame, checking, Hint, AtFiles, HasWeb, WebGoes) = (files, ServerKind.Unknown, false, "", atFiles, web, false);
+        (pack, PackGoes) = (data, false);
         (Question, NameText, AddressText, Error) = (what, name, address, "");
         NameRoom = Math.Max(NameLength, name.Length);
         Say(null);
@@ -396,7 +420,7 @@ public sealed class ServerBrowser
     void EditChosen(bool files)
     {
         var e = At(Chosen);
-        Open(ServerAsk.Edit, e.Name, e.Address, e.Files, files, e.WebLogin);
+        Open(ServerAsk.Edit, e.Name, e.Address, e.Files, files, e.WebLogin, e.Data);
         if (e.Files != null) ReadGame(e.Files);
     }
 
@@ -477,11 +501,13 @@ public sealed class ServerBrowser
         Join();
     }
 
-    /// <summary>The run forgets a web login with the last entry that keeps it at that address.</summary>
+    /// <summary>The run forgets a web login with the last entry that keeps it at that address, and the data pack's files go with theirs.</summary>
     void Left(ServerEntry e)
     {
         if (list.WebLoginOf(e.Host, e.Port) == null) Forgotten?.Invoke(e.Host, e.Port);
+        packGone = e.Data != null && list.DataOf(e.Host, e.Port) != e.Data;
     }
+    bool packGone;
 
     public void Yes()
     {
@@ -498,6 +524,7 @@ public sealed class ServerBrowser
                 var was = At(Chosen);
                 if (!list.Edit(rows[Chosen], NameText, AddressText, out problem)) { Wrong(problem); return; }
                 if (WebGoes) list.ForgetWebLogin(was.Host, was.Port);
+                if (PackGoes) list.KeepData(was.Host, was.Port, null);
                 Left(was);
                 list.UseFiles(rows[Chosen], Files);
                 Kept(ChosenId);
@@ -539,6 +566,8 @@ public sealed class ServerBrowser
     void Kept(int? chosen)
     {
         bool saved = Save(chosen, out string problem);
+        if (saved && packGone) PackGone?.Invoke();
+        packGone = false;
         Open(ServerAsk.None);
         if (saved) return;
         Say(problem);

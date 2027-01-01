@@ -76,7 +76,7 @@ public sealed class ServerPhoneWindow : PhoneWindow
     {
         var l = list.List;
         // as many whole rows as there is room for, a little higher than they must be when the list goes on
-        int high = M.S(184), fit = Math.Max(1, (view.H + M.Gap) / (high + M.Gap));
+        int high = M.Hit(184), fit = Math.Max(1, (view.H + M.Gap) / (high + M.Gap));
         bool bar = Servers.Count > fit;
         if (bar) { high = (view.H + M.Gap) / fit - M.Gap; list.List.View = view = view with { H = fit * (high + M.Gap) - M.Gap }; }
         int pitch = high + M.Gap;
@@ -218,7 +218,7 @@ public sealed class ServerPhoneWindow : PhoneWindow
         if (text.Length > 0) foreach (string part in text.Split('\n')) lines.AddRange(Kit.Wrap(new[] { new PhoneRun(part, !fields ? PhoneKit.White : hint ? PhoneKit.Quiet : PhoneKit.Bad) }, size, inner - 4 * g));
         // the room for the errors is there from the start: nothing jumps when one comes
         int said = Math.Max(fields ? 2 : 3, lines.Count) * pitch + 2 * g;
-        int h = 2 * g + head + (fields ? (Servers.HasWeb ? 4 : 3) * (b + g) : 0) + said + M.Foot;
+        int h = 2 * g + head + (fields ? Servers.Lines * (b + g) : 0) + said + M.Foot;
         var inside = PopupPanel((M.Screen.Width - w) / 2, fields ? TitleBar.Y : TitleBar.Y + (Inside.Bottom - TitleBar.Y - h) / 2, w, h);
         int y = inside.Y;
         if (fields)
@@ -246,13 +246,15 @@ public sealed class ServerPhoneWindow : PhoneWindow
             Popup.Parts.Add(files);
             Popup.Parts.Add(Kit.Button("files set", new PhoneRect(inside.Right - set, y, set, b), Servers.FilesButton, Servers.PressFiles, size: M.Big));
             y += b + g;
-            if (Servers.HasWeb)
+            void Line(string name, string key, string text, string button, Action press, bool done)
             {
-                Popup.Parts.Add(Kit.Text("web label", T(LaunchText.Web), M.Big, PhoneKit.OnCell, inside.X + g, y + b / 2, width: label - 2 * g));
-                Popup.Parts.Add(Kit.Text("web", Servers.WebText, M.Text(48), PhoneKit.White, files.Box.X + 2 * M.TextMargin, y + b / 2, width: files.Box.W - 4 * M.TextMargin));
-                Popup.Parts.Add(Kit.Button("web forget", new PhoneRect(inside.Right - set, y, set, b), T(LaunchText.WebForget), Servers.ForgetWeb, why: Servers.WebGoes ? Servers.WebText : null, size: M.Big));
+                Popup.Parts.Add(Kit.Text(name + " label", T(key), M.Big, PhoneKit.OnCell, inside.X + g, y + b / 2, width: label - 2 * g));
+                Popup.Parts.Add(Kit.Text(name, text, M.Text(48), PhoneKit.White, files.Box.X + 2 * M.TextMargin, y + b / 2, width: files.Box.W - 4 * M.TextMargin));
+                Popup.Parts.Add(Kit.Button(name + " forget", new PhoneRect(inside.Right - set, y, set, b), button, press, why: done ? text : null, size: M.Big));
                 y += b + g;
             }
+            if (Servers.HasWeb) Line("web", LaunchText.Web, Servers.WebText, T(LaunchText.WebForget), Servers.ForgetWeb, Servers.WebGoes);
+            if (Servers.HasPack) Line("pack", LaunchText.Pack, Servers.PackText, Servers.PackButton, Servers.ForgetPack, Servers.PackGoes);
         }
         int top = y + (said - lines.Count * pitch) / 2;
         for (int i = 0; i < lines.Count; i++)
