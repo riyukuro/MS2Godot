@@ -8,6 +8,7 @@ using Ms2.Formats.Model;
 using Ms2.Formats.Nif;
 using Ms2.Formats.Options;
 using Ms2.Formats.Pack;
+using Ms2.Formats.World;
 using Ms2Godot.Net;
 
 namespace Ms2Godot.Tests;
@@ -117,6 +118,7 @@ public partial class EffectSameCheck : Node3D
         int files = 0, first = 0, again = 0, gave = 0, steps = 0, shots = 0, blank = 0, told = 0, worst = 0;
         try
         {
+            GlowPass.Wanted = true;   // as in a field with the glow pass: meshes with a glow mask have their twin
             var packs = PackSet.Shared(Settings.DataDir);
             var spec = ModelBuilder.SharedSpec(Settings.NifXml);
             var builder = new ModelBuilder(spec, packs);
@@ -178,6 +180,15 @@ public partial class EffectSameCheck : Node3D
                         if (again++ == 0) fails.Add($"{list[k]}: a second copy of the effect sets up a material of its own for mesh {i}");
                     }
                 }
+                if (files % 8 == 1)
+                {
+                    Fails(list[k], scene, builder);
+                    FailsUnread(list[k], EffectScene.Load(NifFile.Load(spec, packs.Read(Archive, list[k]))), builder);
+                    FailsCast(list[k], scene, builder);
+                    FailsCounted(list[k], scene, builder);
+                    FailsWithTwin(list[k], scene, builder);
+                }
+                FailsReshare(list[k], own, same, files % 8 == 1 ? 0 : 1);   // few have a glow: all of those
                 void Both(Action<EffectInstance> act) { Own(true, () => act(own)); act(same); }
                 // in every fifth effect a mesh is given a picture of its own in play, as a portal's is: only that copy shows it
                 var pictured = files % 5 != 0 ? null : b.Select(o => (EffectMesh)def.GetValue(o)).FirstOrDefault(m => m.Mesh.Name != null && m.Mesh.Maps.ContainsKey("base") && EffectInstance.DrawsSame(m))?.Mesh.Name;
@@ -215,16 +226,164 @@ public partial class EffectSameCheck : Node3D
                 if (diff > 2) fails.Add($"{list[k]}: a pixel is {diff} of 255 off the picture with materials of its own");
             }
             if (gave < files / 20) fails.Add($"only {gave} of {files} effects were given a picture");
+            if (failed < 4 / part[1]) fails.Add("too few builds that fail for the check");
+            if (regrouped < 4 / part[1]) fails.Add("too few moves that fail for the check");
+            if (uncast == 0 || reglowed == 0) fails.Add("no shadow or no glow that fails");
             if (again > 0) fails.Add($"{again} of {first} materials set up again for a second copy");
             if (compared < 1000 / part[1] || moved < 1000 / part[1] || first < 100 / part[1]) fails.Add("too little for the check");
             if (want > 0 && (blank * 2 > shots || told * 3 < shots)) fails.Add($"of {shots} effects compared {blank} show nothing and only {told} show other values");
         }
         catch (Exception e) { fails.Add(e.ToString()); }
-        GD.Print($"effect same: {files} files; {first} materials of second copies, {again} of them set up again; {steps} steps, {compared} materials compared, {moved} values on instances; {gave} given a picture; "
+        GD.Print($"effect same: {files} files; {first} materials of second copies, {again} of them set up again; {steps} steps, {compared} materials compared, {moved} values on instances; {gave} given a picture; {failed} builds and moves that fail ({regrouped} to another group, {reglowed} of them at a glow, {uncast} shadows); "
             + $"{shots} pictures compared, {blank} blank, {told} show other values, largest difference {worst}");
-        foreach (var f in fails.Take(20)) GD.PrintErr("effect same: FAIL " + f);
+        // by kind, one of each: a common failure hides no other
+        foreach (var kind in fails.GroupBy(static f => System.Text.RegularExpressions.Regex.Replace(f, @"^.*?\.nif|\d+", "")).Take(40)) GD.PrintErr($"effect same: FAIL {kind.Count()} x {kind.First()}");
         GD.Print(fails.Count == 0 ? "effect same: PASS" : $"effect same: FAIL ({fails.Count})");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
+    }
+
+    /// <summary>A build that fails, at a mesh that has just joined its shared material and after the last mesh, leaves the shared
+    /// materials to the copies in play and no node behind.</summary>
+    void Fails(string name, EffectScene scene, ModelBuilder builder)
+    {
+        if (shares == null) return;
+        var last = scene.Meshes.FindLast(static m => !m.Master && m.Flips.Count == 0 && m.Morph == null && !m.Surface);
+        if (last == null) return;
+        int node = last.Node;
+        for (int part = 0; part < 2; part++)
+        {
+            var users = Users(); int orphans = Orphans(); bool threw = false;
+            if (part == 0) last.Node = int.MaxValue; else scene.Lines.Add((null, 0));
+            try { new EffectInstance(scene, builder, 6, 1).Free(); }
+            catch (Exception) { threw = true; }
+            finally { if (part == 0) last.Node = node; else scene.Lines.RemoveAt(scene.Lines.Count - 1); }
+            string at = name + (part == 0 ? ", a mesh that fails" : ", the lines fail");
+            if (!threw) { fails.Add(at + ": the build did not fail"); continue; }
+            failed++;
+            var now = Users();
+            if (now.Count != users.Count || now.Any(u => users.GetValueOrDefault(u.Key) != u.Value))
+                fails.Add($"{at}: {now.Values.Sum() - users.Values.Sum()} uses of shared materials are left");
+            if (Orphans() != orphans) fails.Add($"{at}: {Orphans() - orphans} nodes are left");
+        }
+    }
+    int failed, regrouped, reglowed, uncast;
+
+    static Dictionary<object, int> Users() => ((System.Collections.IDictionary)shares.GetValue(null)).Values.Cast<object>().ToDictionary(static d => d, static d => (int)d.GetType().GetField("Users").GetValue(d));
+    static int Orphans() => (int)Performance.GetMonitor(Performance.Monitor.ObjectOrphanNodeCount);
+
+    /// <summary><paramref name="act"/> throws and leaves no node and no use of a shared material behind.</summary>
+    void Throws(string at, Action act)
+    {
+        var users = Users(); int orphans = Orphans(); bool threw = false;
+        try { act(); } catch (Exception) { threw = true; }
+        if (!threw) { fails.Add(at + ": nothing failed"); return; }
+        failed++;
+        var now = Users();
+        if (now.Count != users.Count || now.Any(u => users.GetValueOrDefault(u.Key) != u.Value)) fails.Add($"{at}: {now.Values.Sum() - users.Values.Sum()} uses of shared materials are left");
+        if (Orphans() != orphans) fails.Add($"{at}: {Orphans() - orphans} nodes are left");
+    }
+
+    /// <summary>A scene whose nodes cannot be read fails before the effect has a mesh.</summary>
+    void FailsUnread(string name, EffectScene scene, ModelBuilder builder)
+    {
+        scene.Nodes.Add(null);
+        Throws(name + ", a node that cannot be read", () => new EffectInstance(scene, builder, 6, 1).Free());
+    }
+
+    /// <summary>A play whose shadow twins cannot be made, after its effect was built.</summary>
+    void FailsCast(string name, EffectScene scene, ModelBuilder builder)
+    {
+        var first = new EffectInstance(scene, builder, 6, 1);
+        first.CastShadows();   // the casters' materials are there
+        bool plain = false;
+        var casters = (Dictionary<Shader, ShaderMaterial>)typeof(EffectInstance).GetField("plainCasters", Any).GetValue(null);
+        foreach (var o in Meshes(first)) plain |= state.GetField("Shadow", Any).GetValue(o) is GeometryInstance3D { MaterialOverride: ShaderMaterial m } && casters.ContainsValue(m);
+        first.Free();
+        if (!plain) return;
+        uncast++;
+        var were = casters.ToArray();
+        var gone = new ShaderMaterial(); gone.Dispose();
+        foreach (var (shader, _) in were) casters[shader] = gone;
+        try { Throws(name + ", the shadows fail", () => EffectInstance.For(new EffectPart { UseShadow = true }, 0, scene, builder, 6, 1, false, EffectOpacityGroup.Full).Free()); }
+        finally { foreach (var (shader, m) in were) casters[shader] = m; }
+    }
+
+    /// <summary>A build that stops between a mesh's glow twin and the mesh's own place among the effect's children.</summary>
+    void FailsWithTwin(string name, EffectScene scene, ModelBuilder builder)
+    {
+        var users = Users(); int orphans = Orphans();
+        var fx = new EffectInstance(scene, builder, 6, 1);
+        var made = (System.Collections.IList)typeof(EffectInstance).GetField("owned", Any).GetValue(fx);
+        var mesh = new MeshInstance3D(); var over = new MeshInstance3D();
+        mesh.AddChild(over);
+        made.Add(mesh); made.Add(over);
+        try { typeof(EffectInstance).GetMethod("Abandoned", Any).Invoke(fx, null); }
+        catch (TargetInvocationException e) { fails.Add($"{name}, a mesh with its glow is left: {e.InnerException.GetType().Name}"); if (IsInstanceValid(fx)) fx.Free(); }
+        failed++;
+        var now = Users();
+        if (Orphans() != orphans || now.Values.Sum() != users.Values.Sum()) fails.Add($"{name}, a mesh with its glow is left: {Orphans() - orphans} nodes, {now.Values.Sum() - users.Values.Sum()} uses");
+    }
+
+    /// <summary>A counted play that takes over a copy in play and cannot move it to its group: the copy goes.</summary>
+    void FailsCounted(string name, EffectScene scene, ModelBuilder builder)
+    {
+        var part = new EffectPart { MyReferCount = 1, OtherReferCount = 1, ReferKey = "check:" + name };
+        EffectInstance Play(EffectOpacityGroup group) => EffectInstance.For(part, 0, scene, builder, 6, 1, false, group);
+        var old = Play(EffectOpacityGroup.Full);
+        var sharedOf = state.GetField("Same", Any);
+        object had = Meshes(old).Select(o => sharedOf.GetValue(o)).LastOrDefault(static d => d != null);
+        if (had == null) { old.Free(); return; }
+        AddChild(old);
+        object share = had.GetType().GetField("Share").GetValue(had);
+        var start = share.GetType().GetField("Start"); object was = start.GetValue(share);
+        bool threw = false;
+        start.SetValue(share, null);
+        try { Play(EffectOpacityGroup.Party); } catch (Exception) { threw = true; } finally { start.SetValue(share, was); }
+        if (!threw) fails.Add(name + ", a counted play: nothing failed");
+        else
+        {
+            failed++;
+            if (IsInstanceValid(old) && !old.IsQueuedForDeletion()) fails.Add(name + ", a counted play fails: the copy it took over is left");
+        }
+        if (IsInstanceValid(old)) old.Free();
+    }
+
+    /// <summary>A move to another opacity group that fails at the last shared mesh (with a glow), before its colour material is there and before its
+    /// glow mask's is: that mesh goes on with the materials it had, each use is counted once, and the same move asked again is made whole.</summary>
+    void FailsReshare(string name, EffectInstance own, EffectInstance same, int part)
+    {
+        var sharedOf = state.GetField("Same", Any);
+        var all = Meshes(same);
+        for (; part < 2; part++)
+        {
+            int last = Array.FindLastIndex(all, o => sharedOf.GetValue(o) != null && (part == 0 || glow.GetValue(o) != null));
+            if (last < 0) return;
+            object ms = all[last], had = sharedOf.GetValue(ms), share = had.GetType().GetField("Share").GetValue(had);
+            var start = share.GetType().GetField("Start");
+            string at = name + (part == 0 ? ", another group fails" : ", another group's glow fails");
+            object m = mat.GetValue(ms), g = glow.GetValue(ms), was = start.GetValue(share);
+            var users = Users();
+            var gone = new ShaderMaterial(); gone.Dispose();
+            if (part == 0) start.SetValue(share, null); else glow.SetValue(ms, gone);
+            bool threw = false;
+            try { same.SetOpacityGroup(EffectOpacityGroup.Party); }
+            catch (Exception) { threw = true; }
+            finally { if (part == 0) start.SetValue(share, was); else glow.SetValue(ms, g); }
+            if (!threw) { fails.Add(at + ": nothing failed"); continue; }
+            failed++; regrouped++; reglowed += part;
+            var now = Users();
+            if (sharedOf.GetValue(ms) != had || mat.GetValue(ms) != m || glow.GetValue(ms) != g || ((GeometryInstance3D)node.GetValue(ms)).MaterialOverride != m
+                || twin.GetValue(ms) is GeometryInstance3D t && t.MaterialOverride != g) fails.Add(at + ": the mesh does not keep its materials");
+            if (now.GetValueOrDefault(had) != users[had] || now.Values.Sum() != users.Values.Sum() || now.Values.Any(static n => n < 1)) fails.Add($"{at}: {now.Values.Sum() - users.Values.Sum()} uses too many");
+            // asked again, or back to the group it came from
+            foreach (var group in part == 0 ? new[] { EffectOpacityGroup.Party, EffectOpacityGroup.Full } : [EffectOpacityGroup.Full])
+            {
+                Own(true, () => own.SetOpacityGroup(group)); same.SetOpacityGroup(group);
+                Alike($"{at}, then {group}", own, same);
+            }
+            now = Users();
+            if (now.Count != users.Count || now.Any(u => users.GetValueOrDefault(u.Key) != u.Value)) fails.Add(at + ": the counts are not as before once it is back");
+        }
     }
 
     /// <summary>Two copies of the effect side by side in one world, one of them ahead in time, half faded from the second picture

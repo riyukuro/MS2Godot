@@ -39,10 +39,12 @@ sha=${SHA:?SHA (the full commit)}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 short=${sha:0:9}
 keep=5
-engine_tag=$(awk '$1 == "tag" { print $2 }' "$root/engine/release.txt")
-engine_ver=${engine_tag#engine-}; engine_ver=${engine_ver%-ms*}    # engine-4.8-stable-ms1 -> 4.8-stable
+engine_field() { awk -v f="$1" '$1 == f { print $2 }' "$root/engine/release.txt"; }
+engine_tag=$(engine_field tag) engine_page=$(engine_field repository)
+engine_ver=${engine_tag#engine-}; engine_ver=${engine_ver%-ms*}    # 4.8-stable-ms20 and engine-4.8-stable-ms1 -> 4.8-stable
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "publish.sh: SHA must be a full commit id: $sha" >&2; exit 2; }
-[[ "$engine_tag" =~ ^engine- ]] || { echo "publish.sh: engine/release.txt names no engine tag" >&2; exit 2; }
+[[ "$engine_tag" =~ ^(engine-)?[0-9.]+-stable-ms[0-9]+$ && "$engine_page" =~ ^https://github\.com/[^/]+/[^/]+$ ]] ||
+    { echo "publish.sh: engine/release.txt names no engine release" >&2; exit 2; }
 names() { python3 -IB "$root/tools/release/release_name.py" "$@"; }
 tag=$(names tag "$sha"); name=$(names files "$sha"); title=$(names title "$sha"); number=$(names number "$sha")
 stop() { echo "::error title=Client::$1 Nothing is published."; exit 1; }
@@ -223,7 +225,7 @@ notes=$dist/notes.md
     tool_lines
     gc_line
     echo
-    echo "Engine: Godot $engine_ver with our patches (release [$engine_tag](https://github.com/$repo/releases/tag/$engine_tag)). Check the downloads against SHA256SUMS.txt. Licences: LICENSE.txt and THIRD-PARTY-NOTICES.txt in the Linux and Windows archives."
+    echo "Engine: Godot $engine_ver with our patches (release [$engine_tag]($engine_page/releases/tag/$engine_tag)). Check the downloads against SHA256SUMS.txt. Licences: LICENSE.txt and THIRD-PARTY-NOTICES.txt in the Linux and Windows archives."
     echo
 } > "$notes"
 hidden=$(players_notes)

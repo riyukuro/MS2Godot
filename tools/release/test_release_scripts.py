@@ -150,7 +150,7 @@ class EngineFetchTest(Case):
         subprocess.run(["tar", "-C", self.path("bin"), "-cJf", self.path("e.tar.xz"), "android_release.apk"], check=True)
 
     def fetch(self, lines):
-        write(self.path("release.txt"), "tag engine-4.8-stable-ms1\n" + lines)
+        write(self.path("release.txt"), "repository https://github.com/o/engine\ntag 4.8-stable-ms20\n" + lines)
         return self.run_script(self.path("fetch.sh"), self.path("out"), "android", MS2_ENGINE_ARCHIVE=self.path("e.tar.xz"))
 
     def test_the_template_is_checked_and_unpacked(self):
@@ -166,6 +166,14 @@ class EngineFetchTest(Case):
         self.assertEqual(2, r.returncode)
         self.assertIn("names no android archive", r.stderr)
         self.assertFalse(os.path.exists(self.path("out/android_release.apk")))
+
+    def test_it_comes_from_the_page_the_file_names(self):
+        write(self.path("bin/curl"), '#!/bin/bash\necho "$*" >> "$LOG"\nexit 22\n')
+        os.chmod(self.path("bin/curl"), 0o755)
+        write(self.path("release.txt"), f"repository https://github.com/o/engine\ntag 4.8-stable-ms20\nandroid e.tar.xz {'0' * 64}\n")
+        r = self.run_script(self.path("fetch.sh"), self.path("out"), "android", LOG=self.path("log"), PATH=self.path("bin") + os.pathsep + os.environ["PATH"])
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("https://github.com/o/engine/releases/download/4.8-stable-ms20/e.tar.xz", read(self.path("log")))
 
 
 class VersionCodeTest(Case):
@@ -697,7 +705,7 @@ esac
             shutil.copy(os.path.join(HERE, name), self.path("repo/tools/release"))
         for name in self.SCRIPTS:
             shutil.copy(os.path.join(REPO, "tools", "android", name), self.path("repo/tools/android"))
-        write(self.path("repo/engine/release.txt"), "tag engine-4.8-stable-ms1\n")
+        write(self.path("repo/engine/release.txt"), "repository https://github.com/o/engine\ntag 4.8-stable-ms20\n")
         self.version("0.826", "client")
         self.git("init", "-q")
         self.git("add", "-A")
@@ -1132,9 +1140,8 @@ esac
         self.assertIn(" --prerelease=false --latest ", calls[0])
         self.assertFalse([c for c in calls if "engine-" in c.split("--notes-file")[0]])
         self.assertNotIn("pre-release", notes)
-        makes = read(REPO, ".github", "workflows", "engine.yml").split("gh release create ")
-        self.assertEqual(2, len(makes))
-        self.assertIn(" --latest=false ", makes[1])
+        self.assertIn("(https://github.com/o/engine/releases/tag/4.8-stable-ms20)", notes)
+        self.assertNotIn("gh release", read(REPO, ".github", "workflows", "engine.yml"))    # they are on the fork's page
 
     def test_the_newest_five_are_kept(self):
         write(self.path("dist", self.name + "android-arm64.apk"), "apk")

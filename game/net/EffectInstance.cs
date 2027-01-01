@@ -203,6 +203,7 @@ public sealed partial class EffectInstance : Node3D
     readonly bool danger;                // enemy danger marker (RegionSkills / enemy cast effect, OwnerKind 5/6): colour-blind remapped when ms2_cb_mode != 0
     /// <summary>Whether this effect is marked as an enemy danger marker (OwnerKind 5/6) for colour-blind remapping.</summary>
     public bool IsDanger => danger;
+    bool regrouping;
     EffectOpacityGroup opacityGroup;   // party / other-player opacity group (ms2_fx_opacity); Full for own, bosses, NPCs, scenery
     /// <summary>The opacity group driving this effect's shader parameter <c>fx_opacity_group</c>.</summary>
     public EffectOpacityGroup OpacityGroup => opacityGroup;
@@ -210,8 +211,9 @@ public sealed partial class EffectInstance : Node3D
     /// and mesh-particle clones) with zero material duplication and zero allocations (e.g. on mid-fight party join/leave).</summary>
     public void SetOpacityGroup(EffectOpacityGroup group)
     {
-        if (opacityGroup == group) return;
+        if (opacityGroup == group && !regrouping) return;
         opacityGroup = group;
+        regrouping = true;   // until all of it is in the group: when a material cannot be made, the next call goes through it again
         int v = (int)group;
         for (int i = 0; i < meshes.Count; i++)
         {
@@ -253,6 +255,7 @@ public sealed partial class EffectInstance : Node3D
                     }
                 }
         }
+        regrouping = false;
     }
     /// <summary>Distinct ShaderMaterials currently owned by this effect's meshes and particle systems (for material-count verification).</summary>
     public int MaterialCount
@@ -1925,28 +1928,38 @@ void fragment() {
     public EffectInstance(EffectScene scene, ModelBuilder mb, float duration, int seed, bool useLighting = true, bool effectLod = false, bool partDuration0 = false, bool cycleLit = false, bool danger = false, EffectOpacityGroup opacityGroup = EffectOpacityGroup.Full, bool leads = false, (int From, int End)? only = null)
     {
         this.scene = scene; this.mb = mb; this.useLighting = useLighting; this.cycleLit = cycleLit; this.danger = danger; this.opacityGroup = opacityGroup; this.leads = leads; rng = new Random(seed); turbulence = ParticleForces.RandomState(seed);
-        world = new Transform3D[scene.Nodes.Count]; done = new bool[scene.Nodes.Count];
-        hidden = new bool[scene.Nodes.Count]; hidDone = new bool[scene.Nodes.Count];
-        if (effectLod && scene.AnyLod) { lodCulled = new bool[scene.Nodes.Count]; ApplyLod(); }
-        SetLife(duration, partDuration0);
-        var still = stills.GetValue(scene, static s => new Still(s));
-        rest = still.Rest; restBasis = still.RestBasis; restScale = still.RestScale;
-        bool Dyn(int i) => i >= 0 && still.Dyn[i];
-        dynNodes = still.DynNodes;
-        needCam = still.NeedCam; needAxes = still.NeedAxes; anyWorld = still.AnyWorld; visDyn = still.VisDyn;
-        // every skinned emitter source's matrix cache is made here: an emitter with several refs picks one per particle, so
-        // a ref first picked late would otherwise make its cache (and grow the table) inside a frame
-        foreach (var d in scene.Systems)
-            foreach (var e in d.Emitters)
-                if (e.MeshSources != null)
-                    foreach (var s in e.MeshSources)
-                        if (s is { Skinned: true } && !(skinCaches ??= new()).ContainsKey(s))
-                        {
-                            var c = new SkinCache { Bones = new NMatrix[s.BoneNodes.Length], BoneStamp = new int[s.BoneNodes.Length] };
-                            Array.Fill(c.BoneStamp, -1);
-                            skinCaches[s] = c;
-                        }
         AddChild(z);
+        try
+        {
+            world = new Transform3D[scene.Nodes.Count]; done = new bool[scene.Nodes.Count];
+            hidden = new bool[scene.Nodes.Count]; hidDone = new bool[scene.Nodes.Count];
+            if (effectLod && scene.AnyLod) { lodCulled = new bool[scene.Nodes.Count]; ApplyLod(); }
+            SetLife(duration, partDuration0);
+            var still = stills.GetValue(scene, static s => new Still(s));
+            rest = still.Rest; restBasis = still.RestBasis; restScale = still.RestScale;
+            dynNodes = still.DynNodes;
+            needCam = still.NeedCam; needAxes = still.NeedAxes; anyWorld = still.AnyWorld; visDyn = still.VisDyn;
+            // every skinned emitter source's matrix cache is made here: an emitter with several refs picks one per particle, so
+            // a ref first picked late would otherwise make its cache (and grow the table) inside a frame
+            foreach (var d in scene.Systems)
+                foreach (var e in d.Emitters)
+                    if (e.MeshSources != null)
+                        foreach (var s in e.MeshSources)
+                            if (s is { Skinned: true } && !(skinCaches ??= new()).ContainsKey(s))
+                            {
+                                var c = new SkinCache { Bones = new NMatrix[s.BoneNodes.Length], BoneStamp = new int[s.BoneNodes.Length] };
+                                Array.Fill(c.BoneStamp, -1);
+                                skinCaches[s] = c;
+                            }
+            Build(still, only);
+        }
+        catch { Abandoned(); throw; }
+    }
+
+    /// <summary>The effect's meshes, lines and particle systems, as they stand at time 0.</summary>
+    void Build(Still still, (int From, int End)? only)
+    {
+        bool Dyn(int i) => i >= 0 && still.Dyn[i];
         for (int at = only?.From ?? 0, end = Math.Min(only?.End ?? int.MaxValue, scene.Meshes.Count); at < end; at++)
         {
             var em = scene.Meshes[at];
@@ -1969,6 +1982,7 @@ void fragment() {
             if (same) StartSame(ms);
             else GlowTwin(ms);
             meshes.Add(ms);
+            joining = null;
         }
         // a line list mesh (EffectScene.Lines: a portal's proxy outline) draws as the field draws one
         // (ModelBuilder.BuildLineMesh), at its node's rest place. STILL-OPEN: a line mesh under a keyed, billboard or
@@ -1980,7 +1994,8 @@ void fragment() {
             if (!first) break;
             var w = Transform3D.Identity;
             for (int k = node; k >= 0; k = scene.Nodes[k].Parent) w = rest[k] * w;
-            z.AddChild(Own(new MeshInstance3D { Mesh = builtLines.GetValue(lm, ModelBuilder.BuildLineMesh), Transform = w, Name = NodeName(lm.Name ?? "lines", "_lines"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }));
+            var lines = builtLines.GetValue(lm, ModelBuilder.BuildLineMesh);   // before the node: nobody would own the node of a mesh that fails
+            z.AddChild(Own(new MeshInstance3D { Mesh = lines, Transform = w, Name = NodeName(lm.Name ?? "lines", "_lines"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }));
         }
         foreach (var d in scene.Systems)
         {
@@ -2098,6 +2113,16 @@ void fragment() {
         }
         Advance(0);
         if (leads) { MakeSharedDraws(); StepSharedDraws(); }
+    }
+
+    /// <summary>The effect could not be built: nobody gets it, so it goes here, and what it shares with other effects (the
+    /// materials, the flipbook frames) is left as when it ends (<see cref="Released"/>).</summary>
+    void Abandoned()
+    {
+        joining?.Leave();
+        joining = null;
+        foreach (var o in owned) if (o is Node n && n != z && IsInstanceValid(n) && n.GetParent() == null) n.Free();   // made, but not yet among its children; its own go with it
+        Free();
     }
 
     /// <summary>The client removes an effect once the game time passes start + duration (CEffect::vfunc_9, OnTick), with no tail
@@ -2278,7 +2303,8 @@ void fragment() {
             // a clone of a master mesh nothing animates draws through the material its first clone made (SharedMat)
             ms.Mat = shared; ms.Add = add; ms.Ho = em.Ho;
             if (em.Ho == null) { ms.LastAlpha = (float)em.Opacity(0, false); ms.ClearAtZero = ClearsAtZero(em); }   // one that shows nothing is not drawn, as the first
-            ms.Node = Own(new MeshInstance3D { Mesh = SharedMesh(mb, em, false, null), MaterialOverride = shared, Name = NodeName(m.Name ?? "mesh"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            var mesh = SharedMesh(mb, em, false, null);   // before the node: nobody would own the node of a mesh that fails
+            ms.Node = Own(new MeshInstance3D { Mesh = mesh, MaterialOverride = shared, Name = NodeName(m.Name ?? "mesh"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             if (m.Shimmer) WatchShimmer(ms.Node);
             return ms;
         }
@@ -4351,7 +4377,8 @@ void fragment() {
         else
         {
             ms = each.Start.Another();
-            ms.Node = Own(new MeshInstance3D { Mesh = SharedMesh(mb, em, false, null), MaterialOverride = ms.Mat, Name = NodeName(em.Mesh.Name ?? "mesh"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            var mesh = SharedMesh(mb, em, false, null);   // before the node: nobody would own the node of a mesh that fails
+            ms.Node = Own(new MeshInstance3D { Mesh = mesh, MaterialOverride = ms.Mat, Name = NodeName(em.Mesh.Name ?? "mesh"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             if (em.Mesh.Shimmer) WatchShimmer(ms.Node);
         }
         ms.At3D = ms.Node.GetInstance();

@@ -3,7 +3,7 @@
 Test builds of the client for Linux, Windows and Android are GitHub releases with a number: "MS2Godot 0.827 (January 2, 2027)". They are made
 by `.github/workflows/client.yml`. The newest one is marked Latest, so
 [releases/latest](https://github.com/riyukuro/MS2Godot/releases/latest) always leads to it; the engine releases
-(`engine/release.txt`) never have the mark. Only the newest 5 are kept, and one more ("The number of a release", below).
+(`engine/release.txt`) are on the page of our fork of Godot, the older ones here without the mark. Only the newest 5 are kept, and one more ("The number of a release", below).
 
 Each release holds one archive per platform, two small scripts for the Android app, a tool for owners of a server, and `SHA256SUMS.txt`:
 
@@ -394,7 +394,7 @@ symbols, no folder of a developer's machine named in our own code, Android 10 or
 release key's after it. A new permission or file goes on its list in the same commit.
 
 The engine workflow (`engine.yml`) builds the template in its own job. An engine release needs all three platforms; after a
-failed job, "Re-run failed jobs" builds only that one again.
+failed job, "Re-run failed jobs" builds only that one again. How it is released: [render-thread.md](render-thread.md#a-new-engine-release).
 
 ## The package check
 

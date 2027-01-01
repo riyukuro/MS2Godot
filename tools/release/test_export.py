@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests of tools/release/export.sh with a stand-in for the Godot editor (Linux): python3 -I tools/release/test_export.py"""
+import json
 import os
 import re
 import shutil
@@ -17,6 +18,7 @@ EDITOR = """#!/bin/sh
 eng=$(dirname "$0")
 for a in "$@"; do
     case "$a" in
+        --dump-extension-api) echo "$API" > extension_api.json; exit 0 ;;
         --import) echo import >> "$eng/calls"; echo "ERROR: Error importing 'res://icon.svg'."; exit "$IMPORT_RC" ;;
         --export-release|--export-debug) mode=$a; echo export >> "$eng/calls"; cp "$(dirname "$0")/../repo/game/export_presets.cfg" "$eng/presets.used" ;;
     esac
@@ -46,12 +48,13 @@ PRESETS = '[preset.0]\n\nname="Linux"\n\n[preset.0.options]\n\ncustom_template/d
 ENGINE, STOCK = uuid.UUID(int=0x1234 << 64), uuid.UUID(int=0x5678 << 64)
 
 
-def dll(mvid, il_only=True):
-    """The least a managed dll has: headers, one section, the CLI header, metadata with a #Strings and a #GUID stream. il_only=False
+def dll(mvid, il_only=True, text="Node"):
+    """The least a managed dll has: headers, one section, the CLI header, metadata with a #Strings, a #GUID and a #US stream. il_only=False
     puts other bytes in front of the metadata, as a ReadyToRun image of the same module has."""
     cli, md = 0x10, 0x60 if il_only else 0x90
-    streams = struct.pack("<II", 0x60, 4) + b"#Strings\0\0\0\0" + struct.pack("<II", 0x64, 16) + b"#GUID\0\0\0"
-    meta = (b"BSJB" + struct.pack("<HHII", 1, 1, 0, 12) + b"v4.0.30319\0\0" + struct.pack("<HH", 0, 2) + streams).ljust(0x64, b"\0") + mvid.bytes_le
+    streams = struct.pack("<II", 0x60, 4) + b"#Strings\0\0\0\0" + struct.pack("<II", 0x64, 16) + b"#GUID\0\0\0" + struct.pack("<II", 0x74, 64) + b"#US\0"
+    meta = (b"BSJB" + struct.pack("<HHII", 1, 1, 0, 12) + b"v4.0.30319\0\0" + struct.pack("<HH", 0, 3) + streams).ljust(0x64, b"\0") + mvid.bytes_le
+    meta += (bytes([0, 2 * len(text) + 1]) + text.encode("utf-16-le")).ljust(64, b"\0")
     body = bytearray(0x200)
     struct.pack_into("<IHHII", body, cli, 72, 2, 5, 0x2000 + md, len(meta))
     body[md:md + len(meta)] = meta
@@ -97,6 +100,9 @@ class ExportTest(unittest.TestCase):
         self.sharp = os.path.join(self.eng, "GodotSharp", "Api", "Release", "GodotSharp.dll")
         os.makedirs(os.path.dirname(self.sharp))
         self.write(self.sharp, dll(ENGINE))
+        self.write(os.path.join(os.path.dirname(self.sharp), "GodotSharpEditor.dll"), dll(STOCK, text="EditorPlugin"))
+        os.makedirs(os.path.join(self.root, "engine"))
+        shutil.copy(os.path.join(HERE, "..", "..", "engine", "check-sharp.py"), os.path.join(self.root, "engine"))
         self.write(os.path.join(self.eng, "stock.dll"), dll(STOCK))
 
     def template(self, name, *abis, engine=b"\0mono_dl_fallback_register\0"):
@@ -110,9 +116,13 @@ class ExportTest(unittest.TestCase):
         with open(path, "wb") as f:
             f.write(data)
 
+    @staticmethod
+    def api(*core):
+        return json.dumps({"classes": [{"name": n, "api_type": "core"} for n in core] + [{"name": "EditorPlugin", "api_type": "editor"}]})
+
     def export(self, import_rc, platform="linux", game_rc=0, ships="engine", **more):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("MS2_", "GODOT_ANDROID_")) and k not in ("ANDROID_HOME", "JAVA_HOME")}
-        env.update(self.tools if platform == "android" else {}, **{"AOT_SAYS": "AOT: 7 methods in 2 libraries", **more})
+        env.update(self.tools if platform == "android" else {}, **{"AOT_SAYS": "AOT: 7 methods in 2 libraries", "API": self.api("Node"), **more})
         r = subprocess.run(["bash", os.path.join(self.root, "tools", "release", "export.sh"), platform, self.eng, self.out],
                            capture_output=True, text=True, env={**env, "PATH": self.path, "ENG": self.eng, "IMPORT_RC": str(import_rc), "GAME_RC": str(game_rc), "SHIPS": ships})
         with open(os.path.join(self.eng, "calls")) as f:
@@ -151,6 +161,16 @@ class ExportTest(unittest.TestCase):
         r, calls = self.export(0)
         self.assertEqual((2, []), (r.returncode, calls), r.stdout + r.stderr)
         self.assertIn("GodotSharp.dll (engine/fetch.sh)", r.stderr)
+
+    def test_the_library_of_another_engine_stops_before_the_import(self):
+        """The export would ship it, and the game would run without the newer classes and say nothing."""
+        for platform in ("linux", "android"):
+            with self.subTest(platform=platform):
+                r, calls = self.export(0, platform, API=self.api("Node", "AudioStreamMPEGFrames"))
+                self.assertEqual((1, ["build"]), (r.returncode, calls[-1:]), r.stdout + r.stderr)
+                self.assertIn("another engine: 1 names are missing (AudioStreamMPEGFrames)", r.stderr)
+        r, _ = self.export(0, API="")
+        self.assertEqual(1, r.returncode, "an editor that does not answer")
 
     def check(self, *paths):
         return subprocess.run(["python3", "-I", os.path.join(HERE, "godotsharp-check.py"), self.sharp, *paths], capture_output=True, text=True)
