@@ -76,7 +76,7 @@ public sealed class ServerPhoneWindow : PhoneWindow
     {
         var l = list.List;
         // as many whole rows as there is room for, a little higher than they must be when the list goes on
-        int high = M.S(184), fit = Math.Max(1, (view.H + M.Gap) / (high + M.Gap));
+        int high = M.Hit(184), fit = Math.Max(1, (view.H + M.Gap) / (high + M.Gap));
         bool bar = Servers.Count > fit;
         if (bar) { high = (view.H + M.Gap) / fit - M.Gap; list.List.View = view = view with { H = fit * (high + M.Gap) - M.Gap }; }
         int pitch = high + M.Gap;
