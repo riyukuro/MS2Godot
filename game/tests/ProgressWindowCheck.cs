@@ -125,6 +125,8 @@ public abstract class ProgressCase
     public virtual Vector2 MovieCorner => Vector2.Zero;
     /// <summary>It opens in the middle by what it shows. The movie counts parts it hides, and opens beside it.</summary>
     public virtual bool OwnMiddle => false;
+    /// <summary>Boxes of the window with one line of text on an even ground, which has to stand as high as the movie's.</summary>
+    public virtual IEnumerable<Rect2> SameHeight(string step) => [];
     /// <summary>The window's box reaches over the edge of the screen, as the original's does: what it shows is inside.</summary>
     public virtual bool OverEdge => false;
 }
@@ -923,6 +925,27 @@ public partial class ProgressDriver : Node
         GD.Print($"   {step} beside the movie: {told}");
         if (Settings.TextSize == 100) Check(worst[0].Off <= far && near <= nearMost, $"{step}: the window does not look like the movie: {told}");
 
+        foreach (var box in it.SameHeight(step))
+        {
+            var r = OnScreen(box);
+            double apartBy = Height(b, r) - Height(a, r);
+            Check(Math.Abs(apartBy) <= 0.75, $"{step}: the text at {box.Position} (in the picture {r}) stands {apartBy:0.##} pixels lower than the movie's");
+        }
+
+        // the middle of all that is not the ground, which is the brightness most of a row's pixels have at its edge
+        double Height(byte[] p, Rect2 r)
+        {
+            double sum = 0, at = 0;
+            for (int y = (int)r.Position.Y; y < (int)r.End.Y; y++)
+            {
+                int Bright(int x) { int i = (y * wide + x) * 4; return p[i] + p[i + 1] + p[i + 2]; }
+                int ground = Bright((int)r.Position.X);
+                for (int x = (int)r.Position.X; x < (int)r.End.X; x++)
+                    if (Math.Abs(Bright(x) - ground) is > 90 and var ink) (sum, at) = (sum + ink, at + ink * (y + .5));
+            }
+            return sum == 0 ? double.NaN : at / sum;
+        }
+
         foreach (var r in apart)
         {
             var seen = r.Intersection(new Rect2(from, to - from));
@@ -946,10 +969,11 @@ public partial class ProgressDriver : Node
         }
     }
 
-    (double X, double Y)? movieStood;
+    readonly Dictionary<int, (double X, double Y)> movieStood = new();
     /// <summary>A window that opens in the middle where its movie does not (<see cref="ProgressCase.OwnMiddle"/>) is put where the movie stood, to be compared with it,
-    /// after a look whether it really is in the middle. Every other window has to open where its movie does.</summary>
-    void StandAsTheMovie(bool original)
+    /// after a look whether it really is in the middle. Every other window has to open where its movie does. <paramref name="opening"/>: which
+    /// of the openings of a walk it is, as another content is another size.</summary>
+    public void StandAsTheMovie(bool original, int opening = 0)
     {
         if (!it.OwnMiddle || ProgressWindowCheck.Phone || Controller?.Host?.Entity is not AsDisplayObject e) return;
         if (!original && Window != null)
@@ -957,8 +981,8 @@ public partial class ProgressDriver : Node
             Vector2 middle = (At(0, 0) + At(Covered.X, Covered.Y)) / 2, screen = GetViewport().GetVisibleRect().Size / 2;
             Check((middle - screen).Abs() is { X: <= 2, Y: <= 2 }, $"the window's middle is at {middle}, the screen's at {screen}");
         }
-        if (original) movieStood = (e.x, e.y);
-        else if (movieStood is var (x, y)) { Controller.Host.Set(e, "x", x); Controller.Host.Set(e, "y", y); }
+        if (original) movieStood[opening] = (e.x, e.y);
+        else if (movieStood.TryGetValue(opening, out var at)) { Controller.Host.Set(e, "x", at.X); Controller.Host.Set(e, "y", at.Y); }
     }
 
     /// <summary>Some more pictures of the same state.</summary>

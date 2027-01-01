@@ -199,7 +199,10 @@ public sealed partial class MarketBillCanvas : PlacedCanvas
         DrawTextWithin(v.Over, cover.Texts[0], assets.Str("$s_marketbill_text_gift_disable"), Vector2.Zero, cover.Texts[0].Rect.Size.X - 4, middle: true);
     }
 
-    static readonly Vector2 PriceAt = At(223.95, 7);
+    /// <summary>A row of packs stands 4 lower in the movie's list, which squeezes it from 39 to 35. Here its letters keep their shape, and
+    /// their middle stands where the movie's does.</summary>
+    static double Squeezed(double middle) => 4 + middle * 35 / 39 - middle;
+    static readonly Vector2 PriceAt = At(223.95, 7 + Squeezed(21)), OldPriceAt = At(223.95, 7 + Squeezed(17)), SaleAt = At(0, Squeezed(17));
 
     void DrawPack(int row, RowView v)
     {
@@ -209,13 +212,13 @@ public sealed partial class MarketBillCanvas : PlacedCanvas
         DrawRich(v.Over, Named(texts, "m_salePrice"), view.PriceOf(view.Rows[0].PayType, o.SalePrice), PriceAt, shrinks: true);
         if (o.SaleText.Length == 0) return;
         var sale = Only(pics, Option, "m_sale");
-        DrawPicture(v.Under, sale, Vector2.Zero);
-        DrawTextWithin(v.Over, sale.Texts[0], o.SaleText, Vector2.Zero, sale.Texts[0].Rect.Size.X - 4);
+        DrawPicture(v.Under, sale, SaleAt);
+        DrawTextWithin(v.Over, sale.Texts[0], o.SaleText, SaleAt, sale.Texts[0].Rect.Size.X - 4);
         // the price before the sale, struck through
         string before = AchieveTexts.Group(o.Price);
         var old = Named(texts, "m_originalPrice");
-        DrawTextWithin(v.Over, old, before, PriceAt, old.Rect.Size.X - 4);
-        DrawStrike(v.Over, old, before, PriceAt, 9, right: true, most: old.Rect.Size.X);
+        DrawTextWithin(v.Over, old, before, OldPriceAt, old.Rect.Size.X - 4);
+        DrawStrike(v.Over, old, before, OldPriceAt, 8, right: true, most: old.Rect.Size.X);
     }
 
     // ---- the buttons
