@@ -45,21 +45,13 @@ public sealed partial class MinimapCanvas
 
     // ---- the pictures
 
-    static readonly string[] Common =
-    {
-        "normalportal", "portal", "dungeonportal", "boss_portal", "player", "other", "quest", "taxi", "taxibest", "ping", "boss", "elite_boss", "event_boss", "enemy",
-        "telescope", "watchtower", "triggerobject", "quest_target_monster", "quest_target_object", "my_home", "friend_home", "uniquebox", "event_portal", "taming_pet",
-    };
-
-    /// <summary>The pictures of the marks most fields have; the others are flattened when the first of them comes.</summary>
+    /// <summary>The pictures of every mark the movie has: which npcs, portals and players come is up to the field.</summary>
     static void AskMarks(NativePictures pics)
     {
-        foreach (string icon in Common)
+        foreach (string icon in pics.ClassesOf(Entity).Select(static c => c[Entity.Length..]).Where(static i => !i.StartsWith("text_", StringComparison.Ordinal)).ToList())
         {
-            if (!pics.Has(Entity + icon)) continue;
-            var labels = pics.Timeline(Entity + icon).Labels;
-            if (labels.Count == 0) PictureOf(pics, icon, "");
-            else foreach (string label in labels.Keys) PictureOf(pics, icon, label);
+            PictureOf(pics, icon, "");       // a mark nobody gave a state stands at its first frame
+            foreach (string label in pics.Timeline(Entity + icon).Labels.Keys) PictureOf(pics, icon, label);
         }
         pics.Get(PlayerArrow, 0);
         for (int i = 1; i < ArrowFrames.Length; i++)

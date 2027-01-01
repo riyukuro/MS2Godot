@@ -301,11 +301,12 @@ public sealed class PhoneArt
     static bool Signs(string symbol) => symbol.StartsWith("export_common_icon_", StringComparison.Ordinal) || symbol == "export_icon_guild_fund";
 
     /// <summary>A sprite of the client: "movie#symbol", "movie#symbol@frame" or "movie#symbol@state" (a button's state at rest), the symbol by its class, or a
-    /// child of it as "class/child"
+    /// child of it as "class/child" or, without a name, "class/@depth,frame"
     /// (the classes are the same in every data set, the sprites' numbers are not).</summary>
-    Pixels Sprite(string name, bool all = false, bool still = false, bool top = false)
+    internal Pixels Sprite(string name, bool all = false, bool still = false, bool top = false)
     {
         int at = name.IndexOf('#'), end = name.IndexOf('@');
+        if (end > 0 && name[end - 1] == '/') end = name.IndexOf('@', end + 1);      // a part without a name: NativeArt.Standing
         string movie = name[..at], symbol = end < 0 ? name[(at + 1)..] : name[(at + 1)..end];
         string when = end < 0 ? "" : name[(end + 1)..];
         bool state = when.Length > 0 && !char.IsAsciiDigit(when[0]);
@@ -321,13 +322,14 @@ public sealed class PhoneArt
         NativePicture pic = null;
         pics.Prepare(p => pic = p.Get(symbol, state ? p.State(symbol, when).End : frame));
         if ((pic == null || pic.Quads.Count == 0) && Exported(movie, symbol) is { } inText) return inText;        // an image the movie has for its texts
-        if (pic == null || pic.Quads.Count == 0 || pic.Quads[0].File is not { } file || Page(file) is not { } page) { Missing.Add(name); return null; }
+        if (pic == null || pic.Quads.Count == 0) { Missing.Add(name); return null; }
         if (all)
         {
             if (Together(still ? pic.Quads.Where(q => !q.Add).ToList() : pic.Quads) is { } whole) return whole;
             Missing.Add(name);       // a layer of it alone would show the wrong thing
             return null;
         }
+        if (pic.Quads[0].File is not { } file || Page(file) is not { } page) { Missing.Add(name); return null; }
         if (top)
         {
             var q = pic.Quads[^1];
@@ -345,6 +347,16 @@ public sealed class PhoneArt
         return page.Crop((int)Math.Round(src.Position.X), (int)Math.Round(src.Position.Y), (int)Math.Round(src.Size.X), (int)Math.Round(src.Size.Y));
     }
 
+    /// <summary>A piece that is a filled rectangle, white: its colour is laid on with the piece. Null for another form.</summary>
+    static Pixels Plain(in PictureQuad q)
+    {
+        if (q.Tex != null || q.Outline != null) return null;
+        int w = Math.Max(1, (int)Math.Round(q.Dst.Size.X)), h = Math.Max(1, (int)Math.Round(q.Dst.Size.Y));
+        var d = new byte[w * h * 4];
+        Array.Fill(d, (byte)255);
+        return new Pixels(w, h, d);
+    }
+
     /// <summary>All pieces of a picture on each other, a unit of it as a pixel; null when one of them adds its light or lacks its page.</summary>
     Pixels Together(List<PictureQuad> pieces)
     {
@@ -357,8 +369,8 @@ public sealed class PhoneArt
         for (int k = 0; k < places.Count; k++)
         {
             var (q, to) = (pieces[k], places[k]);
-            if (q.Add || q.File == null || Page(q.File) is not { } page) return null;
-            var part = page.Crop((int)Math.Round(q.Src.Position.X), (int)Math.Round(q.Src.Position.Y), (int)Math.Round(q.Src.Size.X), (int)Math.Round(q.Src.Size.Y))
+            if (q.Add || (q.File == null ? Plain(q) : Page(q.File)) is not { } page) return null;
+            var part = q.File == null ? page : page.Crop((int)Math.Round(q.Src.Position.X), (int)Math.Round(q.Src.Position.Y), (int)Math.Round(q.Src.Size.X), (int)Math.Round(q.Src.Size.Y))
                 .Sized((int)Math.Round(q.Dst.Size.X), (int)Math.Round(q.Dst.Size.Y), Image.Interpolation.Lanczos);
             if (q.Turned) part = Placed(part, q, to);
             int left = (int)Math.Round(to.Position.X - edges.Position.X), top = (int)Math.Round(to.Position.Y - edges.Position.Y);

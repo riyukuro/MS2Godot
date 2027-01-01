@@ -77,7 +77,15 @@ public sealed partial class OfferCanvas : PlacedCanvas
         DrawPicture(ground, GroundOf(pics), slot);
         GroundSlot(At(OfferWindow.ItemX, OfferWindow.ItemY), OfferWindow.ItemSize, view, view.Item, hit: new((int)OfferSpot.Item));
         var t = WordsOf(pics).Texts[0];
-        DrawTextWithin(words, t, view.Words, Point + RestOf(pics, Words).Origin, t.Rect.Size.X - 4);
+        var at = Point + RestOf(pics, Words).Origin;
+        if (TooSmall(t, view.Words))
+        {
+            // all the room between the item and the buttons, for more lines than the movie's one
+            float top = (float)(OfferWindow.ItemY + OfferWindow.ItemSize) + 1;
+            var field = t with { Rect = new Rect2(t.Rect.Position.X + at.X, top, t.Rect.Size.X, (float)OfferWindow.ButtonY - 1 - top), Style = t.Style.Wrapped() };
+            DrawRich(words, field, view.Words, Vector2.Zero, middle: true, shrinks: true, freely: true);
+        }
+        else DrawTextWithin(words, t, view.Words, at, t.Rect.Size.X - 4);
         Pose();
     }
 

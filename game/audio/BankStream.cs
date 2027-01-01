@@ -27,6 +27,10 @@ static class BankStream
         return s != null;
     }
 
+    /// <summary>What <see cref="EngineNeeds"/> says when the two halves of the engine do not belong together; null when they do, and on
+    /// an engine from before the class.</summary>
+    public static string Fault { get; } = Available || !ClassDB.ClassExists(Class) ? null : $"its C# library (GodotSharp) is another build's and has no {Class}";
+
     static AudioStream Make()
     {
         using var made = ClassDB.Instantiate(Class);
@@ -39,7 +43,10 @@ static class BankStream
     /// bytes only and decode for each voice.</summary>
     public static EventWave Open(SoundClip clip, bool kept)
     {
-        if (clip.Mp3 is not { Length: > 0 } bytes || Make() is not { } s) return null;
+        byte[] bytes;
+        try { bytes = clip.Mp3; }
+        catch (Exception e) when (e is InvalidDataException or IOException) { return null; }   // a damaged bank: the decode names it
+        if (bytes is not { Length: > 0 } || Make() is not { } s) return null;
         using (var v = PackedBytes.Of(bytes)) s.Set(Data, v);
         if (!s.Call(IsValidSound).AsBool()) { s.Dispose(); return null; }
         int rate = s.Call(GetMixRate).AsInt32(), frames = (int)s.Call(GetFrameCount).AsInt64();

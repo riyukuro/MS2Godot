@@ -29,7 +29,7 @@ public sealed partial class FishingBookController
     /// <summary>The habitat, the page and the fish that show, kept while an open book changes its form.</summary>
     (int Tab, int Page, uint Fish)? kept;
     uint shown;
-    public void Keep() => kept = (tab, page, shown);
+    public override void Keep() => kept = (tab, page, shown);
 
     void ShowNative()
     {

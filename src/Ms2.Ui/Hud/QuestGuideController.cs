@@ -335,6 +335,7 @@ public sealed class QuestGuideController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        Part?.Remove();
         (Part, Frames) = (null, null);
         if (Drawn)
         {

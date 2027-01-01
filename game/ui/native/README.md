@@ -51,12 +51,20 @@ also while playing. A part whose pictures are not in the player's files falls ba
   prompt). Its state follows the controller's calls, not the pictures: a scene that is skipped, ends with a warp or is followed by another leaves
   no bar behind. A field's dark edge is `ScreenMaskCanvas`, one picture of the mask's own file over the whole window (`NativeArt.OnStage`: the
   only clip on a movie's stage); it belongs to its field and goes with it.
+- The films of a cut scene (movie files of their own, up to 75 seconds long) are played by `CutSceneFilmCanvas` (`NativeCutSceneFilm`). A
+  film's whole main timeline is one clip for a `NoticeFilm`: `NativeArt.Stage` ("##") names it. Its pictures are read on the workers and
+  taken a few a frame before the first one (`NativeWindowArt.AtlasesTaken`: a film has more than are read ahead at a time); they go with the pane. `CutSceneMovieController.StepSwf` gives both forms the frame by the same clock, which follows the
+  sound. A frame that no part of the picture changes in costs nothing. A film the pictures do not cover (`NativePictures.Broken`) is played
+  by its movie, and so are the films that are videos.
 - The pointer is `PointerCanvas` (`CursorFace`): a move is one position in the same frame.
 - `tests/kill_cast_look.tscn` and `tests/target_bar_look.tscn` step a movie and its canvas by one clock and compare the pixels.
   `tests/main_bar_look.tscn` puts both forms into the same state and compares the pictures (`--only a,b`, `--out DIR`, `--allow N`).
   `tests/notice_look.tscn` does the same for the lines and notices, frame by frame.
   `tests/meter_look.tscn` and `tests/fight_bar_look.tscn` do it for the fight meters and bars, `--phone` shows the form of a phone.
   `tests/cut_scene_look.tscn`, `tests/screen_mask_look.tscn` and `tests/pointer_look.tscn` do it for the cut scene, the mask and the pointer.
+  `tests/cut_scene_film.tscn` plays each film in both forms and compares them at fixed frames (`--only 3,8-12`, `--steps N`, `--size WxH`,
+  `--language XX`); `--costs` counts the time and the bytes of its
+  frames, `--memory ours|movie` what it holds, `--times N` takes whole frames.
   `tests/main_bar_cost.tscn` counts what a change draws again, and the time and the memory of a frame.
 
 ## A window and the gamepad
@@ -214,9 +222,11 @@ character to turn. A window says where its parts are and what a click does. `Rew
 | tutorial line, panel, tip, arrows | `NativeGuide` | `GuideCanvas` |
 | box of finished quests | `QuestPostWindow` | `QuestPostCanvas` |
 | an event's small widget | `NativeEventWidget` | `EventWidgetCanvas` |
+| the minimized limited offers | `NativeAdPushBadges` | `AdPushCanvas` |
 | entrance of a mass event | `NativeGlobalPortal` | `GlobalPortalCanvas` |
 | the pad's menu bar | `NativeGamePadMenu` | `GamePadMenuCanvas` |
 | an alliance's banner | `NativeFameNotify` | `FameNotifyCanvas` |
+| the effect of a new job rank | `NativeChangeJobEffect` | `ChangeJobEffectCanvas` |
 | what introduces a round, and its result | `NativeEventIntroduce` | `EventIntroduceCanvas` |
 | a mass event's banner, count and row of rounds | `NativeMassiveEvent` | `MassiveEventCanvas` |
 
@@ -302,6 +312,7 @@ The windows of the player's progress have no film and no frames to count: a list
 | Fishing book | `FishingBookView` | the fish of a habitat, unknown ones as a shadow |
 | Wanted board | `WantedBoardView` | only on an extended server and with its data (`game/ui/Extended`); the board and its posters are plain shapes, a notice is asked for once per press |
 | Damage count | `DamageCountView` | ours, without a movie: only on an extended server that counts the fights (`game/ui/Extended`), opened from its two damage meters; a member's breakdown, and the meters' columns and colour |
+| Server window | `ServerWindowView` | ours, without a movie: what a server describes (`docs/server-windows.md`, `game/ui/ServerWindows`); only the rows on screen get places, a press is sent once, and the server's own windows are announced by a line (`NativeServerNotice`) first |
 | Emotes | `EmoteView` | groups, favourites and cooldowns; an emote can be dragged to a quick slot |
 | Emoticons | `EmoticonView` | animated ones run only while they are on the screen; a press writes into the chat |
 | Couple emotes | `EmoteView` | who is asked, and what is locked |
@@ -315,8 +326,19 @@ The windows of the player's progress have no film and no frames to count: a list
 | Emote preview | `SkillPreviewView` | the right button turns the figure, the wheel brings it nearer |
 | Pets | `PetSystemView` | own pets: training, fusion, evolution, talents, album; another player's pet is the first page alone and draws with the same pictures; what uses a pet up asks first |
 | Item lock | `ItemLockView` | locks or unlocks what is put in from the bag, up to the slots of the window |
+| Treasure map | `ItemTreasureMapView` | beside the appraiser's talk: a map is picked, the server names its price, and one press is one appraise until its answer comes |
+| Job preview | `JobChangeView` | beside the talk with a job's instructor: its texts, a running film and its skills to look at |
+| Gamble box | `GambleView` | over the talk's lower part: its film opens on the server's answer, and the talk goes on when what came out is there |
+| Job advancement | `ChangeJobView` | a band over the darkened screen that comes in once with the job's pictures: a running film, skills to look at, and the button that shuts it and begins the quest's talk |
+| Story book | `CartoonView` | the paper of the book's kind with one page or two: a turn is a press, Page Up or Page Down; it stands in the middle by what is drawn |
 | Attendance | `AttendGiftView` | the days of up to three events; early participation asks first, and one press is one request; a new day shows while it is open |
 | Clubs | `ClubView` | the clubs and the members of the chosen one; what a leader has beyond "leave" is off for a member (not there on phones); each deed asks first and is sent once; what others do shows at once |
+| Couple | `WeddingView` | names, days and picture, the intimacy inside its grade, the two notes, the couple's missions and skills; the own note is written in its place and asked about after Save; a divorce, a note, a reward and a skill's item are each sent once until answered |
+| Couple, intimacy | `WeddingHistoryView` | two pages: how the intimacy grows, and what it has grown by, as it was when the window opened; every opening starts on the first page |
+| Weddings to attend | `WeddingHallListView` | two lists, the weddings to come and those under way; one wedding is asked for at a time, until the server refuses or the wait is over |
+| Wedding invitation | `WeddingInvitationView` | the card as the guests get it and their names; Send asks once for the price and the invitations go out once until answered; other guests end an open question |
+| Wedding invitation, guests | `WeddingGuestView` | friends, guild, or a name looked for on the server; the page's tick takes the whole page, with one notice for those who cannot come; the picks stay for the next opening |
+| Wedding hall, booking | `WeddingBookingView` | hall, day and hour, then the whole booking; new, changed or called off; only the paid bill books, once, and a change never goes to a lesser class |
 | Alliance quests | `AllianceQuestView` | the officer with a line, the fame and the quests by rank; each quest is asked for once until the server answers, tickets and "all" ask first; what is taken, done or rewarded shows at once (the movie shows it at the next opening) |
 | Home | `HomeInfoView` | the house's words, services and money; a visitor sees less, who may build sees the money and the helpers but changes neither |
 | Home tools | `HomeMenuView` | the row of tools over a house: which there are depends on the owner, the plan and the build mode; as wide as its tools |
@@ -324,3 +346,6 @@ The windows of the player's progress have no film and no frames to count: a list
 | Building keys | `ConstructHelpView` | the keys of the build mode; folds to its title |
 | Furnishing list | `CubePaletteView` | thousands of pieces: only the rows in sight have places and pictures; a filter or the search fills the same rows again |
 | Furnishing bill | `CubeBillView` | what the pieces of a plan cost; "yes" buys them or nothing |
+| Bill of an offer | `SmartBillView` | the item an offer sells and its price in mesos or in another item; OK comes on a moment after the price was seen and is off until the server answers |
+| Limited offer | `LimitedOfferView` | an offer of the market that is sold for a while, with one or two prices; its price can be pressed a moment after it was seen, and once; closing it leaves its badge |
+| Shop of the premium club | `VipGoodsView` | what the club gives, and its goods, four a page; a bought one's button is off until the server answers, five seconds at most; a changed list begins again from its first page |

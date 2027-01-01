@@ -54,7 +54,7 @@ public partial class LauncherScene : Control, ILanguageScene
         if (ahead != null || string.IsNullOrEmpty(Settings.DataDir)) return;
         try
         {
-            var assets = new UiAssets(PackSet.Shared(Settings.DataDir));
+            var assets = new UiAssets(PackSet.Shared(Settings.DataDir).Plain);
             AtlasCache.ReadsAhead(assets.Packs);        // opens the cache here, before the workers read in it
             string movie = Flow.GameFlow.SelectedLoginBgDay is { Length: > 0 } url ? LoginBackground.MovieName(url) : null;
             var backdrop = LoginPicture.Of(assets, movie);
@@ -125,6 +125,7 @@ public partial class LauncherScene : Control, ILanguageScene
             Quitting = () => GetTree().Quit(0),
             LoadedFiles = () => Settings.DataDir, CommonFiles = () => Settings.CommonDataDir, LoadedGame = LoadedGame, PickFiles = PickFiles,
             Restart = (server, folder) => RunFiles.Restart(GetTree(), server, folder), EndFor = (server, folder) => RunFiles.End(GetTree(), server, folder),
+            LoadedPack = pack => Ms2.Net.ServerDataRule.Current is var rule && (rule.Own || rule.Laid == pack), PackGone = ServerDataFiles.Clean,
             NotSaved = why => GD.PushWarning("launcher: the server list is not saved: " + why),
         };
         UiAudio.ReadAhead(GetTree(), Settings.DataDir);     // the page has no field whose audio brings the sounds
@@ -140,6 +141,7 @@ public partial class LauncherScene : Control, ILanguageScene
         BuildPage();
         _ = AddBackdrop();
         servers.Refresh();
+        ServerDataFiles.Clean();
 
         StreamerModeBadge.Ensure(this);
         if (Settings.UpdateCheck) AddChild(new UpdateNoticeBanner { Name = "UpdateNoticeBanner" });

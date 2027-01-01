@@ -61,6 +61,7 @@ public partial class ExpBarLookDriver : Node
     {
         try { await Run(); }
         catch (Exception e) { Fail(e.ToString()); }
+        if (Ms2Godot.Ui.Native.NativePictures.InFrame is { Count: > 0 } made) Fail("frames flattened or read what no worker was asked for: " + string.Join(", ", made));
         GD.Print($"exp bar look: {(failures == 0 ? "PASS" : "FAIL")} ({failures} failure(s))");
         GetTree().Quit(failures == 0 ? 0 : 1);
     }

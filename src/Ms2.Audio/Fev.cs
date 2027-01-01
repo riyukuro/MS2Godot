@@ -384,6 +384,27 @@ public sealed class FevProject
     /// <summary>The deepest category or group nesting read (the projects of both data sets load under it); a damaged
     /// file's must not run the thread out of stack, which no catch would stop.</summary>
     const int DeepestNesting = 64;
+
+    // What a damaged or hostile project may cost beyond its own size; the projects of both data sets stay far below (ProjectCost).
+    /// <summary>The texts together, in lengths of the file: they may share bytes.</summary>
+    internal const int MaxTexts = 4;
+    /// <summary>The characters of a group's path.</summary>
+    internal const int MaxGroupPath = 1024;
+    /// <summary>The events of one name.</summary>
+    internal const int MaxSameName = 2048;
+    /// <summary>The different sounds of one event.</summary>
+    internal const int MaxEventDefs = 4096;
+    /// <summary>What the search for the sound definitions may read, in lengths of the file.</summary>
+    internal const int MaxDefSearch = 8;
+
+    /// <summary>The sounds of one definition that play at once: a player keeps a place for each. More count as this many.</summary>
+    internal const int MaxSpawned = 256;
+
+    /// <summary>What reading the project took of each limit.</summary>
+    internal (double Texts, int GroupPath, int SameName, int EventDefs, double DefSearch, int Spawned) ProjectCost { get; private set; }
+    int longestPath, mostNamed, mostDefs, mostSpawned;
+    long textsRead, defsRead;
+
     static void CheckNesting(int depth)
     {
         if (depth > DeepestNesting) throw new InvalidDataException($"FEV: nested more than {DeepestNesting} deep");
@@ -419,6 +440,7 @@ public sealed class FevProject
         ReadEventGroups(groupsStart);
         allEvents = new FevEvent[eventsByGroupAndName.Count];
         eventsByGroupAndName.Values.CopyTo(allEvents, 0);
+        ProjectCost = (textsRead / (double)d.Length, longestPath, mostNamed, mostDefs, defsRead / (double)d.Length, mostSpawned);
     }
 
     /// <summary>The effect id of an event's volume envelope.</summary>
@@ -475,6 +497,8 @@ public sealed class FevProject
         {
             int s = bas + U32(o + 4 + 4 * i);
             int e = Array.IndexOf(d, (byte)0, s);
+            // places that all lie in one long run without a zero would make a text of the file's length out of each
+            if ((textsRead += e - s) > MaxTexts * (long)d.Length) throw new InvalidDataException("FEV: texts laid over each other");
             strr[i] = Encoding.UTF8.GetString(d, s, e - s);
         }
     }
@@ -589,13 +613,15 @@ public sealed class FevProject
         int nameIdx = U32(p);
         p += 4;
         string gname = strr[nameIdx];
+        if (prefix.Length + 1 + gname.Length > MaxGroupPath) throw new InvalidDataException($"FEV: a group path of more than {MaxGroupPath} characters");
         string gpath = string.IsNullOrEmpty(prefix) ? gname : prefix + "/" + gname;
+        longestPath = Math.Max(longestPath, gpath.Length);
         p = SkipUserProps(p);
         int nSub = Size(p, 16);
         int nEv = Size(p + 4, EventHead);
         p += 8;
         groups.Add(gpath);
-        var groupList = new List<FevEvent>(nEv);
+        var groupList = new List<FevEvent>(Math.Min(nEv, 4096));
         eventsByGroup[gpath] = groupList;
         for (int i = 0; i < nSub; i++)
             p = ParseGroup(p, gpath, depth + 1);
@@ -809,10 +835,14 @@ public sealed class FevProject
         ev.Category = cat;
         groupList.Add(ev);
         eventsByGroupAndName[(groupPath, name)] = ev;
+        mostNamed = Math.Max(mostNamed, 1);
         if (!events.TryAdd(ev.Name, ev))
         {
             var last = events[ev.Name];
-            while (last.NextNamed != null) last = last.NextNamed;
+            int same = 2;
+            for (; last.NextNamed != null; same++) last = last.NextNamed;
+            if (same > MaxSameName) throw new InvalidDataException($"FEV: more than {MaxSameName} events of one name");
+            mostNamed = Math.Max(mostNamed, same);
             last.NextNamed = ev;
         }
         return p;
@@ -848,7 +878,9 @@ public sealed class FevProject
         int at = evDefs.IndexOf(ord);
         if (at < 0)
         {
+            if (evDefs.Count == MaxEventDefs) throw new InvalidDataException($"FEV: an event of more than {MaxEventDefs} sounds");
             evDefs.Add(ord);
+            mostDefs = Math.Max(mostDefs, evDefs.Count);
             evLoops.Add(loops);
             evStarts.Add((float.NegativeInfinity, float.PositiveInfinity));
             // a place the runtime could not hold (outside 0..1) is left as anywhere
@@ -911,7 +943,7 @@ public sealed class FevProject
         if (U32(o) is >= 0 and <= 15 and var mode) r.PlayMode = mode;
         int min = U32(o + 4), max = U32(o + 8), most = U32(o + 12);
         if (min >= 0 && max >= min) { r.SpawnMin = min; r.SpawnMax = max; }
-        if (most > 0) r.MaxSpawned = most;
+        if (most > 0) (r.MaxSpawned, mostSpawned) = (Math.Min(most, MaxSpawned), Math.Max(mostSpawned, most));
         if (F32(o + 16) is >= 0 and <= 1 and var volume) r.Volume = volume;
         if (F32(o + 32) is >= 0 and <= 1 and var lowest) r.VolumeRandom = lowest;
         if (F32(o + 36) is >= -1 and <= 1 and var pitch) r.Pitch = pitch;
@@ -930,7 +962,7 @@ public sealed class FevProject
         var stemBytes = new List<byte>();
         try
         {
-            for (int i = 0; i < count; i++)
+            for (int i = 0, from = p; i < count; i++, from = p)
             {
                 if (p + 12 > lgcyEnd) return false;
                 var df = new SoundDef { NameIndex = U32(p), PropertiesIndex = U32(p + 4) };
@@ -961,6 +993,8 @@ public sealed class FevProject
                     e.Kind = (byte)kind;
                     defEntries.Add(e);
                 }
+                // tables that read well almost to their end, one behind each byte of the file
+                if ((defsRead += p - from) > MaxDefSearch * (long)d.Length) throw new InvalidDataException("FEV: no end to the search for the sound definitions");
                 if (defEntries.Count > 0) df.Entries = defEntries.ToArray();
                 defs.Add(df);
             }
@@ -1037,8 +1071,9 @@ public sealed class FevProject
                 for (int i = 0; i < count; i++)
                 {
                     int id = U32(q + 4 + 4 * i);
-                    int nul = Array.IndexOf(d, (byte)0, strOff);
-                    if (nul < 0 || nul > p + sz) break;
+                    if (strOff > p + sz) break;
+                    int nul = Array.IndexOf(d, (byte)0, strOff, Math.Min(p + sz + 1, d.Length) - strOff);
+                    if (nul < 0) break;
                     string name = Encoding.UTF8.GetString(d, strOff, nul - strOff);
                     strOff = nul + 1;
                     onEntry(id, name);
@@ -1096,7 +1131,7 @@ public sealed class FevProject
             {
                 int segId = U32(p + 8);
                 int count = U16(p + 12);
-                var list = new List<int>(count);
+                var list = new List<int>(Math.Min(count, (sz - 14) / 4));
                 for (int i = 0; i < count && p + 14 + 4 * i + 4 <= p + sz; i++)
                     list.Add(U32(p + 14 + 4 * i));
                 lfsBySeg[segId] = list;
@@ -1119,6 +1154,7 @@ public sealed class FevProject
                 if (k > 0)
                 {
                     int l = TextSize(k + 4);
+                    if (l > p + sz - (k + 12)) throw new InvalidDataException($"FEV: bad size {l} at {k + 4}");
                     var seg = new MusicSegment
                     {
                         Id = segId,

@@ -16,6 +16,9 @@ public sealed class NifField
     internal string Store;
     internal char Fmt;
     internal int Size;
+    /// <summary>Whether the value names blocks: ones it holds (Ref), or ones it only points at (Ptr).</summary>
+    internal enum RefKind : byte { None, Holds, Points }
+    internal RefKind Refs;
     internal List<NifField> Sub;
 }
 
@@ -178,6 +181,7 @@ public sealed class NifSpec
             {
                 nf.Store = Storage(nf.Type);
                 NifReader.BasicOf(nf.Store, out nf.Fmt, out nf.Size);
+                nf.Refs = nf.Store switch { "Ref" => NifField.RefKind.Holds, "Ptr" => NifField.RefKind.Points, _ => NifField.RefKind.None };
             }
             f.Add(nf);
         }

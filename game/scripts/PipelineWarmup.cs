@@ -103,10 +103,16 @@ public sealed partial class PipelineWarmup : Node
         GameOptions.Load();
         bool tracing = PathTracer.Active;
         string key = Key(tracing);
-        if (!PipelineWarmupStamp.Due(FileAccess.FileExists(StampPath) ? FileAccess.GetFileAsString(StampPath) : null, key)) return false;
+        ShaderCacheCleanup.Observe(key);
+        if (!PipelineWarmupStamp.Due(FileAccess.FileExists(StampPath) ? FileAccess.GetFileAsString(StampPath) : null, key))
+        {
+            ShaderCacheCleanup.AfterStep(); // a clean the last run did not finish
+            return false;
+        }
         if (PipelineWarmupGuard.Skipped(UserDir, key) is { } when)
         {
             GD.Print($"pipeline warm-up: skipped, an earlier one ended the game (found {when}); the pipelines compile as they are met");
+            ShaderCacheCleanup.AfterStep(); // no warm-up will run: the clean must not wait for one
             return false;
         }
         tree.Root.AddChild(new PipelineWarmup(next, key, tracing));
@@ -438,6 +444,8 @@ public sealed partial class PipelineWarmup : Node
         string old = FileAccess.FileExists(StampPath) ? FileAccess.GetFileAsString(StampPath) : null;
         using var f = FileAccess.Open(StampPath, FileAccess.ModeFlags.Write);
         f?.StoreString(PipelineWarmupStamp.Next(old, key));
+        f?.Close();
+        ShaderCacheCleanup.AfterStep();
     }
 
     void Finish(string note, bool stamp = true)

@@ -43,13 +43,14 @@ static class PhoneUi
         (PhonePartySearchWindow.LayoutWidth, PhonePartySearchWindow.Pictures), (PhonePartyRegisterWindow.LayoutWidth, PhonePartyRegisterWindow.Pictures),
         (PhonePlainWindow.LayoutWidth, Array.Empty<string>()),
         (PhoneHouseWindow.LayoutWidth, PhoneHouseWindow.Pictures), (PhoneRevivalWindow.LayoutWidth, PhoneRevivalWindow.Pictures), (PhoneFurnitureWindow.LayoutWidth, PhoneFurnitureWindow.Pictures),
-        (PhoneAchieveWindow.LayoutWidth, PhoneAchieveWindow.Pictures), (PhoneAttendGiftWindow.LayoutWidth, PhoneAttendGiftWindow.Pictures), (PhoneClubWindow.LayoutWidth, PhoneClubWindow.Pictures), (PhoneAllianceQuestWindow.LayoutWidth, PhoneAllianceQuestWindow.Pictures),
+        (PhoneAchieveWindow.LayoutWidth, PhoneAchieveWindow.Pictures), (PhoneAttendGiftWindow.LayoutWidth, PhoneAttendGiftWindow.Pictures), (PhoneClubWindow.LayoutWidth, PhoneClubWindow.Pictures), (PhoneWeddingWindow.LayoutWidth, PhoneWeddingWindow.Pictures), (PhoneWeddingHistoryWindow.LayoutWidth, PhoneWeddingHistoryWindow.Pictures), (PhoneWeddingHallListWindow.LayoutWidth, PhoneWeddingHallListWindow.Pictures), (PhoneWeddingInvitationWindow.LayoutWidth, PhoneWeddingInvitationWindow.Pictures), (PhoneWeddingGuestWindow.LayoutWidth, PhoneWeddingGuestWindow.Pictures), (PhoneWeddingBookingWindow.LayoutWidth, PhoneWeddingBookingWindow.Pictures), (PhoneAllianceQuestWindow.LayoutWidth, PhoneAllianceQuestWindow.Pictures),
         (PhoneMeratMarketWindow.LayoutWidth, PhoneMeratMarketWindow.Pictures), (PhoneMarketBillWindow.LayoutWidth, PhoneMarketBillWindow.Pictures), (PhoneCashShopWindow.LayoutWidth, PhoneCashShopWindow.Pictures),
         (PhoneDailyMissionWindow.LayoutWidth, PhoneDailyMissionWindow.Pictures), (PhoneAdventureLevelWindow.LayoutWidth, PhoneAdventureLevelWindow.Pictures),
         (PhoneLoginWindow.LayoutWidth, PhoneLoginWindow.Pictures), (Ms2.Ui.Launch.RegisterPhoneWindow.LayoutWidth, Ms2.Ui.Launch.RegisterPhoneWindow.Pictures), (PhoneCharacterAbilityWindow.LayoutWidth, PhoneCharacterAbilityWindow.Pictures), (PhoneMasteryWindow.LayoutWidth, PhoneMasteryWindow.Pictures),
         (PhoneCharacterListWindow.LayoutWidth, PhoneCharacterListWindow.Pictures), (PhoneLoginNoticeWindow.LayoutWidth, PhoneLoginNoticeWindow.Pictures),
         (PhoneGuideMovieWindow.LayoutWidth, PhoneGuideMovieWindow.Pictures), (PhoneJobChoiceWindow.LayoutWidth, PhoneJobChoiceWindow.Pictures), (PhoneCreateWindow.LayoutWidth, PhoneCreateWindow.Pictures),
         (PhoneVipWindow.LayoutWidth, PhoneVipWindow.Pictures),
+        (Ms2.Ui.ServerWindows.PhoneServerWindow.LayoutWidth, Ms2.Ui.ServerWindows.PhoneServerWindow.Pictures),
         (PhoneSalonsWindow.LayoutWidth, PhoneSalonsWindow.Pictures),
         (PhoneBeautyWindow.LayoutWidth, PhoneBeautyWindow.Pictures),
         (PhoneClosetWindow.LayoutWidth, PhoneClosetWindow.Pictures),
@@ -60,8 +61,15 @@ static class PhoneUi
         (PhoneNametagSymbolWindow.LayoutWidth, PhoneNametagSymbolWindow.Pictures), (PhoneSkillPreviewWindow.LayoutWidth, Array.Empty<string>()),
         (PhoneInstrumentWindow.LayoutWidth, PhoneInstrumentWindow.Pictures), (PhoneSystemShopWindow.LayoutWidth, PhoneSystemShopWindow.Pictures), (PhoneSurvivalResultWindow.LayoutWidth, PhoneSurvivalResultWindow.Pictures), (PhoneArenaWindow.LayoutWidth, PhoneArenaWindow.Pictures), (PhoneRankDuelWindow.LayoutWidth, PhoneRankDuelWindow.Pictures), (PhoneDuelResultWindow.LayoutWidth, PhoneDuelResultWindow.Pictures), (PhoneSurvivalLobbyWindow.LayoutWidth, PhoneSurvivalLobbyWindow.Pictures),
         (PhoneEmoteWindow.LayoutWidth, PhoneEmoteWindow.Pictures), (PhoneChatTabWindow.LayoutWidth, Array.Empty<string>()), (PhoneSuperChatWindow.LayoutWidth, Array.Empty<string>()), (PhoneLootOptionWindow.LayoutWidth, Array.Empty<string>()),
+        (PhonePvpTeamScoreCard.LayoutWidth, Array.Empty<string>()), (PhonePvpRankingCard.LayoutWidth, PhonePvpRankingCard.Pictures), (PhonePvpResultWindow.LayoutWidth, PhonePvpResultWindow.Pictures), (PhonePvpTeamResultWindow.LayoutWidth, PhonePvpTeamResultWindow.Pictures), (PhonePvpGuildResultWindow.LayoutWidth, PhonePvpGuildResultWindow.Pictures), (PhonePvpGuildTeamCard.LayoutWidth, PvpGuildJobs.Pictures), (PhoneWorldChampionWindow.LayoutWidth, PhoneWorldChampionWindow.Pictures),
         (PhonePetUseWindow.LayoutWidth, Array.Empty<string>()), (PhoneSkillPresetWindow.LayoutWidth, Array.Empty<string>()), (PhoneSkillSetWindow.LayoutWidth, Array.Empty<string>()),
+        (PhoneTreasureMapWindow.LayoutWidth, Array.Empty<string>()), (PhoneJobChangeWindow.LayoutWidth, PhoneJobChangeWindow.Pictures),
+        (PhoneGambleWindow.LayoutWidth, Array.Empty<string>()), (PhoneChangeJobWindow.LayoutWidth, PhoneChangeJobWindow.Pictures), (PhoneCartoonWindow.LayoutWidth, Array.Empty<string>()),
     };
+
+    /// <summary>The signs only a window described by a server shows, as <see cref="PhoneArt.Missing"/> names them.</summary>
+    static readonly HashSet<string> ServerOnly = [.. Ms2.Ui.ServerWindows.PhoneServerWindow.Pictures.Select(n => n.Split(':')[0])
+        .Except(Windows.Where(w => w.Pictures != Ms2.Ui.ServerWindows.PhoneServerWindow.Pictures).SelectMany(w => w.Pictures).Select(n => n.Split(':')[0]))];
 
     static readonly Dictionary<double, Task<PhoneArt>> started = new();
     static readonly Dictionary<double, (PhoneArt Art, PhoneInk Ink)> ready = new();
@@ -129,7 +137,15 @@ static class PhoneUi
         typeof(ShopWindow), typeof(PhoneWindow), typeof(PhoneWindowHost), typeof(PhoneKit), typeof(PhoneSheet), typeof(PhoneArea), typeof(PhonePart), typeof(PhoneList), typeof(PhoneScroll), typeof(PhoneMarkup),
         typeof(PhoneMetrics), typeof(PhoneArt), typeof(PhoneInk), typeof(PhonePainter), typeof(PhoneCanvas), typeof(NativeWindowCanvas), typeof(NativePictures), typeof(NativePicture),
         typeof(DrawLayer), typeof(TextPainter), typeof(TextNode), typeof(ShapedGlyphs), typeof(GlyphShadow), typeof(PaintStyle),
-        typeof(PhoneSet), typeof(StyleBoxFlat), typeof(List<ShopPurse>), typeof(List<ShopPurse>.Enumerator), typeof(List<PhoneMoney>), typeof(List<ShopCategoryLine>), typeof(Dictionary<(int, int), int>));
+        typeof(PhoneSet), typeof(StyleBoxFlat), typeof(List<ShopPurse>), typeof(List<ShopPurse>.Enumerator), typeof(List<PhoneMoney>), typeof(List<ShopCategoryLine>), typeof(Dictionary<(int, int), int>),
+        // what every page's first drawing fills: the runtime has no compiled code for lists and tables of our own values
+        typeof(List<PhoneRun>), typeof(List<PhoneRun>.Enumerator), typeof(List<PhoneText>), typeof(List<PhoneText>.Enumerator), typeof(List<PhoneIcon>), typeof(List<PhoneIcon>.Enumerator), typeof(List<PhoneKit.Cell>),
+        typeof(Dictionary<int, LetterLine>), typeof(Dictionary<(Rid, long), Rect2>), typeof((Rid, long)),
+        typeof(EqualityComparer<(Rid, long)>), EqualityComparer<(Rid, long)>.Default.GetType(), typeof(EqualityComparer<(string, int, int)>), EqualityComparer<(string, int, int)>.Default.GetType(), typeof((string, int, int)),
+        typeof(EqualityComparer<PhoneLook>), EqualityComparer<PhoneLook>.Default.GetType(), typeof(Dictionary<PhoneLook, object>), typeof(Dictionary<(string, int, int), object>), typeof(Dictionary<(string, int), object>),
+        typeof(Dictionary<(string, int), double>), typeof(Dictionary<double, object>), typeof(Dictionary<double, (object, object)>), typeof(Dictionary<string, (float, float)>),
+        typeof(PhoneScreen?), typeof((object, PhoneRect)?), typeof((object, PhoneRect, object)?), typeof((int, int, int, int, int)?), typeof(BagSlotLayer?), typeof(int?), typeof(StyleBox), typeof(MovieDialog),
+        PhoneMarkup.ReadType, PhoneMarkup.ReadWalkType, typeof(PhoneWindows), typeof(UiAudio), typeof(MusicVoice));
 
     static void Begin(UiAssets assets, PhoneMetrics m)
     {
@@ -161,6 +177,8 @@ static class PhoneUi
             // not in every data set, nor is the home's tab
             art?.Missing.Remove(PhoneCommunityWindow.HomePicture);
             art?.Missing.Remove(PhoneGuildWindow.BonusSign);
+            // a sign only a server's window can show stays an empty place there; the other windows need none of it
+            art?.Missing.RemoveAll(static n => ServerOnly.Contains(n));
             if (art?.Missing.Count > 0)
             {
                 GD.PushWarning($"phone windows: the desktop's open, the UI packs lack {string.Join(", ", art.Missing)}");

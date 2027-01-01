@@ -157,8 +157,8 @@ public class PvpTeamDialogTests
         c.SetResult(PvpTeamTables.RedTeam, 5);            // before the movie: kept
         var (h, rt) = Load(c);
         Assert.That(c.MyTeam, Is.EqualTo(1));
-        var rows = c.SentRows.Select(r => (r.Red, r.Row["charName"], r.Row["kill"], r.Row["death"], r.Row["steal"], r.Row["isMe"], r.Row["isOffline"])).ToArray();
-        Assert.That(rows, Is.EqualTo(new (bool, object, object, object, object, object, object)[]
+        var rows = c.SentRows.Select(r => (r.Red, r.Row.Name, r.Row.Kill, r.Row.Death, r.Row.Steal, r.Row.Me, r.Row.Offline)).ToArray();
+        Assert.That(rows, Is.EqualTo(new[]
         {
             (true, "pc1", 2, 3, 4, true, false), (true, "pc3", 0, 0, 0, false, true), (false, "pc2", 5, 6, 7, false, false),
         }));

@@ -233,6 +233,16 @@ public sealed partial class EffectInstance
         return f.On != null ? f.On(f.OnCtl.Local(t)) > 0.5 : f.Active;
     }
 
+    /// <summary>The births of one step that wait at most. A birth that makes no particle (<see cref="Emit"/>) does not fill the system, so an
+    /// endless number of them, from a file whose rate is, would never be done; a system holds 2000.</summary>
+    const double MostBirths = 100_000;
+
+    static bool Bear(PSys ps, int ei, double born)
+    {
+        ps.Accum[ei] = Math.Min(ps.Accum[ei] + born, MostBirths);
+        return true;
+    }
+
     bool StepEmitter(PSys ps, int ei, EmitterDef e, float dt)
     {
         if (ps.SeqEmits != null && ps.SeqEmits[ei] is { } se)
@@ -242,22 +252,19 @@ public sealed partial class EffectInstance
                 ? EmitterDef.Births(se.Active, se.Rate, seqLastTime, seqTime)
                 : (se.Active.Pose ? EmitterDef.PosedBirths(se.Rate, se.RatePosed, se.RateBegin, se.RateEnd, seqLastTime, seqTime) : 0);
             if (born <= 0) return false;
-            ps.Accum[ei] += born;
-            return true;
+            return Bear(ps, ei, born);
         }
         if (e.ManagerControlled) return false;
         if (e.OnKeys != null)
         {
             int born = e.Births(e.OnCtl.Local(stepFrom), e.OnCtl.Local(t));
             if (born <= 0) return false;
-            ps.Accum[ei] += born;
-            return true;
+            return Bear(ps, ei, born);
         }
         double rate = e.Rate != null ? e.Rate(e.RateCtl.Local(t)) : 0;
         bool on = e.On == null || e.On(e.OnCtl.Local(t)) > 0.5;
         if (!on || rate <= 0) return false;
-        ps.Accum[ei] += rate * dt;
-        return true;
+        return Bear(ps, ei, rate * dt);
     }
 
     EmitterValues EmitterValuesAt(PSys ps, int ei, EmitterDef e)

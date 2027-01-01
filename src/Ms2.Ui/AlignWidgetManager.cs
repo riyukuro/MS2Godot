@@ -50,6 +50,8 @@ public sealed class AlignWidgetManager
     readonly List<UiController> entities = new();
     bool pending, pendingAny;    // m_bLayoutPending, m_nLayoutArg
 
+    static int Int(XElement e, string name) => Ms2.Formats.World.ReservedWords.Atoi((string)e.Attribute(name) ?? "");
+
     /// <summary>LoadWidgets (@0x1422e6960): each &lt;widget offsetX offsetY alignType&gt; with its named &lt;entity&gt; rows,
     /// a name listed once.</summary>
     public static AlignWidgetManager Load(XElement root)
@@ -60,9 +62,9 @@ public sealed class AlignWidgetManager
         {
             var g = new Widget
             {
-                OffsetX = (int?)w.Attribute("offsetX") ?? 0,
-                OffsetY = (int?)w.Attribute("offsetY") ?? 0,
-                AlignType = (int?)w.Attribute("alignType") ?? 0,
+                OffsetX = Int(w, "offsetX"),
+                OffsetY = Int(w, "offsetY"),
+                AlignType = Int(w, "alignType"),
             };
             foreach (var e in w.Elements("entity"))
             {

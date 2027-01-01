@@ -7,8 +7,9 @@ using Ms2.Net.Wire;
 namespace Ms2.Ui.Launch;
 
 /// <summary>What a server answered: whether it took the connection, after how many milliseconds, which game it runs,
-/// whether it makes accounts for players who ask (server extension Register), and whether it takes passwords over https (WebLogin).</summary>
-public readonly record struct ServerAnswer(bool Up, int Ms = 0, ServerKind Kind = ServerKind.Unknown, bool Registers = false, bool WebLogin = false);
+/// whether it makes accounts for players who ask (server extension Register), whether it takes passwords over https (WebLogin), and
+/// whether it has game data of its own (ServerData).</summary>
+public readonly record struct ServerAnswer(bool Up, int Ms = 0, ServerKind Kind = ServerKind.Unknown, bool Registers = false, bool WebLogin = false, bool Data = false);
 
 /// <summary>
 /// Asks a login server whether it is there: one TCP connection, on which nothing is sent. The server speaks first
@@ -32,7 +33,7 @@ public static class ServerProbe
             await client.ConnectAsync(at, port, limit.Token).ConfigureAwait(false);
             int ms = (int)watch.ElapsedMilliseconds;
             var (kind, offer) = await HelloOf(client.GetStream(), stop).ConfigureAwait(false);
-            return new ServerAnswer(true, ms, kind, offer.Has(ServerExtension.Register), offer.Has(ServerExtension.WebLogin));
+            return new ServerAnswer(true, ms, kind, offer.Has(ServerExtension.Register), offer.Has(ServerExtension.WebLogin), offer.Has(ServerExtension.ServerData));
         }
         catch (Exception) { return default; }
     });

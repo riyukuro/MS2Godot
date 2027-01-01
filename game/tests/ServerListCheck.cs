@@ -87,9 +87,27 @@ public partial class ServerListCheck : Node
             if (Answers[i % Answers.Length].Game is { } g) list.Learn(i, g == "korean" ? ServerKind.Korean : ServerKind.Global);
         }
         if (count > 4) list.UseFiles(4, OwnFolder);
+        if (Pack != null) list.KeepData("192.0.2.11", 6553, Pack);
         if (count > 1) list.Use(1, new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc));
         list.Save(ListPath, out _);
     }
+
+    /// <summary>What the second server's entry has of a data pack.</summary>
+    static KeptPack Pack;
+    static readonly KeptPack Kept = new(new string('a', 64), Long ? "Garden of the four winds and of all the islands that lie beyond them" : "Garden of the four winds", 734_003_200), Refused = new(Refused: new string('b', 64));
+
+    /// <summary>The edit dialog of the server with a data pack.</summary>
+    async Task OpenPack(KeptPack pack)
+    {
+        Pack = pack;
+        await Open(3);
+        Pack = null;
+        page.Servers.PackGone = () => done.Add("gone");
+        page.Servers.Choose(Enumerable.Range(0, 3).First(i => Row(i).EndsWith("192.0.2.11:6553", StringComparison.Ordinal)));
+        page.Servers.AskEdit();
+    }
+
+    static KeptPack PackOnDisk => ServerList.Load(ListPath).DataOf("192.0.2.11", 6553);
 
     /// <summary>A server's own game files; there is no such folder, the check answers for the disk.</summary>
     static readonly string OwnFolder = Long ? "/games/MapleStory 2 der globalen Server/Data" : "/games/GMS2/Data";
@@ -176,6 +194,13 @@ public partial class ServerListCheck : Node
         await Picture("files-of-the-other-version");
         page.Servers.No();
         page.Servers.LoadedGame = () => ServerKind.Unknown;
+        await OpenPack(Kept);
+        await Picture("edit-pack");
+        page.Servers.ForgetPack();
+        await Picture("edit-pack-goes");
+        await OpenPack(Refused);
+        await Picture("edit-pack-refused");
+        await Open(3);
         done.Clear();
         page.Servers.AskRemove();
         await Picture("remove");
@@ -311,6 +336,28 @@ public partial class ServerListCheck : Node
             Check(s.Question == ServerAsk.Remove && s.Count == 4, "removing asks first");
             await Press(ServerSpot.Yes, "yes");
             Check(s.Count == 3 && ServerList.Load(ListPath).Count == 3, "removed");
+
+            // the data pack of a server: a no keeps it, a yes lets it go with its files, and after a no to the question it can be asked again
+            await OpenPack(Kept);
+            s = page.Servers;
+            done.Clear();
+            await Press(ServerSpot.PackForget, "pack forget");
+            Check(s.PackGoes && PackOnDisk == Kept && done.Count == 0, $"a data pack goes with the save, not before: {s.PackGoes}, {PackOnDisk}");
+            await Press(ServerSpot.No, "no");
+            Check(s.Question == ServerAsk.None && PackOnDisk == Kept && done.Count == 0, $"a no keeps the data pack: {s.Question}, {PackOnDisk}");
+            s.AskEdit();
+            Check(!s.PackGoes, "the dialog forgets what was not saved");
+            await Frames(3);
+            await Press(ServerSpot.PackForget, "pack forget");
+            await Press(ServerSpot.Yes, "yes");
+            Check(s.Question == ServerAsk.None && PackOnDisk == null && done.SequenceEqual(new[] { "gone" }), $"the data pack is gone: {s.Question}, {PackOnDisk}, {string.Join(", ", done)}");
+            await OpenPack(Refused);
+            s = page.Servers;
+            await Press(ServerSpot.PackForget, "pack forget");
+            await Press(ServerSpot.Yes, "yes");
+            Check(s.Question == ServerAsk.None && PackOnDisk == null, $"a refused pack is asked about again: {s.Question}, {PackOnDisk}");
+            await Open(3);
+            s = page.Servers;
 
             // the back button of a device: one step
             await Press(ServerSpot.Add, "add");
@@ -587,6 +634,17 @@ public partial class ServerListCheck : Node
         var row = win.BoxOf(ServerSpot.Files);
         Middle(picture, "files label", OnScreen(row with { X = win.AskBox.X + 12, W = row.X - win.AskBox.X - 16 }), 0, true, false);
         Middle(picture, "question's title", OnScreen(win.AskBox with { X = win.AskBox.X + 8, W = win.AskBox.W - 16, H = ServerWindow.AskTitle }), 6);
+        foreach (var (what, pack) in new[] { ("pack", Kept), ("refused pack", Refused) })
+        {
+            await OpenPack(pack);
+            win = ((ServerDesktopPage)page.Page).Window;
+            picture = await Picture("measured-" + what.Replace(' ', '-'));
+            var (button, line) = (win.BoxOf(ServerSpot.PackForget), win.BoxOf(ServerSpot.Files));
+            Middle(picture, what + " button", OnScreen(button), 6);
+            line = line with { Y = button.Y + button.H / 2 - line.H / 2 };
+            Middle(picture, what + " label", OnScreen(line with { X = win.AskBox.X + 12, W = line.X - win.AskBox.X - 16 }), 0, true, false);
+            Middle(picture, what + " line", OnScreen(line), 6, true, false);
+        }
     }
 
     /// <summary>The page for fingers is measured in each of its states, as the phone windows are.</summary>
@@ -614,6 +672,12 @@ public partial class ServerListCheck : Node
         await State("error");
         page.Servers.ChoseFiles(OwnFolder);
         await State("own-files");
+        await OpenPack(Kept);
+        await State("pack");
+        page.Servers.ForgetPack();
+        await State("pack-goes");
+        await OpenPack(Refused);
+        await State("pack-refused");
         page.Servers.No();
         page.Servers.LoadedGame = () => ServerKind.Global;
         page.Servers.Choose(1);

@@ -57,6 +57,9 @@ public class LayoutCodecTests
             if (LayoutSymbols.Of(built["symbols"]) is { } some && LayoutSymbols.Of(packed["symbols"]) is { } some2)
                 foreach (var (id, sym) in some.Take(50))
                     if (PlainDiff(sym, some2.Read(int.Parse(id))) is { } d6) bad.Add($"{k} symbol {id} as plain values from blocks: {d6}");
+            // the movie's own timeline, which a film is drawn from
+            foreach (var (what, root) in new[] { ("bytes", back["root"]), ("blocks", packed["root"]), ("the built layout", built["root"]) })
+                if (StageDiff(built["root"], LayoutPart.Stage(root)) is { } d10) bad.Add($"{k}: its own timeline from {what}: {d10}");
             // the same symbols as plain values, from the bytes and from the built layout
             if (LayoutSymbols.Of(built["symbols"]) is { } json && LayoutSymbols.Of(back["symbols"]) is { } plain)
             {
@@ -95,6 +98,33 @@ public class LayoutCodecTests
         Assert.That(held, Is.LessThan(stored * 0.3), "held in blocks");
         Assert.That(symbols, Is.GreaterThan(10_000), "symbols compared as plain values");
         Assert.That(librarySymbols, Is.GreaterThan(1_000), "library symbols compared as plain values");
+    }
+
+    /// <summary>A worker lays a picture out by the size its movie tells of a whole image, before the image is read: that size is the
+    /// image's own.</summary>
+    [Test]
+    [GameData]
+    public void AWholeImageIsAsLargeAsItsMovieTells()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var bad = new List<string>();
+        int seen = 0;
+        foreach (var name in packs.List("Resource/Gfx").Where(n => n.EndsWith(".gfx", StringComparison.OrdinalIgnoreCase)))
+        {
+            var k = Path.GetFileNameWithoutExtension(name);
+            var layout = LayoutJson.Build(SwfMovie.Parse(packs.Read("Resource/Gfx", packs.FindByFileName("Resource/Gfx", name))), k, null);
+            foreach (var i in LayoutImages.Of(layout).Images)
+            {
+                if (string.IsNullOrEmpty(i.File) || packs.FindByFileName("Resource/Gfx", i.File) is not { } entry) continue;
+                var dds = packs.Read("Resource/Gfx", entry);
+                if (dds.Length < 20 || BitConverter.ToUInt32(dds, 0) != 0x20534444) { bad.Add($"{k}: {i.File} is no DDS"); continue; }
+                var (w, h) = (BitConverter.ToInt32(dds, 16), BitConverter.ToInt32(dds, 12));
+                if ((w, h) != (i.Width, i.Height)) bad.Add($"{k}: {i.File} is {w} x {h}, told {i.Width} x {i.Height}");
+                seen++;
+            }
+        }
+        Assert.That(bad, Is.Empty, $"{bad.Count} of {seen}:\n" + string.Join("\n", bad.Take(20)));
+        Assert.That(seen, Is.GreaterThan(500));
     }
 
     /// <summary>The first difference between a built layout's image lists and the rows read from the stored one's bytes, null for none.</summary>
@@ -174,6 +204,9 @@ public class LayoutCodecTests
     }
 
     /// <summary>The first difference between a symbol's JSON tree and its plain values, null for none.</summary>
+    static string StageDiff(JsonNode root, LayoutSymbol s) =>
+        PlainDiff(new JsonObject { ["kind"] = "sprite", ["timeline"] = root.DeepClone() }, s);
+
     static string PlainDiff(JsonObject j, LayoutSymbol s)
     {
         if (s == null) return "missing";

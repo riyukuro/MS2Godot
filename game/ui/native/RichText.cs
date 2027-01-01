@@ -192,11 +192,14 @@ public sealed partial class TextPainter
     {
         readonly string fontClass = style.FontClass;
         readonly float size = style.Size, grown = style.Grown, leading = style.Leading ?? float.MinValue, room = room;
-        readonly bool multiline = style.Multiline;
+        readonly bool multiline = style.Multiline, byWidth = ByWidth(style);
         readonly int ramp = ramp;
 
+        /// <summary>True when a line's place depends on its width.</summary>
+        public static bool ByWidth(PaintStyle style) => style.Align is HorizontalAlignment.Center or HorizontalAlignment.Right;
+
         public bool Is(in BlockKey o) => size == o.size && grown == o.grown && leading == o.leading && room == o.room && multiline == o.multiline
-            && ramp == o.ramp && fontClass == o.fontClass;
+            && byWidth == o.byWidth && ramp == o.ramp && fontClass == o.fontClass;
     }
 
     // Blocks are found by their text, a text's layouts one behind the other. Lists and dictionaries of structs of ours are left out here:
@@ -353,6 +356,28 @@ public sealed partial class TextPainter
             }
             return sum;
         }
+        // the width of a line shaped by itself, less the blanks at its end; null for one with a picture or with nothing in it
+        float? Alone(int from, int to)
+        {
+            while (to > from && text[to - 1] is ' ' or '\t' or '\r') to--;
+            if (to == from) return null;
+            for (int i = from; i < to; i++) if (ImageAt(i) != null) return null;
+            var alone = ts.CreateShapedText();
+            ts.ShapedTextSetDirection(alone, TextServer.Direction.Ltr);
+            Shape(alone, from, to, fontRids, 0);
+            // the paragraph's list of units goes on being read: the units are counted here
+            float sum = 0;
+            int unit = from, point = 0;
+            foreach (ref readonly var g in ShapedGlyphs.Read(ts, alone))
+            {
+                for (; point < g.Start && unit < to; point++) unit += char.IsSurrogatePair(text, unit) ? 2 : 1;
+                if (unit >= to) break;                               // the mark that ends the line
+                float size = SizeAt(unit);
+                sum += g.Advance * g.Repeat * size / ShapeSize(size);
+            }
+            ts.FreeRid(alone);
+            return sum;
+        }
         float fieldAscent = ascRatio * style.Size, top = 0, bottom = 0, widest = 0, firstHeight = 0;
         for (int start = 0; start <= text.Length;)
         {
@@ -436,6 +461,9 @@ public sealed partial class TextPainter
                             });
                     if (text[at] != ' ') shown = pen;
                 }
+                // the engine rounds the advances along the whole paragraph, the movie's field measures each line by itself
+                // (TextNode.LineSum): a line that is not the paragraph's first can be a pixel wider here than there
+                if (first > 0 && BlockKey.ByWidth(style)) shown = Alone(from, to) ?? shown;
                 float stands = drop, sunk = 0;
                 if (LetterLine.AsTheMovies)
                 {

@@ -12,7 +12,7 @@ namespace Ms2.Ui.Hud;
 /// (SendNpcTalkMode2(0)), its "OnHideComplete" closes the dialog (vfunc_28 @0x141935670).
 /// vfunc_43 (@0x1419353c0) puts the box under the talk window's lower cut: <see cref="Layout"/>.
 /// </summary>
-public sealed class GambleDialogController : UiController
+public sealed partial class GambleDialogController : UiController
 {
     public override string Movie => "uigambledialog";
     /// <summary>The ctor (uigambledialog.cpp) never calls SetTweenEnabled: the dialog unloads at once.</summary>
@@ -36,6 +36,13 @@ public sealed class GambleDialogController : UiController
     public IReadOnlyList<Item> Shown => shown;
     readonly List<Item> shown = new();
 
+    /// <summary>The box as it stands, and what came out of it: a window that takes its other form while it is open goes on from there.</summary>
+    readonly GambleFilm film = new();
+    GambleResult[] results = [];
+    bool loaded, answered = true;
+
+    public GambleDialogController() => film.Shown = OnResult;
+
     /// <summary>FindTalkCinematic(0x4e40)->GetLowerCutGlobalY (uitalkcinematic.cpp:731): -1 without the talk window or its entity.</summary>
     public Func<int> LowerCutGlobalY = () => -1;
 
@@ -47,6 +54,17 @@ public sealed class GambleDialogController : UiController
     {
         if (Host?.Entity == null) return;
         int line = LowerCutGlobalY();
+        if (CoversStage)
+        {
+            Host.Align(Host.Entity, 5, 0, 0);
+            Native.SetCut(line == -1 || stageH <= 0 ? 0 : line / stageH);
+            return;
+        }
+        if (Native != null)
+        {
+            Host.Align(Host.Entity, 5, (int)((stageW - GambleWindow.MovieWide) / 2), (line == -1 ? 0 : line - GambleWindow.MovieHigh) - (int)GambleWindow.OriginY);
+            return;
+        }
         int y = 0;
         if (line != -1) y = line - (int)Math.Ceiling(Rt.ToNumber(Host.Get(Host.Entity, "height")));
         Host.Align(Host.Entity, 1, 0, y);
@@ -68,6 +86,8 @@ public sealed class GambleDialogController : UiController
     public override void Close()
     {
         DestroyBinds();
+        results = [];
+        (loaded, answered) = (false, true);
         base.Close();
     }
 
@@ -78,8 +98,20 @@ public sealed class GambleDialogController : UiController
         shown.Clear();
     }
 
-    /// <summary>vfunc_13 (:137) returns 0: Esc passes the dialog.</summary>
-    public override bool EscapeKey() => false;
+    /// <summary>vfunc_13 (:137) returns 0: Esc passes the dialog. Ours: on a phone's page Back closes the open item first.</summary>
+    public override bool EscapeKey() => !IsClosed && Native?.StepBack() == true;
+
+    /// <summary>The window is there; the other form of it, taken while it is open, shows what this one did.</summary>
+    public override void OnLoadComplete()
+    {
+        base.OnLoadComplete();
+        bool again = loaded;
+        loaded = true;
+        if (results.Length == 0) return;
+        ShowResults();
+        if (!again || Native != null) return;
+        Host.Invoke(Host.Entity, "OpenBox");
+    }
 
     /// <summary>
     /// vfunc_79 for the Gamble packet: result 1 drops the old slots and binds the new ones (SetResultItems), then OpenBox. Any
@@ -91,7 +123,10 @@ public sealed class GambleDialogController : UiController
         if (result != Net.Packets.GambleMessage.Open) return;
         DestroyBinds();
         if (!SetResultItems()) return;
-        Host.Invoke(Host.Entity, "OpenBox");
+        ShowResults();
+        answered = false;
+        film.Open();
+        if (Native == null) Host.Invoke(Host.Entity, "OpenBox");
         Opened++;
     }
 
@@ -101,7 +136,7 @@ public sealed class GambleDialogController : UiController
     {
         var items = RewardItems();
         if (items.Count <= 0) return false;
-        Host.Set(Host.Entity, "m_resultItemCount", items.Count);
+        results = new GambleResult[items.Count];
         var tooltip = new ItemTooltip(Model, 0);
         for (int i = 0; i < items.Count; i++)
         {
@@ -109,13 +144,37 @@ public sealed class GambleDialogController : UiController
             if (item == null) continue;
             string bind = $"{TypeName}_{i + 1}";
             var (name, flag) = ResultName(item, tooltip);
-            Model.ItemSlots[bind] = new ItemInfoSlot(bind, item, i, IconType, 0);   // CreateItemInfoSlot
-            Host.Invoke(Host.Entity, "bind", bind, (uint)(i + 1), name, item.GetIconPath(Model.Tables) ?? "", flag);
+            var slot = new ItemInfoSlot(bind, item, i, IconType, 0);   // CreateItemInfoSlot
+            Model.ItemSlots[bind] = slot;
+            results[i] = new(slot, name, flag == 0);
             binds.Add(bind);
             shown.Add(item);
         }
         ClearReward();
         return true;
+    }
+
+    void ShowResults()
+    {
+        if (Native != null)
+        {
+            Native.Model = Model;
+            Native.Show(results.Length > MaxResults ? results[..MaxResults] : results);
+            return;
+        }
+        Host.Set(Host.Entity, "m_resultItemCount", results.Length);
+        for (int i = 0; i < results.Length; i++)
+            if (results[i].Slot is { } slot)
+                Host.Invoke(Host.Entity, "bind", $"{TypeName}_{i + 1}", (uint)(i + 1), results[i].Name, slot.Item.GetIconPath(Model.Tables) ?? "", results[i].Money ? 0 : 1);
+    }
+
+    /// <summary>What came out is there: the talk goes on, once for each time the box opens, whichever form shows it.</summary>
+    void OnResult()
+    {
+        if (answered || IsClosed) return;
+        answered = true;
+        ResultAnswers++;
+        SendTalkNext();
     }
 
     /// <summary>
@@ -154,8 +213,8 @@ public sealed class GambleDialogController : UiController
         switch (name.ToLowerInvariant())
         {
             case "onresult":
-                ResultAnswers++;
-                SendTalkNext();
+                film.Finish();
+                OnResult();
                 return true;
             case "onhidecomplete":
                 Close();

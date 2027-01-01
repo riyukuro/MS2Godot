@@ -30,7 +30,11 @@ public sealed class UiScope
     public JsonObject Symbol(int id) => Symbols.Get(id);
 
     /// <summary>The symbol as plain values (shared, nothing in it may be changed), null when the movie has none of that id.</summary>
-    public Ms2.Swf.LayoutSymbol Read(int id) => Symbols.Read(id);
+    public Ms2.Swf.LayoutSymbol Read(int id) => id == StageId ? stage ??= Ms2.Swf.LayoutPart.Stage(Layout["root"]) : Symbols.Read(id);
+
+    /// <summary>For <see cref="Read"/>: the movie's own main timeline as a clip. No symbol of a movie has a number below zero.</summary>
+    public const int StageId = -2;
+    Ms2.Swf.LayoutSymbol stage;
 
     /// <summary>The atlas file <see cref="Bitmap"/> takes a bitmap id's texture from (null when it has none), without reading it.</summary>
     public string AtlasFile(int id) => Images.TryImage(Images.TryPiece(id, out var piece) ? piece.Image : id, out var image) ? image.File : null;

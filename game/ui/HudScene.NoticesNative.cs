@@ -63,22 +63,23 @@ public partial class HudScene
     {
         if (Settings.OriginalInventory || assets == null) return;
         if (topLayerArt == null && topLayerArtStarted == null && !topLayerArtBroken)
-            topLayerArtStarted = Native.NativeWindowArt.Start(assets, Native.TopLayerNotifyCanvas.Movie, Native.TopLayerNotifyCanvas.Ask);
+            topLayerArtStarted = Native.NativeWindowArt.StartNotice(assets, Native.TopLayerNotifyCanvas.Movie, Native.TopLayerNotifyCanvas.Ask);
         if (communityPopupArt == null && communityPopupArtStarted == null && !communityPopupArtBroken)
-            communityPopupArtStarted = Native.NativeWindowArt.Start(assets, Native.CommunityPopupCanvas.Movie, Native.CommunityPopupCanvas.Ask);
+            communityPopupArtStarted = Native.NativeWindowArt.StartNotice(assets, Native.CommunityPopupCanvas.Movie, Native.CommunityPopupCanvas.Ask);
         if (whisperNotifyArt == null && whisperNotifyArtStarted == null && !whisperNotifyArtBroken)
-            whisperNotifyArtStarted = Native.NativeWindowArt.Start(assets, Native.WhisperNotifyCanvas.Movie, Native.WhisperNotifyCanvas.Ask);
-        if (rewardNotifyArt == null && rewardNotifyArtStarted == null && !rewardNotifyArtBroken)
-            rewardNotifyArtStarted = Native.NativeWindowArt.Start(assets, Native.RewardNotifyCanvas.Movie, Native.RewardNotifyCanvas.Ask);
+            whisperNotifyArtStarted = Native.NativeWindowArt.StartKept(assets, Native.WhisperNotifyCanvas.Movie, Native.WhisperNotifyCanvas.Ask);
+        PrepareRewardNotifyArt();
         PrepareSidePopupArt();
         GlobalPortalArt.Prepare(assets);
         FameNotifyArt.Prepare(assets);
+        ChangeJobEffectArt.Prepare(assets);
         EventIntroduceArt.Prepare(assets);
         MassiveEventArt.Prepare(assets);
         PrepareChapterBookArt();
         PrepareCinematicArt();
+        PrepareCutSceneFilmArt();
         if (smartPushArt == null && smartPushArtStarted == null && !smartPushArtBroken)
-            smartPushArtStarted = Native.NativeWindowArt.Start(assets, Native.SmartPushCanvas.Movie, Native.SmartPushCanvas.Ask);
+            smartPushArtStarted = Native.NativeWindowArt.StartNotice(assets, Native.SmartPushCanvas.Movie, Native.SmartPushCanvas.Ask);
     }
 
     Native.NativeWindowArt TopLayerArt() =>
@@ -180,8 +181,17 @@ public partial class HudScene
     Task<Native.NativeWindowArt> rewardNotifyArtStarted;
     bool rewardNotifyArtBroken;
 
-    Native.NativeWindowArt RewardNotifyArt() =>
-        PartArt(ref rewardNotifyArt, ref rewardNotifyArtStarted, ref rewardNotifyArtBroken, Native.RewardNotifyCanvas.Movie, Native.RewardNotifyCanvas.Ask, "reward toasts");
+    void PrepareRewardNotifyArt()
+    {
+        if (!Settings.OriginalInventory && rewardNotifyArt == null && rewardNotifyArtStarted == null && !rewardNotifyArtBroken)
+            rewardNotifyArtStarted = Native.NativeWindowArt.StartNotice(assets, Native.RewardNotifyCanvas.Movie, Native.RewardNotifyCanvas.Ask);
+    }
+
+    Native.NativeWindowArt RewardNotifyArt()
+    {
+        PrepareRewardNotifyArt();       // a reward in the first frames of a field
+        return PartArt(ref rewardNotifyArt, ref rewardNotifyArtStarted, ref rewardNotifyArtBroken, Native.RewardNotifyCanvas.Movie, Native.RewardNotifyCanvas.Ask, "reward toasts");
+    }
 
     /// <summary>The dialog of the reward toasts: without a movie, or the movie.</summary>
     MovieDialog NewRewardNotify()
@@ -190,7 +200,7 @@ public partial class HudScene
         if (RewardNotifyArt() == null) return new MovieDialog(assets, rewardNotify, hudModel, window);
         var dialog = new MovieDialog(assets, rewardNotify, hudModel, window, native: NativeRewardNotify.NewHost(rewardNotify)) { PlacedByOwner = true };
         if (rewardNotify.Native is not { } part) return dialog;
-        dialog.View.AddNative(part.Root, () => new Native.RewardNotifyCanvas(part, assets, rewardNotifyArt, dialog.View.ResolveImage, what =>
+        AddNotice(dialog, part, () => part.Shown != null, () => new Native.RewardNotifyCanvas(part, assets, rewardNotifyArt, dialog.View.ResolveImage, what =>
         {
             RefusePart(ref rewardNotifyArt, ref rewardNotifyArtBroken, "reward toasts", what);
             if (IsInsideTree()) ShowRewardNotify();

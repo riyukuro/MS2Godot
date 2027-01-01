@@ -82,24 +82,50 @@ public partial class WindowBehaviourDriver : Node
         ["pets"] = () => new PetBehaviour(),
         ["other_pet"] = () => new OtherPetBehaviour(),
         ["item_lock"] = () => new LockBehaviour(),
+        ["treasure"] = () => new TreasureBehaviour(),
+        ["job_change"] = () => new JobChangeBehaviour(),
+        ["gamble"] = () => new GambleBehaviour(),
+        ["change_job"] = () => new ChangeJobBehaviour(), ["cartoon"] = () => new CartoonBehaviour(),
         ["instrument"] = () => new InstrumentBehaviour(),
         ["play_helper"] = () => new PlayHelpBehaviour(),
         ["arena"] = () => new ArenaBehaviour(),
         ["rank_duel"] = () => new RankDuelBehaviour(),
         ["duel_result"] = () => new DuelResultBehaviour(),
+        ["pvp_ranking"] = () => new PvpRankingBehaviour(),
+        ["pvp_result"] = () => new PvpResultBehaviour(),
+        ["pvp_team_score"] = () => new PvpTeamScoreBehaviour(),
+        ["pvp_team_result"] = () => new PvpTeamResultBehaviour(),
+        ["pvp_guild_result"] = () => new PvpGuildResultBehaviour(),
+        ["pvp_guild_team"] = () => new PvpGuildTeamBehaviour(),
+        ["world_champion"] = () => new WorldChampionBehaviour(),
+        ["team_flag"] = () => new TeamFlagBehaviour(),
+        ["prize_money"] = () => new PrizeMoneyBehaviour(),
         ["survival_lobby"] = () => new SurvivalLobbyBehaviour(),
         ["survival_result"] = () => new SurvivalResultBehaviour(),
         ["attend"] = () => new AttendBehaviour(),
         ["club"] = () => new ClubBehaviour(),
+        ["wedding"] = () => new WeddingCoupleBehaviour(),
+        ["wedding_history"] = () => new WeddingHistoryBehaviour(),
+        ["wedding_halls"] = () => new WeddingHallsBehaviour(),
+        ["wedding_booking"] = () => new WeddingBookingBehaviour(0),
+        ["wedding_booking_change"] = () => new WeddingBookingBehaviour(1),
+        ["wedding_booking_cancel"] = () => new WeddingBookingBehaviour(2),
+        ["wedding_card"] = () => new WeddingCardBehaviour(),
+        ["wedding_guests"] = () => new WeddingGuestsBehaviour(),
         ["alliance"] = () => new AllianceBehaviour(),
         ["entrance"] = () => new EntranceBehaviour(),
         ["pad_menu"] = () => new PadMenuBehaviour(),
         ["fame_banner"] = () => new FameBannerBehaviour(),
+        ["job_effect"] = () => new JobEffectBehaviour(),
         ["introduce"] = () => new IntroduceBehaviour(),
         ["mass_event"] = () => new MassEventBehaviour(),
         ["premium_club"] = () => new VipBehaviour(),
+        ["club_shop"] = () => new VipGoodsBehaviour(),
+        ["limited_offer"] = () => new LimitedOfferBehaviour(),
         ["offer"] = () => new OfferBehaviour(),
+        ["offer_bill"] = () => new SmartBillBehaviour(),
         ["scene_exit"] = () => new SceneExitBehaviour(),
+        ["cut_scene_film"] = () => new CutSceneFilmBehaviour(),
         ["salons"] = () => new SalonsBehaviour(),
         ["salon"] = () => new SalonBehaviour(),
         ["wardrobe"] = () => new WardrobeBehaviour(),
@@ -255,7 +281,7 @@ public partial class WindowBehaviourDriver : Node
         for (int i = 0; i < walks; i++)
         {
             var random = new Random(seed + i);
-            await Compare(Enumerable.Range(0, length).Select(_ => window.Wander(random)).ToList(), $"walk {seed + i}", true);
+            await Compare(Enumerable.Range(0, length).SelectMany(_ => Steps(window.Wander(random))).Take(length).ToList(), $"walk {seed + i}", true);
         }
         foreach (var (reason, n) in wantedSeen) Say($"wanted, {n} times: {reason}");
         Say($"{found.Count} different kinds of difference");
@@ -637,7 +663,7 @@ public partial class WindowBehaviourDriver : Node
         // what never stands still (a slow light) has no end to compare
         bool endless = Math.Min(movie.Took, native.Took) >= Longest;
         if (window.Timed && !endless && movie.Settled > 0 && native.Settled > 0 && Math.Abs(movie.Settled - native.Settled) > TimeApart)
-            yield return D("time", "window", $"stands still after {movie.Settled} ms in the movie ({movie.Last}), after {native.Settled} ms in the native window ({native.Last})");
+            yield return D("time", "window", $"stands still after {movie.Settled} ms in the movie ({movie.Last}), after {native.Settled} ms in the native window ({native.Last}) ({Math.Abs(movie.Settled - native.Settled)} ms apart)");
     }
 
     /// <summary>The same place but for the rounding of a window pushed to the edge.</summary>
@@ -697,7 +723,7 @@ public partial class WindowBehaviourDriver : Node
 
     /// <summary>tests/behaviour/wanted.tsv: window, kind, subject, step (patterns) and the reason. "bag@KR" is the bag with
     /// data of that locale only, "bag@text150" the bag with the text at 150 percent, "bag@1280x720" the bag at that --size. "body&lt;=60" is the body as long as the
-    /// two are no further apart than the report's 60.</summary>
+    /// two are no further apart than the report's 60, "window&lt;=500" of kind time the ms between them.</summary>
     void ReadWanted(string name)
     {
         string text = name + "@text" + WindowBehaviourCheck.Arg("--text", "100"), size = name + "@" + WindowBehaviourCheck.Arg("--size", "1920x1080"), here = name + "@" + Ms2.Ui.LobbyFeatures.LocaleOf(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir));
@@ -836,6 +862,7 @@ public partial class WindowBehaviourDriver : Node
                 foreach (char ch in rest) { var key = (Key)char.ToUpperInvariant(ch); await Press(key, true, ch); await Press(key, false); }
                 break;
             case "key": var k = Enum.Parse<Key>(rest); await Press(k, true); await Press(k, false); break;
+            case "wait": await Frames((int)(60 * double.Parse(rest, System.Globalization.CultureInfo.InvariantCulture))); break;
             case "server": window.Server(rest); await Frames(1); break;
             default: throw new ArgumentException("no step " + step);
         }

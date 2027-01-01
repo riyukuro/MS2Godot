@@ -27,6 +27,14 @@ public sealed class LayoutPart
     /// <summary>The node as a tree of the caller's own, which it may change.</summary>
     public static JsonNode Copy(JsonNode node) => On(node) is { } p ? p.Decode() : node?.DeepClone();
 
+    /// <summary>A layout's root timeline as the plain values of a clip, null when the layout has none.</summary>
+    public static LayoutSymbol Stage(JsonNode root)
+    {
+        if (On(root) is { } p) return p.reader.Stage(p.start, p.end);
+        if (root is not JsonObject tree) return null;
+        return LayoutSymbols.Of(new JsonObject { ["0"] = new JsonObject { ["kind"] = "sprite", ["timeline"] = tree.DeepClone() } }).Read(0);
+    }
+
     internal static LayoutPart On(JsonNode node) => node is JsonValue v && v.TryGetValue<LayoutPart>(out var p) ? p : null;
 
     JsonNode Decode() => reader.Tree(start, end);

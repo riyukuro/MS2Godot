@@ -100,8 +100,46 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     {
         if (made) return;
         made = true;
+        if (WaitsForPictures && art.Entered()) { Hold(); return; }
         try { Start(); }
         catch (Exception e) { Fails(e); }
+    }
+
+    /// <summary>What shows may come a few frames late when its atlases are only read now: better than one long frame. Not where the
+    /// picture under it must not be seen in between.</summary>
+    protected virtual bool WaitsForPictures => true;
+
+    const long LongestWait = 3000;      // ms; a disk this slow stops the frame after all
+    long heldSince = -1;
+
+    /// <summary>It is not drawn yet: its pictures are still being read (the checks).</summary>
+    internal bool Waits => heldSince >= 0;
+
+    /// <summary>Nothing is drawn, and the notice's frames wait, until the readers are done.</summary>
+    void Hold()
+    {
+        heldSince = System.Environment.TickCount64;
+        if (drawn is NativeHudPart part) part.PicturesComing = true;
+        Modulate = Colors.Transparent;      // of what it drew when it showed last
+        SetProcess(true);
+    }
+
+    void EndHold()
+    {
+        if (heldSince < 0) return;
+        heldSince = -1;
+        if (drawn is NativeHudPart part) part.PicturesComing = false;
+        Modulate = Colors.White;
+    }
+
+    /// <summary>Whether it still waits. The first drawing comes with the end of the first wait.</summary>
+    bool Held()
+    {
+        if (heldSince < 0) return false;
+        if (art.Coming && System.Environment.TickCount64 - heldSince < LongestWait) return true;
+        EndHold();
+        if (!Filled) Start();
+        return false;
     }
 
     void Start()
@@ -125,6 +163,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         GD.PushError($"{movie}: its native drawing ends: {e}");
         Filled = false;
         if (drawn.Changed == Wake) drawn.Changed = null;
+        EndHold();
         art.EndReads();
         SetProcess(false);
         Visible = false;
@@ -175,13 +214,22 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     {
         // drawn again by the engine: also when the screen pixels per unit change without the canvas moving
         if (what == NotificationTransformChanged || what == NotificationDraw) { if (Filled && Follow()) DrawAgain(); }
-        else if (what == NotificationVisibilityChanged) { if (Filled && IsVisibleInTree()) Wake(); }
+        else if (what == NotificationVisibilityChanged)
+        {
+            if (!Filled) return;
+            if (!IsVisibleInTree()) { EndHold(); art.Hidden(); return; }
+            art.Shown();
+            if (WaitsForPictures && heldSince < 0 && art.Coming) Hold();
+            Wake();
+        }
         else if (what == NotificationPredelete) Free_();
     }
 
     void Free_()
     {
         if (drawn != null && drawn.Changed == Wake) drawn.Changed = null;
+        if (drawn != null && heldSince >= 0 && drawn is NativeHudPart part) part.PicturesComing = false;
+        heldSince = -1;
         if (!closed) art?.Closed();
         closed = true;
         foreach (var f in fields) f.Free();
@@ -191,7 +239,11 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         running.Clear();
         add?.Dispose();
         add = null;
+        Freed();
     }
+
+    /// <summary>The canvas is freed, and its layers with it.</summary>
+    protected virtual void Freed() { }
 
     protected void Wake() { if (!LetGo) SetProcess(true); }
 
@@ -203,6 +255,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     {
         LetGo = true;
         Filled = false;
+        EndHold();
         if (drawn.Changed == Wake) drawn.Changed = null;
         SetProcess(false);
     }
@@ -231,6 +284,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
 
     void Run(double delta)
     {
+        if (Held()) return;
         if (Hosted) shell.Advance(delta);
         if (IsVisibleInTree())
         {
@@ -446,7 +500,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     }
 
     /// <summary>A text without markup, for the calls that read markup.</summary>
-    protected static string Plain(string s) => (s ?? "").Replace("&", "&amp;").Replace("<", "&lt;");
+    protected internal static string Plain(string s) => (s ?? "").Replace("&", "&amp;").Replace("<", "&lt;");
 
     /// <summary><see cref="DrawText"/> for a field that breaks long lines: the words that find no room go to the next line, and only
     /// the lines the field has the height for show. <paramref name="whole"/>: a text the text size option made too high for its field
@@ -517,6 +571,22 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     protected void DrawFitted(DrawLayer l, PictureText t, string s, Vector2 at, float room) =>
         DrawTextWithin(l, t, s, at, room, middle: !StaysAtTop(t) && TextWidth(t, s) > room);
     protected void DrawFitted(DrawLayer l, PictureText t, string s, Vector2 at) => DrawFitted(l, t, s, at, t.Rect.Size.X - 4);
+
+    /// <summary>A line that is wider than <paramref name="room"/> ends in dots; <paramref name="least"/>: how small its letters may become
+    /// before that, as a share of their size.</summary>
+    protected string Shortened(PictureText t, string s, float room, float least = 1)
+    {
+        const string Cut = "...";
+        room /= least;
+        if (string.IsNullOrEmpty(s) || TextWidth(t, s) <= room) return s;
+        for (int length = s.Length - 1; length > 0; length--)
+        {
+            if (char.IsHighSurrogate(s[length - 1])) continue;
+            string cut = string.Concat(s.AsSpan(0, length), Cut);
+            if (TextWidth(t, cut) <= room) return cut;
+        }
+        return Cut;
+    }
 
     /// <summary>The hint of an empty search field with <paramref name="room"/> for it (<see cref="SearchHint"/>).</summary>
     protected string SearchHintIn(PaintStyle style, string sentence, float room, float scale = 1) =>
@@ -612,7 +682,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
 
     /// <summary>The width the movie's field says its text has, for what the movie places behind a text. It is measured finer than
     /// the drawn glyphs' pixels (<see cref="TextWidth"/>), up to half a pixel apart from them.</summary>
-    protected double FieldWidth(PictureText t, string s)
+    protected internal double FieldWidth(PictureText t, string s)
     {
         var style = StyleOf(t);
         return TextMeasure.Width(style.FontClass, style.Size * t.Scale.Y, s);
@@ -668,12 +738,22 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         return (block, size);
     }
 
+    /// <summary>How large the letters of a text are that <see cref="DrawRich"/> makes smaller until it fits, as a share of the movie's.</summary>
+    protected internal float LettersOf(PictureText t, string html, bool freely = false) =>
+        string.IsNullOrEmpty(html) ? 1 : LaidOut(t, html, true, freely).Size * StyleOf(t).Grown;
+
     /// <summary>Whether a field drawing this text as the movie does would leave out rows it has no height for.</summary>
     protected bool LosesRows(PictureText t, string html)
     {
         var (block, size) = LaidOut(t, html, false, false);
         return block.WholeLines((t.Rect.Size.Y / t.Scale.Y - 4) / size) < block.Count;
     }
+
+    /// <summary>Letters lower than this, in units of the stage, are less than ten pixels on a screen of 720 lines.</summary>
+    protected const float LeastLetter = 15;
+
+    /// <summary>Whether a field that makes this text smaller until it fits ends with letters nobody can read.</summary>
+    protected bool TooSmall(PictureText t, string html) => LaidOut(t, html, true, false).Size * StyleOf(t).Size * t.Scale.Y < LeastLetter;
 
     /// <summary>A line through each line of a text that <see cref="DrawRich"/> draws halfway down its field, from the left.</summary>
     protected void DrawStrikes(DrawLayer l, PictureText t, string html, Func<double, NativePicture> strike)
@@ -837,14 +917,21 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
 
     protected internal static NativePicture Only(NativePictures pics, string symbol, string child) => pics.Part(symbol, child, (n, _) => n == child, 0, Transform2D.Identity);
 
-    /// <summary>Asks for the frame each state of a part rests at (<see cref="NativeWindowArt.Start"/>).</summary>
+    /// <summary>Asks for the frame each state of a part rests at (<see cref="NativeWindowArt.Start"/>), and for what
+    /// <see cref="NativePictures.EveryFrame"/> also the frames on the way there and the first one, where it stands before any state.</summary>
     protected static void Rests(NativePictures pics, string symbol, Action<int> get = null)
     {
         var labels = pics.Timeline(symbol).Labels;
         if (labels.Count == 0) { if (get != null) get(0); else pics.Get(symbol, 0); return; }
+        if (pics.EveryFrame) Ask(0);
         foreach (var label in labels.Keys)
         {
-            int frame = pics.State(symbol, label).End;
+            var (first, end) = pics.State(symbol, label);
+            for (int frame = pics.EveryFrame ? first : end; frame <= end; frame++) Ask(frame);
+        }
+
+        void Ask(int frame)
+        {
             if (get != null) get(frame); else pics.Get(symbol, frame);
         }
     }

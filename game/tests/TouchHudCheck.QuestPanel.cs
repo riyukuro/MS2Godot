@@ -91,7 +91,9 @@ public partial class TouchHudDriver
     {
         var all = new List<(string, Rect2)>();
         if (Side?.Part != null && MovieDialog.IsViewShown(MemberMovie) && OnScreen(MemberMovie, Side.Part.Root) is { Size: var a } m && a != Vector2.Zero) all.Add(("party", m));
-        if (MovieDialog.IsViewShown(QuestMovie) && OnScreen(QuestMovie, Guide.Part.Root) is { Size: var b } q && b != Vector2.Zero) all.Add(("quests", q));
+        // the original tracker has no drawn part: its place is what is seen of it, its shapes reach further
+        if (MovieDialog.IsViewShown(QuestMovie) && Guide.Part is { Root: var list } && OnScreen(QuestMovie, list) is { Size: var b } q && b != Vector2.Zero) all.Add(("quests", q));
+        else if (Guide.Part == null && PlaceBox(TouchHudPart.Quests) is { Size.X: > 0f } movie) all.Add(("quests", movie));
         return all;
     }
 

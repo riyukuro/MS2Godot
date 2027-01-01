@@ -275,6 +275,23 @@ public class MarketBillDialogTests
         Assert.That((off.Bought, off.Boxes.Count), Is.EqualTo((1, 0)), "without feature 0xec the buy goes at once");
     }
 
+    /// <summary>The bill stays open under the question: the yes pays the sums it shows by then (m_mapPrice, uimarketbilldialog.cpp:1107).</summary>
+    [GameData]
+    [Test]
+    public void AYesPaysWhatTheBillShowsByThen()
+    {
+        int blueprint = ItemOfType(0x16);
+        var r = new Rig(configure: p => p.Rows[1].ItemId = blueprint);
+        r.C.FeatureOn = id => id == 0xec;
+        long paid = 0;
+        r.Param.Buy = (_, sums) => paid = sums[3];
+        r.C.OnCallback("onClickBuy", Array.Empty<object>());
+        (r.Param.Rows[0].PrevPrice, r.Param.Rows[0].Price) = (100, 500);
+        r.C.UpdateTotalPrice(0);
+        r.Boxes[0].InvokeCallback(0, null);
+        Assert.That(paid, Is.EqualTo(700));
+    }
+
     /// <summary>The question outlives the bill: once the bill is gone, its yes buys nothing.</summary>
     [GameData]
     [Test]

@@ -36,7 +36,10 @@ public sealed partial class EffectInstance
         EffectInstance fx = null;
         if (old != null && IsInstanceValid(old) && !old.Finished && !old.IsQueuedForDeletion())
         {
-            if (old.TakeOver(part, scene, mb, duration, danger, opacityGroup)) { fx = old; ReferTaken++; }
+            bool taken;
+            try { taken = old.TakeOver(part, scene, mb, duration, danger, opacityGroup); }
+            catch { old.LeaveKept(); old.Finished = true; old.QueueFree(); throw; }   // out of its ring and of the tree: nobody else has it
+            if (taken) { fx = old; ReferTaken++; }
             else { old.LeaveKept(); old.Finished = true; old.QueueFree(); ReferReplaced++; }
         }
         fx ??= Made();
@@ -48,7 +51,8 @@ public sealed partial class EffectInstance
         {
             if (pool?.Kept(part, scene, mb, duration, danger, opacityGroup) is { } kept) return kept;
             var made = new EffectInstance(scene, mb, duration, seed, part.UseLighting, true, part.Duration <= 0, danger: danger, opacityGroup: opacityGroup);
-            if (part.UseShadow) made.CastShadows();
+            try { if (part.UseShadow) made.CastShadows(); }
+            catch { made.Abandoned(); throw; }
             if (pool != null) pool.Built++;
             return made;
         }

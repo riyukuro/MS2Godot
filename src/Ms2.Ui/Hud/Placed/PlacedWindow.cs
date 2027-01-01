@@ -439,6 +439,8 @@ public abstract class PlacedWindow : IDrawnWindow
     /// <summary>What confirm does on a place: a "$key", a common string or the pad's own word; null for nothing.</summary>
     public virtual string PadWord(PlaceHit hit) => "ok";
     public virtual (int Part, int Index) PadFirst => default;
+    /// <summary>Where a pad finds the place: parts whose boxes lie over each other tell the piece that is theirs alone.</summary>
+    public virtual (double X, double Y, double Width, double Height) PadBox(in Place p) => (p.X, p.Y, p.Width, p.Height);
     /// <summary>The page the window is on: another one puts the focus on its first place.</summary>
     public virtual object PadPage => null;
     public virtual bool HasTabs => false;

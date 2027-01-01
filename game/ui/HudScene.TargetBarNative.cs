@@ -95,13 +95,16 @@ public partial class HudScene
         ShowSidePopup();
         ShowGlobalPortal();
         ShowFameNotify();
+        ShowChangeJobEffectForm();
         ShowEventIntroduce();
         ShowMassiveEvent();
         ShowGamePadMenu();
         ShowGuideEvent();
         ShowEventWidgets();
+        ShowAdPush();
         ShowChapterBookForm();
         ShowCinematic();
+        ShowCutSceneFilm();
         ShowScreenMask();
         ShowNotice();
         ShowChat();

@@ -169,7 +169,7 @@ public sealed partial class EffectPreload : Node
     /// <summary>Reads what <see cref="AddSkill"/> walks of a skill (its row, the skills it chains to and the additional effects they
     /// give) into the shared tables: for a worker, before the main thread's walk. No list and no engine object is made.</summary>
     public static void ReadChain(PackSet packs, SkillTable skills, IEnumerable<(int Id, int Level)> casts) =>
-        ReadChain(packs, skills, casts.ToList(), new());
+        ReadChain(packs, skills, new List<(int Id, int Level)>(casts), new List<(int Id, int Level)>());
 
     /// <summary>The same for all that npcs bring (<see cref="AddNpc"/>): their spawn buffs and their skills.</summary>
     public static void ReadChain(PackSet packs, SkillTable skills, params IEnumerable<NpcRow> npcs)
@@ -183,7 +183,8 @@ public sealed partial class EffectPreload : Node
         ReadChain(packs, skills, own, gives);
     }
 
-    // link by link: the rows one link of the chains names stand in few files, and each file is read once for all of them
+    // link by link: the rows one link of the chains names stand in few files, and each file is read once for all of them.
+    // Loops, not Select and Where: over pairs those are about thirty methods the runtime has to compile first.
     static void ReadChain(PackSet packs, SkillTable skills, List<(int Id, int Level)> skillsNow, List<(int Id, int Level)> buffsNow)
     {
         var buffs = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Additional;
@@ -191,8 +192,12 @@ public sealed partial class EffectPreload : Node
         while (skillsNow.Count > 0 || buffsNow.Count > 0)
         {
             List<(int Id, int Level)> skillsNext = new(), buffsNext = new();
-            skills.Ahead(skillsNow.Select(s => s.Id));
-            buffs.Ahead(buffsNow.Where(b => b.Id > 0).Select(b => (uint)b.Id));
+            var skillIds = new List<int>(skillsNow.Count);
+            var buffIds = new List<uint>(buffsNow.Count);
+            foreach (var (id, _) in skillsNow) skillIds.Add(id);
+            foreach (var (id, _) in buffsNow) if (id > 0) buffIds.Add((uint)id);
+            skills.Ahead(skillIds);
+            buffs.Ahead(buffIds);
             foreach (var (id, level) in skillsNow)
             {
                 int lv = Math.Max(1, level);
@@ -278,6 +283,14 @@ public sealed partial class EffectPreload : Node
         if (textures.Count > 0) queue.Enqueue(new FilePrep(textures));
     }
     readonly HashSet<string> looseListed = new();
+
+    /// <summary>A nif of the effect pack that no effect file names but the field shows (the quest beam), made ready as the own PC's
+    /// are. <paramref name="builder"/>: the one that draws it, whose texture archives and their order say which archive's file
+    /// a name is; another builder's order can make another archive's texture ready, and the drawing one then loads its own.</summary>
+    public void AddScene(string entry, ModelBuilder builder) => queue.Enqueue(new FilePrep(entry, builder));
+
+    /// <summary>The field's builder, which draws what plays in the field.</summary>
+    internal ModelBuilder Builder => mb;
     /// <summary>The nifs whose textures a file has made ready and held (the first one that lists it, <see cref="HoldsTextures"/>).</summary>
     readonly HashSet<string> textured = new();
     /// <summary>The nifs whose textures another player's file has made ready: not held, they stay as long as after a first use.</summary>
@@ -289,6 +302,21 @@ public sealed partial class EffectPreload : Node
     readonly Queue<FilePrep> urgent = new();
     /// <summary>Files never listed that need no step: every scene of theirs is kept (<see cref="Ready"/>).</summary>
     readonly HashSet<string> played = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A replayed gate run: no effect waits for its files either, its frames must not depend on the machine. The frame that asks
+    /// waits for the workers and makes the file's steps, so what it counts on the main thread is what play leaves there.</summary>
+    internal bool InFrame;
+
+    /// <summary>Whether an effect's files are there (<see cref="Ready"/>). Else they are asked for (<see cref="Urgent"/>), and the effect
+    /// comes when they are; <see cref="InFrame"/> they are there on return.</summary>
+    internal bool Here(string xml, int casterKind)
+    {
+        if (Ready(xml)) return true;
+        Urgent(xml, casterKind);
+        if (!InFrame) return false;
+        while (!Ready(xml) && Step()) { }
+        return true;
+    }
 
     /// <summary>Lists a file whose effect waits for it, before the files listed so far.</summary>
     public void Urgent(string xml, int casterKind)
@@ -608,7 +636,8 @@ public sealed partial class EffectPreload : Node
     public void AddOwnBodyKeys(IEnumerable<string> keys, EmotionGroup group)
     {
         if (keys == null) return;
-        foreach (var key in keys.Append("emo_defaultBattle"))   // the rest face of a fight (FaceEmotion.SetBattle), which no key plays
+        // the rest faces, in a fight and out of it (FaceEmotion.SetBattle), which no key plays
+        foreach (var key in keys.Append("emo_defaultBattle").Append("emo_default"))
         {
             if (string.IsNullOrEmpty(key)) continue;
             if (key.Length > 4 && key.StartsWith("emo_", StringComparison.Ordinal))
@@ -675,6 +704,10 @@ public sealed partial class EffectPreload : Node
         public FilePrep(string xml, int kind) { Xml = xml; Kind = kind; }
         /// <summary>Textures alone, without an effect file.</summary>
         public FilePrep(List<(string, string, string)> textures) : this("", Ms2.Audio.SoundMusicEffectState.CasterMyPc) { Parts = []; Textures = textures; Stage = 2; Holds = true; }
+        /// <summary>One nif, without an effect file.</summary>
+        public FilePrep(string nif, ModelBuilder builder) : this("", Ms2.Audio.SoundMusicEffectState.CasterMyPc) { Parts = [new EffectPart { Type = "nif", FilePath = nif }]; Stage = 1; Holds = true; Builder = builder; }
+        /// <summary>The builder that draws it when that is not the field's (<see cref="AddScene"/>).</summary>
+        public readonly ModelBuilder Builder;
         /// <summary>0 nothing started, 1 the parts' list, 2 the scenes, 3 the pixels; the stage's work runs in Work.</summary>
         public int Stage;
         public Task Work;
@@ -856,6 +889,7 @@ public sealed partial class EffectPreload : Node
     /// <summary>The worker's scenes: read and parsed, their texture names looked up and their shaders translated.</summary>
     void ParseScenes(FilePrep f)
     {
+        var mb = f.Builder ?? this.mb;
         var parsed = new Dictionary<string, EffectScene>();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         bool casts = f.Parts.Exists(static p => p.UseShadow), leads = f.Parts is [{ Loop: true }];   // OneLoop
@@ -931,6 +965,7 @@ public sealed partial class EffectPreload : Node
     /// <summary>The worker's pixels (<see cref="ModelBuilder.DecodeOffThread"/>), let go when the field left meanwhile.</summary>
     void DecodeTextures(FilePrep f)
     {
+        var mb = f.Builder ?? this.mb;
         var images = new List<(string, Image)>();
         foreach (var (key, archive, entry) in f.ToDecode)
         {
@@ -995,6 +1030,7 @@ public sealed partial class EffectPreload : Node
         // the first an effect waits for, else the list's head (also while the waited one's prep runs); a file begun goes on after it
         var f = UrgentHere(wait) ?? queue.Peek();
         if (!Prepare(f, wait)) return false;
+        var mb = f.Builder ?? this.mb;
         long t0 = Stopwatch.GetTimestamp();
         if (!f.Staged)
         {
@@ -1076,6 +1112,7 @@ public sealed partial class EffectPreload : Node
             if (sc == null || built.TryGetValue(sc, out _)) continue;
             if (sc != f.Meshing) { f.Meshing = sc; f.Mesh = 0; f.Shown = 0; }
             if (EffectInstance.BuildNextMesh(sc, mb, ref f.Mesh)) { f.Part--; break; }   // one mesh a step, then the effect
+            if (f.Builder != null) break;              // AddScene: whoever asked makes the one the field keeps, a second would only be freed
             var range = (f.Shown, f.Shown += MeshesAStep);
             if (f.Shown < sc.Meshes.Count) f.Part--;   // an effect of many meshes is made in parts, one a step
             else built.Add(sc, null);
@@ -1196,6 +1233,7 @@ public sealed partial class EffectPreload : Node
             dropped = true;
             foreach (var f in queue) DropImages(f);
         }
+        foreach (var f in queue) f.Builder?.DropStaged();
         mb.DropStaged();
         overrideTextures.Clear();
         overrideKeys.Clear();

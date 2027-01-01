@@ -62,9 +62,11 @@ public sealed class LanguageTable<T>(string name, Func<PackSet, string, T> load)
         public readonly PackSet Packs = packs;
         public readonly Lazy<T> Table = new(() => load(packs, language), LazyThreadSafetyMode.ExecutionAndPublication);
 
-        // the folder, not the object: a second pack set of the same data reads the same rows
-        public bool Is(string dataDir, string language) =>
-            string.Equals(Language, language, StringComparison.Ordinal) && string.Equals(Packs.DataDir, dataDir, StringComparison.Ordinal);
+        public bool Is(PackSet packs, string language) => string.Equals(Language, language, StringComparison.Ordinal) && Reads(packs);
+
+        // the folder (and a server's data pack over it), not the object: a second pack set of the same data reads the same rows
+        public bool Reads(PackSet packs) => ReferenceEquals(Packs, packs)
+            || string.Equals(Packs.DataDir, packs.DataDir, StringComparison.Ordinal) && string.Equals(Packs.PackId, packs.PackId, StringComparison.Ordinal);
     }
 
     volatile Entry held;
@@ -77,7 +79,7 @@ public sealed class LanguageTable<T>(string name, Func<PackSet, string, T> load)
     /// Nothing is allocated when it is held.</summary>
     public T Get(PackSet packs, string language)
     {
-        if (held is { } e && e.Is(packs.DataDir, language))
+        if (held is { } e && e.Is(packs, language))
         {
             if (e.Table.IsValueCreated) return e.Table.Value;
             // a read started ahead that failed is not this caller's: it reads again below
@@ -99,7 +101,7 @@ public sealed class LanguageTable<T>(string name, Func<PackSet, string, T> load)
     /// <summary>Starts the read on a worker unless the table is held or being read.</summary>
     public void Prefetch(PackSet packs, string language)
     {
-        if (held is { } had && had.Is(packs.DataDir, language)) return;
+        if (held is { } had && had.Is(packs, language)) return;
         StartRead(Install(packs, language));
     }
 
@@ -108,9 +110,9 @@ public sealed class LanguageTable<T>(string name, Func<PackSet, string, T> load)
 
     private protected override Action Follow(PackSet packs, string language)
     {
-        if (held is not { } had || had.Is(packs.DataDir, language)) return null;
+        if (held is not { } had || had.Is(packs, language)) return null;
         // another data folder's table is not in use any more
-        if (!string.Equals(had.Packs.DataDir, packs.DataDir, StringComparison.Ordinal)) { Interlocked.CompareExchange(ref held, null, had); return null; }
+        if (!had.Reads(packs)) { Interlocked.CompareExchange(ref held, null, had); return null; }
         var e = Install(packs, language);
         return () => ReadAhead(e);
     }
@@ -121,7 +123,7 @@ public sealed class LanguageTable<T>(string name, Func<PackSet, string, T> load)
         while (true)
         {
             var had = held;
-            if (had != null && had.Is(packs.DataDir, language)) return had;
+            if (had != null && had.Is(packs, language)) return had;
             var e = new Entry(packs, language, load);
             if (ReferenceEquals(Interlocked.CompareExchange(ref held, e, had), had)) return e;
         }

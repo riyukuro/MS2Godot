@@ -529,6 +529,33 @@ public partial class GameMenuTests
         Assert.That(Stand(), Is.EqualTo(home));
     }
 
+    /// <summary>All the entries a server can bring, on a low stage: the list gets smaller, and its first row can be seen and pressed.</summary>
+    [Test, GameData]
+    public void OurMenusListStaysOnALowStage()
+    {
+        var f = new MenuForm(true);
+        var menu = f.Own.Menu;
+        var e = (AsDisplayObject)f.H.Entity;
+        var own = menu.ListBox(menu.Find("contentsgroup"));
+        Assert.That(own.Scale, Is.EqualTo(1), "the game's own rows have room");
+        f.C.Table.SetServerEntries(["A", "B", "C", "D", "E", "F", "G", "H"]);
+        f.C.RefreshMenu();
+        f.Run(5);
+        var group = menu.Find("contentsgroup");
+        f.P.MouseMove(f.Middle("contentsgroup").X, f.Middle("contentsgroup").Y); f.Run(30);
+        Assert.That(menu.Open, Is.SameAs(group));
+        var (box, scale) = menu.ListBox(group);
+        Assert.That(e.Matrix.Ty + box.Y, Is.GreaterThanOrEqualTo(-0.01), "its upper edge is on the stage");
+        Assert.That((box.X + box.W / 2, box.Y + box.H), Is.EqualTo((own.Box.X + own.Box.W / 2, own.Box.Y + own.Box.H)).Within(0.01), "it stands over its button as before");
+        Assert.That(scale, Is.GreaterThan(0.7));
+        var first = menu.RowBox(group, group.Rows.Count - 1);
+        Assert.That(group.Rows[^1].Name, Is.EqualTo("serverwindow0"));
+        f.Said.Clear();
+        f.P.MouseMove(e.Matrix.Tx + first.X + first.W / 2, e.Matrix.Ty + first.Y + first.H / 2); f.Run(2);
+        f.P.MouseButton(true); f.Run(1); f.P.MouseButton(false); f.Run(1);
+        Assert.That(f.Said.Where(s => s == "serverwindow0").ToList(), Has.Count.EqualTo(1), string.Join(" | ", f.Said));
+    }
+
     /// <summary>The pet goes while the mouse rests on its icon.</summary>
     [Test, GameData]
     public void OurMenusIconTakesItsTooltipAlong()

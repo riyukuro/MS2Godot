@@ -14,7 +14,7 @@ namespace Ms2.Ui.Hud;
 /// wedding skills (PageSkill, weddingskill.xml by the affinity grade). The movie makes the page clip (m_currentPage) on a tab
 /// change and calls onAddPage / onRemovePage with its name; the page's own callbacks and tooltips go to the open page.
 /// </summary>
-public sealed class WeddingDialogController : UiController
+public sealed partial class WeddingDialogController : UiController
 {
     public override string TypeName => "WeddingDialog";      // GetTypeName (@0x140fc73a0)
     public override bool KeysWhileTextFocused => true;   // FUN_1422dc3b0(1) in the ctor (uiweddingdialog.cpp:91)
@@ -72,8 +72,6 @@ public sealed class WeddingDialogController : UiController
     /// <summary>m_nTab: the tab the next open selects (0 at construction, 1 from the daily reset, the tab changes keep it).</summary>
     public int Tab { get; set; }
 
-    public WeddingDialogController() { }
-
     /// <summary>The binder needs the model; it is made on first use.</summary>
     ItemSlotBinder Binder => binderField ??= new ItemSlotBinder(Model, "UIWeddingPageMission");
     ItemSlotBinder binderField;      // UIWeddingPageMission::m_binder
@@ -91,7 +89,9 @@ public sealed class WeddingDialogController : UiController
     /// <summary>Streamer mode switched: the couple's names again.</summary>
     public override void OnStreamerModeChanged()
     {
-        if (!IsClosed && Host?.Entity != null) ShowCouple();
+        if (IsClosed || Host?.Entity == null) return;
+        if (Native != null) FillNativeHead();
+        else ShowCouple();
     }
 
     /// <summary>
@@ -102,6 +102,14 @@ public sealed class WeddingDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        if (Native != null)
+        {
+            Native.Model = Model;
+            Native.SetTabs([.. Pages.Select(PageLabel)]);
+            Native.Begin(Tab);
+            FillNative();
+            return;
+        }
         RebuildTabs();
         ShowCouple();
     }
@@ -214,14 +222,14 @@ public sealed class WeddingDialogController : UiController
     public void SetProfile(string path)
     {
         if (Host?.Entity == null) return;
+        if (Native != null) { Native.SetPicture(path); return; }
         Host.Invoke("setProfile", new object[] { path ?? "" });
     }
 
     /// <summary>SetOwnProfile (@0x140fc7f30), the profile packet's answer: setProfile with the own profile path.</summary>
     public void SetOwnProfile()
     {
-        if (Host?.Entity == null) return;
-        Host.Invoke("setProfile", new object[] { ProfileOf(ProxyOf()) });
+        SetProfile(ProfileOf(ProxyOf()));
     }
 
     /// <summary>GetProfilePath (@0x140fc88d0): the bride's key (MessageA1) for the bride, else the groom's (MessageA0), as a path.</summary>
@@ -240,19 +248,32 @@ public sealed class WeddingDialogController : UiController
     {
         var p = ProxyOf();
         if (p == null || WeddingManagerState.IsPartner(p, CharacterId)) return;
-        string partner = ShownName(WeddingManagerState.Self(p, CharacterId).Name);
-        ShowBox(MessageBoxQueue.CreateWithCallback(Fmt("s_wedding_divorce_confirm", partner), 1, (button, _) =>
+        if (question.Open || asked.Out(Key(Ask.Divorce))) return;
+        var other = WeddingManagerState.Self(p, CharacterId);
+        string partner = ShownName(other.Name);
+        question.Ask(MessageBoxQueue.CreateWithCallback(Fmt("s_wedding_divorce_confirm", partner), 1, (button, d) =>
         {
+            if (!question.Answered(d)) return true;
+            var now = ProxyOf();
+            if (!SameCouple(p, now)) return true;
             if (button != 0)
             {
-                var now = ProxyOf();
                 string date = YearMonthDayHour(WeddingManagerState.DivorceTime(now, Model.Tables?.WeddingCoolingOffDay ?? 7));
                 ShowBox(MessageBoxQueue.CreateWithCallback(Fmt("s_wedding_divorce_warn", date, ShownName(WeddingManagerState.Self(now, CharacterId).Name)), 0, (_, _) => true));
             }
-            else SendDivorce?.Invoke();
+            else Once(Key(Ask.Divorce), () => SendDivorce?.Invoke());
             return true;
-        }));
+        }), ShowBox);
+        divorceOf = p;
     }
+
+    /// <summary>The couple the open divorce question is about; null when the question is the note's.</summary>
+    WeddingProxyState divorceOf;
+
+    /// <summary>Whether a divorce asked about <paramref name="then"/> still means <paramref name="now"/>: the same partner, and nobody
+    /// has asked for a divorce since.</summary>
+    bool SameCouple(WeddingProxyState then, WeddingProxyState now) => now != null && now.State == then.State
+        && WeddingManagerState.Self(now, CharacterId).CharacterId == WeddingManagerState.Self(then, CharacterId).CharacterId;
 
     /// <summary>The daily reset handler (FUN_140fc81a0, packet 0x10b) after its checks: the mission tab is the next one selected.</summary>
     public void SelectMissionTab() => Tab = 1;
@@ -261,7 +282,10 @@ public sealed class WeddingDialogController : UiController
     /// quests again.</summary>
     public void OnQuestUpdated(int id)
     {
-        if (Page == PageMission && pageClip != null && Quests?.Quest(id) is { Type: 10 }) UpdateQuestList();
+        if (Quests?.Quest(id) is not { Type: 10 }) return;
+        if (State?.Get(id) is { IsRewarded: true }) asked.End(Key(Ask.Gift, id));
+        if (Native != null) { if (!IsClosed && Host?.Entity != null && Native.Tab == WeddingPage.Mission) FillNativeMissions(); }
+        else if (Page == PageMission && pageClip != null) UpdateQuestList();
     }
 
     // ---- the pages ----
@@ -324,13 +348,15 @@ public sealed class WeddingDialogController : UiController
     /// button 0 sends it (Wedding 0x22).</summary>
     void AskMessage(string text)
     {
+        if (question.Open || asked.Out(Key(Ask.Note))) return;
         var box = MessageBoxQueue.CreateWithCallback(Str("s_wedding_dialog_couple_message_confirm"), 1, (button, d) =>
         {
-            if (button == 0) SendMessage?.Invoke(d.Args.Count > 0 ? d.Args[0] : "");
+            if (question.Answered(d) && button == 0) Once(Key(Ask.Note), () => SendMessage?.Invoke(d.Args.Count > 0 ? d.Args[0] : ""));
             return true;
         });
         box.AddStringArg(text ?? "");
-        ShowBox(box);
+        question.Ask(box, ShowBox);
+        divorceOf = null;
     }
 
     /// <summary>
@@ -390,7 +416,7 @@ public sealed class WeddingDialogController : UiController
             NoticeText?.Invoke(Str("s_wedding_dialog_page_skill_exist"), 1);
             return;
         }
-        SendSkillItem?.Invoke(id);
+        Once(Key(Ask.Skill, id), () => SendSkillItem?.Invoke(id));
     }
 
     /// <summary>UIWeddingPageSkill::vfunc_5 (@0x140fe8720): a passive skill's effect level as the buff tooltip (6, 0), an item
@@ -449,7 +475,7 @@ public sealed class WeddingDialogController : UiController
     void SendQuest(int id)
     {
         if (State?.Get(id) is not { Complete: true } || Quests?.Quest(id) == null) return;
-        SendQuestReward?.Invoke(id);
+        Once(Key(Ask.Gift, id), () => SendQuestReward?.Invoke(id));
     }
 
     /// <summary>UIWeddingPageMission::vfunc_5 (@0x140fe8c40): with a local player, the name and the quest; "exp" gives

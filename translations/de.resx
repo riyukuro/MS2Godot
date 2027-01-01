@@ -130,6 +130,9 @@ sinkt die Zuneigung.</value>
   <data name="$s_wedding_invitation_send" xml:space="preserve">
     <value>Schicken</value>
   </data>
+  <data name="$s_ms2godot_wedding_by_name" xml:space="preserve">
+    <value>Nach Namen einladen</value>
+  </data>
   <data name="$s_wedding_hall_list_title" xml:space="preserve">
     <value>Hochzeiten</value>
   </data>
@@ -215,6 +218,204 @@ auf der Hochzeitstafel</value>
   <data name="$s_weddinghall_reservation_confirm_tooltip" xml:space="preserve">
     <value>* Nur wer den Saal gebucht hat, kann die Buchung ändern oder absagen, und nicht mehr in den letzten Stunden vor der Hochzeit.
 * Eine Absage braucht die Zustimmung deines Partners.</value>
+  </data>
+  <data name="s_wedding_dialog_anniversary" xml:space="preserve">
+    <value>Hochzeitstag: {0}</value>
+  </data>
+  <data name="s_wedding_dialog_counter" xml:space="preserve">
+    <value>Tag {0} zusammen</value>
+  </data>
+  <data name="s_wedding_dialog_couple_message_confirm" xml:space="preserve">
+    <value>Diese Nachricht speichern? Du kannst sie jederzeit ändern, aber nur die erste bringt Zuneigung.</value>
+  </data>
+  <data name="s_wedding_dialog_couple_name" xml:space="preserve">
+    <value>{0} und {1}, verheiratet</value>
+  </data>
+  <data name="s_wedding_dialog_exp_1" xml:space="preserve">
+    <value>[+{0}] {1} Tage verheiratet</value>
+  </data>
+  <data name="s_wedding_dialog_exp_2" xml:space="preserve">
+    <value>[+{0}] Nachricht vom Bräutigam</value>
+  </data>
+  <data name="s_wedding_dialog_exp_3" xml:space="preserve">
+    <value>[+{0}] Nachricht von der Braut</value>
+  </data>
+  <data name="s_wedding_dialog_exp_4" xml:space="preserve">
+    <value>[+{0}] Der Bräutigam war online</value>
+  </data>
+  <data name="s_wedding_dialog_exp_5" xml:space="preserve">
+    <value>[+{0}] Die Braut war online</value>
+  </data>
+  <data name="s_wedding_dialog_exp_6" xml:space="preserve">
+    <value>[{0}] Der Bräutigam blieb fern</value>
+  </data>
+  <data name="s_wedding_dialog_exp_7" xml:space="preserve">
+    <value>[{0}] Die Braut blieb fern</value>
+  </data>
+  <data name="s_wedding_dialog_exp_8" xml:space="preserve">
+    <value>[+{0}] Hochzeitstag</value>
+  </data>
+  <data name="s_wedding_dialog_exp_9" xml:space="preserve">
+    <value>[+{0}] Glücksbringer des Bräutigams</value>
+  </data>
+  <data name="s_wedding_dialog_exp_10" xml:space="preserve">
+    <value>[+{0}] Glücksbringer der Braut</value>
+  </data>
+  <data name="s_wedding_dialog_exp_11" xml:space="preserve">
+    <value>[+{0}] Mission des Bräutigams erledigt</value>
+  </data>
+  <data name="s_wedding_dialog_exp_12" xml:space="preserve">
+    <value>[+{0}] Mission der Braut erledigt</value>
+  </data>
+  <data name="s_wedding_dialog_page_message" xml:space="preserve">
+    <value>Nachrichten</value>
+  </data>
+  <data name="s_wedding_dialog_page_mission" xml:space="preserve">
+    <value>Missionen</value>
+  </data>
+  <data name="s_wedding_dialog_page_skill" xml:space="preserve">
+    <value>Fertigkeiten</value>
+  </data>
+  <data name="s_wedding_dialog_page_skill_exist" xml:space="preserve">
+    <value>Hast du schon.</value>
+  </data>
+  <data name="s_wedding_dialog_page_wedding_exp_tooltip" xml:space="preserve">
+    <value>Zuneigung +{0}</value>
+  </data>
+  <data name="s_wedding_dialog_wedding_exp" xml:space="preserve">
+    <value>Zuneigung {0}/{1}</value>
+  </data>
+  <data name="s_wedding_dialog_wedding_grade" xml:space="preserve">
+    <value>Stufe {0}</value>
+  </data>
+  <data name="s_wedding_divorce_confirm" xml:space="preserve">
+    <value>{0} möchte die Scheidung. Stimmst du zu, endet die Ehe sofort und kostet dich nichts. Möchtest du jetzt zum Anwalt?</value>
+  </data>
+  <data name="s_wedding_divorce_mutual_msgbox" xml:space="preserve">
+    <value>{0} möchte die Scheidung. Stimmst du zu? Alles, was ihr durch die Ehe habt, geht damit verloren.</value>
+  </data>
+  <data name="s_wedding_divorce_warn" xml:space="preserve">
+    <value>Ihr bleibt bis {0} verheiratet. {1} bekommt das Geld für die Scheidung nicht zurück.</value>
+  </data>
+  <data name="s_wedding_enter_nickname" xml:space="preserve">
+    <value>Möchtest du &lt;FONT color='#FFD200'&gt;{0}&lt;/FONT&gt; heiraten?
+Wenn ja, setze das Häkchen und gib den Namen ein.</value>
+  </data>
+  <data name="s_wedding_enter_nickname_confirm_checkbox" xml:space="preserve">
+    <value>Ja, ich will.</value>
+  </data>
+  <data name="s_wedding_enter_nickname_confirm_final" xml:space="preserve">
+    <value>{0} jetzt heiraten? In den ersten 30 Tagen ist keine Scheidung möglich.</value>
+  </data>
+  <data name="s_wedding_enter_nickname_error" xml:space="preserve">
+    <value>Das ist nicht der richtige Name. Bitte gib ihn noch einmal ein.</value>
+  </data>
+  <data name="s_wedding_guest_counter" xml:space="preserve">
+    <value>Gewählt: {0} / {1}</value>
+  </data>
+  <data name="s_wedding_guest_tab_friend" xml:space="preserve">
+    <value>Freunde</value>
+  </data>
+  <data name="s_wedding_guest_tab_guild" xml:space="preserve">
+    <value>Gilde</value>
+  </data>
+  <data name="s_wedding_guest_tab_stranger" xml:space="preserve">
+    <value>Nach Name</value>
+  </data>
+  <data name="s_wedding_guest_user" xml:space="preserve">
+    <value>St. {0} {1}</value>
+  </data>
+  <data name="s_wedding_hall_list_name" xml:space="preserve">
+    <value>{0} ♥ {1}</value>
+  </data>
+  <data name="s_wedding_hall_reservation_paclkage_err" xml:space="preserve">
+    <value>Dieser Planer hat keinen Saal für deine Umbuchung. Frag einen anderen Planer oder sieh noch einmal nach, wann deine Hochzeit ist.</value>
+  </data>
+  <data name="s_wedding_hall_reservation_select_hall" xml:space="preserve">
+    <value>Wähle zuerst einen Saal.</value>
+  </data>
+  <data name="s_wedding_hall_reservation_select_time" xml:space="preserve">
+    <value>Wähle zuerst eine Uhrzeit.</value>
+  </data>
+  <data name="s_wedding_invitation_error_max_user" xml:space="preserve">
+    <value>So viele Gäste kannst du nicht auf einmal einladen.</value>
+  </data>
+  <data name="s_wedding_invitation_error_user" xml:space="preserve">
+    <value>Dieser Charakter kann nicht eingeladen werden.</value>
+  </data>
+  <data name="s_wedding_invitation_message" xml:space="preserve">
+    <value>Wir heiraten!
+Komm und feiere mit uns.</value>
+  </data>
+  <data name="s_wedding_invitation_ok" xml:space="preserve">
+    <value>Deine Einladungen sind unterwegs.</value>
+  </data>
+  <data name="s_wedding_invitation_send" xml:space="preserve">
+    <value>{0} Gäste für {1} Taler einladen?</value>
+  </data>
+  <data name="s_wedding_reservation_cancel" xml:space="preserve">
+    <value>Absagen</value>
+  </data>
+  <data name="s_wedding_reservation_cancel_end" xml:space="preserve">
+    <value>Behalten</value>
+  </data>
+  <data name="s_wedding_reservation_cancel_page" xml:space="preserve">
+    <value>Hochzeit absagen</value>
+  </data>
+  <data name="s_wedding_reservation_change_end" xml:space="preserve">
+    <value>So lassen</value>
+  </data>
+  <data name="s_wedding_reservation_change_page" xml:space="preserve">
+    <value>Buchung ändern</value>
+  </data>
+  <data name="s_wedding_reservation_change_request_messagebox" xml:space="preserve">
+    <value>So umbuchen?
+{0} ♥ {1}
+Saal: {2}
+Zeit: {3}</value>
+  </data>
+  <data name="s_wedding_reservation_change_start" xml:space="preserve">
+    <value>Ändern</value>
+  </data>
+  <data name="s_wedding_reservation_confirm_page" xml:space="preserve">
+    <value>Prüfen und buchen</value>
+  </data>
+  <data name="s_wedding_reservation_coupon_checkbox" xml:space="preserve">
+    <value>Gutschein für eine Buchung nutzen</value>
+  </data>
+  <data name="s_wedding_reservation_coupon_warn" xml:space="preserve">
+    <value>Ein Gutschein bezahlt die ganze Buchung.
+Er muss zur Klasse des Saals passen.</value>
+  </data>
+  <data name="s_wedding_reservation_next" xml:space="preserve">
+    <value>Weiter</value>
+  </data>
+  <data name="s_wedding_reservation_prev" xml:space="preserve">
+    <value>Zurück</value>
+  </data>
+  <data name="s_wedding_reservation_request_messagebox" xml:space="preserve">
+    <value>Diese Hochzeit buchen?
+{0} ♥ {1}
+Saal: {2}
+Zeit: {3}</value>
+  </data>
+  <data name="s_wedding_reservation_reservation" xml:space="preserve">
+    <value>Buchen</value>
+  </data>
+  <data name="s_wedding_reservation_schedule_page" xml:space="preserve">
+    <value>Tag und Gäste</value>
+  </data>
+  <data name="s_wedding_reservation_select_page" xml:space="preserve">
+    <value>Saal wählen</value>
+  </data>
+  <data name="s_wedding_reservation_hall_bill_category_grade_1" xml:space="preserve">
+    <value>Gemütliche Hochzeit</value>
+  </data>
+  <data name="s_wedding_reservation_hall_bill_category_grade_2" xml:space="preserve">
+    <value>Festliche Hochzeit</value>
+  </data>
+  <data name="s_wedding_reservation_hall_bill_category_grade_3" xml:space="preserve">
+    <value>Prunkvolle Hochzeit</value>
   </data>
   <data name="$s_ugc_image_title_wedding_profile" xml:space="preserve">
     <value>Paarfoto</value>
@@ -1378,6 +1579,84 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   </data>
   <data name="$s_ms2godot_server_web_goes" xml:space="preserve">
     <value>Beim Speichern vergessen</value>
+  </data>
+  <data name="$s_ms2godot_server_pack" xml:space="preserve">
+    <value>Serverdaten</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_goes" xml:space="preserve">
+    <value>Beim Speichern gelöscht</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_refused" xml:space="preserve">
+    <value>Von dir abgelehnt</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_asks" xml:space="preserve">
+    <value>Du wirst wieder gefragt</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_ask_again" xml:space="preserve">
+    <value>Wieder fragen</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_needed" xml:space="preserve">
+    <value>„{0}“ nutzt eigene Spieldaten. Ohne sie kannst du dort nicht spielen.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_offered" xml:space="preserve">
+    <value>„{0}“ bietet eigene Spieldaten an. Du kannst dort auch ohne sie spielen.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_changed" xml:space="preserve">
+    <value>Die Spieldaten von „{0}“ haben sich geändert.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_size" xml:space="preserve">
+    <value>Downloadgröße: {0}</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_what" xml:space="preserve">
+    <value>Sie ändern Texte, Bilder, Gegenstände und Karten nur auf diesem Server. Deine eigenen Spieldateien bleiben, wie sie sind.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_mobile" xml:space="preserve">
+    <value>Du bist über mobile Daten verbunden. Trotzdem {0} herunterladen?</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_load" xml:space="preserve">
+    <value>Herunterladen</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_without" xml:space="preserve">
+    <value>Ohne sie spielen</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_try" xml:space="preserve">
+    <value>Noch einmal</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_looking" xml:space="preserve">
+    <value>Es wird ermittelt, was zu laden ist...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_loading" xml:space="preserve">
+    <value>Serverdaten werden heruntergeladen...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_testing" xml:space="preserve">
+    <value>Serverdaten werden geprüft...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_stays" xml:space="preserve">
+    <value>Brichst du ab, geht der nächste Download von dort weiter.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_bad_address" xml:space="preserve">
+    <value>Die Adresse der Serverdaten ist nicht zulässig. Das kann nur der Betreiber des Servers ändern.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_unreachable" xml:space="preserve">
+    <value>Die Serverdaten sind nicht erreichbar. Prüfe deine Verbindung.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_moved" xml:space="preserve">
+    <value>Die Serverdaten passen nicht zu dem, was der Server angekündigt hat. Vielleicht wurden sie gerade geändert.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_broken" xml:space="preserve">
+    <value>Die Serverdaten lassen sich mit deinen Spieldateien nicht verwenden.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_newer" xml:space="preserve">
+    <value>Die Serverdaten brauchen eine neuere Version dieses Clients. Aktualisiere ihn zuerst.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_larger" xml:space="preserve">
+    <value>Die Serverdaten sind größer, als der Server angab. Es wurde nichts weiter heruntergeladen.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_no_space" xml:space="preserve">
+    <value>Es ist nicht genug Speicherplatz frei. Nötig sind {0}.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_disk" xml:space="preserve">
+    <value>Die Serverdaten konnten auf diesem Gerät nicht gespeichert werden.</value>
   </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve">
     <value>Konto erstellen</value>
@@ -4516,5 +4795,33 @@ Es kann 7 Tage lang zurückgegeben werden, solange es dort liegt.</value>
   </data>
   <data name="$s_ms2godot_meter_empty" xml:space="preserve">
     <value>Noch nichts gezählt.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_from" xml:space="preserve">
+    <value>Vom Server</value>
+  </data>
+  <data name="$s_ms2godot_server_window_password" xml:space="preserve">
+    <value>Gib hier nie ein Passwort oder eine PIN ein.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_part" xml:space="preserve">
+    <value>Dieser Teil braucht einen neueren Client.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_newer" xml:space="preserve">
+    <value>Der Server hat ein Fenster geschickt, das einen neueren Client braucht.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_refused" xml:space="preserve">
+    <value>Der Server hat das nicht angenommen.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_cost" xml:space="preserve">
+    <value>Preis: {0}</value>
+  </data>
+  <data name="$s_ms2godot_server_window_cost_times" xml:space="preserve">
+    <value>Anzahl: {0}, je {1}
+Zusammen: {2}</value>
+  </data>
+  <data name="$s_ms2godot_server_window_merets" xml:space="preserve">
+    <value>{0} Merets</value>
+  </data>
+  <data name="$s_ms2godot_server_window_items" xml:space="preserve">
+    <value>{0} x {1}</value>
   </data>
 </root>

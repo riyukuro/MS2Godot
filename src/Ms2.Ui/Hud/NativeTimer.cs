@@ -1,4 +1,3 @@
-using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 
 namespace Ms2.Ui.Hud;
@@ -11,17 +10,9 @@ namespace Ms2.Ui.Hud;
 /// being lost, and the last ten seconds beat also when the clock jumps past the tenth.
 /// The mouse drags it on a bar over its left part, as the movies' windows; beside the bar it goes to what lies below.
 /// </summary>
-public sealed class NativeTimer : NativeShownPart
+public sealed class NativeTimer : NativeDraggedPart
 {
-    /// <summary>One digit: <see cref="Frame"/> 0 = at rest on <see cref="New"/>, else the frame of the turn from <see cref="Old"/>.</summary>
-    public struct Digit
-    {
-        public char Old, New;
-        public int Frame;
-        internal char Next;
-    }
-
-    public const int Digits = 4, TurnFrames = 20, EffectFrames = 60, LowSeconds = 10;
+    public const int Digits = 4, TurnFrames = ClockDigits.TurnFrames, EffectFrames = 60, LowSeconds = 10;
     /// <summary>The window's frames: it comes in, rests, and beats between <see cref="BeatFirst"/> and <see cref="BeatLast"/>.</summary>
     public const int RestFrame = 14, BeatFirst = 20, BeatLast = 38;
     const double Step = 1.0 / 60;
@@ -32,71 +23,18 @@ public sealed class NativeTimer : NativeShownPart
     /// <summary>The bar the mouse takes them by, in the same space.</summary>
     public static readonly RectD Bar = new(0, 5, 200, 54);
 
-    readonly Digit[] digits = new Digit[Digits];
+    /// <summary>The digits as they stand and turn, for the canvas.</summary>
+    public readonly ClockDigits Clock = new(Digits);
     /// <summary>The trigger timer's first time stands without a turn; the room timer is reset to its own.</summary>
     public readonly bool FirstStands;
     bool set, coming = true;
     double time;
 
-    readonly AsSprite window;
-    readonly AsPlainFunction up;
-    bool fixedPlace, held;
+    public NativeTimer(UiHost host, NativePartHost own, bool firstStands) : base(host, own.Entity) => FirstStands = firstStands;
 
-    public NativeTimer(UiHost host, NativePartHost own, bool firstStands) : base(host, own.Entity)
-    {
-        FirstStands = firstStands;
-        window = own.Entity;
-        up = new AsPlainFunction(host.RT, new NativeMethod("clock release", (_, _) => { LetGo(); return Rt.Undef; }));
-        Listen("mouseDown", Take);
-        MovedBy(_ => !fixedPlace);
-        HitsChanged();
-        for (int i = 0; i < Digits; i++) digits[i] = new() { Old = '0', New = '0', Next = '0' };
-    }
+    protected override RectD Grip => Bar;
 
-    // ---- the mouse
-
-    /// <summary>The clock's place is not the player's to choose, as on a phone, whose layout has a place for it: the mouse goes to what lies below.</summary>
-    public bool Fixed
-    {
-        get => fixedPlace;
-        set
-        {
-            if (value == fixedPlace) return;
-            LetGo();
-            fixedPlace = value;
-            HitsChanged();
-        }
-    }
-
-    protected override void AddHits(AsGraphics g) { if (!fixedPlace) g.drawRect(Bar.X, Bar.Y, Bar.W, Bar.H); }
-
-    void Take()
-    {
-        if (held || fixedPlace) return;
-        held = true;
-        Host.Player.Stage.addEventListener("mouseUp", up);
-        window.startDrag();
-        Tell("OnStartDrag");
-        Tell("OnTopMostLayer");
-    }
-
-    void LetGo()
-    {
-        if (!held) return;
-        held = false;
-        Host.Player.Stage.removeEventListener("mouseUp", up);
-        Tell("OnStopDrag");
-    }
-
-    public override void Remove()
-    {
-        LetGo();
-        base.Remove();
-    }
-
-    void Tell(string call) => Host.Player.External?.Invoke(Host.Id, new object[] { call });
-
-    public ref readonly Digit this[int i] => ref digits[i];
+    public ref readonly ClockDigits.Digit this[int i] => ref Clock[i];
     /// <summary>The window's frame.</summary>
     public int Frame { get; private set; }
     /// <summary>The last ten seconds: the ground is red and the clock beats.</summary>
@@ -106,23 +44,15 @@ public sealed class NativeTimer : NativeShownPart
     public bool Added { get; private set; }
 
     /// <summary>What the clock shows or is turning to.</summary>
-    public string Text => string.Create(Digits, digits, static (to, d) => { for (int i = 0; i < Digits; i++) to[i] = d[i].Next; });
+    public string Text => Clock.Text;
 
     /// <summary>Something runs: with nothing running a frame costs nothing.</summary>
-    public bool Moving
-    {
-        get
-        {
-            if (coming || Low || Effect >= 0) return true;
-            foreach (ref readonly var d in digits.AsSpan()) if (d.Frame > 0) return true;
-            return false;
-        }
-    }
+    public bool Moving => coming || Low || Effect >= 0 || Clock.Turning;
 
     /// <summary>The movie's resetTime: the clock stands on the time at once.</summary>
     public void Reset(string mmss)
     {
-        for (int i = 0; i < Digits; i++) digits[i] = new() { Old = mmss[i], New = mmss[i], Next = mmss[i] };
+        Clock.Stand(mmss);
         (set, coming, Frame) = (true, false, RestFrame);
         Lows(mmss);
         Mark();
@@ -131,15 +61,9 @@ public sealed class NativeTimer : NativeShownPart
     /// <summary>The movie's setTime: each digit that changes turns over.</summary>
     public void Set(string mmss)
     {
-        if (!set && FirstStands)
-            for (int i = 0; i < Digits; i++) digits[i] = new() { Old = mmss[i], New = mmss[i], Next = mmss[i] };
+        if (!set && FirstStands) Clock.Stand(mmss);
         set = true;
-        for (int i = 0; i < Digits; i++)
-        {
-            ref var d = ref digits[i];
-            d.Next = mmss[i];
-            if (d.Frame == 0 && d.New != d.Next) Turn(ref d);
-        }
+        Clock.Set(mmss);
         Lows(mmss);
         Mark();
     }
@@ -152,8 +76,6 @@ public sealed class NativeTimer : NativeShownPart
         (Added, Effect) = (added, 0);
         Mark();
     }
-
-    static void Turn(ref Digit d) => (d.Old, d.New, d.Frame) = (d.New, d.Next, 1);
 
     void Lows(string mmss)
     {
@@ -176,19 +98,10 @@ public sealed class NativeTimer : NativeShownPart
 
     bool Tick()
     {
-        bool letters = false;
         if (Low) Frame = Frame >= BeatLast || Frame < BeatFirst ? BeatFirst : Frame + 1;
         else if (coming && ++Frame >= RestFrame) (coming, Frame) = (false, RestFrame);
         if (Effect >= 0 && ++Effect >= EffectFrames) Effect = -1;
-        foreach (ref var d in digits.AsSpan())
-        {
-            if (d.Frame == 0) continue;
-            if (d.Frame < TurnFrames) { d.Frame++; continue; }
-            (d.Old, d.Frame) = (d.New, 0);
-            if (d.New != d.Next) Turn(ref d);
-            letters = true;
-        }
-        return letters;
+        return Clock.Tick();
     }
 
     /// <summary>The host of a timer whose window has this size.</summary>

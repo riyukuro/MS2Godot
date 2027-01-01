@@ -646,6 +646,19 @@ public class ServerBrowserTests
 
     static PhonePart Part(ServerPhoneWindow w, string name) => w.Areas.SelectMany(a => a.Parts.Concat(a.List?.Parts ?? new())).FirstOrDefault(x => x.Name == name);
 
+    /// <summary>A server's row is as high as a finger needs, also on a small screen with many pixels to the inch.</summary>
+    [Test]
+    public void ARowIsHighEnoughForAFinger([Values(3, 12)] int servers, [Values(400, 512)] int dpi)
+    {
+        var p = Open(servers);
+        AllUp(p, servers);
+        var m = new PhoneMetrics(new PhoneScreen(2400, 1080, dpi, Left: 100), ServerPhoneWindow.Width);
+        var w = new ServerPhoneWindow(p.B, new PhoneKit(m, new PhonePartsTests.Letters())) { Click = () => { } };
+        p.B.Refresh();
+        w.Settle();
+        for (int i = 0; i < servers; i++) Assert.That(Part(w, "server " + i).Box.H, Is.GreaterThanOrEqualTo(m.Tap), "row " + i);
+    }
+
     /// <summary>Every part a player can press, in the list and in each of the page's questions, asks for the click of the original's buttons;
     /// a line to write in and the scroll bar's track are silent there too.</summary>
     [Test]

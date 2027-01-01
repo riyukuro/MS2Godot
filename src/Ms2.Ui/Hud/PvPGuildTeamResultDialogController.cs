@@ -12,7 +12,7 @@ namespace Ms2.Ui.Hud;
 /// movie is loaded, else opens it (FUN_141924630 / FUN_141924680). Closing a guild battle's result (mode 0) sends Pvp 0x68.
 /// Tweens on; not closable (SetFlag(1, 1), <see cref="NotClosable"/>).
 /// </summary>
-public sealed class PvPGuildTeamResultDialogController : UiController
+public sealed partial class PvPGuildTeamResultDialogController : UiController
 {
     public override string Movie => "uipvpguildteamresultdialog";
     public override string TypeName => Name;
@@ -79,6 +79,7 @@ public sealed class PvPGuildTeamResultDialogController : UiController
     {
         if (!loaded) return;
         loaded = false;
+        if (keeps) return;
         if (Mode == 0) Send(new PvpRequest(CloseRequest));
     }
 
@@ -86,13 +87,21 @@ public sealed class PvPGuildTeamResultDialogController : UiController
     {
         base.OnLoadComplete();
         loaded = true;
+        if (keeps) { keeps = false; Draw(); return; }
         Show();
     }
 
     /// <summary>vfunc_43: UIDialog's, then align (0, 0, -30).</summary>
     public override void Layout(double stageW, double stageH)
     {
+        if (Native != null) Native.Layout(this, Place, stageW, stageH);
+        else Place(stageW, stageH);
+    }
+
+    void Place(double stageW, double stageH)
+    {
         base.Layout(stageW, stageH);
+        if (Native is { CoversStage: true }) return;     // a phone's page lies on the whole screen
         if (Host?.Entity != null) Host.Align(Host.Entity, 0, 0, -30);
     }
 
@@ -187,9 +196,17 @@ public sealed class PvPGuildTeamResultDialogController : UiController
 
     void Draw()
     {
-        Host.SetChildText("m_msg", Title);
         var left = Side(true);
         var right = Side(false);
+        if (Native != null)
+        {
+            Native.Show(Title, SideOf(left, ShownGuild(left.Name)), SideOf(right, ShownGuild(right.Name)), ShownReward(),
+                RewardItemId != 0, RewardItemId != 0 ? T?.Items.Get(RewardItemId)?.IconPath ?? "" : "");
+            SetGuildMark(left.Id, left.Mark);
+            SetGuildMark(right.Id, right.Mark);
+            return;
+        }
+        Host.SetChildText("m_msg", Title);
         Host.Invoke(Host.Entity, "setLeftData", left.Result, left.Score, ShownGuild(left.Name), left.Time);
         Host.Invoke(Host.Entity, "setRightData", right.Result, right.Score, ShownGuild(right.Name), right.Time);
         Host.Invoke(Host.Entity, "setRewardText", ShownReward(), RewardItemId != 0 ? "item" : "text");
@@ -206,7 +223,8 @@ public sealed class PvPGuildTeamResultDialogController : UiController
         if (Host?.Entity == null || guildId == 0) return;
         if (A.Id != guildId && B.Id != guildId) return;
         string url = GuildMarkPath(guildId, mark ?? "", PvPGuildTeamDialogController.DefaultMark(T));
-        Host.Invoke(Host.Entity, Side(true).Id == guildId ? "setLeftGuildMark" : "setRightGuildMark", url);
+        if (Native != null) Native.ShowMark(Side(true).Id == guildId, url);
+        else Host.Invoke(Host.Entity, Side(true).Id == guildId ? "setLeftGuildMark" : "setRightGuildMark", url);
     }
 
     /// <summary>PlayResultSounds: a guild battle's only; the own guild as A wins (the Chroma state 9 is not kept), else loses;

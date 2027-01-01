@@ -198,7 +198,8 @@ public class PerfGateToolTests
     [TestCase("open.quest.repeat.nodes", 8, 5)]               // the search field's five
     [TestCase("open.shop.session.atlas_main_unnamed", 0, 1)]  // an atlas nobody named to read ahead
     [TestCase("move.session.texture_main_decodes", 0, 1)]     // a texture read on the main thread while running
-    [TestCase("hover.session.texture_main_decodes", 17, 1)]
+    [TestCase("hover.session.texture_main_decodes", 0, 1)]
+    [TestCase("hover_first.session.pictures_unasked", 0, 1)] // a picture no Ask names
     public void ACountThatNeverMovesHasALowLimit(string row, double count, double more)
     {
         var (exit, said) = Tool("baseline", At("base.json"), GateRun("r1.json", row, count), GateRun("r2.json", row, count));
@@ -285,11 +286,11 @@ public class PerfGateToolTests
     [Test]
     public void ARunningWindowsReadsOnTheMainThreadHaveTheirRows()
     {
-        var (exit, said) = Tool("summarize", At("run.json"), Session("s.json", ("atlas_main_reads", 1), ("atlas_main_unnamed", 0), ("texture_main_decodes", 2), ("cache_parses", 1)));
+        var (exit, said) = Tool("summarize", At("run.json"), Session("s.json", ("atlas_main_reads", 1), ("atlas_main_unnamed", 0), ("texture_main_decodes", 2), ("cache_parses", 1), ("pictures_unasked", 3)));
         Assert.That(exit, Is.Zero, said);
         var rows = JsonNode.Parse(File.ReadAllText(At("run.json")))["metrics"];
-        Assert.That(new[] { "atlas_main_reads", "atlas_main_unnamed", "texture_main_decodes", "cache_parses" }.Select(k => (int?)rows["move.session." + k]?[0]),
-            Is.EqualTo(new int?[] { 1, 0, 2, 1 }));
+        Assert.That(new[] { "atlas_main_reads", "atlas_main_unnamed", "texture_main_decodes", "cache_parses", "pictures_unasked" }.Select(k => (int?)rows["move.session." + k]?[0]),
+            Is.EqualTo(new int?[] { 1, 0, 2, 1, 3 }));
         // a session recorded before the count has none of them, and no error
         Assert.That(Tool("summarize", At("old.json"), Session("o.json")).Exit, Is.Zero);
         Assert.That(JsonNode.Parse(File.ReadAllText(At("old.json")))["metrics"]["move.session.cache_parses"], Is.Null);

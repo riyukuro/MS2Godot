@@ -118,7 +118,7 @@ public partial class TooltipLayer : CanvasLayer
     {
         moviesWarm ??= Task.Run(layerModel.Tables.WarmMovies);
         if (items != null && !Settings.OriginalInventory && !itemArtBroken && itemArt == null)
-            itemArtStarted ??= NativeWindowArt.Start(layerAssets, ItemMovie, ItemTooltipCanvas.Ask);
+            itemArtStarted ??= NativeWindowArt.StartKept(layerAssets, ItemMovie, ItemTooltipCanvas.Ask);
     }
 
     /// <summary>The pictures are there or a worker is on them, for the checks.</summary>
@@ -132,7 +132,7 @@ public partial class TooltipLayer : CanvasLayer
         if (itemArt != null) return true;
         try
         {
-            itemArt = NativeWindowArt.Finish(itemArtStarted, layerAssets, ItemMovie, ItemTooltipCanvas.Ask);
+            itemArt = NativeWindowArt.Finish(itemArtStarted, layerAssets, ItemMovie, ItemTooltipCanvas.Ask, stays: true);
             if (itemArt.Pictures.Broken is { } what) RefuseItemArt(what);
             else items.Use(itemArt);
         }

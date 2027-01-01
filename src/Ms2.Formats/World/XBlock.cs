@@ -204,7 +204,7 @@ public sealed class FieldEntity
     public double Number(string key, double def = 0)
     {
         var v = Get(key);
-        return v != null && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : def;
+        return v != null && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && double.IsFinite(d) ? d : def;
     }
 
     // Parsed once per key: the same string always gives the same doubles, and Position / Rotation / Scale are read
@@ -239,7 +239,7 @@ public sealed class FieldEntity
         return n;
     }
 
-    /// <summary>Parses the comma-separated fields in order into dst (as many as fit); a field that does not parse is 0.</summary>
+    /// <summary>Parses the comma-separated fields in order into dst (as many as fit); a field that is no finite number is 0.</summary>
     static int FillFields(string v, Span<double> dst)
     {
         int n = 0, start = 0;
@@ -247,7 +247,7 @@ public sealed class FieldEntity
         {
             int end = v.IndexOf(',', start);
             if (end < 0) end = v.Length;
-            dst[n++] = double.TryParse(v.AsSpan(start, end - start).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : 0;
+            dst[n++] = double.TryParse(v.AsSpan(start, end - start).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && double.IsFinite(d) ? d : 0;
             start = end + 1;
         }
         return n;
@@ -293,7 +293,7 @@ public sealed class FieldEntity
             if (p.Length < 2 || !p[1].StartsWith("urn:llid:", StringComparison.Ordinal)) continue;
             var t = p.Length > 2 ? ParseVector(p[2]) : new Vec3(0, 0, 0);
             var r = p.Length > 3 ? ParseVector(p[3]) : new Vec3(0, 0, 0);
-            double s = p.Length > 4 && double.TryParse(p[4].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 1;
+            double s = p.Length > 4 && double.TryParse(p[4].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : 1;
             const double d2r = Math.PI / 180;
             var q = Quat.FromAxis(0, r.X * d2r) * Quat.FromAxis(1, r.Y * d2r) * Quat.FromAxis(2, r.Z * d2r);
             list.Add(new AttachedNif(key, p[0].Trim(), p[1].Trim(), new Xform(t, q.ToMatrix(), s)));

@@ -26,49 +26,53 @@ public partial class HudScene
     /// <summary>The action's pre-open step (:1229-1244): the planner's package (no package ends the action) and the mode argument.</summary>
     bool PrepareWeddingReservation(string argument)
     {
-        if (Ms2Godot.Net.LiveSession.Instance is not { } live) return false;
-        if (!WeddingHallReservationDialogController.TryPrepare(hudModel.Tables.WeddingHalls, live.TalkNpcDataId, argument, out int package, out int mode)) return false;
+        if (Wedding() is not { } world) return false;
+        if (!WeddingHallReservationDialogController.TryPrepare(WeddingHallsOf(world), world.TalkNpc(), argument, out int package, out int mode)) return false;
+        // for the next opening: an open dialog keeps its own, a booking whose mode turned under it would send a change, which asks for no bill
         weddingResvPackage = package;
         weddingResvMode = mode;
-        if (WeddingResvOpen) { weddingResv.Package = package; weddingResv.Mode = mode; }
         return true;
     }
 
     void OpenWeddingReservation()
     {
-        if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("wedding reservation: needs the live session"); return; }
+        if (Wedding() is not { } world) { GD.Print("wedding reservation: needs the live session"); return; }
         if (WeddingResvOpen) return;
         if (GuideRefusesOpen("WeddingHallReservationDialog")) return;
         if (weddingResvMovie != null) { weddingResvMovie.Host.Unload(); weddingResvMovie.QueueFree(); weddingResvMovie = null; }
-        var halls = hudModel.Tables.WeddingHalls;
-        var table = WeddingTable.Load(assets.Packs);
-        var c = new WeddingHallReservationDialogController
+        if (weddingResv == null)
         {
-            LowerCutGlobalY = () => World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
-            IllustGlobalX = () => World.NpcTalk.Current?.IllustGlobalX ?? -1,
-            Manager = live.Wedding,
-            Halls = halls,
-            Table = table,
-            Now = () => live.ServerTime,
-            CharacterId = () => live.CharacterId,
-            World = () => Ms2Godot.Flow.Session.ServerId,        // DAT_143ab2830, the picked server's id (scenestatemulti.cpp:552)
-            InField = id => live.FieldUsers().Any(u => u.CharacterId == id),
-            Portrait = p => live.FieldUsers().FirstOrDefault(u => u.CharacterId == p.CharacterId) is { } u
-                ? Net.ProfileImageService.Images.Path(u.CharacterId, u.Picture ?? "", true) : WeddingHallReservationDialogController.DefaultPortrait,
-            HallName = id => hudModel.Tables.MapName(id) ?? "",
-            Send = live.SendBirthdayWedding,
-            Notice = SystemNoticeText,
-            ShowError = WeddingShowError,
-            EndTalk = live.EndTalkMode0,
-            HasCoupon = BagHasUsableTag,
-            ShowBill = data => ShowBill(live, data),
-            Package = weddingResvPackage,
-            Mode = weddingResvMode,
-        };
-        c.Unloaded += () => { weddingResvMovie?.Host.Unload(); weddingResvMovie?.QueueFree(); weddingResvMovie = null; };
-        weddingResv = c;
-        weddingResvMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
-        weddingResvMovie.AddChild(MovieVideo.ForOwnVideo(weddingResvMovie, assets.Packs));     // the hall page's movie (weddingpackage.xml videoPath)
+            weddingResv = new WeddingHallReservationDialogController
+            {
+                LowerCutGlobalY = () => World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
+                IllustGlobalX = () => World.NpcTalk.Current?.IllustGlobalX ?? -1,
+                HallName = id => hudModel.Tables.MapName(id) ?? "",
+                Notice = SystemNoticeText,
+                ShowError = WeddingShowError,
+            };
+            weddingResv.Unloaded += () =>
+            {
+                if (formChanges) return;
+                weddingResvMovie?.Host.Unload(); weddingResvMovie?.QueueFree(); weddingResvMovie = null;
+            };
+        }
+        var c = weddingResv;
+        c.Manager = world.Manager;
+        c.Halls = WeddingHallsOf(world);
+        c.Table = WeddingTableOf(world);
+        c.Now = world.Now;
+        c.CharacterId = world.CharacterId;
+        c.World = world.Server;
+        c.InField = world.InField;
+        c.Portrait = world.Portrait;
+        c.Send = world.Send;
+        c.EndTalk = world.EndTalk;
+        c.HasCoupon = world.HasCoupon;
+        c.ShowBill = world.ShowBill;
+        c.CloseBill = () => { if (BillOpen && billDialog.Data?.ShopKind == 3) billDialog.Close(); };
+        c.Package = weddingResvPackage;
+        c.Mode = weddingResvMode;
+        weddingResvMovie = NewWeddingBookingView();
         uiRoot.AddChild(weddingResvMovie);
     }
 

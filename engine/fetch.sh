@@ -12,7 +12,7 @@
 # cannot be downloaded.
 #
 # Environment:
-#   MS2_ENGINE_RELEASE_URL  the folder the release files are downloaded from (default: the project's GitHub release)
+#   MS2_ENGINE_RELEASE_URL  the folder the release files are downloaded from (default: the release in engine/release.txt)
 #   MS2_ENGINE_ARCHIVE      a local copy of the archive to check and unpack instead of downloading it
 set -euo pipefail
 
@@ -25,10 +25,11 @@ case "$platform" in
     android) editor=; template=android_release.apk ;;
     *) echo "fetch.sh: unknown platform $platform" >&2; exit 2 ;;
 esac
-tag=$(awk '$1 == "tag" { print $2 }' "$here/release.txt")
+field() { awk -v f="$1" '$1 == f { print $2 }' "$here/release.txt"; }
+tag=$(field tag) repository=$(field repository)
 read -r archive pin < <(awk -v p="$platform" '$1 == p { print $2, $3 }' "$here/release.txt") || true    # no line: said below
-[ -n "$tag" ] && [ -n "${archive:-}" ] && [ -n "${pin:-}" ] || { echo "fetch.sh: engine/release.txt names no $platform archive" >&2; exit 2; }
-url=${MS2_ENGINE_RELEASE_URL:-https://github.com/riyukuro/MS2Godot/releases/download/$tag}
+[ -n "$repository" ] && [ -n "$tag" ] && [ -n "${archive:-}" ] && [ -n "${pin:-}" ] || { echo "fetch.sh: engine/release.txt names no $platform archive, or no release" >&2; exit 2; }
+url=${MS2_ENGINE_RELEASE_URL:-$repository/releases/download/$tag}
 
 mkdir -p "$dest"
 dest=$(cd "$dest" && pwd)

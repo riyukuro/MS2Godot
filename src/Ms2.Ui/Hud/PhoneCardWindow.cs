@@ -4,7 +4,7 @@ namespace Ms2.Ui.Hud;
 
 /// <summary>
 /// A small card of a phone that leaves the game in view: it has no title and no frame of the page's size, and the scene says where there is
-/// room for it. It has some shapes, the best one first, and takes the first that finds room.
+/// room for it. It has some shapes, the best one first, and takes the first that finds room: beside everything, else beside what is needed.
 /// </summary>
 public abstract class PhoneCardWindow : PhoneProgressWindow
 {
@@ -25,6 +25,10 @@ public abstract class PhoneCardWindow : PhoneProgressWindow
     /// <summary>The shape it has now.</summary>
     protected int Shape { get; private set; }
     protected abstract int Shapes { get; }
+    /// <summary>How many of them, the last ones, say less than the others: only for a screen where none of the others has room.</summary>
+    protected virtual int Spare => 0;
+    /// <summary>Whether what stands on the screen matters more than it: then it stays away where no shape has room, else it stands at the top, over that.</summary>
+    protected virtual bool Yields => false;
     protected abstract (int W, int H) SizeOf(int shape);
     protected abstract void BuildCard(PhoneRect box);
 
@@ -63,15 +67,17 @@ public abstract class PhoneCardWindow : PhoneProgressWindow
         for (int count = taken.Count; ; count = needed)
         {
             var kept = count == taken.Count ? taken : taken.GetRange(0, count);
-            for (Shape = 0; Shape < Shapes; Shape++)
+            bool last = count <= needed;
+            for (Shape = 0; Shape < (last ? Shapes : Shapes - Spare); Shape++)
             {
                 var (w, h) = SizeOf(Shape);
                 if (PhoneHouseRoom.Free(room, kept, h, w, w, M.Gap) is { Empty: false } box) return box;
             }
-            if (count <= needed) break;
+            if (last) break;
         }
-        // over what stands there, at the top
         Shape = Shapes - 1;
+        if (Yields) return default;
+        // over what stands there, at the top
         var (wide, high) = SizeOf(Shape);
         return new PhoneRect(room.X + (room.W - wide) / 2, room.Y, wide, high);
     }

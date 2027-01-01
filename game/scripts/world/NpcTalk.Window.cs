@@ -80,6 +80,7 @@ public sealed partial class NpcTalk
         side.GiveRewardBack();
         var (npc, set, quests) = (talking, side.ButtonSet, side.QuestIds.ToList());
         var kept = (script, page, packetNpc, specialNpc, withoutNpc);
+        keyPlace = side.KeyPlace;
         keepTalkingAfterTeardown = true;
         Teardown();
         (script, page, packetNpc, specialNpc, withoutNpc) = kept;
@@ -89,6 +90,7 @@ public sealed partial class NpcTalk
     }
 
     bool sameTalk;              // the window opens for a talk that goes on: the npc greets nobody again
+    long keyPlace;              // the place of that talk in the key walk
     double phoneScreenWait;
     const double PhoneScreenSeconds = 0.5;
 

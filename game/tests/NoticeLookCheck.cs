@@ -65,6 +65,7 @@ public partial class NoticeLookDriver : Node
     {
         try { await Run(); }
         catch (Exception e) { Fail(e.ToString()); }
+        if (Ms2Godot.Ui.Native.NativePictures.InFrame is { Count: > 0 } made) Fail("frames flattened or read what no worker was asked for: " + string.Join(", ", made));
         Say($"{(failures == 0 ? "PASS" : "FAIL")} ({failures} failure(s)), {(Time.GetTicksMsec() - startMs) / 1000} s");
         GetTree().Quit(failures == 0 ? 0 : 1);
     }
@@ -123,10 +124,26 @@ public partial class NoticeLookDriver : Node
         if (DialogOf(p) is { } dialog) Alone(dialog);
         if (MouseCursorLayer.Instance is { } pointer) pointer.Visible = false;
         await Frames(2);
+        if (await Read(p)) await Frames(2);         // what is stepped without a frame of the engine has its canvas only now
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         var all = GetViewport().GetTexture().GetImage();
         all.Convert(Image.Format.Rgb8);
         return all;
+    }
+
+    /// <summary>A notice comes, and its time begins, when its pictures are read, some frames after it was said. The frames compared are
+    /// counted from there. Gives whether it waited.</summary>
+    async Task<bool> Read(Part p)
+    {
+        for (int i = 0; ; i++)
+        {
+            if (DialogOf(p) is not { } dialog) return i > 0;
+            bool waits = false;
+            foreach (var n in dialog.View.FindChildren("*", "", true, false)) waits |= n is Ms2Godot.Ui.Native.NativeWindowCanvas { Waits: true } c && c.IsVisibleInTree();
+            if (!waits) return i > 0;
+            if (i == 600) { Fail($"{p.Name}: its pictures are not there after {i} frames"); return true; }
+            await Frames(1);
+        }
     }
 
     /// <summary>One case: what is said, by the frames it is said before, and the frames looked at.</summary>
@@ -143,7 +160,13 @@ public partial class NoticeLookDriver : Node
             int now = 0;
             for (int i = 0; i < at.Length; i++)
             {
-                for (int f = at[i]; now < f; now++) { say(now); Step(p, 1); }
+                for (int f = at[i]; now < f; now++)
+                {
+                    say(now);
+                    await Read(p);
+                    Step(p, 1);
+                    await Read(p);
+                }
                 if (p.Late && DialogOf(p) != null && p.Native() == classic) Fail($"{p.Name}: shown in the other form (original {classic})");
                 seen.Add(await Drawn(p));
                 if (!classic) spared[i] = Spared(p, $"{name}-{at[i]:000}");
@@ -172,7 +195,7 @@ public partial class NoticeLookDriver : Node
     /// <summary>The cases whose cost is taken: one of every kind of notice, and one line of each of the busy ways.</summary>
     /// <summary>What moves as long as it stands there, in the movie as well: the light and the bubble of an offer, the search for a dungeon.</summary>
     static readonly string[] Endless = ["offers", "top-all"];
-    static readonly string[] Timed = ["warning", "news", "interact", "letter", "warnings", "announcement", "ticker", "caption", "offers", "note-whisper", "toast-item", "toast-fish", "tab-open", "top-still", "top-all", "portal", "pad-menu", "fame-taken", "intro-round", "mass-win", "mass-steps", "mass-notice"];
+    static readonly string[] Timed = ["warning", "news", "interact", "letter", "warnings", "announcement", "ticker", "caption", "offers", "note-whisper", "toast-item", "toast-fish", "tab-open", "top-still", "top-all", "portal", "pad-menu", "fame-taken", "rank-301", "intro-round", "mass-win", "mass-steps", "mass-notice"];
 
     /// <summary>What a notice costs the main thread from its first frame on, and what the part costs when nothing shows any more. Every
     /// round is the same frames again and a frame counts with its fastest round, so other programs on the machine do not count.</summary>
@@ -704,6 +727,9 @@ public partial class NoticeLookDriver : Node
         // the seconds of the bar go on for both forms alike
         var part = new Part("top", "upperHud", "ShowUpperHud", () => c.PartHost != null, () => { c.Process((ulong)tick); c.Native?.Step(); }, Empty);
         hud.SetProcess(false);
+        // the real pointer stays where the last program on this display left it: under a button's panel it would hold the panel open in one form
+        GetViewport().WarpMouse(GetViewport().GetVisibleRect().GetCenter());
+        await Frames(2);
         await Case(part, "top-row" + how, Once(() => Row(1, 4)), 2);
         await Case(part, "top-modes" + how, Once(() => { Row(1, 0, mouse: true, pad: true); c.SetNotice(Short + "   " + Long); Search(true); }), all ? [2, 20, 45, 79, 81, 150, 400] : [45]);
         if (all)
@@ -748,6 +774,7 @@ public partial class NoticeLookDriver : Node
         await Entrance(how, all);
         await PadMenu(how, all);
         await Fame(how, all);
+        await JobRank(how, all);
         await Introduced(how, all);
         await MassEvent(how, all);
         await ChapterPage(how, all);

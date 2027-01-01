@@ -69,6 +69,14 @@ public static class DialogGates
     public static bool EscapeKey(IReadOnlyList<UiController> dialogs, bool textFocused = false) => Walk(dialogs, textFocused, 5);
 
     /// <summary>
+    /// The same walk's part before the talk window (<see cref="TalkCinematicController.KeyPlace"/>), which is no dialog and stands in layer 4
+    /// (UITalkCinematic::vfunc_2, uitalkcinematic.cpp:195): the boxes and bills of the layers under it, then the windows opened or clicked since
+    /// the talk began. The talk takes the key when none of these does; the windows from before the talk come after it.
+    /// </summary>
+    public static bool EscapeKeyBeforeTalk(IReadOnlyList<UiController> dialogs, TalkCinematicController talk, bool textFocused = false) =>
+        Walk(dialogs, textFocused, 5, talk.KeyPlace);
+
+    /// <summary>
     /// The same walk's first part while a cut scene movie plays: the dialogs of the layers under <see cref="CutSceneMovieLayer"/> (the boxes),
     /// then the movie's pane, which is no dialog (<paramref name="movie"/>, <see cref="CutSceneMovie.AskExitOnEsc"/>). The windows it covers
     /// are in the layers 3 and 4 and are asked after it (<see cref="EscapeKey"/>), when it does not take the key. The pane has no m_5c, so it is
@@ -77,7 +85,7 @@ public static class DialogGates
     public static bool CutSceneMovieKey(IReadOnlyList<UiController> dialogs, bool textFocused, Func<bool> movie) =>
         !textFocused && (Walk(dialogs, false, CutSceneMovieLayer) || movie());
 
-    static bool Walk(IReadOnlyList<UiController> dialogs, bool textFocused, int layers)
+    static bool Walk(IReadOnlyList<UiController> dialogs, bool textFocused, int layers, long after = 0)
     {
         for (int layer = 0; layer < layers; layer++)
         {
@@ -91,7 +99,7 @@ public static class DialogGates
                     long at = d.LayerPlace;
                     if (at != 0 && at < below && d.EntityLayer == layer && (next == null || at > next.LayerPlace)) next = d;
                 }
-                if (next == null) break;
+                if (next == null || layer == layers - 1 && next.LayerPlace < after) break;
                 below = next.LayerPlace;
                 if (textFocused && !next.KeysWhileTextFocused) continue;
                 if (next.IsDialogEntity && next.EntityShown && next.EscapeKey()) return true;

@@ -9,7 +9,7 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     MailPictures gamePadMenuArt;
-    MailPictures GamePadMenuArt => gamePadMenuArt ??= new(Native.GamePadMenuCanvas.Movie, Native.GamePadMenuCanvas.Ask);
+    MailPictures GamePadMenuArt => gamePadMenuArt ??= new(Native.GamePadMenuCanvas.Movie, Native.GamePadMenuCanvas.Ask, notice: true);
 
     MovieDialog NewGamePadMenu()
     {

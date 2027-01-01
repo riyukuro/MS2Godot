@@ -185,7 +185,7 @@ public static class MeratProductRules
     public static string RandomSellDayText(UiModel model, MeratPremiumProduct p)
     {
         if (p == null || p.Type is not (7 or 8) || p.RandomSaleDay == 0) return "";
-        var tm = Ms2.Net.MsTime.LocalTm(p.RandomSaleDay);
+        var tm = Ms2.Net.MsTime.Parts(p.RandomSaleDay);
         string fmt = model?.Tables.Common("s_meratmarket_tooltip_sell_day") ?? "";
         return string.IsNullOrEmpty(fmt) ? "" : Ms2.Quest.ClientFormat.Format(fmt, tm.Year, tm.Month, tm.Day);
     }

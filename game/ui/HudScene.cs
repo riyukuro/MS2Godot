@@ -185,6 +185,7 @@ public partial class HudScene : Node, IUiStageHost
         PrepareKillCastArt();
         PrepareGuideArt();
         PrepareEventWidgetArt();
+        PrepareAdPushArt();
         PrepareActionTooltipArt();
         PrepareUpperHudArt();
         PrepareSystemTextArt();
@@ -422,6 +423,7 @@ public partial class HudScene : Node, IUiStageHost
         ChatLog.RefreshStreamerMode();
         Ms2Godot.Net.LiveSession.Instance?.Mails.ResolveAgain();   // before the mail list draws them
         offlineMails?.ResolveAgain();
+        RenameServerWindows();
         if (whisperNotifyMovie != null && IsInstanceValid(whisperNotifyMovie)) whisperNotifyMovie.Visible = !on;
         for (int i = 0; i < MovieDialog.Live.Count; i++) MovieDialog.Live[i].OnStreamerModeChanged();
     }
@@ -468,6 +470,7 @@ public partial class HudScene : Node, IUiStageHost
         itemUseInventory = null;
         CleanupAdPush();
         UnhookCubePalette();             // the build palette's movie goes with the scene; the session's hooks into it go here
+        FreeCutSceneSwf();               // a film that is still read ahead: its atlases would stay held as well
         // the same for the world map's tile reads: a map still open here has no close to drop the ones no frame took, and the
         // read-ahead store is the pack set's (shared by every scene), so they would stay held
         if (worldMapTileReads != null) { assets.DropPrefetched(worldMapTileReads); worldMapTileReads = null; }
@@ -2138,6 +2141,7 @@ public partial class HudScene : Node, IUiStageHost
             TopLayer.MessageShown += GameTts.SpeakNotice;
         }
         CommunityPopupSlot(ui);
+        ServerNoticeSlot(ui);
         if (SystemText != null) return;     // unloaded by a field move: loaded again at the new field's load complete
         SystemText = new Ms2.Ui.Hud.SystemTextController
         {
@@ -4850,6 +4854,7 @@ public partial class HudScene : Node, IUiStageHost
             HasLocalPlayer = () => true,
             PlayerLevel = () => hudModel.Player.Level,
             FieldId = () => live?.FieldId ?? xblockFieldId,
+            WouldCover = () => PhoneHelps && ChangeJobEffectRuns,
             // GetSubSceneId() == 0x620001d, as the EP gauge reads it (PlayerEpGauge.cs)
             InFieldScene = () => MovieLayerHost.Layers.InFieldSubScene && Ms2Godot.Net.LiveSession.Instance?.Cinematic.KeyMode != true,
             // DAT_143ab2878 / DAT_143ab287c, the last RequestFieldEnter (the quest buttons read them the same way)
@@ -7413,7 +7418,11 @@ public partial class HudScene : Node, IUiStageHost
         World.NpcTalk.PrepareArt(assets);
         World.NpcTalk.PreparePopupArt(assets);
         MessageBoxLayer.Instance?.PrepareArt();
-        if (phoneArtIn > 0 && --phoneArtIn == 0) PhoneUi.Prepare(assets, GetWindow());
+        if (phoneArtIn > 0 && --phoneArtIn == 0)
+        {
+            PhoneUi.Prepare(assets, GetWindow());
+            CompileBattleWindows();
+        }
         if (!tooltipArtAsked) { tooltipArtAsked = true; TooltipLayer.Instance?.PrepareItems(); }
         ReadEmotesAhead();
     }
@@ -8632,6 +8641,7 @@ public partial class HudScene : Node, IUiStageHost
         ChatLog.Process();                                    // UIMessengerBrowser::vfunc_15
         if (CommunityPopup is { IsOpen: true }) CommunityPopup.Tick(delta);   // UICommunityPopup::vfunc_15
         TickNativeTicker();
+        PlaceServerNotice();
         TickNativeWhisperNotes();
         foreach (var (_, c) in messengers) c.Process();      // UIMessenger::vfunc_15
         groupBrowser?.Process();                              // UIGroupMessengerBrowser::vfunc_15
@@ -8648,8 +8658,13 @@ public partial class HudScene : Node, IUiStageHost
         if (itemBreak is { IsClosed: false }) itemBreak.Tick();               // UIItemBreakDialog::vfunc_15
         if (AttendGiftOpen) attendGift.Tick();                                // the attendance's day changes while it is open
         if (ClubOpen) club.Tick();
+        if (WeddingOpen) weddingSide.Tick();
+        if (WeddingHallListOpen) weddingHallList.Tick();
+        if (WeddingGuestOpen) weddingGuest.Tick();
+        if (WeddingInvitationOpen) weddingInvitation.Tick();
         if (AllianceQuestOpen) allianceQuest.Tick();                          // what changed since the last frame, and the time to the reset
         if (itemLock is { IsClosed: false }) itemLock.Tick();                 // UIItemLockDialog::vfunc_15 (uiitemlockdialog.cpp:333)
+        if (TreasureMapOpen) treasureMap.Tick();                              // a question the server never answers
         TickPartySearch();                                                   // UIPartySearchDialog::vfunc_15
         TickPartyDps();                                                      // UIPartyDPSDialog::vfunc_72
         TickChaosDps();                                                      // UIChaosDPSDialog::vfunc_72
@@ -8678,6 +8693,7 @@ public partial class HudScene : Node, IUiStageHost
         TickNativeUpperHud();
         TickNativeGlobalPortal();
         TickFameNotify();
+        TickChangeJobEffect();
         globalPortal?.Update();                                  // UIGlobalPortalDialog::vfunc_72, open or closed
         recallNotify?.Update();                                  // UIRecallScrollNotifyDialog::vfunc_72
         if (systemMailMovie != null) Ms2Godot.Net.LiveSession.Instance?.SystemMailNotify.Update();   // UISystemMailNotifyDialog::vfunc_72
@@ -8760,6 +8776,7 @@ public partial class HudScene : Node, IUiStageHost
         SystemText?.Native?.Step();
         TickNativeNotices();
         TickNativeSidePopup();
+        TickFieldNotices();
         TickNativeChapterBook();
         mastery?.Process(Godot.Time.GetTicksMsec());
         CastingBar?.Process();               // UICastingBar::vfunc_15: an expired cast finishes

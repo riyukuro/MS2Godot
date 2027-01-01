@@ -26,6 +26,7 @@ public sealed class AssetIndex
     public static void Prefetch(PackSet packs) => System.Threading.Tasks.Task.Run(() => { try { For(packs); } catch { } });
 
     readonly Table table;
+    readonly Dictionary<Id, string> added;      // the ids of a server's data pack; null without any
 
     public AssetIndex(PackSet packs)
     {
@@ -33,7 +34,15 @@ public sealed class AssetIndex
         var paths = System.Threading.Tasks.Task.Run(() => PathsOf(packs.Read(Archive, "relpath.nt")));
         var uuids = UuidsOf(packs.Read(Archive, "llid.nt"));
         table = new Table(uuids, paths.GetAwaiter().GetResult());
+        foreach (var a in packs.PackAssets)
+        {
+            var id = new Id(a.Id, null);
+            if (table.Has(id)) packs.PackLog($"asset {a.Id}: the game has this id already, it stays the game's");
+            else if (!(added ??= new()).TryAdd(id, $"/{a.Archive[ResourceLength..]}/{a.Entry}")) packs.PackLog($"asset {a.Id}: named more than once, the first stays");
+        }
     }
+
+    const int ResourceLength = 9;       // "Resource/"
 
     /// <summary>The catalog of the two files' bytes (tests).</summary>
     internal AssetIndex(byte[] llidNt, byte[] relpathNt) => table = new Table(UuidsOf(llidNt), PathsOf(relpathNt));
@@ -142,9 +151,11 @@ public sealed class AssetIndex
             return i >= 0;
         }
 
-        public string Find(string llid)
+        public bool Has(in Id id) => TryRow(id, out _);
+
+        public string Find(in Id id)
         {
-            if (!TryRow(Id.Of(llid), out var r)) return null;
+            if (!TryRow(id, out var r)) return null;
             Span<byte> bytes = stackalloc byte[r.Length];
             names.Read(r.At, bytes);
             Span<char> name = stackalloc char[r.Length];
@@ -214,7 +225,8 @@ public sealed class AssetIndex
     {
         if (string.IsNullOrEmpty(llid)) return null;
         if (llid.StartsWith("urn:llid:", StringComparison.OrdinalIgnoreCase)) llid = llid[9..];
-        return table.Find(llid);
+        var id = Id.Of(llid);
+        return table.Find(id) ?? (added != null && added.TryGetValue(id, out var own) ? own : null);
     }
 
     /// <summary>Splits a catalog path into (archive relative to Data, entry): the first two folders name the archive.</summary>

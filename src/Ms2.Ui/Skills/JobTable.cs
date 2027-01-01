@@ -82,6 +82,10 @@ public sealed class JobSkillData
         return d;
     }
 
+    /// <summary>The highest skill level read from a skill's file, far above any skill's: the list has an entry per level, so a wild number
+    /// in a file (a server's pack) must not size it.</summary>
+    internal const int MostLevels = 1000;
+
     /// <summary>
     /// The GMS2 requirements: that data has no require lists in table/job.xml; each skill's own file skill/&lt;nn&gt;/&lt;id&gt;.xml
     /// has them per skill level, &lt;level value=N&gt;&lt;upgrade level skillIDs skillLevels questIDs/&gt;, where the KMS row has
@@ -101,7 +105,7 @@ public sealed class JobSkillData
         {
             int value = Xml.Int(l, "value");
             var u = l.Element("upgrade");
-            if (value < 1 || !u.Exists) continue;
+            if (value is < 1 or > MostLevels || !u.Exists) continue;
             while (levels.Count < value) levels.Add(0);
             if (u.Has("level")) { levels[value - 1] = (ushort)Xml.Int(u, "level"); anyLevel = true; }
             if (!skills && u.Has("skillIDs"))

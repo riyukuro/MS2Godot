@@ -10,7 +10,7 @@ public sealed partial class CashShopCanvas : PlacedCanvas
 {
     public const string Movie = "uicashshopdialog";
     const string My = "uicashshopdialog_", Body = My + "body", SalePage = My + "salepage", BasketPage = My + "basketpage", Tile = My + "renderer_cashsale_product", Line = My + "renderer_basket_product";
-    const string Price = My + "btn_sale_price", HomeTab = My + "btn_home", BasketTab = My + "btn_basket", Charge = My + "btn_charge", BuyAll = My + "btn_buy_all", Before = My + "btn_prev", Next = My + "btn_next", Strike = My + "movie_strike";
+    const string Price = My + "btn_sale_price", HomeTab = My + "btn_home", BasketTab = My + "btn_basket", Charge = My + "btn_charge", BuyAll = My + "btn_buy_all", Before = My + "btn_prev", Next = My + "btn_next";
     const string ToBasket = "export_btn_basket", WhiteBox = "export_checkbox_white", Tick = "export_checkbox", Coin = "export_common_icon_cash", Tag = "export_market_saletag", Light = "export_bg_goods_eff";
     const double RemoveSize = 27;
     static readonly StringName NodeName = "CashShopCanvas";
@@ -50,7 +50,6 @@ public sealed partial class CashShopCanvas : PlacedCanvas
         AskStretched(p, Exit, CashShopWindow.RemoveSize / RemoveSize, CashShopWindow.RemoveSize / RemoveSize);
         AskCheck(p, Tick); AskCheck(p, WhiteBox);
         for (int i = 1; i < tags.Length; i++) { TagOf(p, i, Transform2D.Identity); TagOf(p, i, LineTag); }
-        AskStrikes(p, Strike, 64);
         AskSlots(p);
     }
 
@@ -157,7 +156,7 @@ public sealed partial class CashShopCanvas : PlacedCanvas
         if (r.Before.Length == 0) return;
         var old = Named(face, "m_originalPrice");
         DrawRich(l, old, r.Before, at, shrinks: true);
-        DrawPicture(l, StrikeOf(pics, Strike, Math.Min(64, DrawnWidth(old, r.Before) + 2)), at + new Vector2(old.Rect.Position.X, old.Rect.Position.Y + 9));
+        DrawStrike(l, old, r.Before, at, 9, most: 64);
     }
 
     void DrawTag(RowView v, CashRow r, Vector2 at, Transform2D size)

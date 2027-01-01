@@ -129,6 +129,9 @@
   <data name="$s_wedding_invitation_send" xml:space="preserve">
     <value>送信</value>
   </data>
+  <data name="$s_ms2godot_wedding_by_name" xml:space="preserve">
+    <value>名前で招待</value>
+  </data>
   <data name="$s_wedding_hall_list_title" xml:space="preserve">
     <value>結婚式一覧</value>
   </data>
@@ -214,6 +217,204 @@
   <data name="$s_weddinghall_reservation_confirm_tooltip" xml:space="preserve">
     <value>* 予約の変更や取り消しは予約した本人だけができます。結婚式の数時間前からはできません。
 * 取り消すには相手の同意が必要です。</value>
+  </data>
+  <data name="s_wedding_dialog_anniversary" xml:space="preserve">
+    <value>結婚した日：{0}</value>
+  </data>
+  <data name="s_wedding_dialog_counter" xml:space="preserve">
+    <value>一緒になって{0}日目</value>
+  </data>
+  <data name="s_wedding_dialog_couple_message_confirm" xml:space="preserve">
+    <value>このメッセージを保存しますか？後から何度でも変えられますが、親密度が上がるのは最初の1回だけです。</value>
+  </data>
+  <data name="s_wedding_dialog_couple_name" xml:space="preserve">
+    <value>{0}と{1}の結婚</value>
+  </data>
+  <data name="s_wedding_dialog_exp_1" xml:space="preserve">
+    <value>[+{0}] 結婚{1}日目</value>
+  </data>
+  <data name="s_wedding_dialog_exp_2" xml:space="preserve">
+    <value>[+{0}] 新郎のメッセージ</value>
+  </data>
+  <data name="s_wedding_dialog_exp_3" xml:space="preserve">
+    <value>[+{0}] 新婦のメッセージ</value>
+  </data>
+  <data name="s_wedding_dialog_exp_4" xml:space="preserve">
+    <value>[+{0}] 新郎がログイン</value>
+  </data>
+  <data name="s_wedding_dialog_exp_5" xml:space="preserve">
+    <value>[+{0}] 新婦がログイン</value>
+  </data>
+  <data name="s_wedding_dialog_exp_6" xml:space="preserve">
+    <value>[{0}] 新郎がログインせず</value>
+  </data>
+  <data name="s_wedding_dialog_exp_7" xml:space="preserve">
+    <value>[{0}] 新婦がログインせず</value>
+  </data>
+  <data name="s_wedding_dialog_exp_8" xml:space="preserve">
+    <value>[+{0}] 結婚式</value>
+  </data>
+  <data name="s_wedding_dialog_exp_9" xml:space="preserve">
+    <value>[+{0}] 新郎がお守りを使用</value>
+  </data>
+  <data name="s_wedding_dialog_exp_10" xml:space="preserve">
+    <value>[+{0}] 新婦がお守りを使用</value>
+  </data>
+  <data name="s_wedding_dialog_exp_11" xml:space="preserve">
+    <value>[+{0}] 新郎がミッションを達成</value>
+  </data>
+  <data name="s_wedding_dialog_exp_12" xml:space="preserve">
+    <value>[+{0}] 新婦がミッションを達成</value>
+  </data>
+  <data name="s_wedding_dialog_page_message" xml:space="preserve">
+    <value>メッセージ</value>
+  </data>
+  <data name="s_wedding_dialog_page_mission" xml:space="preserve">
+    <value>ミッション</value>
+  </data>
+  <data name="s_wedding_dialog_page_skill" xml:space="preserve">
+    <value>スキル</value>
+  </data>
+  <data name="s_wedding_dialog_page_skill_exist" xml:space="preserve">
+    <value>習得済みです。</value>
+  </data>
+  <data name="s_wedding_dialog_page_wedding_exp_tooltip" xml:space="preserve">
+    <value>親密度 +{0}</value>
+  </data>
+  <data name="s_wedding_dialog_wedding_exp" xml:space="preserve">
+    <value>親密度 {0}/{1}</value>
+  </data>
+  <data name="s_wedding_dialog_wedding_grade" xml:space="preserve">
+    <value>{0}等級</value>
+  </data>
+  <data name="s_wedding_divorce_confirm" xml:space="preserve">
+    <value>{0}が離婚を望んでいます。同意すると結婚はすぐに終わり、費用はかかりません。今から弁護士に会いに行きますか？</value>
+  </data>
+  <data name="s_wedding_divorce_mutual_msgbox" xml:space="preserve">
+    <value>{0}が離婚を望んでいます。同意しますか？結婚で得たものはすべて失われます。</value>
+  </data>
+  <data name="s_wedding_divorce_warn" xml:space="preserve">
+    <value>{0}までは結婚したままです。{1}が払った離婚の費用は戻りません。</value>
+  </data>
+  <data name="s_wedding_enter_nickname" xml:space="preserve">
+    <value>&lt;FONT color='#FFD200'&gt;{0}&lt;/FONT&gt;を生涯の相手としますか？
+はいの場合は、チェックを入れて相手の名前を入力してください。</value>
+  </data>
+  <data name="s_wedding_enter_nickname_confirm_checkbox" xml:space="preserve">
+    <value>はい、誓います。</value>
+  </data>
+  <data name="s_wedding_enter_nickname_confirm_final" xml:space="preserve">
+    <value>今、{0}と結婚しますか？最初の30日間は離婚できません。</value>
+  </data>
+  <data name="s_wedding_enter_nickname_error" xml:space="preserve">
+    <value>相手の名前と違います。もう一度入力してください。</value>
+  </data>
+  <data name="s_wedding_guest_counter" xml:space="preserve">
+    <value>選択中：{0} / {1}</value>
+  </data>
+  <data name="s_wedding_guest_tab_friend" xml:space="preserve">
+    <value>友達</value>
+  </data>
+  <data name="s_wedding_guest_tab_guild" xml:space="preserve">
+    <value>ギルド</value>
+  </data>
+  <data name="s_wedding_guest_tab_stranger" xml:space="preserve">
+    <value>名前で</value>
+  </data>
+  <data name="s_wedding_guest_user" xml:space="preserve">
+    <value>レベル{0} {1}</value>
+  </data>
+  <data name="s_wedding_hall_list_name" xml:space="preserve">
+    <value>{0} ♥ {1}</value>
+  </data>
+  <data name="s_wedding_hall_reservation_paclkage_err" xml:space="preserve">
+    <value>このプランナーには変更できる会場がありません。ほかのプランナーに聞くか、式の時間をもう一度確かめてください。</value>
+  </data>
+  <data name="s_wedding_hall_reservation_select_hall" xml:space="preserve">
+    <value>先に会場を選んでください。</value>
+  </data>
+  <data name="s_wedding_hall_reservation_select_time" xml:space="preserve">
+    <value>先に時間を選んでください。</value>
+  </data>
+  <data name="s_wedding_invitation_error_max_user" xml:space="preserve">
+    <value>一度に招待できる人数を超えています。</value>
+  </data>
+  <data name="s_wedding_invitation_error_user" xml:space="preserve">
+    <value>このキャラクターは招待できません。</value>
+  </data>
+  <data name="s_wedding_invitation_message" xml:space="preserve">
+    <value>私たち、結婚します！
+ぜひ一緒にお祝いしてください。</value>
+  </data>
+  <data name="s_wedding_invitation_ok" xml:space="preserve">
+    <value>招待状を送りました。</value>
+  </data>
+  <data name="s_wedding_invitation_send" xml:space="preserve">
+    <value>{0}人を{1}メルで招待しますか？</value>
+  </data>
+  <data name="s_wedding_reservation_cancel" xml:space="preserve">
+    <value>予約を取り消す</value>
+  </data>
+  <data name="s_wedding_reservation_cancel_end" xml:space="preserve">
+    <value>取り消さない</value>
+  </data>
+  <data name="s_wedding_reservation_cancel_page" xml:space="preserve">
+    <value>予約の取り消し</value>
+  </data>
+  <data name="s_wedding_reservation_change_end" xml:space="preserve">
+    <value>変更しない</value>
+  </data>
+  <data name="s_wedding_reservation_change_page" xml:space="preserve">
+    <value>予約の変更</value>
+  </data>
+  <data name="s_wedding_reservation_change_request_messagebox" xml:space="preserve">
+    <value>この内容に変更しますか？
+{0} ♥ {1}
+会場：{2}
+時間：{3}</value>
+  </data>
+  <data name="s_wedding_reservation_change_start" xml:space="preserve">
+    <value>変更する</value>
+  </data>
+  <data name="s_wedding_reservation_confirm_page" xml:space="preserve">
+    <value>確認して予約</value>
+  </data>
+  <data name="s_wedding_reservation_coupon_checkbox" xml:space="preserve">
+    <value>無料予約クーポンを使う</value>
+  </data>
+  <data name="s_wedding_reservation_coupon_warn" xml:space="preserve">
+    <value>クーポン1枚で予約の費用がまかなえます。
+会場と同じランクのものが必要です。</value>
+  </data>
+  <data name="s_wedding_reservation_next" xml:space="preserve">
+    <value>次へ</value>
+  </data>
+  <data name="s_wedding_reservation_prev" xml:space="preserve">
+    <value>戻る</value>
+  </data>
+  <data name="s_wedding_reservation_request_messagebox" xml:space="preserve">
+    <value>この内容で予約しますか？
+{0} ♥ {1}
+会場：{2}
+時間：{3}</value>
+  </data>
+  <data name="s_wedding_reservation_reservation" xml:space="preserve">
+    <value>予約する</value>
+  </data>
+  <data name="s_wedding_reservation_schedule_page" xml:space="preserve">
+    <value>日時と公開</value>
+  </data>
+  <data name="s_wedding_reservation_select_page" xml:space="preserve">
+    <value>会場を選ぶ</value>
+  </data>
+  <data name="s_wedding_reservation_hall_bill_category_grade_1" xml:space="preserve">
+    <value>家庭的な結婚式</value>
+  </data>
+  <data name="s_wedding_reservation_hall_bill_category_grade_2" xml:space="preserve">
+    <value>にぎやかな結婚式</value>
+  </data>
+  <data name="s_wedding_reservation_hall_bill_category_grade_3" xml:space="preserve">
+    <value>豪華な結婚式</value>
   </data>
   <data name="$s_ugc_image_title_wedding_profile" xml:space="preserve">
     <value>夫婦の写真</value>
@@ -1377,6 +1578,84 @@
   </data>
   <data name="$s_ms2godot_server_web_goes" xml:space="preserve">
     <value>保存すると忘れます</value>
+  </data>
+  <data name="$s_ms2godot_server_pack" xml:space="preserve">
+    <value>サーバーデータ</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_goes" xml:space="preserve">
+    <value>保存すると削除されます</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_refused" xml:space="preserve">
+    <value>ダウンロードしない設定です</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_asks" xml:space="preserve">
+    <value>次回もう一度確認します</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_ask_again" xml:space="preserve">
+    <value>もう一度確認</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_needed" xml:space="preserve">
+    <value>「{0}」は独自のゲームデータを使っています。このサーバーで遊ぶには必要です。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_offered" xml:space="preserve">
+    <value>「{0}」は独自のゲームデータを配布しています。なくても遊べます。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_changed" xml:space="preserve">
+    <value>「{0}」のゲームデータが更新されました。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_size" xml:space="preserve">
+    <value>ダウンロードサイズ: {0}</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_what" xml:space="preserve">
+    <value>このサーバーだけでテキスト、画像、アイテム、マップが変わります。お使いのゲームファイルはそのまま残ります。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_mobile" xml:space="preserve">
+    <value>モバイルデータ通信中です。このまま {0} をダウンロードしますか？</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_load" xml:space="preserve">
+    <value>ダウンロード</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_without" xml:space="preserve">
+    <value>なしで遊ぶ</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_try" xml:space="preserve">
+    <value>再試行</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_looking" xml:space="preserve">
+    <value>ダウンロードする内容を確認中...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_loading" xml:space="preserve">
+    <value>サーバーデータをダウンロード中...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_testing" xml:space="preserve">
+    <value>サーバーデータを確認中...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_stays" xml:space="preserve">
+    <value>中断しても、次回は続きからダウンロードします。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_bad_address" xml:space="preserve">
+    <value>サーバーデータのアドレスは許可されていません。変更できるのはサーバーの運営者だけです。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_unreachable" xml:space="preserve">
+    <value>サーバーデータに接続できませんでした。接続を確認してください。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_moved" xml:space="preserve">
+    <value>サーバーデータが案内された内容と一致しません。更新された直後かもしれません。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_broken" xml:space="preserve">
+    <value>サーバーデータはお使いのゲームファイルでは使用できません。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_newer" xml:space="preserve">
+    <value>サーバーデータにはこのクライアントの新しいバージョンが必要です。先に更新してください。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_larger" xml:space="preserve">
+    <value>サーバーデータが案内されたサイズより大きいため、ダウンロードを中止しました。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_no_space" xml:space="preserve">
+    <value>空き容量が足りません。{0} の空きが必要です。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_disk" xml:space="preserve">
+    <value>サーバーデータをこの端末に保存できませんでした。</value>
   </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve">
     <value>アカウント作成</value>
@@ -4515,5 +4794,33 @@
   </data>
   <data name="$s_ms2godot_meter_empty" xml:space="preserve">
     <value>まだ記録がありません。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_from" xml:space="preserve">
+    <value>サーバーからの表示</value>
+  </data>
+  <data name="$s_ms2godot_server_window_password" xml:space="preserve">
+    <value>ここにパスワードやPINを入力しないでください。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_part" xml:space="preserve">
+    <value>この部分を表示するには新しいクライアントが必要です。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_newer" xml:space="preserve">
+    <value>サーバーから、新しいクライアントが必要なウィンドウが届きました。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_refused" xml:space="preserve">
+    <value>サーバーに受け付けられませんでした。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_cost" xml:space="preserve">
+    <value>価格：{0}</value>
+  </data>
+  <data name="$s_ms2godot_server_window_cost_times" xml:space="preserve">
+    <value>数量：{0}（1個 {1}）
+合計：{2}</value>
+  </data>
+  <data name="$s_ms2godot_server_window_merets" xml:space="preserve">
+    <value>{0}メロット</value>
+  </data>
+  <data name="$s_ms2godot_server_window_items" xml:space="preserve">
+    <value>{0} x {1}</value>
   </data>
 </root>

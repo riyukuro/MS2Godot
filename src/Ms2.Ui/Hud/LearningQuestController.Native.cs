@@ -36,7 +36,7 @@ public sealed partial class LearningQuestController
 
     /// <summary>The chapters that are open or new, kept while an open window changes its form.</summary>
     Dictionary<int, (bool Open, bool IsNew)> kept;
-    public void Keep() { if (Native != null) kept = Native.Chapters.ToDictionary(c => c.Guide, c => (c.Open, c.IsNew)); }
+    public override void Keep() { if (Native != null) kept = Native.Chapters.ToDictionary(c => c.Guide, c => (c.Open, c.IsNew)); }
 
     /// <summary>A quest moved on: the answer to what was asked for.</summary>
     public void OnQuestUpdated(int id)

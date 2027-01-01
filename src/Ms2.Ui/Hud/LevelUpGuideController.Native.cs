@@ -73,7 +73,7 @@ public sealed partial class LevelUpGuideController
     /// <summary>The level whose contents show, the reward that was pressed for it and whether the event's box is shut, kept while an open
     /// window changes its form.</summary>
     (ushort Level, int Pressed, bool Shut)? kept;
-    public void Keep() { if (Native != null) { kept = (low, Native.Path.Pressed, !Native.EventShown); KeepFilters(); } }
+    public override void Keep() { if (Native != null) { kept = (low, Native.Path.Pressed, !Native.EventShown); KeepFilters(); } }
     void KeepFilters() { for (int i = 0; i < filters.Length; i++) filters[i] = Native.Shows(i); }
 
     void LoadNative()

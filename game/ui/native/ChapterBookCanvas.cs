@@ -59,6 +59,7 @@ public sealed partial class ChapterBookCanvas : NativeWindowCanvas
         NoticeFilm.Ask(pics, Name_);
         NoticeFilm.Ask(pics, Epilogue, BookRules);
         NoticeFilm.Ask(pics, Book, PageRules);
+        pics.Get(Book);        // the story's field
         for (int i = 0; i < Rows; i++) pics.Get(Book + "/" + Row + i);
         pics.Get(SlotCount);
         foreach (string symbol in new[] { OkButton, UpArrow, DownArrow, Thumb })

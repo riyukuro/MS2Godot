@@ -55,6 +55,11 @@ public class Gms2SkillRequirementTests
         Assert.That(d.RequireSkillLevels, Is.EqualTo(new ushort[] { 3, 1 }));
         Assert.That((d.RequireQuestId, d.HasRequirement), Is.EqualTo((40002795u, true)));
 
+        // a wild level (a damaged file) is passed over: it does not size the list
+        var wild = new JobSkillData();
+        wild.LoadGms2Upgrade(XElement.Parse("<ms2><level value=\"2147483647\"><upgrade level=\"9\" /></level><level value=\"2\"><upgrade level=\"20\" /></level></ms2>"), collect);
+        Assert.That(wild.RequireLevel, Is.EqualTo(new ushort[] { 0, 20 }));
+
         // only empty upgrades: no requirement (as a KMS row with no requireLevel)
         var none = new JobSkillData();
         none.LoadGms2Upgrade(XElement.Parse("<ms2><level value=\"1\"><upgrade /></level><level value=\"2\" /></ms2>"), collect);

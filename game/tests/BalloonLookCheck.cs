@@ -50,6 +50,7 @@ public sealed partial class BalloonLookCheck : Node
     {
         try { await Run(); }
         catch (Exception e) { fails.Add(e.ToString()); }
+        if (Ms2Godot.Ui.Native.NativePictures.InFrame is { Count: > 0 } made) fails.Add("frames flattened or read what no worker was asked for: " + string.Join(", ", made));
         if (Ms2Godot.Ui.Native.HeadSignArt.TakenUnread is { Count: > 0 } unread) fails.Add("a frame took pictures that were not read yet: " + string.Join(", ", unread));
         foreach (var f in fails) GD.Print("balloon look: FAIL " + f);
         GD.Print($"balloon look: {(fails.Count == 0 ? "ALL OK" : "FAIL")}");
@@ -107,6 +108,7 @@ public sealed partial class BalloonLookCheck : Node
             await Both(s + "-effects", window, Effects);
             await Held();
         }
+        await Again();
     }
 
     const float Wide = 250, High = 230;
@@ -149,6 +151,16 @@ public sealed partial class BalloonLookCheck : Node
             signs.Start();
             while (signs.Unread) yield return 1;
             if (!signs.Drawn) fails.Add("the engine's way is not taken");
+            // the players who wear the gems came before they said anything
+            else foreach (string skin in skins.Where(k => k.Length > 0 && signs.Art.Named(k)))
+            {
+                signs.Worn(skin);
+                int wait = 600;
+                while (signs.Art.MadeOf(skin) == null && --wait > 0) yield return 1;
+                if (wait > 0) continue;
+                fails.Add($"skin {skin} is not made ahead");
+                break;
+            }
         }
         else
         {
@@ -331,6 +343,43 @@ public sealed partial class BalloonLookCheck : Node
         layer.QueueFree();
         await Frames(2);
     }
+
+    // the balloons after a skin's first one: its pictures are there, so a balloon makes its own nodes and text and nothing else
+    async Task Again()
+    {
+        const int Said = 50;
+        var layer = new CanvasLayer();
+        AddChild(layer);
+        var signs = new BalloonSigns(layer, assets, _ => { });
+        signs.Start();
+        while (signs.Unread) await Frames(1);
+        foreach (string skin in new[] { "", skins.First(k => k.Length > 0 && signs.Art.Named(k)) })
+        {
+            if (skin.Length > 0) signs.Worn(skin);
+            for (int i = 0; i < 600 && skin.Length > 0 && signs.Art.MadeOf(skin) == null; i++) await Frames(1);
+            void Say()
+            {
+                var sign = signs.New();
+                ((Ms2.Ui.Hud.IBalloonSign)sign).Open(Texts[1], "", skin);
+                sign.SetVisible(true);
+            }
+            for (int i = 0; i < 3; i++) Say();
+            await Frames(30);
+            int flattened = signs.Art.Flattened;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < Said; i++) Say();
+            long each = (GC.GetAllocatedBytesForCurrentThread() - before) / Said;
+            int made = signs.Art.Flattened - flattened;
+            GD.Print($"balloon look: skin \"{skin}\": a balloon after the first allocates {each} B, {made} pictures made for {Said}");
+            if (made > 0) fails.Add($"skin \"{skin}\": {made} pictures made again for balloons after the first");
+            if (each > MostEach) fails.Add($"skin \"{skin}\": a balloon after the first allocates {each} B");
+        }
+        layer.QueueFree();
+        await Frames(2);
+    }
+
+    // measured: 3.9 KB with Korean text, 1.8 KB with English
+    const long MostEach = 6 << 10;
 
     async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
 

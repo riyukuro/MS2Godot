@@ -36,7 +36,9 @@ public abstract class HeadSigns
 
     /// <summary>Whether the engine draws the signs now.</summary>
     protected bool Native { get; private set; }
-    protected bool Showing => Native && opened && GodotObject.IsInstanceValid(Layer) && Layer.IsInsideTree();
+    /// <summary>Whether the engine's way is open, also of a layer that is not in the tree yet.</summary>
+    protected bool Opened => Native && opened;
+    protected bool Showing => Opened && GodotObject.IsInstanceValid(Layer) && Layer.IsInsideTree();
     /// <summary>The drawing order of the next sign: later ones stand over earlier ones.</summary>
     protected int NextIndex() => made++;
 

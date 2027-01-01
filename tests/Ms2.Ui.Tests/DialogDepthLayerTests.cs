@@ -4,6 +4,7 @@ using Ms2.Avm2.Flash;
 using Ms2.Formats.Pack;
 using Ms2.Ui.Extended;
 using Ms2.Ui.Hud;
+using Ms2.Ui.ServerWindows;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -143,8 +144,9 @@ public class DialogDepthLayerTests
     };
 
     /// <summary>The movie's ItemGetOptionDialog constructor calls setTopMostEnable(false): a click on it sends nothing. The breakdown of the
-    /// damage meters names that movie too, for its symbols alone: it is drawn by its own window only, which sends it.</summary>
-    static readonly HashSet<Type> TopMostOff = new() { typeof(ItemGetOptionDialogController), typeof(DamageCountDialogController) };
+    /// damage meters and the windows a server describes name that movie too, for its symbols alone: they are drawn by their own windows only,
+    /// which send it.</summary>
+    static readonly HashSet<Type> TopMostOff = new() { typeof(ItemGetOptionDialogController), typeof(DamageCountDialogController), typeof(ServerWindowDialogController) };
 
     /// <summary>
     /// The movie's BirthdayCardDialog.configUI overrides Window.configUI without calling base.configUI(), so the window never
@@ -310,6 +312,43 @@ public class DialogDepthLayerTests
         Settle(registry);
         Assert.That(inv.IsClosed, Is.True, "the clicked inventory closes first");
         Assert.That(fame.IsClosed, Is.False);
+    }
+
+    /// <summary>Esc while an npc talks: the bill first, then the window opened in the talk, then the talk; a window from before the talk is not
+    /// asked before it (UISwfEntityManager::FUN_1422d1c20, the talk in layer 4 by uitalkcinematic.cpp:195). One clicked since counts as opened
+    /// since.</summary>
+    [Test]
+    [GameData]
+    public void EscDuringATalkGoesToTheWindowsOpenedSinceFirst()
+    {
+        Model();
+        var inv = new InventoryController { View = new Ms2.Net.Packets.InventoryView(new Ms2.Net.Packets.ItemBook { TabOf = _ => 0, BaseSlots = _ => 24 }) };
+        Load(inv);
+        var talk = new TalkCinematicController();
+        var fame = new FamePointBoardController { TableString = tables.StringTableText };
+        Load(fame);
+        var bill = new BillDialogController { Data = new BillData { Category = "", ShopKind = 3, Price = 5 } };
+        Load(bill);
+        UiController[] registry = { inv, fame, bill };
+
+        Assert.That(DialogGates.EscapeKeyBeforeTalk(registry, talk), Is.True);
+        Settle(registry);
+        Assert.That((bill.IsClosed, fame.IsClosed, inv.IsClosed), Is.EqualTo((true, false, false)), "the bill alone");
+        Assert.That(DialogGates.EscapeKeyBeforeTalk(registry, talk), Is.True);
+        Settle(registry);
+        Assert.That((fame.IsClosed, inv.IsClosed), Is.EqualTo((true, false)), "then the window of the talk");
+        Assert.That(DialogGates.EscapeKeyBeforeTalk(registry, talk), Is.False, "then the talk's own turn");
+        Assert.That(inv.IsClosed, Is.False);
+
+        inv.BringToFront();
+        Assert.That(DialogGates.EscapeKeyBeforeTalk(registry, talk), Is.True, "clicked since the talk began");
+
+        var board = new FamePointBoardController { TableString = tables.StringTableText };
+        Load(board);
+        UiController[] typing = { board };
+        Assert.That(board.KeysWhileTextFocused, Is.False);
+        Assert.That(DialogGates.EscapeKeyBeforeTalk(typing, talk, textFocused: true), Is.False, "text is typed: the board takes no keys then");
+        Assert.That(DialogGates.EscapeKeyBeforeTalk(typing, talk), Is.True);
     }
 
     /// <summary>UIDialog::FUN_141924680 closes the player menu before the dialog opens: a menu left open would lie over the window and take

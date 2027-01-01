@@ -30,6 +30,11 @@ public enum ServerExtension {
     /// <summary>Making an account by a request (extension command Register, Ms2.Net.RegisterClient). Login connections only: the
     /// server's hello says whether it takes one, before anything is sent.</summary>
     Register = 11,
+    /// <summary>A server's own data: the login and game servers name the pack they want the client to run with (extension command
+    /// ServerData, Ms2.Net.ServerDataTalk), and the client says which it has.</summary>
+    ServerData = 12,
+    /// <summary>Windows a server describes as data and this client draws (extension command ServerWindows, docs/server-windows.md).</summary>
+    ServerWindows = 13,
 }
 
 /// <summary>A set of extension bits. Bits past 63 are dropped: none is defined, and a reader ignores bits it does not know.</summary>
@@ -40,7 +45,7 @@ public readonly record struct ExtensionSet(ulong Bits) {
     public static readonly ExtensionSet Implemented =
         Of(ServerExtension.ChannelLoad, ServerExtension.RemoteMotion, ServerExtension.SessionResume, ServerExtension.PacketCompression,
             ServerExtension.SeamlessChannel, ServerExtension.WebLogin, ServerExtension.BalanceTables, ServerExtension.DesignLabScript,
-            ServerExtension.Register);
+            ServerExtension.Register, ServerExtension.ServerData, ServerExtension.ServerWindows);
 
     public bool IsEmpty => Bits == 0;
 

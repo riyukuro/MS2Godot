@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <RootNamespace>ServerData</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Ms2.Formats/Ms2.Formats.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('../../external/nifxml/nif.xml')">
+    <None Include="../../external/nifxml/nif.xml;../../external/nifxml/LICENSE" LinkBase="nifxml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

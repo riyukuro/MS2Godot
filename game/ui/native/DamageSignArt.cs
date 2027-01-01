@@ -51,10 +51,13 @@ internal abstract class DamagePictureArt : HeadSignArt
         glyph = default;
         if (cls == null || !pics.Has(cls)) return false;
         // the global words place an image by its name only, which gives the class no box of its own
-        var picture = pics.Get(cls);
+        var picture = MadeOf(cls) ?? pics.Get(cls);
         glyph = new DamageGlyph(movie, cls, picture, pics.BoundsOf(cls) is { } box && box.HasArea() ? box : picture.Bounds);
         return true;
     }
+
+    /// <summary>The picture of a class a worker made after the others, null for one it did not or that is not there yet.</summary>
+    protected virtual NativePicture MadeOf(string cls) => null;
 
     internal void Used() => Painted();
 }
@@ -172,6 +175,33 @@ internal sealed class DamageWordArt : DamagePictureArt
     public static DamageWordArt Of(UiAssets assets) => all.GetValue(assets, static a => new DamageWordArt(a));
 
     public static void Ask(NativePictures pics) { foreach (string word in words) Take(pics, word); }
+
+    // what DamageLook names in the look of a font
+    static readonly string[] fontWords = ["Miss_", "Block_", "dmg_mc_monstercri_"];
+    readonly Dictionary<string, (string Font, int At)> worn = new();
+
+    /// <summary>Has a worker make the words in the look of a damage font and read their atlases. A number painted before they are
+    /// there makes its own.</summary>
+    internal void Worn(string font)
+    {
+        int at = 0;
+        foreach (string word in fontWords)
+            if (Art.Pictures.Has(word + font)) worn[word + font] = (font, at++);
+        if (at > 0) WordsRead(font);
+    }
+
+    /// <summary>The words of a worn font are there: no frame makes them.</summary>
+    internal bool WordsRead(string font) => Words(font, out _);
+
+    bool Words(string font, out NativePicture[] made) => Art.Pictures.Later("the words of font " + font, Transform2D.Identity, 0, pics =>
+    {
+        var all = new List<NativePicture>();
+        foreach (string word in fontWords) if (pics.Has(word + font)) all.Add(pics.Get(word + font));
+        return [.. all];
+    }, out made);
+
+    protected override NativePicture MadeOf(string cls) =>
+        worn.TryGetValue(cls, out var word) && Words(word.Font, out var made) && word.At < made.Length ? made[word.At] : null;
 
     protected override string LayOut(NativePictures pics)
     {

@@ -34,6 +34,31 @@ public partial class HudScene
             });
     }
 
+    // ---- the shop of the premium club
+
+    ProgressLook vipGoodsLook;
+    ProgressLook VipGoodsLook() => vipGoodsLook ??= new(Native.VipGoodsShopCanvas.Movie, Native.VipGoodsShopCanvas.Ask)
+    {
+        Shown = () => VipGoodsShopOpen ? vipGoodsShopMovie : null,
+        IsNative = () => vipGoodsShop?.Native != null,
+        Again = () => vipGoodsShopMovie = vipGoodsShopMovie.ReplacedBy(NewVipGoodsShopView),
+    };
+
+    MovieDialog NewVipGoodsShopView()
+    {
+        var c = vipGoodsShop;
+        c.Native = null;
+        _ = ProgressLooks;
+        return NewProgressView(vipGoodsLook, c, PhoneVipGoodsShopWindow.LayoutWidth,
+            () => { var h = new VipGoodsShopWindowHost(c); return (h, (art, image, missing) => new Native.VipGoodsShopCanvas(h, assets, art, image, missing)); },
+            kit =>
+            {
+                var page = new PhoneVipGoodsShopWindow(kit);
+                c.Native = page.View;
+                return (new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; }), page);
+            });
+    }
+
     // ---- the offer that slides in
 
     ProgressLook offerLook;
@@ -56,18 +81,34 @@ public partial class HudScene
             {
                 var page = phoneOffer = new PhoneOfferWindow(kit);
                 c.Native = page.View;
-                PlacePhoneOffer();
                 return (new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; if (phoneOffer == page) phoneOffer = null; }), page);
             });
     }
 
-    /// <summary>The offer's card stands at the right over the buttons of the game.</summary>
-    void PlacePhoneOffer()
+    // ---- the bill of an offer
+
+    ProgressLook smartBillLook;
+    ProgressLook SmartBillLook() => smartBillLook ??= new(Native.SmartBillCanvas.Movie, Native.SmartBillCanvas.Ask)
     {
-        if (phoneOffer is not { } page) return;
-        var screen = PhoneUi.ScreenOf(GetWindow());
-        var (_, _, _, floor) = FreeAbove(screen, 0);
-        page.PutAt((int)floor - page.Kit.M.Gap);
+        Shown = () => SmartRecommendBillingOpen ? smartRecommendBillingMovie : null,
+        IsNative = () => smartRecommendBilling?.Native != null,
+        Holds = () => !smartRecommendBilling.CanShowAgain,
+        Again = () => smartRecommendBillingMovie = smartRecommendBillingMovie.ReplacedBy(NewSmartBillView),
+    };
+
+    MovieDialog NewSmartBillView()
+    {
+        var c = smartRecommendBilling;
+        c.Native = null;
+        _ = ProgressLooks;
+        return NewProgressView(smartBillLook, c, PhoneSmartBillWindow.LayoutWidth,
+            () => { var h = new SmartBillWindowHost(c); return (h, (art, image, missing) => new Native.SmartBillCanvas(h, assets, art, image, missing)); },
+            kit =>
+            {
+                var page = new PhoneSmartBillWindow(kit);
+                c.Native = page.View;
+                return (new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; }), page);
+            });
     }
 
     // ---- the salons
@@ -150,8 +191,8 @@ public partial class HudScene
                 c.Native = page.View;
                 return (new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; }), page);
             });
-        // Modal.popUp moves it to the layer of the popups (34): the salon hides that of the dialogs (25)
-        m.DepthLayer = CommonDepth.PopupModal;
+        // Modal.popUp moves it to the layer of the popups (34): the salon and the talk hide that of the dialogs (25)
+        m.SwapDepthLayer(CommonDepth.PopupModal);
         return m;
     }
 
