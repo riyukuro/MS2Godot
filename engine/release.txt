@@ -8,6 +8,6 @@
 # Fields: repository <address> | tag <release tag> | <platform> <archive> <sha256>
 repository https://github.com/riyukuro/godot-ms2
 tag 4.8-stable-ms20
-linux godot-4.8-stable-ms2-linux-x86_64.tar.xz
-windows godot-4.8-stable-ms2-windows-x86_64.zip
-android godot-4.8-stable-ms2-android-arm64.tar.xz
+linux godot-4.8-stable-ms2-linux-x86_64.tar.xz 0e2ca6f0a43e50d08a8a7d84ce56ca784986ef0b5026000679e99a649e029df5
+windows godot-4.8-stable-ms2-windows-x86_64.zip ec4f0d48210658a42516e7352fc7c1990c23256e8dc7838bb28fff17acedde74
+android godot-4.8-stable-ms2-android-arm64.tar.xz 45576b7421c87c0ddf03a2a6193731c9bfc45920b34f09890749358d83c1dce8
