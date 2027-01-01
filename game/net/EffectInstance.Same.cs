@@ -57,6 +57,8 @@ public sealed partial class EffectInstance
     /// (EffectSameCheck fails on a part of <see cref="EffectMesh"/> it does not know).</summary>
     static bool OnInstance(EffectMesh em) => em.Morph == null && !em.Surface && !SmallTable && !OwnMaterials;
 
+    SameDraw joining;   // of the mesh being built, until the effect lists it (Build): left again if the build fails (Abandoned)
+
     SameDraw JoinSame(EffectMesh em)
     {
         // a two-sided mesh draws alike in a mirrored world
@@ -70,7 +72,7 @@ public sealed partial class EffectInstance
     /// which they start from with a node of their own.</summary>
     MeshState BuildSame(EffectMesh em, bool skin)
     {
-        var d = JoinSame(em);
+        var d = joining = JoinSame(em);
         MeshState ms;
         if (d.Share.Start == null)
         {
@@ -80,7 +82,8 @@ public sealed partial class EffectInstance
         else
         {
             ms = d.Share.Start.Another();
-            ms.Node = Own(new MeshInstance3D { Mesh = SharedMesh(mb, em, skin, null), MaterialOverride = ms.Mat, Name = NodeName(em.Mesh.Name ?? "mesh"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            var mesh = SharedMesh(mb, em, skin, null);   // before the node: nobody would own the node of a mesh that fails
+            ms.Node = Own(new MeshInstance3D { Mesh = mesh, MaterialOverride = ms.Mat, Name = NodeName(em.Mesh.Name ?? "mesh"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             if (em.Mesh.Shimmer) WatchShimmer(ms.Node);
         }
         ms.Same = d;
@@ -107,6 +110,18 @@ public sealed partial class EffectInstance
         var old = ms.Same;
         var d = JoinSame(ms.Def);
         if (d == old) { d.Users--; return; }
+        ShaderMaterial mat, glow;
+        try { (mat, glow) = CopySame(ms, d); }
+        catch { d.Leave(); throw; }   // it goes on drawing with the one it had
+        ms.Same = d; ms.Each = d.Share;
+        ms.Node.MaterialOverride = ms.Mat = mat;
+        if (ms.Twin != null) ms.Twin.MaterialOverride = ms.Glow = glow;
+        old.Leave();
+    }
+
+    /// <summary>The materials of <paramref name="d"/>, made from those the mesh draws with now if it has none yet.</summary>
+    (ShaderMaterial Mat, ShaderMaterial Glow) CopySame(MeshState ms, SameDraw d)
+    {
         var share = d.Share;
         var (mat, glow) = share.Frames.GetValueOrDefault(0);
         if (mat == null)
@@ -114,7 +129,7 @@ public sealed partial class EffectInstance
             mat = MaterialCopy.Of(ms.Mat);
             mat.Shader = ShaderOf(ms.Def, ms.Add, d.Key.Mirrored, 0, true);
             mat.SetShaderParameter(FxParam.OpacityGroup, (int)opacityGroup);
-            share.Start = old.Share.Start.Another();
+            share.Start = ms.Same.Share.Start.Another();
             share.Start.Mat = mat; share.Start.Each = share;
         }
         if (glow == null && ms.Glow != null)
@@ -123,11 +138,7 @@ public sealed partial class EffectInstance
             glow.Shader = MaskShader(ms.Def.Mesh, d.Key.Mirrored, 0, true);
             glow.SetShaderParameter(FxParam.OpacityGroup, (int)opacityGroup);
         }
-        share.Frames[0] = (mat, glow);
-        ms.Same = d; ms.Each = share;
-        ms.Node.MaterialOverride = ms.Mat = mat;
-        if (ms.Twin != null) ms.Twin.MaterialOverride = ms.Glow = glow;
-        old.Leave();
+        return share.Frames[0] = (mat, glow);
     }
 
     /// <summary>Gives a mesh a material of its own, equal to the one it shared: for a texture only this effect shows

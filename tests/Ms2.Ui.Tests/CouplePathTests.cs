@@ -48,7 +48,7 @@ public class CouplePathTests
             Ms2.Formats.Tests.PackFolder.Nodes(count, i => i == 0 ? Enumerable.Range(1, count - 1).Reverse().ToArray() : []));
         var time = System.Diagnostics.Stopwatch.StartNew();
         Assert.That(CouplePath.Load(nif, "A", "B"), Is.Null);
-        Assert.That(time.Elapsed.TotalSeconds, Is.LessThan(3));
+        Assert.That(time.Elapsed.TotalSeconds, Is.LessThan(15));       // under 1 s; 25 s with a search for every comparison; a busy GitHub runner took 6
     }
 
     [Test]

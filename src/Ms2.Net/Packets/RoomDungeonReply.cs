@@ -190,8 +190,12 @@ public sealed record RoomDungeonReply(
             {
                 byte res = r.ReadByte();
                 int count = r.ReadInt();
-                bool wide = Extended.ExtendedWire.WideClosingPhoto(profile);
-                if (count < 0 || count > r.Available / (wide ? 24 : 20)) throw new InvalidDataException($"RoomDungeon closing photo count {count}");
+                // The form shows by the packet's own length, on every server: exactly count * 20 bytes is the stock entry (i32 value),
+                // exactly count * 24 the wide one (i64 value); any other length is refused. 20n = 24n only for n = 0, which reads nothing.
+                long left = r.Available;
+                if (count < 0 || (long) count * 20 > left) throw new InvalidDataException($"RoomDungeon closing photo count {count}");
+                bool wide = left != (long) count * 20;
+                if (wide && left != (long) count * 24) throw new InvalidDataException($"RoomDungeon closing photo count {count} does not fit {left} bytes");
                 var list = new List<ClosingPhotoEntry>(count);
                 for (int i = 0; i < count; i++) list.Add(new ClosingPhotoEntry(r.ReadLong(), r.ReadInt(), r.ReadInt(), wide ? r.ReadLong() : r.ReadInt()));
                 r.ExpectEnd("RoomDungeon closing photo");

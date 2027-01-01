@@ -47,7 +47,9 @@ public sealed partial class EffectInstance
         foreach (var ms in meshes)
         {
             if (!Casts(ms.Def)) continue;
-            var twin = Own(new MeshInstance3D { Mesh = ms.Node.Mesh, MaterialOverride = CasterOf(ms), Name = NodeName(ms.Def.Mesh.Name ?? "mesh", ModelBuilder.ShadowSuffix), CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly });
+            var caster = CasterOf(ms);
+            var twin = Own(new MeshInstance3D { Mesh = ms.Node.Mesh, Name = NodeName(ms.Def.Mesh.Name ?? "mesh", ModelBuilder.ShadowSuffix), CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly });
+            twin.MaterialOverride = caster;
             if (ms.Node.Skin != null) { twin.Skin = ms.Node.Skin; twin.Skeleton = TwinBones; }
             ms.Node.AddChild(twin);
             ms.Shadow = twin;

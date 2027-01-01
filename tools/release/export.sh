@@ -8,7 +8,8 @@
 # (the import needs it), the editor imports the project and exports the release build into <out dir>, which must be empty or missing. The logs (Godot's, and the
 # MSBuild log of the C# publish) go to <log dir> (default: <out dir>.logs). Fails when the import or the C# build failed, when
 # the executable is missing, when the publish did not name the GC asked for (Satori unless MS2_GC=stock; docs/satori-gc.md), or
-# when the GodotSharp.dll in the export is not the one of <engine dir> (godotsharp-check.py; engine/godotsharp.targets).
+# when the C# library in <engine dir> was made for another engine build (engine/check-sharp.py), or when the GodotSharp.dll in the
+# export is not the one of <engine dir> (godotsharp-check.py; engine/godotsharp.targets).
 # Run the Windows export on Windows (Git Bash): the per-install UI code compiler the export ships (crossgen2/) is the
 # one of the machine that exports.
 #
@@ -133,6 +134,10 @@ PY
 echo "export.sh: building the project for the import"
 dotnet build "$(native "$root/game/MS2Godot.csproj")" -c Debug --nologo -v quiet > "$logs/debug-build.out" 2>&1 \
     || { echo "export.sh: the C# build failed ($logs/debug-build.out)" >&2; tail -n 30 "$logs/debug-build.out" >&2; exit 1; }
+# a library made for another engine build lacks its newer classes, and the game then goes the slow way round without a word
+(cd "$logs" && rm -f extension_api.json && "$eng/$editor" --headless --dump-extension-api) > "$logs/api.out" 2>&1
+"$py" -I "$(native "$root/engine/check-sharp.py")" "$(native "$logs/extension_api.json")" "$(native "${sharp%/*}")" \
+    || { echo "export.sh: the C# library in $eng is not the one of its editor (engine/fetch.sh)" >&2; exit 1; }
 godot=("$eng/$editor" --headless --path "$(native "$root/game")")
 echo "export.sh: importing the project"
 "${godot[@]}" --log-file "$(native "$logs/import.log")" --import > "$logs/import.out" 2>&1
