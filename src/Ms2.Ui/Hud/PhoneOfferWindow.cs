@@ -28,11 +28,12 @@ public sealed class PhoneOfferWindow : PhoneProgressWindow
     public static (int Wide, int High) SizeOn(PhoneMetrics m, bool narrow) =>
         (Math.Min(m.S(narrow ? Narrow : Wide), m.SafeRight - m.SafeLeft - 2 * m.Gap), Math.Max(m.S(170), m.Tap) + m.Button + 3 * m.Gap);
 
-    /// <summary>At the right edge of a screen without controls for fingers, <paramref name="bottom"/> is its lower edge in pixels.</summary>
+    /// <summary>At the right edge of a screen without controls for fingers, <paramref name="bottom"/> is its lower edge in pixels, where the screen
+    /// is free that far down.</summary>
     public void PutAtFoot(int bottom)
     {
         int wide = SizeOn(M, false).Wide;
-        PutAt(new PhoneRect(Inside.Right - wide, Math.Max(M.SafeTop + M.Gap, bottom - High), wide, High));
+        PutAt(new PhoneRect(Inside.Right - wide, Math.Max(M.SafeTop + M.Gap, Math.Min(bottom, Inside.Bottom) - High), wide, High));
     }
 
     public void PutAt(PhoneRect box)
