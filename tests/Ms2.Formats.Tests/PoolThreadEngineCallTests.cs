@@ -428,6 +428,12 @@ public class PoolThreadEngineCallTests
             "the quit's check: a worker that asks for a shader on purpose while the quit waits for it, between EngineCalls.Enter and Leave"),
         new("tests/QuitShaderLoadCheck.cs", "Thread.Sleep(Most)", null,
             "the same check's watch: a sleep, then a console line and the end of the process when the quit hangs, no engine"),
+        new("tests/AtlasReadAheadCheck.cs", "Task.Run(() => open.Wait())", null,
+            "a check that fills the pool so that no reader of the read-ahead queue starts: the workers only wait for an event, which the check " +
+            "sets before it ends (also when it fails)"),
+        new("tests/AtlasReadAheadCheck.cs", "new System.Threading.Thread(() => UiAssets.WaitRead(reads))", null,
+            "the same check's own thread in the place of a worker that prepares a window: UiAssets.WaitRead waits for the queue's readers " +
+            "(a lock and a pulse, no engine); a background thread, so a wait that never ends does not hold the quit"),
         new("tests/QuitSignPageCheck.cs", "Thread.Sleep(Most)", null,
             "the same watch for the quit while a page of the signs is made"),
         new("scripts/CrowdTables.cs", "Task.Run(() => MakeForm(code))", null,
