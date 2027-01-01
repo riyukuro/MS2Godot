@@ -17,13 +17,10 @@ namespace Ms2.Ui.Hud;
 /// onSelectCheckbox for each page, onFind for the strangers' (Wedding mode 0x1B with the name). The finder's answer is
 /// OnStrangerFound (@0x140fcd5b0).
 /// </summary>
-public sealed class WeddingGuestDialogController : UiController
+public sealed partial class WeddingGuestDialogController : UiController
 {
     /// <summary>The talk window's GetLowerCutGlobalY and GetIllustGlobalX (FindTalkCinematic(0x4e40)); -1 without it.</summary>
     public Func<int> LowerCutGlobalY = () => -1, IllustGlobalX = () => -1;
-
-    /// <summary>vfunc_43 (uiweddingguestdialog.cpp:162): beside the talk window when it is open, else top centre.</summary>
-    public override void Layout(double stageW, double stageH) => TalkCinematicController.PlaceBesideTalk(Host, LowerCutGlobalY(), IllustGlobalX());
 
     public const int UiId = 0x4f94;
     const string EntityClass = "scaleform.ms2.controls.dialog.Wedding.WeddingGuestDialog";
@@ -33,12 +30,22 @@ public sealed class WeddingGuestDialogController : UiController
     public override int LoadLayer => CommonDepth.CinematicDialog;   // m_2c = 0x1b (uiweddingguestdialog.cpp:108): shown during the npc talk, as the invitation that opens it
     protected override bool TweenEnabled => true;   // UIWeddingGuestDialog ctor: SetTweenEnabled(1) (uiweddingguestdialog.cpp:110)
     protected override string EntityMethod => "";
-    public override AsObject FindEntity() => FindByClass(EntityClass);
     /// <summary>GetTypeName (@0x140fccb30).</summary>
     public override string TypeName => "WeddingGuestDialog";
     public override bool KeysWhileTextFocused => true;   // FUN_1422dc3b0(1) in the ctor (uiweddingguestdialog.cpp:109)
 
-    public WeddingManagerState Manager = new();
+    /// <summary>Another character's wedding is another list: the picks of the last one go.</summary>
+    public WeddingManagerState Manager
+    {
+        get => manager;
+        set
+        {
+            if (manager == value) return;
+            manager = value;
+            ClearGuests();
+        }
+    }
+    WeddingManagerState manager = new();
     public BuddyBook Buddies = new();
     public GuildBook Guilds = new();
     /// <summary>The send of the guest finder (Wedding mode 0x1B).</summary>
@@ -70,12 +77,19 @@ public sealed class WeddingGuestDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        RebuildTabs();
+        int at = Keeps ? Math.Max(0, Array.IndexOf(Pages, page)) : 0;
+        if (Native != null)
+        {
+            Native.Model = Model;
+            Native.Labels = Array.ConvertAll(Pages, PageLabel);
+            ShowTab(at);
+        }
+        else RebuildTabs(at);
         UpdateCounter();
     }
 
-    /// <summary>FUN_140fcdcf0 (@0x140fcdcf0): one tab row (page, label) for each page, the first selected.</summary>
-    void RebuildTabs()
+    /// <summary>FUN_140fcdcf0 (@0x140fcdcf0): one tab row (page, label) for each page, the first selected (the open one when the window only changes its form).</summary>
+    void RebuildTabs(int at)
     {
         if (Host?.Entity == null || Host.Child("m_tab") is not { } bar) return;
         var dp = Host.Get(bar, "dataProvider");
@@ -85,7 +99,7 @@ public sealed class WeddingGuestDialogController : UiController
             foreach (string p in Pages)
                 Host.Invoke(dp, "push", Host.Obj(("page", p), ("label", PageLabel(p))));
         }
-        Host.Set(bar, "selectedIndex", 0);
+        Host.Set(bar, "selectedIndex", at);
         Host.Invoke(bar, "invalidate");
         Host.Invoke(bar, "validateNow");
     }
@@ -106,7 +120,9 @@ public sealed class WeddingGuestDialogController : UiController
 
     void UpdateCounter()
     {
-        if (Host?.Entity != null && Host.Child("m_counter") is { } t) Host.Set(t, "text", CounterText);
+        if (Host?.Entity == null) return;
+        if (Native != null) Native.Count(CounterText);
+        else if (Host.Child("m_counter") is { } t) Host.Set(t, "text", CounterText);
     }
 
     public override bool OnCallback(string name, object[] args)
@@ -117,7 +133,7 @@ public sealed class WeddingGuestDialogController : UiController
                 if (args is { Length: > 0 }) AddPage(Arg(args, 0));
                 return true;
             case "onremovepage":
-                if (args is { Length: > 0 }) page = null;
+                if (args is { Length: > 0 } && !Keeps) page = null;     // the movie that goes for our own window leaves the page chosen
                 return true;
             case "onadd":
                 Add();
@@ -159,6 +175,7 @@ public sealed class WeddingGuestDialogController : UiController
     public override void OnStreamerModeChanged()
     {
         if (IsClosed || Host?.Entity == null) return;
+        if (Native != null) { FillPage(false); return; }
         var list = PageList(PageClip());
         var row = list == null ? null : Host.Get(list, "selectedIndex");
         FillPage();
@@ -166,47 +183,45 @@ public sealed class WeddingGuestDialogController : UiController
     }
 
     /// <summary>The pages' vfunc_1: the list of their guests, the first row selected.</summary>
-    void FillPage()
+    void FillPage(bool fresh = true)
     {
-        var clip = PageClip();
-        var list = PageList(clip);
+        if (page == null) return;
+        if (Native != null) { Native.Fill(Array.IndexOf(Pages, page), RowsOf(page), fresh); return; }
+        var list = PageList(PageClip());
         if (list == null) return;
         var dp = Host.Get(list, "dataProvider");
         if (Rt.IsNullish(dp)) return;
         Host.Invoke(dp, "cleanUp");
-        switch (page)
-        {
-            case PageFriend:
-                foreach (var b in Buddies.Buddies.Where(b => b.IsFriend))
-                    Host.Invoke(dp, "push", Row(b.Name, b.AccountId, b.CharacterId, ExtraText(b.Level, b.Job), ProfileImagePath(b.CharacterId, b.ProfilePath)));
-                break;
-            case PageGuild:
-                foreach (var m in Guilds.Members)
-                    Host.Invoke(dp, "push", Row(m.Name, m.FirstId, m.CharId, ExtraText(m.Level, m.JobCode), ProfileImagePath(m.CharId, m.Code)));
-                break;
-            default:
-                foreach (var g in strangers.Values)
-                    Host.Invoke(dp, "push", Row(g.Name, g.AccountId, g.CharacterId, null, null));
-                break;
-        }
+        foreach (var r in RowsOf(page)) Host.Invoke(dp, "push", Row(r));
         Host.Set(list, "selectedIndex", 0);
         Host.Invoke(list, "invalidate");
         Host.Invoke(list, "validateNow");
     }
 
+    List<WeddingGuestRow> RowsOf(string page) => page switch
+    {
+        PageFriend => Buddies.Buddies.Where(b => b.IsFriend).Select(b => new WeddingGuestRow(new WeddingGuest(1, b.AccountId, b.CharacterId, b.Name),
+            ShownName(b.Name), ExtraText(b.Level, b.Job), ProfileImagePath(b.CharacterId, b.ProfilePath))).ToList(),
+        PageGuild => Guilds.Members.Select(m => new WeddingGuestRow(new WeddingGuest(0, m.FirstId, m.CharId, m.Name),
+            ShownName(m.Name), ExtraText(m.Level, m.JobCode), ProfileImagePath(m.CharId, m.Code))).ToList(),
+        _ => strangers.Values.Select(Found).ToList(),
+    };
+
+    WeddingGuestRow Found(WeddingGuest g) => new(g, ShownName(g.Name), null, null);
+
     string ExtraText(int level, int job) => Fmt("s_wedding_guest_user", level, Model.Tables?.JobName(job) ?? "");
 
-    AsObject Row(string name, long account, long character, string extra, string profile)
+    AsObject Row(WeddingGuestRow r)
     {
         var members = new List<(string, object)>
         {
-            ("name", ShownName(name)),
-            ("accSN", account.ToString(CultureInfo.InvariantCulture)),
-            ("charSN", character.ToString(CultureInfo.InvariantCulture)),
-            ("selected", IsGuestSelected(name)),
+            ("name", r.Shown),
+            ("accSN", r.Guest.AccountId.ToString(CultureInfo.InvariantCulture)),
+            ("charSN", r.Guest.CharacterId.ToString(CultureInfo.InvariantCulture)),
+            ("selected", IsGuestSelected(r.Guest.Name)),
         };
-        if (extra != null) members.Add(("extra", extra));
-        if (profile != null) members.Add(("profile", profile));
+        if (r.Extra != null) members.Add(("extra", r.Extra));
+        if (r.Picture != null) members.Add(("profile", r.Picture));
         return Host.Obj(members.ToArray());
     }
 
@@ -236,7 +251,7 @@ public sealed class WeddingGuestDialogController : UiController
     {
         if (name.Equals("onFind", StringComparison.OrdinalIgnoreCase))
         {
-            if (args is { Length: > 0 }) Send(WeddingAction.Find(Arg(args, 0)));
+            if (args is { Length: > 0 }) Find(Arg(args, 0));
             return true;
         }
         if (name.Equals("onSelectCheckbox", StringComparison.OrdinalIgnoreCase) && args is { Length: > 0 })
@@ -256,6 +271,9 @@ public sealed class WeddingGuestDialogController : UiController
     /// otherwise the open stranger page adds the row (AddStranger @0x140fd88e0), once for each name.</summary>
     public void OnStrangerFound(long accountId, long characterId, string name)
     {
+        bool waited = asked.End(FindKey);
+        if (IsClosed) return;
+        if (waited) Native?.Moved();
         if (characterId == 0)
         {
             Notice(Str("s_wedding_result_err_not_find_character"));
@@ -263,10 +281,14 @@ public sealed class WeddingGuestDialogController : UiController
         }
         if (page != PageStranger) return;
         var g = new WeddingGuest(2, accountId, characterId, name);
-        if (strangers.ContainsKey(name)) return;
+        if (strangers.ContainsKey(name))
+        {
+            Native?.ShowRow(Native.Rows.FindIndex(r => r.Guest.Name == name));
+            return;
+        }
         strangers[name] = g;
-        var clip = PageClip();
-        if (clip != null) Host.Invoke(clip, "addUser", Row(name, accountId, characterId, null, null));
+        if (Native != null) Native.Append(Found(g));
+        else if (PageClip() is { } clip) Host.Invoke(clip, "addUser", Row(Found(g)));
     }
 
     /// <summary>AddGuest (@0x140fcd850).</summary>
@@ -286,11 +308,16 @@ public sealed class WeddingGuestDialogController : UiController
     /// <summary>IsGuestSelected (@0x140fcdb30).</summary>
     public bool IsGuestSelected(string name) => guests.ContainsKey(name);
 
-    /// <summary>ClearGuests (@0x140fcdba0): the picks go, and the stranger page forgets the found strangers (vfunc_3).</summary>
+    /// <summary>ClearGuests (@0x140fcdba0): the picks go, and the stranger page forgets the found strangers (vfunc_3).
+    /// An open list shows it at once.</summary>
     public void ClearGuests()
     {
         guests.Clear();
         strangers.Clear();
+        if (IsClosed || Host?.Entity == null) return;
+        all = false;
+        FillPage();
+        UpdateCounter();
     }
 
     /// <summary>CanAdd (name, account, character): the manager's CanInvite with one guest more, then CanAddGuest.</summary>
@@ -298,30 +325,31 @@ public sealed class WeddingGuestDialogController : UiController
     {
         ulong.TryParse(accountText, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong first);
         ulong.TryParse(characterText, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong second);
-        int error = Manager.CanInvite((long)first, (long)second, guests.Count + 1);
-        if (error != 0)
-        {
-            ShowError(error);
-            return false;
-        }
-        return CanAddGuest(name);
+        return Allows(Refuses((long)first, (long)second, RealName(name)));
     }
 
     /// <summary>CanAddGuest (@0x140fcdf30): the groom and the bride cannot be invited; more picks than the maximum are refused.</summary>
-    public bool CanAddGuest(string name)
+    public bool CanAddGuest(string name) => Allows(RefusesName(name));
+
+    /// <summary>CanInvite's answer for one guest too many; CanAddGuest's two refusals have no number.</summary>
+    const int TooMany = 0x33, Couple = -1, Full = -2;
+
+    int Refuses(long account, long character, string name) =>
+        Manager.CanInvite(account, character, guests.Count + 1) is var error and not 0 ? error : RefusesName(name);
+
+    int RefusesName(string name) =>
+        Manager.Proxy is { } p && (name == p.Groom.Name || name == p.Bride.Name) ? Couple : guests.Count > Manager.InvitationMaxCount() ? Full : 0;
+
+    bool Allows(int why)
     {
-        var p = Manager.Proxy;
-        if (p != null && (name == p.Groom.Name || name == p.Bride.Name))
-        {
-            Notice(Str("s_wedding_invitation_error_user"));
-            return false;
-        }
-        if (guests.Count > Manager.InvitationMaxCount())
-        {
-            Notice(Str("s_wedding_invitation_error_max_user"));
-            return false;
-        }
-        return true;
+        if (why != 0) Say(why);
+        return why == 0;
+    }
+
+    void Say(int why)
+    {
+        if (why is Couple or Full) Notice(Str(why == Couple ? "s_wedding_invitation_error_user" : "s_wedding_invitation_error_max_user"));
+        else ShowError(why);
     }
 
     /// <summary>onAdd: the picked guests go to the open invitation window, then vfunc_67 closes this dialog.</summary>

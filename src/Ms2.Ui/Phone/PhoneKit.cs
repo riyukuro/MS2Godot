@@ -348,12 +348,27 @@ public sealed class PhoneKit
     /// <summary>Writes a text over as many lines as it needs; returns where the next one begins.</summary>
     public int Paragraph(List<PhonePart> into, string name, IReadOnlyList<PhoneRun> text, int size, int x, int y, int width)
     {
-        int line = LinePitch(size), n = 0;
+        int n = 0;
+        return Paragraph(into, name, ref n, text, size, x, y, width);
+    }
+
+    int Paragraph(List<PhonePart> into, string name, ref int n, IReadOnlyList<PhoneRun> text, int size, int x, int y, int width)
+    {
+        int line = LinePitch(size);
         foreach (var runs in Wrap(text, size, width))
         {
             into.Add(Line(name + " " + n++, runs, size, x, y, line));
             y += line;
         }
+        return y;
+    }
+
+    /// <summary>A text of the data with the line breaks it is written with.</summary>
+    public int Written(List<PhonePart> into, string name, string html, uint color, int size, int x, int y, int width)
+    {
+        int n = 0;
+        foreach (var said in PhoneMarkup.Paragraphs(html, color))
+            y = said.Count == 0 ? y + LinePitch(size) : Paragraph(into, name, ref n, said, size, x, y, width);
         return y;
     }
 

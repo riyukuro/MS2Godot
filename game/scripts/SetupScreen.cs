@@ -142,6 +142,7 @@ public partial class SetupScreen : Control
     /// <summary>The start with everything there: the first questions when they are due, then the game's preparation.</summary>
     void StartReady()
     {
+        RunFiles.Moved();
         StartupBackdrop.ResetCubeClock();
         // a data folder the player has not chosen a language on asks first (LanguagePick); a normal restart goes straight on
         bool ask = GameOptions.LanguagePickNeeded;

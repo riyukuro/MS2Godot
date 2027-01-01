@@ -72,7 +72,7 @@ public static class MeratMarketRows
     /// <summary>FUN_141b70f90 (@0x141b70f90, util.cpp:1098): a time in a format of year, month, day, hour, minute and second.</summary>
     static string Date(long time, string format)
     {
-        var tm = Ms2.Net.MsTime.LocalTm(time);
+        var tm = Ms2.Net.MsTime.Parts(time);
         return Ms2.Quest.ClientFormat.Format(format ?? "", tm.Year, tm.Month, tm.Day, tm.Hour, tm.Minute, tm.Second);
     }
 
@@ -263,6 +263,10 @@ public static class MeratMarketRows
         9 => Ms2.Quest.ClientFormat.Format(model.Tables.Common("s_common_redmerat_large") ?? "", AchieveTexts.Group(amount)),
         _ => "",
     };
+
+    /// <summary>The coins a meret price's text can show: the IMG names of <see cref="MeratLarge"/>'s two texts, and the small coin of
+    /// <see cref="ShopController.CurrencyIcon"/>. A window reads their page ahead (not the small red coin's, which few prices show).</summary>
+    public static readonly string[] PriceCoins = ["export_common_icon_bluemerat_large", "export_common_icon_redmerat_large", "export_common_icon_merat"];
 
     /// <summary>
     /// The limited row (ASMeratMarketLimitedProduct, asitemslot.cpp) of the premium product <paramref name="p"/>, or null for

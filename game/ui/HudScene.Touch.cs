@@ -522,6 +522,7 @@ public partial class HudScene
 
     void FreeTouch()
     {
+        if (changeJobEffectMovie is { } effect && IsInstanceValid(effect) && effect.GetParent() == touchLayer) DropChangeJobEffect();     // it plays under the buttons
         if (touchLayer != null && IsInstanceValid(touchLayer)) touchLayer.QueueFree();
         touchLayer = null;
         touchView = null;

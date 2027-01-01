@@ -128,6 +128,9 @@
   <data name="$s_wedding_invitation_send" xml:space="preserve">
     <value>보내기</value>
   </data>
+  <data name="$s_ms2godot_wedding_by_name" xml:space="preserve">
+    <value>이름으로 초대</value>
+  </data>
   <data name="$s_wedding_hall_list_title" xml:space="preserve">
     <value>결혼식 목록</value>
   </data>
@@ -212,6 +215,204 @@
   <data name="$s_weddinghall_reservation_confirm_tooltip" xml:space="preserve">
     <value>* 예약한 사람만 예약을 바꾸거나 취소할 수 있으며, 결혼식 직전 몇 시간 동안은 할 수 없습니다.
 * 취소하려면 배우자의 동의가 필요합니다.</value>
+  </data>
+  <data name="s_wedding_dialog_anniversary" xml:space="preserve">
+    <value>결혼한 날: {0}</value>
+  </data>
+  <data name="s_wedding_dialog_counter" xml:space="preserve">
+    <value>함께한 지 {0}일째</value>
+  </data>
+  <data name="s_wedding_dialog_couple_message_confirm" xml:space="preserve">
+    <value>이 메시지를 저장할까요? 언제든 다시 바꿀 수 있지만 친밀도는 처음 한 번만 오릅니다.</value>
+  </data>
+  <data name="s_wedding_dialog_couple_name" xml:space="preserve">
+    <value>{0}, {1} 부부</value>
+  </data>
+  <data name="s_wedding_dialog_exp_1" xml:space="preserve">
+    <value>[+{0}] 결혼 {1}일째</value>
+  </data>
+  <data name="s_wedding_dialog_exp_2" xml:space="preserve">
+    <value>[+{0}] 신랑의 메시지</value>
+  </data>
+  <data name="s_wedding_dialog_exp_3" xml:space="preserve">
+    <value>[+{0}] 신부의 메시지</value>
+  </data>
+  <data name="s_wedding_dialog_exp_4" xml:space="preserve">
+    <value>[+{0}] 신랑의 접속</value>
+  </data>
+  <data name="s_wedding_dialog_exp_5" xml:space="preserve">
+    <value>[+{0}] 신부의 접속</value>
+  </data>
+  <data name="s_wedding_dialog_exp_6" xml:space="preserve">
+    <value>[{0}] 신랑의 미접속</value>
+  </data>
+  <data name="s_wedding_dialog_exp_7" xml:space="preserve">
+    <value>[{0}] 신부의 미접속</value>
+  </data>
+  <data name="s_wedding_dialog_exp_8" xml:space="preserve">
+    <value>[+{0}] 결혼식</value>
+  </data>
+  <data name="s_wedding_dialog_exp_9" xml:space="preserve">
+    <value>[+{0}] 신랑의 부적 사용</value>
+  </data>
+  <data name="s_wedding_dialog_exp_10" xml:space="preserve">
+    <value>[+{0}] 신부의 부적 사용</value>
+  </data>
+  <data name="s_wedding_dialog_exp_11" xml:space="preserve">
+    <value>[+{0}] 신랑의 미션 완료</value>
+  </data>
+  <data name="s_wedding_dialog_exp_12" xml:space="preserve">
+    <value>[+{0}] 신부의 미션 완료</value>
+  </data>
+  <data name="s_wedding_dialog_page_message" xml:space="preserve">
+    <value>메시지</value>
+  </data>
+  <data name="s_wedding_dialog_page_mission" xml:space="preserve">
+    <value>미션</value>
+  </data>
+  <data name="s_wedding_dialog_page_skill" xml:space="preserve">
+    <value>스킬</value>
+  </data>
+  <data name="s_wedding_dialog_page_skill_exist" xml:space="preserve">
+    <value>이미 가지고 있습니다.</value>
+  </data>
+  <data name="s_wedding_dialog_page_wedding_exp_tooltip" xml:space="preserve">
+    <value>친밀도 +{0}</value>
+  </data>
+  <data name="s_wedding_dialog_wedding_exp" xml:space="preserve">
+    <value>친밀도 {0}/{1}</value>
+  </data>
+  <data name="s_wedding_dialog_wedding_grade" xml:space="preserve">
+    <value>{0}등급</value>
+  </data>
+  <data name="s_wedding_divorce_confirm" xml:space="preserve">
+    <value>{0}님이 이혼을 원합니다. 동의하면 비용 없이 바로 이혼하게 됩니다. 지금 변호사를 만나러 갈까요?</value>
+  </data>
+  <data name="s_wedding_divorce_mutual_msgbox" xml:space="preserve">
+    <value>{0}님이 이혼을 원합니다. 동의하시겠습니까? 결혼으로 얻은 것은 모두 사라집니다.</value>
+  </data>
+  <data name="s_wedding_divorce_warn" xml:space="preserve">
+    <value>{0}까지는 부부로 남습니다. {1}님이 낸 이혼 비용은 돌려받을 수 없습니다.</value>
+  </data>
+  <data name="s_wedding_enter_nickname" xml:space="preserve">
+    <value>&lt;FONT color='#FFD200'&gt;{0}&lt;/FONT&gt;님을 배우자로 맞이하시겠습니까?
+그렇다면 아래 칸을 체크하고 상대의 이름을 입력하세요.</value>
+  </data>
+  <data name="s_wedding_enter_nickname_confirm_checkbox" xml:space="preserve">
+    <value>네, 맹세합니다.</value>
+  </data>
+  <data name="s_wedding_enter_nickname_confirm_final" xml:space="preserve">
+    <value>지금 {0}님과 결혼할까요? 처음 30일 동안은 이혼할 수 없습니다.</value>
+  </data>
+  <data name="s_wedding_enter_nickname_error" xml:space="preserve">
+    <value>상대의 이름과 다릅니다. 다시 입력해 주세요.</value>
+  </data>
+  <data name="s_wedding_guest_counter" xml:space="preserve">
+    <value>고른 하객: {0} / {1}</value>
+  </data>
+  <data name="s_wedding_guest_tab_friend" xml:space="preserve">
+    <value>친구</value>
+  </data>
+  <data name="s_wedding_guest_tab_guild" xml:space="preserve">
+    <value>길드</value>
+  </data>
+  <data name="s_wedding_guest_tab_stranger" xml:space="preserve">
+    <value>이름으로</value>
+  </data>
+  <data name="s_wedding_guest_user" xml:space="preserve">
+    <value>레벨 {0} {1}</value>
+  </data>
+  <data name="s_wedding_hall_list_name" xml:space="preserve">
+    <value>{0} ♥ {1}</value>
+  </data>
+  <data name="s_wedding_hall_reservation_paclkage_err" xml:space="preserve">
+    <value>이 웨딩 플래너에게는 바꿀 수 있는 식장이 없습니다. 다른 플래너를 찾아가거나 예약한 시간을 다시 살펴보세요.</value>
+  </data>
+  <data name="s_wedding_hall_reservation_select_hall" xml:space="preserve">
+    <value>먼저 식장을 골라 주세요.</value>
+  </data>
+  <data name="s_wedding_hall_reservation_select_time" xml:space="preserve">
+    <value>먼저 시간을 골라 주세요.</value>
+  </data>
+  <data name="s_wedding_invitation_error_max_user" xml:space="preserve">
+    <value>한꺼번에 그렇게 많이 초대할 수 없습니다.</value>
+  </data>
+  <data name="s_wedding_invitation_error_user" xml:space="preserve">
+    <value>이 캐릭터는 초대할 수 없습니다.</value>
+  </data>
+  <data name="s_wedding_invitation_message" xml:space="preserve">
+    <value>저희 결혼해요!
+오셔서 함께 축하해 주세요.</value>
+  </data>
+  <data name="s_wedding_invitation_ok" xml:space="preserve">
+    <value>초대장을 보냈습니다.</value>
+  </data>
+  <data name="s_wedding_invitation_send" xml:space="preserve">
+    <value>{0}명을 {1}메소에 초대할까요?</value>
+  </data>
+  <data name="s_wedding_reservation_cancel" xml:space="preserve">
+    <value>예약 취소</value>
+  </data>
+  <data name="s_wedding_reservation_cancel_end" xml:space="preserve">
+    <value>그대로 두기</value>
+  </data>
+  <data name="s_wedding_reservation_cancel_page" xml:space="preserve">
+    <value>예약 취소</value>
+  </data>
+  <data name="s_wedding_reservation_change_end" xml:space="preserve">
+    <value>바꾸지 않기</value>
+  </data>
+  <data name="s_wedding_reservation_change_page" xml:space="preserve">
+    <value>예약 변경</value>
+  </data>
+  <data name="s_wedding_reservation_change_request_messagebox" xml:space="preserve">
+    <value>이렇게 바꿀까요?
+{0} ♥ {1}
+식장: {2}
+시간: {3}</value>
+  </data>
+  <data name="s_wedding_reservation_change_start" xml:space="preserve">
+    <value>바꾸기</value>
+  </data>
+  <data name="s_wedding_reservation_confirm_page" xml:space="preserve">
+    <value>확인하고 예약</value>
+  </data>
+  <data name="s_wedding_reservation_coupon_checkbox" xml:space="preserve">
+    <value>무료 예약 쿠폰 쓰기</value>
+  </data>
+  <data name="s_wedding_reservation_coupon_warn" xml:space="preserve">
+    <value>쿠폰 한 장으로 예약 비용을 모두 냅니다.
+식장과 같은 등급의 쿠폰이어야 합니다.</value>
+  </data>
+  <data name="s_wedding_reservation_next" xml:space="preserve">
+    <value>다음</value>
+  </data>
+  <data name="s_wedding_reservation_prev" xml:space="preserve">
+    <value>이전</value>
+  </data>
+  <data name="s_wedding_reservation_request_messagebox" xml:space="preserve">
+    <value>이 결혼식을 예약할까요?
+{0} ♥ {1}
+식장: {2}
+시간: {3}</value>
+  </data>
+  <data name="s_wedding_reservation_reservation" xml:space="preserve">
+    <value>예약</value>
+  </data>
+  <data name="s_wedding_reservation_schedule_page" xml:space="preserve">
+    <value>시간과 하객</value>
+  </data>
+  <data name="s_wedding_reservation_select_page" xml:space="preserve">
+    <value>식장 고르기</value>
+  </data>
+  <data name="s_wedding_reservation_hall_bill_category_grade_1" xml:space="preserve">
+    <value>아늑한 예식</value>
+  </data>
+  <data name="s_wedding_reservation_hall_bill_category_grade_2" xml:space="preserve">
+    <value>흥겨운 예식</value>
+  </data>
+  <data name="s_wedding_reservation_hall_bill_category_grade_3" xml:space="preserve">
+    <value>성대한 예식</value>
   </data>
   <data name="$s_ugc_image_title_wedding_profile" xml:space="preserve">
     <value>부부 사진</value>
@@ -1376,6 +1577,84 @@
   </data>
   <data name="$s_ms2godot_server_web_goes" xml:space="preserve">
     <value>저장하면 지워짐</value>
+  </data>
+  <data name="$s_ms2godot_server_pack" xml:space="preserve">
+    <value>서버 데이터</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_goes" xml:space="preserve">
+    <value>저장하면 삭제됨</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_refused" xml:space="preserve">
+    <value>받지 않기로 함</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_asks" xml:space="preserve">
+    <value>다음에 다시 물어봄</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_ask_again" xml:space="preserve">
+    <value>다시 묻기</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_needed" xml:space="preserve">
+    <value>"{0}" 서버는 자체 게임 데이터를 사용합니다. 이 서버에서 플레이하려면 필요합니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_offered" xml:space="preserve">
+    <value>"{0}" 서버가 자체 게임 데이터를 제공합니다. 없어도 플레이할 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_changed" xml:space="preserve">
+    <value>"{0}" 서버의 게임 데이터가 변경되었습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_size" xml:space="preserve">
+    <value>다운로드 크기: {0}</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_what" xml:space="preserve">
+    <value>이 서버에서만 텍스트, 그림, 아이템, 맵이 바뀝니다. 가지고 있는 게임 파일은 그대로 유지됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_mobile" xml:space="preserve">
+    <value>모바일 데이터에 연결되어 있습니다. 그래도 {0}를 다운로드할까요?</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_load" xml:space="preserve">
+    <value>다운로드</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_without" xml:space="preserve">
+    <value>없이 플레이</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_try" xml:space="preserve">
+    <value>다시 시도</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_looking" xml:space="preserve">
+    <value>다운로드할 내용 확인 중...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_loading" xml:space="preserve">
+    <value>서버 데이터 다운로드 중...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_testing" xml:space="preserve">
+    <value>서버 데이터 확인 중...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_stays" xml:space="preserve">
+    <value>중단해도 다음에 이어서 다운로드합니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_bad_address" xml:space="preserve">
+    <value>허용되지 않는 서버 데이터 주소입니다. 서버 운영자만 바꿀 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_unreachable" xml:space="preserve">
+    <value>서버 데이터에 연결하지 못했습니다. 연결 상태를 확인해 주세요.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_moved" xml:space="preserve">
+    <value>서버 데이터가 서버에서 알린 내용과 다릅니다. 방금 변경되었을 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_broken" xml:space="preserve">
+    <value>서버 데이터를 현재 게임 파일과 함께 사용할 수 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_newer" xml:space="preserve">
+    <value>서버 데이터를 사용하려면 이 클라이언트의 최신 버전이 필요합니다. 먼저 업데이트해 주세요.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_larger" xml:space="preserve">
+    <value>서버 데이터가 서버에서 알린 크기보다 커서 다운로드를 중단했습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_no_space" xml:space="preserve">
+    <value>저장 공간이 부족합니다. {0}의 여유 공간이 필요합니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_disk" xml:space="preserve">
+    <value>서버 데이터를 이 기기에 저장하지 못했습니다.</value>
   </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve">
     <value>계정 만들기</value>

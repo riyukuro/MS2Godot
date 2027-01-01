@@ -13,7 +13,7 @@ namespace Ms2.Ui.Hud;
 /// when closed and sets the last rank; 0x67 and 0x6a update the rows that moved while it is open. Its close sends Pvp 0x68 once a
 /// last rank was set.
 /// </summary>
-public sealed class PvPResultDialogController : UiController
+public sealed partial class PvPResultDialogController : UiController
 {
     public PvPResultDialogController(PvpRankingList ranking, GameTables tables) { Ranking = ranking; Tables = tables; }
 
@@ -28,7 +28,7 @@ public sealed class PvPResultDialogController : UiController
     public const int DefaultMode = 2, DefaultRewardItem = 90000006;
     /// <summary>CPvPInfo modes: free for all and one punch (IsOnePunchMode, pvpinfo.cpp:78).</summary>
     public const int FfaMode = 2, OnePunchMode = 5;
-    /// <summary>The reward line's format (FormatStringId 0x401: the item's name, the rank).</summary>
+    /// <summary>The reward line's format (FormatStringId 0x401 "Reward: {0} x{1}": the item's name, how many).</summary>
     public const int RewardTextId = 0x401;
     /// <summary>The rows that get a reward by rank (1 to 10, the constants' ten counts).</summary>
     public const int RewardRanks = 10;
@@ -53,9 +53,9 @@ public sealed class PvPResultDialogController : UiController
     public int LastRank { get; private set; } = -1;
     /// <summary>The text the last showLastResult call had.</summary>
     public string LastResultText { get; private set; } = "";
-    /// <summary>The rows given to AddOrUpdateMember, in call order (the movie keeps them in its list).</summary>
-    public IReadOnlyList<IDictionary<string, object>> SentRows => sentRows;
-    readonly List<IDictionary<string, object>> sentRows = new();
+    /// <summary>The rows the last update gave to AddOrUpdateMember, in call order, for checks.</summary>
+    public IReadOnlyList<PvpRowView> SentRows => sentRows;
+    readonly List<PvpRowView> sentRows = new();
 
     /// <summary>The ClientConstants rewards, the item and string tables (read before the movie loads, too).</summary>
     public GameTables Tables { get; }
@@ -70,7 +70,14 @@ public sealed class PvPResultDialogController : UiController
     /// <summary>vfunc_43 (@0x141344990): UIDialog's, then align (1, 0, 150).</summary>
     public override void Layout(double stageW, double stageH)
     {
+        if (Native != null) Native.Layout(this, Place, stageW, stageH);
+        else Place(stageW, stageH);
+    }
+
+    void Place(double stageW, double stageH)
+    {
         base.Layout(stageW, stageH);
+        if (Native is { CoversStage: true }) return;     // a phone's page lies on the whole screen
         if (Host?.Entity != null) Host.Align(Host.Entity, 1, 0, 150);
     }
 
@@ -94,7 +101,7 @@ public sealed class PvPResultDialogController : UiController
     void ShowAll(int rank)
     {
         if (Host?.Entity == null) return;
-        for (int n = 1; n <= Ranking.Count; n++) AddRow(n);
+        UpdateRows(1, Ranking.Count);
         SetLastResult(rank);
     }
 
@@ -105,39 +112,71 @@ public sealed class PvPResultDialogController : UiController
     }
 
     /// <summary>FUN_141343c10 (@0x141343c10): needs the movie. The ranks from the lower to the higher of the two that have a row
-    /// go to AddOrUpdateMember.</summary>
+    /// go to AddOrUpdateMember. The original leaves the rows that moved for it as they were (somebody joins in the middle: the last one
+    /// is missing; a leader left: the next one stands twice); our own window draws those too.</summary>
     public void UpdateRows(int from, int to)
     {
         if (Host?.Entity == null) return;
-        for (int n = Math.Min(from, to); n <= Math.Max(from, to); n++) AddRow(n);
+        int first = Math.Max(1, Math.Min(from, to)), last = Math.Max(from, to);
+        sentRows.Clear();
+        AddRows(first, last);
+        if (Native == null) return;
+        var (a, b) = Ranking.Touched;
+        if (last < first) AddRows(a, b);
+        else
+        {
+            AddRows(a, Math.Min(b, first - 1));
+            AddRows(Math.Max(a, last + 1), b);
+        }
+        Native.Rows.Trim(Ranking.Count);
+    }
+
+    /// <summary>The result itself (Pvp 0x68) sorts the list again: the rows that moved for it, in our own window.</summary>
+    public void UpdateMovedRows()
+    {
+        if (Native != null) UpdateRows(0, 0);
+    }
+
+    void AddRows(int first, int last)
+    {
+        for (int n = first; n <= Math.Min(Ranking.Count, last); n++) AddRow(n);
     }
 
     void AddRow(int rank)
     {
         if (Row(rank, Ranking.At(rank)) is not { } row) return;
         sentRows.Add(row);
-        Host.Invoke(Host.Entity, "AddOrUpdateMember", Host.Obj(PvPRankingDialogController.Pairs(row)));
+        if (Native != null) Native.Rows.Put(rank - 1, row);
+        else Host.Invoke(Host.Entity, "AddOrUpdateMember", Host.Obj(Pairs(row)));
     }
 
     /// <summary>
     /// SetLastResult (@0x141343da0): the rank is kept (m_180); with the movie, a rank above 0 makes the reward line (common 0x401
-    /// with the reward item's name and the rank) for setRewardText, and the item's icon goes to setRewardIcon; then
+    /// with the reward item's name and a number) for setRewardText, and the item's icon goes to setRewardIcon; then
     /// showLastResult(rank, line), the line empty for any other rank. The movie has no setRewardText (its Invoke finds no
     /// method), so it is called only when the movie has it.
+    /// The original writes the rank as the number, so the winner of 30 reads "x1" beside a row that says x30. Here it is the
+    /// row's own count (<see cref="RewardCount"/>), and a rank that gets nothing has no line.
     /// </summary>
     public void SetLastResult(int rank)
     {
         LastRank = rank;
         if (Host?.Entity == null) return;
         string text = "";
-        if (rank > 0)
+        if (rank > 0 && RewardCount(rank, Ranking.At(rank)) is > 0 and var many)
         {
-            text = ClientFormat.Format(Tables?.Common(RewardTextId) ?? "", Tables?.StringTableText(1, RewardItem) ?? "", rank);
+            text = ClientFormat.Format(Tables?.Common(RewardTextId) ?? "", Tables?.StringTableText(1, RewardItem) ?? "", many);
+            if (Native != null)
+            {
+                Native.ShowLast(true, LastResultText = text, RewardIcon() ?? "");
+                return;
+            }
             if (Host.Has(Host.Entity, "setRewardText")) Host.Invoke(Host.Entity, "setRewardText", text);
             if (RewardIcon() is { } icon) Host.Invoke(Host.Entity, "setRewardIcon", icon);
         }
         LastResultText = text;
-        Host.Invoke(Host.Entity, "showLastResult", rank, text);
+        if (Native != null) Native.ShowLast(rank > 0, "", "");
+        else Host.Invoke(Host.Entity, "showLastResult", rank, text);
     }
 
     /// <summary>FUN_1413440a0 (@0x1413440a0): with the local PC's PvP info, the mode and the reward item come from it
@@ -150,48 +189,48 @@ public sealed class PvPResultDialogController : UiController
     }
 
     /// <summary>FUN_14053f870(m_17c) then GetIconPath: null when the item table has no such item.</summary>
-    string RewardIcon() => Tables is { } t && Item.Create(t.Items, RewardItem, 1) is { } item ? item.IconPath : null;
+    string RewardIcon()
+    {
+        if (iconOf == RewardItem) return icon;
+        iconOf = RewardItem;
+        return icon = Tables is { } t && Item.Create(t.Items, RewardItem, 1) is { } item ? item.IconPath : null;
+    }
+    int iconOf;
+    string icon;
 
     /// <summary>
     /// FUN_141344210 (@0x141344210): needs a row and a local PC. rank, charName, rankText ("-" unless HasRank and online), score,
     /// kill, death, damage, isOffline, isMe, job (the field PC's sub job, else 0), rewardIcon (the reward item's icon or "") and
-    /// rewardCount: 0 offline; a ranked row (HasRank) at 1 to 10 gets the mode's count for its rank (free for all adds the
-    /// addition rate per kill), a ranked row past 10 gets 0; an unranked row gets the mode's tenth count. Modes other than 2
-    /// and 5 get 0.
+    /// rewardCount (<see cref="RewardCount"/>).
     /// </summary>
-    Dictionary<string, object> Row(int rank, PvpRankingList.Row entry)
+    PvpRowView Row(int rank, PvpRankingList.Row entry)
     {
         if (entry == null || OwnCharacterId() is not long own) return null;
-        var t = Tables;
-        int count = 0;
-        if (!entry.Online) count = 0;
-        else if (entry.HasRank)
+        return new(entry.HasRank && entry.Online ? rank.ToString() : "-", ShownName(entry.Name), FieldPcSubJob(entry.CharacterId) ?? 0)
         {
-            if (rank > 0 && rank <= RewardRanks && t != null)
-            {
-                if (Mode == FfaMode) count = t.PvpFfaRewardCounts[rank - 1] + t.PvpFfaAdditionRewardRate * entry.Kill;
-                else if (Mode == OnePunchMode) count = t.PvpOnePunchRewardCounts[rank - 1];
-            }
-        }
-        else if (t != null)
-        {
-            if (Mode == FfaMode) count = t.PvpFfaRewardCounts[RewardRanks - 1];
-            else if (Mode == OnePunchMode) count = t.PvpOnePunchRewardCounts[RewardRanks - 1];
-        }
-        return new Dictionary<string, object>
-        {
-            ["rank"] = rank,
-            ["charName"] = ShownName(entry.Name),
-            ["rankText"] = entry.HasRank && entry.Online ? rank.ToString() : "-",
-            ["score"] = entry.Score,
-            ["kill"] = entry.Kill,
-            ["death"] = entry.Death,
-            ["damage"] = (double)(long)entry.Damage,
-            ["isOffline"] = !entry.Online,
-            ["isMe"] = own == entry.CharacterId,
-            ["job"] = FieldPcSubJob(entry.CharacterId) ?? 0,
-            ["rewardIcon"] = RewardIcon() ?? "",
-            ["rewardCount"] = count,
+            Place = rank, Score = entry.Score, Kill = entry.Kill, Death = entry.Death, Damage = (long)entry.Damage, Offline = !entry.Online,
+            Me = own == entry.CharacterId, Icon = RewardIcon() ?? "", Reward = RewardCount(rank, entry),
         };
+    }
+
+    static (string, object)[] Pairs(PvpRowView r) =>
+    [
+        ("rank", r.Place), ("charName", r.Name), ("rankText", r.Rank), ("score", r.Score), ("kill", r.Kill), ("death", r.Death), ("damage", r.Damage),
+        ("isOffline", r.Offline), ("isMe", r.Me), ("job", r.Job), ("rewardIcon", r.Icon), ("rewardCount", r.Reward),
+    ];
+
+    /// <summary>
+    /// How many of the reward item a row gets (in FUN_141344210): 0 offline; a ranked row (HasRank) at 1 to 10 gets the mode's
+    /// count for its rank (free for all adds the addition rate per kill), a ranked row past 10 gets 0; an unranked row gets the
+    /// mode's tenth count. Modes other than 2 and 5 get 0. A rank whose row did not come (null) counts as ranked, without kills.
+    /// </summary>
+    int RewardCount(int rank, PvpRankingList.Row entry)
+    {
+        if (Tables is not { } t || entry is { Online: false }) return 0;
+        int at = entry is { HasRank: false } ? RewardRanks : rank;
+        if (at < 1 || at > RewardRanks) return 0;
+        if (Mode == OnePunchMode) return t.PvpOnePunchRewardCounts[at - 1];
+        if (Mode != FfaMode) return 0;
+        return t.PvpFfaRewardCounts[at - 1] + (entry is { HasRank: true } ? t.PvpFfaAdditionRewardRate * entry.Kill : 0);
     }
 }

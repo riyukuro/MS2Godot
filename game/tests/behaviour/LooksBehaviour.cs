@@ -67,6 +67,114 @@ public sealed class VipBehaviour : PlacedBehaviour
     };
 }
 
+/// <summary>The premium club's shop, with more goods than a page holds. "server sells": the answer to what was paid for.</summary>
+public sealed class VipGoodsBehaviour : PlacedBehaviour
+{
+    VipTable own;
+    int bought;
+    VipGoodsShopDialogController C => Field<VipGoodsShopDialogController>("vipGoodsShop");
+    VipState Club => Field<VipState>("offlineVip");
+    public override MovieDialog Dialog => Field<MovieDialog>("vipGoodsShopMovie");
+    public override IEnumerable<object> Askers => new object[] { C };
+    public override ICollection<string> Done => new[] { "VipEndTime", "ServerTime", "VipPeriodLimitDays", "FormatPrice", "CanAfford", "WornFor" };
+    public override ICollection<string> Ignored => new[] { "Unloaded" };
+    protected override Type Spots => typeof(ClubShopSpot);
+
+    public override void Fresh()
+    {
+        own ??= Tables.Vip;
+        ClubGoods.Put(Tables, own, ClubGoods.Many(own));
+        ClubGoods.Left(Club, Tables, 9);
+        bought = 0;
+    }
+    public override void Open()
+    {
+        Hud.OpenVipGoodsShop();
+        (C.VipEndTime, C.ServerTime) = (static () => 0, static () => ClubGoods.Now);
+        C.RefreshGoodsList();
+    }
+    public override void CloseAtOnce() { if (Dialog != null) C.CloseAtOnce(); }
+
+    public override IEnumerable<(string, string)> State() { yield return ("goods", C == null ? "" : string.Join(' ', C.VisibleGoods(ClubGoods.Now).Select(g => g.Id))); }
+
+    public override void Server(string what)
+    {
+        switch (what)
+        {
+            case "sells": Club.ApplyGoodsPurchased(Tables.Vip.Goods[bought++ % 2].Id); break;
+            case "sold out": ClubGoods.Left(Club, Tables, 0); break;
+            case "stocks": ClubGoods.Left(Club, Tables, 9); break;
+            default: base.Server(what); break;
+        }
+    }
+
+    public override string[] Script => new[]
+    {
+        "over effect 0; over item 0; over item 3; over buy 0; over close 0; out; click buy 0; out; server sells; reopen",
+        "over prev 0; over next 0; click next 0; out; over first 0; over buy 4; click buy 5; out; click next 0; click next 0; out; click prev 0; click first 0; out",
+        "press buy 1; out; release; press next 0; out; release; press close 0; out; release; click next 0; server sold out; out; server stocks; key Escape",
+        "over any buy 3; click any buy 3; out; over any track 0; click any buy 2; out; key Enter",
+        "pull title by 60,40; pull title by -900,0; over buy 0; click close 0; reopen",
+    };
+
+    public override string Wander(Random r) => r.Next(8) switch
+    {
+        0 or 1 => "over any buy " + r.Next(9),
+        2 => "over " + Pick(r, "effect 0", "close 0", "item 0"),
+        3 => "click " + Pick(r, "next 0", "prev 0"),
+        4 => Pick(r, "server sold out", "server stocks", "server sells"),
+        5 => "click any buy " + r.Next(9),
+        6 => "out",
+        _ => Pick(r, "reopen", "press next 0", "release"),
+    };
+}
+
+/// <summary>A limited offer. "server sold", "server bought", "server both" and "server over": it is opened with none left, bought as often as one may, both, or with its time over.</summary>
+public sealed class LimitedOfferBehaviour : PlacedBehaviour
+{
+    AdPushEntityLimitedBundle offer;
+    AdPushLimitedDialogController C => Hud.NewestLimitedOffer.C;
+    public override MovieDialog Dialog => Hud.NewestLimitedOffer.Movie;
+    public override IEnumerable<object> Askers => new object[] { C };
+    public override ICollection<string> Done => new[] { "ServerTime", "SalePrice", "MinimizeToggled" };       // the last one closes the window
+    public override ICollection<string> Ignored => new[] { "Unloaded" };
+    protected override Type Spots => typeof(LimitedOfferSpot);
+
+    public override void Fresh() => offer = new(1, LimitedOffers.Of(Tables, 1));
+    public override void Open() => LimitedOffers.Open(Hud, offer);
+    public override void CloseAtOnce() { if (Dialog != null) C.CloseAtOnce(); }
+    public override IEnumerable<(string, string)> State() { yield return ("badge", offer.Minimized ? "yes" : "no"); }
+
+    public override void Server(string what)
+    {
+        if (what is not ("sold" or "bought" or "both" or "over")) { base.Server(what); return; }
+        offer = new(1, LimitedOffers.Of(Tables, 1, left: what is "sold" or "both" ? 0 : 5));
+        var p = offer.Product.Premium;
+        if (what is "bought" or "both") (p.BuyLimit, p.BuyLimitMax, p.BuyCount) = (1, 1, 1);
+        if (what == "over") p.EndDate = 1_000_000_001;
+        CloseAtOnce();
+        Open();
+    }
+
+    public override string[] Script => new[]
+    {
+        "over goods 0; over buy 0; over close 0; out; click buy 0; out; click buy 0; out; reopen",
+        "press buy 0; out; release; press close 0; out; release; key Enter; key Escape; reopen",
+        "pull title by 60,40; over buy 0; pull title by -900,0; click close 0; reopen",
+        "server sold; over goods 0; out; click @446,312; out; click close 0; reopen",
+        "server bought; over goods 0; out; click @446,312; out; server both; click @446,312; out; server over; click @446,312; out; reopen",
+    };
+
+    public override string Wander(Random r) => r.Next(5) switch
+    {
+        0 => "over " + Pick(r, "goods 0", "buy 0", "close 0"),
+        1 => "click buy 0",
+        2 => "out",
+        3 => Pick(r, "reopen", "press buy 0", "release"),
+        _ => "pull title by " + Pick(r, "40,20", "-60,10"),
+    };
+}
+
 /// <summary>The offer that slides in. "server late": its time is over.</summary>
 public sealed class OfferBehaviour : PlacedBehaviour
 {
@@ -105,6 +213,58 @@ public sealed class OfferBehaviour : PlacedBehaviour
         2 => "click buy 0",
         3 => Pick(r, "press buy 0", "press next 0", "release"),
         4 => "out",
+        _ => "reopen",
+    };
+}
+
+/// <summary>The bill of an offer, for mesos or ("server item") for another item. "server no" and "server yes" answer what was asked.</summary>
+public sealed class SmartBillBehaviour : PlacedBehaviour
+{
+    SmartRecommendBillingDialogController C => Field<SmartRecommendBillingDialogController>("smartRecommendBilling");
+    public override MovieDialog Dialog => Field<MovieDialog>("smartRecommendBillingMovie");
+    public override IEnumerable<object> Askers => new object[] { C };
+    public override ICollection<string> Done => new[] { "PlayerMesos", "HasRequiredItem" };
+    public override ICollection<string> Ignored => new[] { "Unloaded" };
+    protected override Type Spots => typeof(SmartBillSpot);
+    bool mesos, poor;
+
+    public override void Fresh() => (mesos, poor) = (true, false);
+    public override void Open()
+    {
+        int item = Tables.Vip.BenefitItems[0].ItemId;
+        Field<SmartBillAsks>("smartBillAsks").Clear();
+        Hud.OpenSmartRecommendBilling(new SmartRecommendItem(1, item, 1, 5, "Potions for a long fight", "Five potions at once", "Look", 0, mesos ? 1000 : 0, mesos ? 0 : item, 1, mesos ? 0 : 3));
+        (C.PlayerMesos, C.HasRequiredItem) = (() => poor ? 0 : 5000, (_, _, _) => !poor);
+    }
+    public override void CloseAtOnce() { if (Dialog != null) C.CloseAtOnce(); }
+
+    public override void Server(string what)
+    {
+        switch (what)
+        {
+            case "item": mesos = false; break;
+            case "poor": poor = true; break;
+            case "no": C?.OnPacket(new Ms2.Net.Packets.SmartRecommendBillingReply(false)); break;
+            case "yes": C?.OnPacket(new Ms2.Net.Packets.SmartRecommendBillingReply(true)); break;
+            default: base.Server(what); break;
+        }
+    }
+
+    public override string[] Script => new[]
+    {
+        "over item 0; over ok 0; over cancel 0; out; click cancel 0; reopen; click ok 0; server no; out; server yes; reopen",
+        "press ok 0; out; release; press cancel 0; out; release; key Escape; reopen; key Enter",
+        "server poor; click ok 0; out; click ok 0; server item; reopen; over item 0; out; click ok 0; reopen",
+        "server item; reopen; click ok 0; out; server no; pull title by 60,40; click cancel 0",
+    };
+
+    public override string Wander(Random r) => r.Next(7) switch
+    {
+        0 or 1 => "over " + Pick(r, "item 0", "any ok 0", "cancel 0"),
+        2 => "server no",
+        3 => Pick(r, "press cancel 0", "release"),
+        4 => "out",
+        5 => "click cancel 0",
         _ => "reopen",
     };
 }

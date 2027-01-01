@@ -28,6 +28,7 @@ public sealed class PhoneOpenBoxWindow : PhoneUpgradeWindow, IRewardWindow<OpenB
     string told;
     bool ready;
     PhoneRect film;
+    int filmRan = -1;
 
     public PhoneOpenBoxWindow(PhoneKit kit, OpenBoxKind kind, OpenBoxFilm film) : base(kit)
     {
@@ -77,6 +78,16 @@ public sealed class PhoneOpenBoxWindow : PhoneUpgradeWindow, IRewardWindow<OpenB
     /// <summary>The machine's items never stand still.</summary>
     public override bool Counting => base.Counting || Board.Kind == OpenBoxKind.Capsule || Film.Counts;
     public override bool Idles => !base.Counting && !Film.Counts;
+
+    /// <summary>A frame of the film waits to be drawn: nothing else says that the picture moved.</summary>
+    public override bool Dirty => base.Dirty || filmRan != Film.Ran;
+    /// <summary>Whether the film went on since this was last asked.</summary>
+    public bool TakeFilm()
+    {
+        bool went = filmRan != Film.Ran;
+        filmRan = Film.Ran;
+        return went;
+    }
 
     public override void Advance(double dt)
     {

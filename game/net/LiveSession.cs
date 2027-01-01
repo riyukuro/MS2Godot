@@ -2310,7 +2310,7 @@ public partial class LiveSession : Node
         LastServerListEmpty = false;
         LastVersionMismatch = false;
         LastWaitingTicketCancelled = false;
-        LastPasswordHeld = false;
+        LastPasswordHeld = LastDataHeld = false;
         consent = AskPlainPassword();   // a yes counts for this login: the server list and the connect that follows
         try
         {
@@ -2336,7 +2336,7 @@ public partial class LiveSession : Node
             string ticket = args.HasAddress ? args.Ticket : null;
             string machinePath = ticket != null ? ProjectSettings.GlobalizePath("user://machine-id") : null;
             WebLoginOnFile();
-            var listed = await consent.Run(Ms2.Ui.Launch.WebLoginMemory.Of(host, port), async before =>
+            var listed = await WithDataAsync(() => consent.Run(Ms2.Ui.Launch.WebLoginMemory.Of(host, port), async before =>
             {
                 using var first = new TcpTransport();
                 bool heard = false;
@@ -2353,9 +2353,9 @@ public partial class LiveSession : Node
                     if (LogPackets) GD.Print($"live: login extensions {DescribeExtensions(first.Session)}, channel load {DescribeLoad(answer.ChannelLoad)}");
                     return answer;
                 }
-                catch (PasswordHeldException) { heard = true; throw; }
+                catch (Exception e) when (e is PasswordHeldException or ServerDataHeldException) { heard = true; throw; }
                 finally { if (heard) Ms2.Ui.Launch.RegisterOffers.Learn(host, port, first.Session.Offered, client.WebLoginHost); }
-            });
+            }));
             if (listed.Refusal is { } refused) { GD.PushWarning($"live: login refused, state {refused.State} {refused.Message}"); LastLoginRefusal = refused; return null; }
             var list = keptList = listed.List;
             if (listed.ChannelLoad != null) ChannelLoads.Set(listed.ChannelLoad); else ChannelLoads.Clear();
@@ -2383,6 +2383,7 @@ public partial class LiveSession : Node
             return null;
         }
         catch (PasswordHeldException) { PasswordStays(); return null; }
+        catch (ServerDataHeldException) { LastDataHeld = true; return null; }
         catch (Exception ex) { GD.PushWarning("live: login failed: " + ex.Message); return null; }
         finally { Ms2.Ui.SessionBoxes.CloseWaitingTicket(); Busy = false; }
     }
@@ -2399,7 +2400,7 @@ public partial class LiveSession : Node
         LastConnectError = 0;
         LastVersionMismatch = false;
         LastWaitingTicketCancelled = false;
-        LastPasswordHeld = false;
+        LastPasswordHeld = LastDataHeld = false;
         try
         {
             var args = LaunchArgs();
@@ -2436,7 +2437,7 @@ public partial class LiveSession : Node
             var word = Ms2.Ui.Launch.PasswordConsent.Last(ref consent, AskPlainPassword);
             // the same server under both names: the list may tell an address of its own
             string webBefore = Ms2.Ui.Launch.WebLoginMemory.Either(Ms2.Ui.Launch.WebLoginMemory.Of(host, port), Ms2.Ui.Launch.WebLoginMemory.Of(serverHost, serverPort));
-            var o = await word.Run(webBefore, async before =>
+            var o = await WithDataAsync(() => word.Run(webBefore, async before =>
             {
                 login?.Dispose();
                 UseLogin(new TcpTransport());
@@ -2451,8 +2452,8 @@ public partial class LiveSession : Node
                     }.LoginAsync(serverHost, serverPort, user + "KR", pass, machine);
                 }
                 // closed before the question: an open one the server gives up would be a lost connection
-                catch (PasswordHeldException) { transport.Dispose(); throw; }
-            });
+                catch (Exception e) when (e is PasswordHeldException or ServerDataHeldException) { transport.Dispose(); throw; }
+            }));
             if (!o.Success) { GD.PushWarning($"live: login refused, state {o.Result.State} {o.Result.Message}"); LastLoginRefusal = o.Result; return false; }
             accountId = o.Result.AccountId;
             try
@@ -2502,6 +2503,7 @@ public partial class LiveSession : Node
             return false;
         }
         catch (PasswordHeldException) { PasswordStays(); return false; }
+        catch (ServerDataHeldException) { LastDataHeld = true; return false; }
         catch (Exception ex) { GD.PushWarning("live: login failed: " + ex.Message); return false; }
         finally { Ms2.Ui.SessionBoxes.CloseWaitingTicket(); Busy = false; }
     }
@@ -2850,6 +2852,12 @@ public partial class LiveSession : Node
                 GD.PushWarning("live: enter failed: " + e.Message);
                 HandOverFailed();
                 return new EnterResult(EnterEnd.Notice, e.Notice.Kind, Box: said);
+            }
+            catch (ServerDataHeldException e)
+            {
+                GD.PushWarning("live: enter failed: " + e.Message);
+                HandOverFailed();
+                return new EnterResult(EnterEnd.DataHeld, Data: e);
             }
             NoteGameEndpoint(GameClient.HostOf(go.Address, host), go.Port);
             AttachGameReconnect(game);

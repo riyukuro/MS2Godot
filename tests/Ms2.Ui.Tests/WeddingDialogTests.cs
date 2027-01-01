@@ -39,7 +39,7 @@ public class WeddingDialogTests
     const long Groom = 10, Bride = 20;
     const long Now = 1_780_000_000;
 
-    static Ms2.Quest.QuestRecord Rec(int id, int state, bool complete = false) => new(id, state, 0, 0, 0, complete, false, new long[] { 0 });
+    internal static Ms2.Quest.QuestRecord Rec(int id, int state, bool complete = false) => new(id, state, 0, 0, 0, complete, false, new long[] { 0 });
 
     static WeddingProxyState Proxy(byte state, long exp = 0) => new(1, state, Now - 86400, Now - 3 * 86400,
         new WeddingPartner(Groom, 1, "Me", true), new WeddingPartner(Bride, 2, "You", true), exp, "groom words", "bride words", "", "",
@@ -219,10 +219,7 @@ public class WeddingDialogTests
         var withExp = wedding.FirstOrDefault(q => q.Complete.WeddingExp != 0);
         if (withExp != null)
         {
-            // ApplyTextTooltip shows nothing for an empty text: the GMS2 data has no s_wedding_dialog_page_wedding_exp_tooltip
-            bool text = !string.IsNullOrEmpty(model.Tables.Common("s_wedding_dialog_page_wedding_exp_tooltip"));
-            TestContext.WriteLine($"exp tooltip text {(text ? "in" : "not in")} the string table");
-            Assert.That(c.GetTooltip(new object[] { "exp", (uint)withExp.Id }) != null, Is.EqualTo(text), "the exp column's tooltip");
+            Assert.That(c.GetTooltip(new object[] { "exp", (uint)withExp.Id }), Is.Not.Null, "the exp column's tooltip");
         }
         int rewards = wedding.Sum(q => Math.Min(2, q.Complete.ChoiceRewards.Count));
         int Slots() => model.ItemSlots.Keys.Count(k => k.StartsWith("UIWeddingPageMission_", StringComparison.Ordinal));
@@ -265,10 +262,13 @@ public class WeddingDialogTests
         Assert.That(boxes[1].Type, Is.EqualTo(0));
         Assert.That(divorces, Is.EqualTo(0));
         boxes[0].Callback(0, boxes[0]);
+        Assert.That(divorces, Is.EqualTo(0), "a box is answered once");
+        c.OnDivorce();
+        boxes[2].Callback(0, boxes[2]);
         Assert.That(divorces, Is.EqualTo(1));
         proxy = Proxy(3);                       // the groom asked: his own window shows nothing
         c.OnDivorce();
-        Assert.That(boxes.Count, Is.EqualTo(2));
+        Assert.That(boxes.Count, Is.EqualTo(3));
 
         Select(1);
         Assert.That(Slots(), Is.EqualTo(rewards));

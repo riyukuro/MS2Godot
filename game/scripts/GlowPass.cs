@@ -47,18 +47,20 @@ public partial class GlowPass : SubViewport
     SubViewport watcher;
     readonly IdleHold hold = new(ShimmerPass.HoldSeconds);
 
-    public static GlowPass Attach(Node parent, Camera3D main)
+    /// <param name="active">As <see cref="SetActive"/>: a pass that starts off makes no target.</param>
+    public static GlowPass Attach(Node parent, Camera3D main, bool active = true)
     {
         main.CullMask &= ~Bit;   // the other bits stay (Field.FogLayer)
         // the camera moves and effects start in _Process: this one's comes after theirs, as ShimmerPass's
-        var vp = new GlowPass { Name = "GlowPass", src = main, ProcessPriority = 1000 };
+        var vp = new GlowPass { Name = "GlowPass", src = main, active = active, Size = ShimmerPass.Idle, ProcessPriority = 1000 };
         vp.cam = View(vp);
-        vp.watcher = new SubViewport { Name = "Watcher" };
+        vp.watcher = new SubViewport { Name = "Watcher", Size = ShimmerPass.Idle };   // its own size comes when it looks (FollowWide)
         vp.wideCam = View(vp.watcher);
         vp.watcher.RenderTargetUpdateMode = UpdateMode.Disabled;
         vp.AddChild(vp.watcher);
         vp.target = vp.GetTexture().GetRid();
         vp.view = vp.GetViewportRid();
+        if (!active) vp.RenderTargetUpdateMode = UpdateMode.Disabled;
         vp.watcherView = vp.watcher.GetViewportRid();
         parent.AddChild(vp);
         ShaderStore.ViewMade(vp, Bit);

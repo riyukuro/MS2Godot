@@ -93,8 +93,7 @@ public sealed partial class AttendGiftDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        bool again = keeps;
-        keeps = false;
+        bool again = Keeps;   // the other form of an open window shows the same event, and the server is not told of a second opening
         if (Native == null) BindDragBar();   // BindDragBar("m_dragBar")
         state.RebuildActiveEvents();
         if (!again) state.UpdateSelectedEvent();

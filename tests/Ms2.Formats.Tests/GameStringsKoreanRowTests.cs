@@ -50,7 +50,8 @@ public class GameStringsKoreanRowTests
         Assert.That(GameStrings.Common(english, none, koreanGivesWay: true)(key), Is.EqualTo("Row"), "the data's row wins");
     }
 
-    /// <summary>The limit break's words are there in every language, with the same places and pictures as the English ones.</summary>
+    /// <summary>The limit break's words are there; in every language our stand-ins are of rows we have in English, with the same places
+    /// and pictures.</summary>
     [Test]
     public void TheLimitBreaksWordsAreThereInEveryLanguage()
     {
@@ -61,7 +62,7 @@ public class GameStringsKoreanRowTests
         foreach (string language in new[] { "de", "pt", "fr", "es", "cn", "jp", "kr" })
         {
             var rows = OwnTexts.CommonOf(language);
-            Assert.That(rows.Keys, Is.SubsetOf(keys), language);
+            Assert.That(rows.Keys, Is.SubsetOf(GameStrings.OwnCommonText.Keys), language);
             foreach (var (key, text) in rows) Assert.That(Places(text), Is.EqualTo(Places(GameStrings.OwnCommonText[key])), language + " " + key);
         }
         const string fee = "s_unlimited_enchant_fee";

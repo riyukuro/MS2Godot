@@ -58,6 +58,17 @@ public sealed class PackSet : IDisposable
 
     static (ServerPack Pack, string DataDir) offered;
 
+    /// <summary>Takes back <see cref="Lay"/>, before the first <see cref="Shared"/>: the run is with other files after all.</summary>
+    public static bool LayNone()
+    {
+        lock (sessionLock)
+        {
+            if (session != null) return false;
+            offered = default;
+            return true;
+        }
+    }
+
     /// <summary>From here on <see cref="Shared"/> gives the set of <paramref name="dataDir"/> with the pack laid over it. It comes before
     /// the first <see cref="Shared"/> of the run: what was read before it would stay the plain game's.</summary>
     public static void Lay(ServerPack pack, string dataDir)
@@ -86,7 +97,7 @@ public sealed class PackSet : IDisposable
     public string PackId => pack?.Hash ?? "";
 
     /// <summary>Writes to the pack's log what of the game its data broke; nothing without a pack.</summary>
-    public void PackFailed(string what) => pack?.Failed(what + WithPack);
+    public void PackFailed(string what, string why) => pack?.Failed(what, why);
 
     /// <summary>" (with the data pack "name")" for a message about files that could not be used; empty without a pack.</summary>
     public string WithPack => pack == null ? "" : $" (with the data pack \"{pack.Name}\")";

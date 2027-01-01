@@ -102,6 +102,73 @@ public class ServerListTests
         Assert.That(list.WebLoginOf("example.test", 6553), Is.EqualTo("one.test"), "the entry that was moved there");
     }
 
+    static readonly string A = new('a', 64), B = new('b', 64), C = new('c', 64);
+
+    /// <summary>What is kept of a server's data goes with its address, is in the file for each entry and says which files stay.</summary>
+    [Test]
+    public void TheDataPackIsKeptByAddress()
+    {
+        var list = new ServerList();
+        list.Add("A", "example.test:6553", out _);
+        list.Add("B", "Example.Test:6553", out _);
+        list.Add("C", "example.test:6554", out _);
+        var pack = new KeptPack(A, "Garden \u201cx\u201d", 77, null, B);
+        Assert.That((list.DataOf("example.test", 6553), list.KeepData("EXAMPLE.test", 6553, pack), list.KeepData("example.test", 6553, pack)), Is.EqualTo(((KeptPack)null, true, false)));
+        list.KeepData("example.test", 6554, new KeptPack(Refused: C));
+        Assert.That(list.Save(StorePath, out string problem), Is.True, problem);
+        var loaded = ServerList.Load(StorePath);
+        Assert.That(loaded.Entries.Select(e => e.Data), Is.EqualTo(new[] { pack, pack, new KeptPack(Refused: C) }));
+        Assert.That(loaded.Packs(), Is.EquivalentTo(new[] { A, B }), "a refused one has no files");
+        loaded.Edit(0, "A again", "example.test:6553", out _);
+        loaded.Edit(1, "B", "other.test:6553", out _);
+        loaded.Add("D", "example.test:6554", out _);
+        Assert.That(loaded.Entries.Select(e => e.Data), Is.EqualTo(new[] { pack, null, new KeptPack(Refused: C), new KeptPack(Refused: C) }));
+        Assert.That((loaded.KeepData("example.test", 6553, new KeptPack()), loaded.DataOf("example.test", 6553), loaded.Packs().Count), Is.EqualTo((true, (KeptPack)null, 0)), "nothing in it is nothing");
+    }
+
+    [Test]
+    public void TheDataPackOfAServerThatIsNotInTheListStays()
+    {
+        var first = new ServerList();
+        first.Add("A", "192.0.2.1:6553", out _);
+        first.KeepData("one.test", 6553, new KeptPack(A, "One", 1));
+        first.Save(StorePath, out _);
+        ServerList mine = ServerList.Load(StorePath), theirs = ServerList.Load(StorePath);
+        theirs.KeepData("two.test", 6553, new KeptPack(B, "Two", 2));
+        theirs.KeepData("192.0.2.1", 6553, new KeptPack(C, "Three", 3));
+        theirs.Save(StorePath, out _);
+        mine.KeepData("one.test", 6553, null);
+        mine.Edit(0, "A again", "192.0.2.1:6553", out _);
+        mine.Save(StorePath, out _);
+        mine = ServerList.Load(StorePath);
+        Assert.That(new[] { "one.test", "two.test", "192.0.2.1" }.Select(h => mine.DataOf(h, 6553)?.List), Is.EqualTo(new[] { null, B, C }), "two clients at once");
+        Assert.That(mine.Packs(), Is.EquivalentTo(new[] { B, C }));
+        mine.Add("T", "Two.test:6553", out _);
+        Assert.That(mine.Entries[1].Data?.List, Is.EqualTo(B), "an entry takes it over");
+        mine.RemoveAt(1);
+        mine.Save(StorePath, out _);
+        Assert.That(ServerList.Load(StorePath).Packs(), Is.EquivalentTo(new[] { C }), "and it goes with that");
+    }
+
+    /// <summary>A form of a later version is written back as it was, and no text of the file is a hash that is none.</summary>
+    [Test]
+    public void AStrangeWordOnADataPackIsNone()
+    {
+        Directory.CreateDirectory(dir);
+        string Row(string data) => "{\"servers\":[{\"name\":\"A\",\"address\":\"192.0.2.1:6553\",\"data\":" + data + "}]}";
+        foreach (string bad in new[] { "7", "\"x\"", "[]", "{}", "{\"list\":\"../../x\"}", "{\"list\":\"" + A.ToUpperInvariant() + "\"}", "{\"later\":1}" })
+        {
+            File.WriteAllText(StorePath, Row(bad));
+            var list = ServerList.Load(StorePath);
+            Assert.That((list.Count, list.Entries[0].Data, list.Packs().Count), Is.EqualTo((1, (KeptPack)null, 0)), bad);
+            list.Add("B", "192.0.2.2:6553", out _);
+            list.Save(StorePath, out _);
+            Assert.That(System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(StorePath))["servers"][0]["data"]?.ToJsonString(), Is.EqualTo(bad));
+        }
+        File.WriteAllText(StorePath, Row("{\"list\":\"" + A + "\",\"name\":7,\"size\":-5}"));
+        Assert.That(ServerList.Load(StorePath).Entries[0].Data, Is.EqualTo(new KeptPack(A, "", 0)));
+    }
+
     /// <summary>A server that a launcher of its own named has no entry: the file keeps its web login too, beside the others.</summary>
     [Test]
     public void AServerThatIsNotInTheListKeepsItsWebLogin()

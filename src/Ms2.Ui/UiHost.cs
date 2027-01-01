@@ -124,7 +124,7 @@ public sealed class UiHost
     {
         loading = true;
         try { return LoadMovie(frames); }
-        finally { loading = false; }
+        finally { loading = false; Controller.EndKeep(); }
     }
 
     bool LoadMovie(int frames)

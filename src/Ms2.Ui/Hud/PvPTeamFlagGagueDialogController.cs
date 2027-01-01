@@ -33,15 +33,29 @@ public sealed class PvPTeamFlagGagueDialogController : UiController
     /// <summary>The last setArrow value sent, for checks.</summary>
     public int? LastArrow { get; private set; }
     public int LastPercent => lastPercent;
+    /// <summary>The gauge as the engine draws it; null while the movie shows it.</summary>
+    public NativePvpFlagGauge Bar { get; private set; }
 
     /// <summary>OnLoadComplete: UIDialog's, shown, then SetRedTeamGaugePercent(m_nPercent - 1) (the kept percent already had its 1
     /// added).</summary>
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        Bar = PartHost == null ? null : new NativePvpFlagGauge(Host, PartHost.Entity);
+        if (keeps)
+        {
+            keeps = false;
+            Draw(drawn, LastArrow ?? ArrowNone);
+            if (!shown) { Host.SetVisible(Host.Entity, false); SetEntityVisible(false); }
+            return;
+        }
         shown = true;
         SetRedTeamGaugePercent(percent - 1);
     }
+
+    bool keeps;
+    /// <summary>The gauge is about to be drawn in the other form (ours): its share, its arrow and its time go on.</summary>
+    public void Keep() => keeps = Host?.Entity != null;
 
     /// <summary>vfunc_43: UIDialog's, then align (1, 0, 0x14a).</summary>
     public override void Layout(double stageW, double stageH)
@@ -83,11 +97,18 @@ public sealed class PvPTeamFlagGagueDialogController : UiController
             SetEntityVisible(true);
             shown = true;
         }
-        Host.Invoke(Host.Entity, "setRedTeamGaguePercent", p);
         int arrow = ArrowNone;
         if (lastPercent >= 0) arrow = lastPercent < p ? ArrowUp : lastPercent > p ? ArrowDown : ArrowNone;
-        LastArrow = arrow;
-        Host.Invoke(Host.Entity, "setArrow", arrow);
+        Draw(p, arrow);
         lastPercent = p;
+    }
+
+    int drawn = 1;
+    void Draw(int p, int arrow)
+    {
+        (drawn, LastArrow) = (p, arrow);
+        if (Bar != null) { Bar.Show(p, arrow); return; }
+        Host.Invoke(Host.Entity, "setRedTeamGaguePercent", p);
+        Host.Invoke(Host.Entity, "setArrow", arrow);
     }
 }

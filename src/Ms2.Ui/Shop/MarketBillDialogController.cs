@@ -525,7 +525,7 @@ public sealed partial class MarketBillDialogController : ModalDialogController
             {
                 taken = true;
                 if (closeBill) Param = null;
-                p.Buy?.Invoke(p, prices);
+                p.Buy?.Invoke(p, closeBill ? Prices : prices);   // m_mapPrice (:1107): another pack may have been picked under the question
                 if (closeBill) Close();
             }
             return true;

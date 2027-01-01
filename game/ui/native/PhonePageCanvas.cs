@@ -13,6 +13,8 @@ sealed partial class PhonePageCanvas : PhoneCanvas
     /// <summary>What it draws, and the pictures and letters it draws it with (for the scripted runs and the picture check).</summary>
     public PhoneWindow Page { get; }
     public PhoneSet Set { get; }
+    /// <summary>The pictures of the window's movie, for a page that plays clips of it.</summary>
+    public NativePictures Clips { get; init; }
 
     public PhonePageCanvas(string movie, PhoneWindowHost host, PhoneWindow page, UiAssets assets, PhoneSet set, Func<string, Texture2D> image, Action<string> missing)
         : base(movie, host, assets, set.Art, set.Ink, image, missing)
@@ -28,6 +30,7 @@ sealed partial class PhonePageCanvas : PhoneCanvas
     protected override void Fill()
     {
         base.Fill();
+        if (Page is PhoneGambleWindow box) FillGamble(box);
         var plays = Page.Film;
         if (plays == null && film == null) return;
         film ??= new WindowFilm(this, assets.Packs, Page is PhoneGuideMovieWindow guide ? guide.View.Say : null);
@@ -38,6 +41,7 @@ sealed partial class PhonePageCanvas : PhoneCanvas
     PhoneRect figureOf;
     protected override void DrawPicture(PhoneArea area, DrawLayer layer)
     {
+        if (Page is PhoneGambleWindow box) DrawGamble(box, area, layer);
         if (Page is not PhoneProgressWindow { Figure: { } f } page || area != f.Area) return;
         if (figure == null || (figureOf.W, figureOf.H) != (f.Box.W, f.Box.H)) (figure, figureOf) = (page.FigureOf(f.Box.W, f.Box.H), f.Box);
         if (figure == null || image(figure) is not { } picture) return;

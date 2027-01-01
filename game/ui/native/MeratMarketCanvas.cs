@@ -19,7 +19,7 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
     const string Recipe = My + "_btn_recipe", Save = My + "_btn_bookmark", House = My + "_btn_modelhouse", Estimate = "UIMeratmarketDialog_btn_calculate", Report = My + "_btn_report", ToBasket = "export_btn_basket";
     const string GreyBar = "export_scroll", TabGround = "m_bgTabGray";
     const string Rewind = My + "_btn_replay", Play = My + "_btn_play", Off = "export_btn_cancel_s", Tick = "export_checkbox", Radio = "export_radio_white", Narrow = "export_btn_type_a_106", Wide = "export_btn_type_a_156", Extra = "export_btn_type_d_b";
-    const string CategoryRow = "export_renderer_category_symbol", ThinBar = My + "_scroll_tab", Strike = My + "_mc_textstrike", Tag = "export_market_saletag", Slot = My + "_slot", WornSlot = My + "_equipslot_base";
+    const string CategoryRow = "export_renderer_category_symbol", ThinBar = My + "_scroll_tab", Tag = "export_market_saletag", Slot = My + "_slot", WornSlot = My + "_equipslot_base";
     const string PoseButton = "export_btn_avatar_pose", PoseIcon = "export_avatar_control_pose_0", PoseBack = "export_avatar_control_pose", Slider = My + "_slidermini", SliderThumb = My + "_slidermini_thumb", Seek = "export_slider_gauge", SeekThumb = "export_btn_spread";
     const string SkinButton = "export_renderer_color", SkinColor = "m_colorBG", RightDrag = "export_btn_mouse_rclick_move", Wheel = "export_btn_mouse_wheel", Cafe = "export_icon_pcbang";
     /// <summary>The frames of a bill board: with a picture of the window's own or one that was loaded, and a tile's and a slot's grounds.</summary>
@@ -108,7 +108,7 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
             foreach (string child in cardParts) if (p.Has(card + "/" + child) || child == "m_tfSoldOut" || child == "m_remain" && p.TransformOf(card, child) != null) if (child != "m_pcBang" || p.Has(Cafe)) Only(p, card, child);
             foreach (string child in cardBoards) if (card + "/" + child is var board && p.Has(board)) { Only(p, board, "m_desc"); if (card == SetCard) Only(p, board, "m_itemName"); else p.TransformOf(board, "m_descBg"); }
         }
-        AskStrikes(p, Strike, 96); p.Get(WornSlot); Rests(p, WornSlot, f => p.Part(WornSlot, "face", slotLight, f, Transform2D.Identity));
+        p.Get(WornSlot); Rests(p, WornSlot, f => p.Part(WornSlot, "face", slotLight, f, Transform2D.Identity));
         foreach (string child in new[] { "m_disable", "m_count" }) Only(p, Slot, child);
         foreach (string child in new[] { "m_blind", "m_starPoint", "m_itemName", "m_soldout", "m_requireTrophy" }) Only(p, Tile, child);
         foreach (string child in new[] { "m_itemName", "m_selectedOption" }) Only(p, Line, child);
@@ -462,14 +462,14 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
     /// <summary>A button's price and, struck through, the one before a sale.</summary>
     void DrawPrices(DrawLayer l, string button, MarketRow r, Vector2 at, bool off, bool second = false)
     {
-        var (asked, before) = second ? (r.SalePrice2, r.Price2) : (r.SalePrice, r.Price);
+        var (asked, before) = second ? (r.SalePrice2, r.Price2) : (r.Free ? assets.Str(MarketRow.Receive) : r.SalePrice, r.Price);
         var face = pics.Get(button, pics.State(button, off ? "disabled" : "up").End);
         DrawRich(l, Named(face, "m_salePrice"), asked, at, shrinks: true);
         if (before.Length == 0) return;
         var old = Named(face, "m_originalPrice");
         DrawRich(l, old, before, at, shrinks: true);
-        double width = StrikeWidth(DrawnWidth(old, before) + 2), left = button == BigPrice ? old.Rect.Position.X : old.Rect.End.X + 2 - width;
-        DrawPicture(l, StrikeOf(pics, Strike, width), at + new Vector2((float)left, old.Rect.Position.Y + 9));
+        if (button == BigPrice) DrawStrike(l, old, before, at, 9);
+        else DrawStrike(l, old, before, at, 8, right: true, past: 2);
     }
 
     void DrawTag(RowView v, MarketRow r, Vector2 at, Transform2D size)

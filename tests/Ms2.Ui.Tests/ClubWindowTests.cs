@@ -18,7 +18,7 @@ public class ClubWindowTests
     const long Lead = 11, Mate = 12, Alone = 13;
     static readonly PhoneScreen[] Screens = { PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60), new(1280, 720, 320) };
 
-    sealed class Rig
+    internal sealed class Rig
     {
         public long Now = 1_798_470_000;
         public readonly ClubBook Book = new();
@@ -231,6 +231,20 @@ public class ClubWindowTests
         r.Answer(0, 0);
         r.Hand.Switch(phone, r.C.Keep);
         Assert.That((r.View.Can(ClubDeed.Leave), r.Sent.Count), Is.EqualTo((false, 1)));
+    }
+
+    /// <summary>What a change of form keeps ends with that change: the close after it forgets the question as every close does.</summary>
+    [GameData, Test]
+    public void AClosedWindowForgetsItsQuestionAfterAChangeOfFormToo([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Pick(1);
+        r.Press(ClubDeed.Leave);
+        r.Hand.Switch(!phone, r.C.Keep);
+        r.C.CloseAtOnce();
+        r.Hand.Run(0.5);
+        r.Answer(0, 0);
+        Assert.That(r.Sent, Is.Empty);
     }
 
     /// <summary>The minutes since a member left go on; between them nothing is drawn.</summary>

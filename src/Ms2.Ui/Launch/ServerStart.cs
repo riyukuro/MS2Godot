@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 namespace Ms2.Ui.Launch;
 
 /// <summary>
-/// What a client leaves for the one it starts in its place: the folder of game files for that run and the server to go on to. It is one
+/// What a client leaves for the one it starts in its place: the folder of game files for that run, the server's data pack and the server to go on to. It is one
 /// small file, named by a random word that alone stands in the new client's arguments, so no folder, name or address is in a list of
 /// processes or in a log. The file is deleted when it is read: a start happens once, and a client that fails on it starts as always
 /// the next time. It holds no account, password or ticket.
@@ -23,6 +23,11 @@ public sealed class ServerStart
     [JsonPropertyName("folder")] public string Folder { get; init; }
     [JsonPropertyName("name")] public string Name { get; init; }
     [JsonPropertyName("address")] public string Address { get; init; }
+    /// <summary>The server's data pack to lay over the files: the hash of its list, null = none.</summary>
+    [JsonPropertyName("pack"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string Pack { get; init; }
+    /// <summary>The start comes from the question about a server's data (<see cref="ServerDataForm"/>). A run after one does not start
+    /// again without the player's hand, so a server whose data is another at every look cannot keep the game starting.</summary>
+    [JsonPropertyName("asked"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Asked { get; init; }
     /// <summary>The client that wrote it, 0 = not told.</summary>
     [JsonPropertyName("from")] public int From { get; init; }
 

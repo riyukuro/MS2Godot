@@ -66,6 +66,8 @@ public sealed partial class TradeCanvas : NativeWindowCanvas
             MesoGround(p, s, 0); MesoLight(p, s); MesoFront(p, s);
             p.Get(s);
         }
+        // the locks that stand in the texts beside the sums
+        p.InText("export_icon_gray_lock"); p.InText("export_icon_gray_unlock");
         Rests(p, LockButton);
         Rests(p, Exit);
         foreach (string s in new[] { ConfirmButton, CancelButton })

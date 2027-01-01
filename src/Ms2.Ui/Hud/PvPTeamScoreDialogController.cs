@@ -6,7 +6,7 @@ namespace Ms2.Ui.Hud;
 /// (triggerservice.cpp:620-629); Pvp 0x6c updates it (Unk_PvpEntryBlock::OnMessage, unit_14101b7f0_pvpteammembertables.cpp:84);
 /// Pvp 0x6e closes it. The ctor sets SetFlag(1, 1) and no tween.
 /// </summary>
-public sealed class PvPTeamScoreDialogController : UiController
+public sealed partial class PvPTeamScoreDialogController : UiController
 {
     public PvPTeamScoreDialogController(Ms2.Ui.Skills.PvpTeamTables teams) => Teams = teams;
 
@@ -38,7 +38,14 @@ public sealed class PvPTeamScoreDialogController : UiController
     /// <summary>vfunc_43: UIDialog's, then align (2, 0, -250).</summary>
     public override void Layout(double stageW, double stageH)
     {
+        if (Native != null) Native.Layout(this, Place, stageW, stageH);
+        else Place(stageW, stageH);
+    }
+
+    void Place(double stageW, double stageH)
+    {
         base.Layout(stageW, stageH);
+        if (Native is { CoversStage: true }) return;     // a phone's page lies on the whole screen
         if (Host?.Entity != null) Host.Align(Host.Entity, 2, 0, -250);
     }
 
@@ -56,6 +63,7 @@ public sealed class PvPTeamScoreDialogController : UiController
         if (Host?.Entity == null) return;
         var (red, blue) = Teams.Scores;
         LastScores = (red, blue);
-        Host.Invoke(Host.Entity, "updateScore", red, blue);
+        if (Native != null) Native.ShowScores(red, blue);
+        else Host.Invoke(Host.Entity, "updateScore", red, blue);
     }
 }

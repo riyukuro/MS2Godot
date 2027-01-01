@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using Godot;
 using Ms2.Net.Packets;
@@ -75,6 +76,8 @@ sealed class MarketCase : ProgressCase
             typeof(LiveSession).GetProperty("Instance")!.SetValue(null, session);
         }
         session ??= LiveSession.Instance;
+        // with a session the daily missions open by themselves at the start, on a phone over the whole market
+        typeof(HudScene).GetField("dailyAutoOpened", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, true);
         var tables = D.Field<UiModel>("hudModel").Tables;
         if (things.Count == 0)
             things.AddRange(tables.ItemNameIds().Order().Where(i => i >= 11300000 && tables.Items.Get(i) is { IsEquipItem: true, HasSkinType: false, GenderLimit: 2, DoNotPreview: 0, IconPath.Length: > 0 }).Take(12));

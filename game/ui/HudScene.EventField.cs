@@ -117,6 +117,7 @@ public partial class HudScene
         if (enterEventFieldMovie != null) enterEventFieldMovie.LayoutLoaded();
         if (dtEventMovie != null && dtEvent is { IsClosed: false }) dtEventMovie.LayoutLoaded();
         if (eventWidgets?.Find(m => m.Host.Controller is LevelUpPackageWidgetController) is { } package) package.LayoutLoaded();
+        if (adPushMovie != null && adPush is { IsClosed: false }) adPushMovie.LayoutLoaded();       // the minimized offers stand by it too
     }
 
     /// <summary>UIEnterEventFieldDialog::vfunc_72 while it is loaded.</summary>

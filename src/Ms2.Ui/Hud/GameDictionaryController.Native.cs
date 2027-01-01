@@ -26,7 +26,7 @@ public sealed partial class GameDictionaryController
 
     /// <summary>The entry that shows, kept while an open window changes its form; what is written goes on as what is searched for.</summary>
     Entry chosen, kept;
-    public void Keep()
+    public override void Keep()
     {
         kept = chosen;
         search = Native?.Search ?? (Host.Child("m_inputSearch") is { } input ? Str(Host.Get(input, "text")) : search);

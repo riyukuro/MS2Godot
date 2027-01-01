@@ -36,6 +36,9 @@ public sealed class CharacterFolder : ICharacterFolder
     public static CharacterFolder ForChosen() =>
         Session.Chosen?.User is { } u ? new CharacterFolder(u.AccountId, u.CharacterId) : Shot;
 
+    /// <summary>The account's own folder, above its characters' (GetAccountFolder); null without a character.</summary>
+    public static CharacterFolder ForAccount() => ForChosen() is { AccountId: not 0 } c ? new($"user://Config/{c.AccountId}") : null;
+
     public string Read(string file)
     {
         string path = dir + "/" + file;

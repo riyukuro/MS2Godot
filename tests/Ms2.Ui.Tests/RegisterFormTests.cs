@@ -195,6 +195,20 @@ public class RegisterFormTests
     }
 
     [Test]
+    public void AServerWithDataOfItsOwnIsKnownToHaveSome()
+    {
+        int told = 0;
+        RegisterOffers.Changed += () => told++;
+        Assert.That(RegisterOffers.HasData("example.test", 20001), Is.Null, "nothing known");
+        RegisterOffers.Note("example.test", 20001, new ServerAnswer(true, 5, ServerKind.Korean, Data: true));
+        Assert.That((RegisterOffers.HasData("Example.Test", 20001), RegisterOffers.Has("example.test", 20001), told), Is.EqualTo((true, false, 1)));
+        RegisterOffers.Note("example.test", 20001, default);
+        Assert.That(RegisterOffers.HasData("example.test", 20001), Is.True, "down: it said nothing new");
+        RegisterOffers.Note("example.test", 20001, No);
+        Assert.That((RegisterOffers.HasData("example.test", 20001), told), Is.EqualTo((false, 2)));
+    }
+
+    [Test]
     public async Task AnUnknownServerIsAskedOnce()
     {
         int asked = 0;

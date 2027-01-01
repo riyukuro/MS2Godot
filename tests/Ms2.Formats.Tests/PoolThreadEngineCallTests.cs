@@ -106,6 +106,9 @@ public class PoolThreadEngineCallTests
         new("scripts/DeviceTextures.cs", "Task.Run(WriteLinks)", null,
             "Fit, the row of a texture found by its content: TextureLinks.Write is Ms2.Formats (its lock and a file, no engine), " +
             "the folder's path is made with the question what the device can show; the warning goes through EngineCalls"),
+        new("scripts/ServerDataFiles.cs", "all.Clean(() => ServerList.Load(list)", null,
+            "the loaded data packs no server of the player's list names, deleted beside the game: ServerPackStore.Clean (Ms2.Formats) and the " +
+            "list's file (Ms2.Ui), no engine; the paths are made before it starts, and the warning goes through EngineCalls"),
         new("scripts/SetupScreen.cs", "UiCode.Build(data, servers, progress)", null,
             "the setup build: UiGenerator, crossgen2, src tables; the folders are read on the main thread first (UiCode.RootPath, " +
             "UiCode.ServerFolders, " +
@@ -516,6 +519,8 @@ public class PoolThreadEngineCallTests
         new("ui/HudScene.Achieve.cs", "Task.Run(CompileLevelUp)", null,
             "the code of a first level up, as CompileBackdrop, and default comparers run on default values of structs (Rid, Transform2D " +
             "and Rect2I among them: their managed Equals and GetHashCode, no call into the engine)"),
+        new("ui/HudScene.PvpNative.cs", "Task.Run(phone ? CompileBattlePages : CompileBattlePanels)", null,
+            "the battles' windows, which come up by themselves in the middle of a fight, compiled ahead of the first open, as CompileBackdrop"),
         new("ui/PhoneUi.cs", "Task.Run(CompileShop)", null,
             "the npc shop's phone page and the parts all phone windows share, compiled ahead of the first open, as CompileBackdrop"),
         new("ui/native/NativeWindowArt.cs", "Task.Run(() => new NativeWindowArt(assets, movie, ask))", null,
