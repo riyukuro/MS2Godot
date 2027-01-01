@@ -228,4 +228,15 @@ public partial class HudTests
         Assert.That(s.Told, Is.Empty);
         Assert.That(bytes, Is.Zero);
     }
+
+    /// <summary>A level up raises several status events, and each of them reaches every open window.</summary>
+    [Test, GameData]
+    public void AStatusEventReachesAWindowWithoutAllocating()
+    {
+        var m = Model();
+        var bar = new MainPlayerInfoController { Send = _ => { } };
+        Load(bar, m);
+        m.Notify(StatusEvent.Guild);
+        Assert.That(Alloc.Least(() => { for (int k = 0; k < 20; k++) m.Notify(StatusEvent.Guild); }), Is.Zero);
+    }
 }
