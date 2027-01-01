@@ -56,6 +56,7 @@ public sealed class PvpTeamDialogs
                     reset.ResetResult();
                     reset.SetMyTeam();
                 }
+                if (ScoreDialog() is { Native: not null } score) score.UpdateScore();
                 break;
             case PvpTeamScores:
                 ScoreDialog()?.UpdateScore();

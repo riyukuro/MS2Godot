@@ -107,12 +107,14 @@ public sealed partial class PvPTeamResultDialogController : UiController
         ShowResult();
     }
 
-    /// <summary>ResetResult (Pvp 0x6b): no result, no teams.</summary>
+    /// <summary>ResetResult (Pvp 0x6b): no result, no teams. The original leaves an open window as it was, the last battle's reward in it; our
+    /// own shows the new battle.</summary>
     public void ResetResult()
     {
         Count = -1;             // m_nUnk17c (-1 here, 0 in SetResult) is read nowhere in the class
         WinTeam = 0;
         MyTeam = 0;
+        if (Native != null) ShowAll();
     }
 
     static int TeamIndex(int point) => point == PvpTeamTables.RedTeam ? 1 : point == PvpTeamTables.BlueTeam ? 2 : 0;

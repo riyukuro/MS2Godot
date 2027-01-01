@@ -477,6 +477,25 @@ public class PvpWindowsTests
 
     // ---- the team battle
 
+    /// <summary>The next battle starts while the result of the last one is still open: its winner, its reward and its scores go.</summary>
+    [Test, GameData]
+    public void TheNextTeamBattleEndsTheLastResult([Values] bool phone)
+    {
+        var line = new Line();
+        var hand = Open(Shown.TeamResultOver, phone, line: line);
+        hand.Run(1);
+        var c = (PvPTeamResultDialogController)line.C;
+        Assert.That((c.Native.Over, c.Native.Reward.Length > 0), Is.EqualTo((true, true)));
+        var score = PvpStock.ScoreOf(line.Teams);
+        line.Teams.Clear();
+        line.Teams.SetScores(0, 0);
+        new PvpTeamDialogs { ResultDialog = _ => c, ScoreDialog = () => score }.OnTeam(new PvpTeamReset());
+        Assert.That((c.Native.Over, c.Native.Reward, c.Native.RedScore, c.Native.BlueScore, c.Native.Rows(1).Count, c.Native.Rows(2).Count), Is.EqualTo((false, "", 0, 0, 0, 0)));
+        hand.Run(0.5);
+        hand.Close();
+        Assert.That(line.Sent, Is.Empty);
+    }
+
     [Test, GameData]
     public void TheTeamScoresAreDrawnAndTheirButtonTogglesTheResult([Values] bool phone)
     {
