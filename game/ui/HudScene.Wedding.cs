@@ -87,7 +87,9 @@ public partial class HudScene
             // FUN_140fc81a0: not in a dungeon, a local player, married: m_nTab = 1 and the open
             if (live.InDungeonField || !hudModel.HasLocalPlayer || !WeddingDialogController.IsMarried(live.Wedding.Proxy)) return;
             WeddingSide().SelectMissionTab();
-            if (!WeddingOpen) OpenWedding();
+            if (WeddingOpen) return;
+            OpenWedding();
+            if (WeddingOpen && weddingMovie.View?.Native is Native.PhonePageCanvas page) page.Page.CameByItself();
         };
         Action onProfile = () => { if (WeddingOpen) weddingSide.SetOwnProfile(); };
         Action<long, string> onWeddingDownload = (_, _) => { if (WeddingOpen) weddingSide.SetOwnProfile(); };

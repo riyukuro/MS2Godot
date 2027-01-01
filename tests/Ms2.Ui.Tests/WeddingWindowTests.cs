@@ -195,6 +195,22 @@ public class WeddingWindowTests
         Assert.That(r.V.CanWrite, Is.True, "closed for good it waits for nothing");
     }
 
+    /// <summary>The daily reset opens the window over the game: a thumb that presses there at that moment presses nothing here.</summary>
+    [GameData, Test]
+    public void APageThatCameByItselfTakesNoPressAtFirst()
+    {
+        var r = new Rig(true);
+        r.Hand.Page.CameByItself();
+        r.Hand.Tap("write");
+        Assert.That(r.V.Writing, Is.False, "at once");
+        r.Hand.Run(MessageBoxWindow.SecondTap / 2);
+        r.Hand.Tap("write");
+        Assert.That(r.V.Writing, Is.False, "a moment later");
+        r.Hand.Run(MessageBoxWindow.SecondTap / 2);
+        r.Hand.Tap("write");
+        Assert.That(r.V.Writing, Is.True, "then it does");
+    }
+
     [GameData, Test]
     public void AQuestionGoesWithTheWindow([Values] bool phone)
     {

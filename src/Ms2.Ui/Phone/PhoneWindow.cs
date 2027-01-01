@@ -407,8 +407,9 @@ public abstract partial class PhoneWindow : IDrawnWindow
         (down, swiped, stopped, acted, shown, slideWaits, inSlide) = (true, false, false, false, false, false, false);
         (downX, downY, downAt) = (x, y, movedAt = Clock());
         repeatAt = downAt + RepeatDelay;
+        (pressedArea, pressedName, pressedPopup) = (null, null, popups);
+        if (downAt < freshTill) { acted = true; return; }
         pressedArea = AreaAt(x, y);
-        (pressedName, pressedPopup) = (null, popups);
         if (pressedArea == null) { acted = Second(x, y, downAt); return; }
         var list = pressedArea.List;
         bool inList = list != null && list.View.Has(x, y);
@@ -430,6 +431,11 @@ public abstract partial class PhoneWindow : IDrawnWindow
 
     /// <summary>The window opened by a tap on something else: a quick second one there is not for the window.</summary>
     protected void OpenedBy(double x, double y) => (LastTap, tapAt) = ((x, y), Clock());
+
+    double freshTill = double.NegativeInfinity;
+
+    /// <summary>The window came by itself and not for a tap: a press of its first moment was meant for what it opened over.</summary>
+    public void CameByItself() => freshTill = Clock() + Hud.MessageBoxWindow.SecondTap;
 
     /// <summary>A press so soon after a tap at the same place belongs to that tap.</summary>
     bool Second(double x, double y, double now) => now - tapAt < AgainTime && Near(x, y, LastTap.X, LastTap.Y, M.Button / 2.0);
