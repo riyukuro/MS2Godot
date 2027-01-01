@@ -125,6 +125,8 @@ public abstract class ProgressCase
     public virtual Vector2 MovieCorner => Vector2.Zero;
     /// <summary>It opens in the middle by what it shows. The movie counts parts it hides, and opens beside it.</summary>
     public virtual bool OwnMiddle => false;
+    /// <summary>What a frame of an opening after the first may allocate on the game's thread (KB).</summary>
+    public virtual long MostOfAnOpening => ProgressDriver.MostOfAFrame;
     /// <summary>Boxes of the window with one line of text on an even ground, which has to stand as high as the movie's.</summary>
     public virtual IEnumerable<Rect2> SameHeight(string step) => [];
     /// <summary>The window's box reaches over the edge of the screen, as the original's does: what it shows is inside.</summary>
@@ -661,7 +663,7 @@ public partial class ProgressDriver : Node
     }
 
     /// <summary>What a frame of an opening may allocate on the game's thread at most (KB).</summary>
-    const long MostOfAFrame = 16 * 1024;
+    internal const long MostOfAFrame = 16 * 1024;
 
     /// <summary>What an opening costs the game's thread: the call itself, and the longest frame of the next ones, in which the window makes
     /// its textures and draws. The machine's own speed is printed beside it: the longest frame with nothing open.</summary>
@@ -682,7 +684,8 @@ public partial class ProgressDriver : Node
             long made = (GC.GetAllocatedBytesForCurrentThread() - bytes) / 1024;
             var next = await Longest();
             times.Add(FormattableString.Invariant($"{open:0.0} ms {made} KB then {next.Ms:0.0} ms {next.KB} KB"));
-            Check(Original || made <= MostOfAFrame && next.KB <= MostOfAFrame, $"opening {i + 1} allocates {made} KB and {next.KB} KB in one frame");
+            long most = i == 0 ? MostOfAFrame : it.MostOfAnOpening;
+            Check(Original || made <= most && next.KB <= most, $"opening {i + 1} allocates {made} KB and {next.KB} KB in one frame");
             Controller.CloseAtOnce();
             await Seconds(0.2);
             if (i == 2) held = await Held();

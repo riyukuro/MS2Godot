@@ -184,6 +184,9 @@ sealed class VipGoodsCase : TableCase
     public override IEnumerable<Rect2> OwnParts => Enumerable.Range(0, VipGoodsView.OnPage).Select(i => new Rect2(
         (float)(VipGoodsShopWindow.CardsX + i % 2 * VipGoodsShopWindow.CardX) + 11, (float)(VipGoodsShopWindow.CardsY + i / 2 * VipGoodsShopWindow.CardY) + 60, 398, 36));
 
+    /// <summary>The masks of the beams are kept with the art: an opening makes none of them again.</summary>
+    public override long MostOfAnOpening => 400;
+
     /// <summary>The beams over the cards.</summary>
     public override Rect2? Light => new((float)VipGoodsShopWindow.CardsX, (float)VipGoodsShopWindow.CardsY, (float)VipGoodsShopWindow.CardWidth, (float)VipGoodsShopWindow.CardHeight);
     public override bool HoldLight(bool hold)

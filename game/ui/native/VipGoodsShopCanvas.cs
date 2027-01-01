@@ -117,7 +117,7 @@ public sealed partial class VipGoodsShopCanvas : PlacedCanvas
             if (l.Cut != cut && l.Cut != null)
             {
                 l.Cut.Clear();
-                if (count > 0) NativeSweep.FillStencil(l.Cut, OnCards(ShapeOf(l.Part.Behind), count));
+                if (count > 0) NativeSweep.FillStencil(l.Cut, l.Part.Behind, count, CardAt);
             }
             cut = l.Cut;
             l.Layer.Clear();
@@ -128,21 +128,6 @@ public sealed partial class VipGoodsShopCanvas : PlacedCanvas
     }
 
     static Vector2 CardAt(int i) { var (x, y) = VipGoodsShopWindow.CardAt(i); return At(VipGoodsShopWindow.CardsX + x, VipGoodsShopWindow.CardsY + y); }
-
-    /// <summary>The masks of the lights stand still: a shape, or a plain box.</summary>
-    static Vector2[] ShapeOf(NativeSweep.Cover mask)
-    {
-        var (a, d) = (mask.Box.Position, mask.Box.End);
-        var shape = mask.Shape ?? [a, new(d.X, a.Y), d, a, d, new(a.X, d.Y)];
-        return mask.Frames is [var xf, ..] ? Array.ConvertAll(shape, p => xf * p) : shape;
-    }
-
-    static Vector2[] OnCards(Vector2[] shape, int count)
-    {
-        var all = new Vector2[shape.Length * count];
-        for (int i = 0; i < all.Length; i++) all[i] = shape[i % shape.Length] + CardAt(i / shape.Length);
-        return all;
-    }
 
     // ---- the window
 
