@@ -357,13 +357,7 @@ public class PvpWindowsTests
         }
         for (int i = 0; i < 200; i++) Again();
         hand.Run(0.5);
-        long least = long.MaxValue;
-        for (int run = 0; run < 5; run++)
-        {
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++) Again();
-            least = Math.Min(least, (GC.GetAllocatedBytesForCurrentThread() - before) / 100);
-        }
+        long least = Alloc.Least(() => { for (int i = 0; i < 100; i++) Again(); }) / 100;
         int kept = line.C switch
         {
             PvPRankingDialogController c => c.MemberRows.Count,
