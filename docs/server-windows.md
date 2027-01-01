@@ -237,6 +237,10 @@ server sends here ends the connection or stops the client.
 - There is no part to enter text in, hidden or not. A window with a `number` part always shows the client's line "Never enter a password or PIN here."
 - There are no links, and no server window opens a web address.
 - It does not open over a login, purchase or trade window, and none of those can be opened by a press in it.
+- A button takes no press in the first half second after it came, moved or changed (its text, picture, cost, `ask`, `why`, whether it is on, or
+  the title of its row), none from a finger or mouse button that went down before, none while the game itself asks something, and there are at
+  most 5 presses a second over everything of the server. So a row **title** that changes every second makes its button impossible to press; the
+  row's `value`, `text` and a countdown may change as often as you like.
 - Control characters, characters that turn the direction of writing and more than 4 combining marks in a row make a text invalid.
 
 A server owns its players' items and mesos anyway; `cost` is what an honest server says about a button. It does not limit what a server can do.

@@ -47,7 +47,7 @@ files/<sha256 in small hex letters>
 | `id`, `name`, `revision` | For people and for the folder's name in the author's tools. The client tells packs apart by the list's hash only |
 | `base` | The game data the pack is made for: `KMS` 2525 or `GMS2` 12. It must be the data the player has |
 | `needed` | true: nobody plays there without the pack. false: it may be left out (see "What may be left out") |
-| `requires` | Words for abilities a client must have. A word the client does not know refuses the pack |
+| `requires` | Words for abilities a client must have. A word the client does not know refuses the pack. `screen`: the pack has files in `blocks/` ([server-blocks.md](server-blocks.md#blocks-in-a-data-pack)) |
 | `files` | Every file with its size and hash. One of three places: `rows` (row changes), `archive` + `entry`, or `path` (a loose file) |
 | `assets` | New model ids for map objects (`urn:llid`), which the game keeps in an index of its own |
 
@@ -388,6 +388,7 @@ rows/*.json            row changes
 Xml/...                new files, laid out like the archives
 Resource/Image/...
 Sound/...
+blocks/...             panels and words of the server (server-blocks.md, "Blocks in a data pack")
 rows/server/*.json     row changes for the server only (rows/server/Xml/: for the import's own tables)
 Server/...             files for the server only (Server/Xml/: for the import's own tables)
 ```
