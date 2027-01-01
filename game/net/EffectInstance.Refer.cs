@@ -36,7 +36,10 @@ public sealed partial class EffectInstance
         EffectInstance fx = null;
         if (old != null && IsInstanceValid(old) && !old.Finished && !old.IsQueuedForDeletion())
         {
-            if (old.TakeOver(part, scene, mb, duration, danger, opacityGroup)) { fx = old; ReferTaken++; }
+            bool taken;
+            try { taken = old.TakeOver(part, scene, mb, duration, danger, opacityGroup); }
+            catch { old.LeaveKept(); old.Finished = true; old.QueueFree(); throw; }   // out of its ring and of the tree: nobody else has it
+            if (taken) { fx = old; ReferTaken++; }
             else { old.LeaveKept(); old.Finished = true; old.QueueFree(); ReferReplaced++; }
         }
         fx ??= Made();

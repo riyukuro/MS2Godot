@@ -185,6 +185,7 @@ public partial class EffectSameCheck : Node3D
                     Fails(list[k], scene, builder);
                     FailsUnread(list[k], EffectScene.Load(NifFile.Load(spec, packs.Read(Archive, list[k]))), builder);
                     FailsCast(list[k], scene, builder);
+                    FailsCounted(list[k], scene, builder);
                     FailsWithTwin(list[k], scene, builder);
                 }
                 void Both(Action<EffectInstance> act) { Own(true, () => act(own)); act(same); }
@@ -319,6 +320,30 @@ public partial class EffectSameCheck : Node3D
         failed++;
         var now = Users();
         if (Orphans() != orphans || now.Values.Sum() != users.Values.Sum()) fails.Add($"{name}, a mesh with its glow is left: {Orphans() - orphans} nodes, {now.Values.Sum() - users.Values.Sum()} uses");
+    }
+
+    /// <summary>A counted play that takes over a copy in play and cannot move it to its group: the copy goes.</summary>
+    void FailsCounted(string name, EffectScene scene, ModelBuilder builder)
+    {
+        var part = new EffectPart { MyReferCount = 1, OtherReferCount = 1, ReferKey = "check:" + name };
+        EffectInstance Play(EffectOpacityGroup group) => EffectInstance.For(part, 0, scene, builder, 6, 1, false, group);
+        var old = Play(EffectOpacityGroup.Full);
+        var sharedOf = state.GetField("Same", Any);
+        object had = Meshes(old).Select(o => sharedOf.GetValue(o)).LastOrDefault(static d => d != null);
+        if (had == null) { old.Free(); return; }
+        AddChild(old);
+        object share = had.GetType().GetField("Share").GetValue(had);
+        var start = share.GetType().GetField("Start"); object was = start.GetValue(share);
+        bool threw = false;
+        start.SetValue(share, null);
+        try { Play(EffectOpacityGroup.Party); } catch (Exception) { threw = true; } finally { start.SetValue(share, was); }
+        if (!threw) fails.Add(name + ", a counted play: nothing failed");
+        else
+        {
+            failed++;
+            if (IsInstanceValid(old) && !old.IsQueuedForDeletion()) fails.Add(name + ", a counted play fails: the copy it took over is left");
+        }
+        if (IsInstanceValid(old)) old.Free();
     }
 
     /// <summary>Two copies of the effect side by side in one world, one of them ahead in time, half faded from the second picture
