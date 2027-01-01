@@ -10,7 +10,7 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     /// <summary>The pictures of one of the two windows, from its movie. One whose movie lacks a part opens as the movie, the other stays.</summary>
-    sealed class MailPictures(string movie, Action<Native.NativePictures> ask, bool notice = false)
+    sealed class MailPictures(string movie, Action<Native.NativePictures> ask, bool notice = false, bool eachDiffers = false)
     {
         Native.NativeWindowArt art;                 // kept from the first open for the next ones
         Task<Native.NativeWindowArt> started;
@@ -48,6 +48,7 @@ public partial class HudScene
             catch (Exception e) { Refuse(e.Message); }
             started = null;
             if (art?.Pictures.Broken is { } what) Refuse(what);
+            if (art != null) art.EachDiffers = eachDiffers;
             return art;
         }
 

@@ -183,7 +183,7 @@ public partial class NoticeLookDriver
     async Task RankPages(Part part, Func<ChangeJobEffectController> shown)
     {
         var ask = hud.GetType().GetMethod("AskChangeJobEffect", Private);
-        for (int turn = 0; turn < 4; turn++)       // the first one follows another job's, whose symbol stands on another page: not counted
+        for (int turn = 0; turn < 4; turn++)       // the first one follows another job's, whose symbol stands on another page
         {
             Fresh(part, false);
             await Frames(4);
@@ -198,7 +198,7 @@ public partial class NoticeLookDriver
             if (shown()?.Native is not { Frame: >= 0 }) Fail($"rank-pages: no effect after {frames} frames");
             (read, waited) = (UiAssets.AtlasMainReads - read, UiAssets.AtlasWaits - waited);
             GD.Print($"rank-pages {turn}: shown after {frames} frames; frames that read a page: {read}, that waited for one: {waited}");
-            if (turn > 0 && read + waited > 0) Fail($"rank-pages {turn}: {read} pages read by a frame, {waited} waited for");
+            if (read + waited > 0) Fail($"rank-pages {turn}: {read} pages read by a frame, {waited} waited for");
         }
         Fresh(part, false);
     }

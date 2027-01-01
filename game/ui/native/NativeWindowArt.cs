@@ -32,6 +32,8 @@ public sealed class NativeWindowArt
     readonly bool whileShown;
     /// <summary>A window made long before it shows: nothing is read ahead for it before it does (<see cref="Entered"/>).</summary>
     readonly bool late;
+    /// <summary>An opening may draw from other atlases than the one before it, as the effect of another job does: all are read ahead each time.</summary>
+    internal bool EachDiffers { get; set; }
     /// <summary>The atlases its pictures lie in (the checks).</summary>
     internal IReadOnlyList<string> Files => files;
 
@@ -192,7 +194,7 @@ public sealed class NativeWindowArt
     /// <summary>A window that draws with this is made. The pages a closed one let go are read ahead for it.</summary>
     internal void Opened()
     {
-        if (windows++ == 0 && (stays || firstDrawn != null)) ReadAhead(firstDrawn ?? files);
+        if (windows++ == 0 && (stays || EachDiffers || firstDrawn != null)) ReadAhead(firstDrawn ?? files);
         Shown();
     }
 
@@ -236,7 +238,7 @@ public sealed class NativeWindowArt
             UiAssets.ReadRest(reads);
             return;
         }
-        firstDrawn = Pictures.HeldFiles();
+        if (!EachDiffers) firstDrawn = Pictures.HeldFiles();
         EndReads();
     }
 

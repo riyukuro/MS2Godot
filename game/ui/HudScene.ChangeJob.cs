@@ -127,7 +127,7 @@ public partial class HudScene
     MovieDialog changeJobEffectMovie;
     ChangeJobEffectController changeJobEffect;
     MailPictures changeJobEffectArt;
-    MailPictures ChangeJobEffectArt => changeJobEffectArt ??= new(Native.ChangeJobEffectCanvas.Movie, Native.ChangeJobEffectCanvas.Ask);
+    MailPictures ChangeJobEffectArt => changeJobEffectArt ??= new(Native.ChangeJobEffectCanvas.Movie, Native.ChangeJobEffectCanvas.Ask, eachDiffers: true);
 
     /// <summary>The effect that waits for its pictures: its job, 0 for none, and since when.</summary>
     (int Job, ulong Since) changeJobEffectAsked;
