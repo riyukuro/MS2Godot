@@ -42,12 +42,29 @@ public class ServerPackStoreTests
         Assert.That(store.WasChecked(hash), Is.False);
         for (int start = 1; start <= 2; start++)
         {
-            var pack = store.Open(hash);
+            long passed = 0;
+            var pack = store.Open(hash, passed: size => Interlocked.Add(ref passed, size));
+            Assert.That(passed, Is.EqualTo(start == 1 ? pack.Files.Sum(f => f.Size) : 0), $"start {start}: the check goes over all files once");
             Assert.That(store.WasChecked(hash), Is.True);
             using var set = game.Open(pack);
             Assert.That(Encoding.UTF8.GetString(set.Read("Xml", "table/a.xml")), Does.Contain("Hat"));
             Assert.That(Encoding.UTF8.GetString(set.Read("Xml", "table/c.xml")), Is.EqualTo("<new/>"));
         }
+    }
+
+    [Test]
+    public void A_stopped_check_is_done_again()
+    {
+        using var folder = new PackFolder();
+        for (int i = 0; i < 200; i++) folder.Add("Xml", $"table/{i}.xml", $"<table n=\"{i}\"/>");
+        string hash = Keep(folder);
+        using var stop = new CancellationTokenSource();
+        int passed = 0;
+        Assert.Catch<OperationCanceledException>(() => store.Open(hash, passed: _ => { if (Interlocked.Increment(ref passed) == 5) stop.Cancel(); }, stop: stop.Token));
+        Assert.That(passed, Is.InRange(5, 199));
+        Assert.That(store.WasChecked(hash), Is.False);
+        store.Open(hash);
+        Assert.That((store.WasChecked(hash), store.Missing(store.ListOnly(hash)).Count), Is.EqualTo((true, 0)));
     }
 
     [Test]

@@ -183,6 +183,7 @@ public partial class ServerDataWindowDriver : Node
         Set("of", Size);
         Set("size", Size);
         Set("got", (long)(Size * part));
+        Set("tested", part);
         Set("problem", problem);
         Set("again", true);
         typeof(ServerDataForm).GetProperty(nameof(ServerDataForm.Step))!.SetValue(form, step);
@@ -353,7 +354,7 @@ public partial class ServerDataWindowDriver : Node
         await Frames(2);
         await Ask(tag, needed: false);
         await Look(tag + " optional");
-        foreach (var (name, step, part) in new[] { ("mobile", ServerDataStep.Mobile, 0.0), ("looking", ServerDataStep.Looking, 0), ("loading", ServerDataStep.Loading, 0.37), ("testing", ServerDataStep.Testing, 1), ("restart", ServerDataStep.Restarting, 1), ("close", ServerDataStep.Close, 1) })
+        foreach (var (name, step, part) in new[] { ("mobile", ServerDataStep.Mobile, 0.0), ("looking", ServerDataStep.Looking, 0), ("loading", ServerDataStep.Loading, 0.37), ("testing", ServerDataStep.Testing, 0.62), ("restart", ServerDataStep.Restarting, 1), ("close", ServerDataStep.Close, 1) })
         {
             Force(step, part);
             await Look($"{tag} {name}");

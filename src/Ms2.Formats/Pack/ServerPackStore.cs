@@ -101,10 +101,11 @@ public sealed class ServerPackStore(string root)
     /// <summary>Opens a kept pack: the first time with the check of all of it, which is kept; later its names and sizes only. A file that
     /// turns out damaged is deleted and the pack is checked again the next time, so that the file is fetched anew.</summary>
     /// <exception cref="ServerPackException">It breaks a rule, or a file is missing or damaged.</exception>
-    public ServerPack Open(string hash, Action<string> log = null, Func<string> nifXml = null)
+    /// <param name="passed">Told the size of each file that the check of all of it is through with, on any thread.</param>
+    public ServerPack Open(string hash, Action<string> log = null, Func<string> nifXml = null, Action<int> passed = null, CancellationToken stop = default)
     {
         bool before = WasChecked(hash);
-        var pack = ServerPack.OpenKept(Root, ListOf(hash), before, log, nifXml, Damaged);
+        var pack = ServerPack.OpenKept(Root, ListOf(hash), before, log, nifXml, Damaged, passed, stop);
         if (pack.Hash != hash)
         {
             Drop(ListOf(hash));

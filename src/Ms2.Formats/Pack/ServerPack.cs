@@ -79,13 +79,15 @@ public sealed class ServerPack
 
     /// <summary>Opens a pack of <see cref="ServerPackStore"/>. <paramref name="checkedBefore"/>: its files have passed the check once, so their
     /// names and sizes are looked at only, and a file's hash when it is first read.</summary>
-    internal static ServerPack OpenKept(string root, string listPath, bool checkedBefore, Action<string> log, Func<string> nifXml, Action<string> damaged)
+    /// <param name="passed">Told the size of each file that the check is through with, on any thread.</param>
+    internal static ServerPack OpenKept(string root, string listPath, bool checkedBefore, Action<string> log, Func<string> nifXml, Action<string> damaged,
+        Action<int> passed = null, CancellationToken stop = default)
     {
         var pack = new ServerPack(root, log) { damaged = damaged };
         try
         {
             pack.ReadList(ReadFile(listPath, ServerPackRules.MaxList, "the list"));
-            if (!checkedBefore) pack.ReadFiles(nifXml);
+            if (!checkedBefore) pack.ReadFiles(nifXml, passed, stop);
             else pack.LookAtFiles();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new ServerPackException("it can not be read: " + e.Message, e); }
@@ -204,23 +206,32 @@ public sealed class ServerPack
     // files over this size are checked one after the other: what a check holds is a multiple of the file
     const int Large = 1 << 20;
 
-    void ReadFiles(Func<string> nifXml)
+    void ReadFiles(Func<string> nifXml, Action<int> passed = null, CancellationToken stop = default)
     {
         var models = files.Any(f => !f.Rows && ServerPackRules.IsModel(f.Name)) ? ModelFiles(nifXml) : null;
         var changes = new List<RowChange>();
         var small = new List<int>();
-        void Check(int i, byte[] b) => ServerPackRules.CheckContent(files[i].Name, b, models, files[i].Archive + "/" + files[i].Name);
+        void Check(int i, byte[] b)
+        {
+            ServerPackRules.CheckContent(files[i].Name, b, models, files[i].Archive + "/" + files[i].Name);
+            passed?.Invoke(b.Length);
+        }
         for (int i = 0; i < files.Length; i++)
         {
             if (!files[i].Rows && files[i].Size <= Large) { small.Add(i); continue; }
+            stop.ThrowIfCancellationRequested();
             var b = ReadChecked(i);
-            if (files[i].Rows) RowChange.Parse(files[i].ToString(), b, changes);
+            if (files[i].Rows)
+            {
+                RowChange.Parse(files[i].ToString(), b, changes);
+                passed?.Invoke(b.Length);
+            }
             else Check(i, b);
         }
         // of several faults the first one of the list is told, however the threads run
         ServerPackException fault = null;
         int first = int.MaxValue;
-        Parallel.For(0, small.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 4) }, (k, loop) =>
+        Parallel.For(0, small.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 4), CancellationToken = stop }, (k, loop) =>
         {
             try { Check(small[k], ReadChecked(small[k])); }
             catch (Exception e)

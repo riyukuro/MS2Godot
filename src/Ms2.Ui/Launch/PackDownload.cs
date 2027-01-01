@@ -60,11 +60,13 @@ public sealed class PackDownload : IDisposable
     readonly ServerDataOffer offer;
     IDisposable held;
     ServerPack list;
-    long got, of;
+    long got, of, passed, toCheck;
 
     /// <summary>The bytes that came and those there are to load, for the window to read at any time.</summary>
     public long Got => Interlocked.Read(ref got);
     public long Of => Interlocked.Read(ref of);
+    /// <summary>How far the check after the load is, 0 to 1.</summary>
+    public double Checked => Interlocked.Read(ref toCheck) is > 0 and var all ? Math.Min((double)Interlocked.Read(ref passed) / all, 1) : 0;
     /// <summary>The room the disk has to have for a <see cref="PackFault.NoSpace"/>.</summary>
     public long Needs { get; private set; }
 
@@ -116,7 +118,9 @@ public sealed class PackDownload : IDisposable
             await FilesAsync(missing, stop).ConfigureAwait(false);
             try
             {
-                var pack = await Task.Run(() => store.Open(offer.List, null, nifXml), stop).ConfigureAwait(false);
+                Interlocked.Exchange(ref passed, 0);
+                Interlocked.Exchange(ref toCheck, list.Files.Sum(f => (long)f.Size));
+                var pack = await Task.Run(() => store.Open(offer.List, null, nifXml, size => Interlocked.Add(ref passed, size), stop), stop).ConfigureAwait(false);
                 if (fits?.Invoke(pack) is { } wrong) throw new PackLoadException(PackFault.Broken, wrong);
                 return pack;
             }

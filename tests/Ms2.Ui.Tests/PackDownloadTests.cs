@@ -65,8 +65,9 @@ public class PackDownloadTests
         {
             Assert.That(await load.ListAsync(default), Is.EqualTo(Size));
             Assert.That(server.Asked, Is.EqualTo(new[] { "list.json" }));
+            Assert.That(load.Checked, Is.Zero);
             var pack = await load.LoadAsync(null, null, default);
-            Assert.That((pack.Hash, load.Got, load.Of), Is.EqualTo((hash, Size, Size)));
+            Assert.That((pack.Hash, load.Got, load.Of, load.Checked), Is.EqualTo((hash, Size, Size, 1.0)));
         }
         Assert.That(server.Asked, Has.Count.EqualTo(13));
         Assert.That((store.WasChecked(hash), Kept.Length), Is.EqualTo((true, 12)));

@@ -123,8 +123,8 @@ public sealed class ServerDataForm(ServerDataOffer offer, KeptPack kept, ServerD
     /// <summary>That a stopped load goes on where it was.</summary>
     public string Note => Step == ServerDataStep.Loading || (Step is ServerDataStep.Ask or ServerDataStep.Failed && stopped) ? Text(LaunchText.PackStays) : "";
     public bool HasBar => Step is ServerDataStep.Loading or ServerDataStep.Testing;
-    /// <summary>How far the load is, 0 to 1.</summary>
-    public double Part => Step == ServerDataStep.Testing ? 1 : of > 0 ? Math.Clamp((double)got / of, 0, 1) : 0;
+    /// <summary>How far the load is, 0 to 1, and then the check.</summary>
+    public double Part => Step == ServerDataStep.Testing ? tested : of > 0 ? Math.Clamp((double)got / of, 0, 1) : 0;
     public string Progress => Step == ServerDataStep.Loading && of > 0
         ? string.Format(CultureInfo.InvariantCulture, Text(LaunchText.PhoneProgress), ByteText.Of(got), ByteText.Of(of)) : "";
 
@@ -151,6 +151,7 @@ public sealed class ServerDataForm(ServerDataOffer offer, KeptPack kept, ServerD
     bool update;            // the player has said yes to an earlier state of the pack
     long size;              // what the question names
     long got, of;
+    double tested;
     string problem = "";
     bool again;             // the failure may be over at the next try
     bool startFailed;       // all is loaded, only the start did not work
@@ -253,7 +254,7 @@ public sealed class ServerDataForm(ServerDataOffer offer, KeptPack kept, ServerD
     async Task LoadAsync(bool yes, bool paid)
     {
         using var stop = work = new CancellationTokenSource();
-        (got, of, stopped, stale, startFailed) = (0, 0, false, false, false);
+        (got, of, tested, stopped, stale, startFailed) = (0, 0, 0, false, false, false);
         Show(ServerDataStep.Looking);
         try
         {
@@ -375,11 +376,11 @@ public sealed class ServerDataForm(ServerDataOffer offer, KeptPack kept, ServerD
     public void Look()
     {
         if (closed || load == null || Step is not (ServerDataStep.Loading or ServerDataStep.Testing)) return;
-        long had = got, all = of;
-        (got, of) = (load.Got, load.Of);
+        var had = (got, of, tested);
+        (got, of, tested) = (load.Got, load.Of, load.Checked);
         var step = of > 0 && got < of ? ServerDataStep.Loading : ServerDataStep.Testing;
         if (step != Step) Show(step);
-        else if (had != got || all != of) Changed?.Invoke();
+        else if (had != (got, of, tested)) Changed?.Invoke();
     }
 
     string Filled(string key, string with) => string.Format(CultureInfo.InvariantCulture, Text(key), with);
