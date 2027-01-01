@@ -174,7 +174,7 @@ public sealed partial class MasteryController : UiController, IMessageBoxListene
     }
 
     /// <summary>What the next open shows again: the tab, and each tab's own; the window's other form also the chosen kind and grade of the runes.</summary>
-    public void Keep()
+    public override void Keep()
     {
         if (Host?.Entity == null) return;
         keptFilter = Native != null ? (Native.Slot, Native.Grade) : MovieFilter();

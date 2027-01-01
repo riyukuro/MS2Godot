@@ -28,32 +28,32 @@ public partial class HudScene
     /// <summary>CUIService::OpenDialog of the card: a closed dialog opens, one that is open is left.</summary>
     void OpenWeddingInvitation()
     {
-        if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("wedding invitation: needs the live session"); return; }
+        if (Wedding() is not { } world) { GD.Print("wedding invitation: needs the live session"); return; }
         if (WeddingInvitationOpen) return;
         if (GuideRefusesOpen("WeddingInvitationDialog")) return;
         if (weddingInvitationMovie != null) { weddingInvitationMovie.Host.Unload(); weddingInvitationMovie.QueueFree(); weddingInvitationMovie = null; }
-        var c = new WeddingInvitationDialogController
+        if (weddingInvitation == null)
         {
-            LowerCutGlobalY = () => World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
-            IllustGlobalX = () => World.NpcTalk.Current?.IllustGlobalX ?? -1,
-            Manager = live.Wedding,
-            Halls = hudModel.Tables.WeddingHalls,
-            Now = () => live.ServerTime,
-            HallName = id => hudModel.Tables.MapName(id) ?? "",
-            Send = live.SendBirthdayWedding,
-            Notice = SystemNoticeText,
-            AskYesNo = (text, answer) =>
+            weddingInvitation = new WeddingInvitationDialogController
             {
-                var box = MessageBoxQueue.CreateWithCallback(text, 1, (button, _) => { answer(button); return true; });
-                MessageBoxQueue.Show(box);
-            },
-            ToggleGuestDialog = ToggleWeddingGuest,
-            ClearGuestDialog = () => weddingGuest?.ClearGuests(),
-            EndTalk = live.EndTalkMode0,
-        };
-        c.Unloaded += () => { weddingInvitationMovie?.Host.Unload(); weddingInvitationMovie?.QueueFree(); weddingInvitationMovie = null; };
-        weddingInvitation = c;
-        weddingInvitationMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+                LowerCutGlobalY = () => World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
+                IllustGlobalX = () => World.NpcTalk.Current?.IllustGlobalX ?? -1,
+                HallName = id => hudModel.Tables.MapName(id) ?? "",
+                Notice = SystemNoticeText,
+                ToggleGuestDialog = ToggleWeddingGuest,
+                ClearGuestDialog = () => weddingGuest?.ClearGuests(),
+            };
+            weddingInvitation.Unloaded += () =>
+            {
+                if (formChanges) return;
+                weddingInvitationMovie?.Host.Unload();
+                weddingInvitationMovie?.QueueFree();
+                weddingInvitationMovie = null;
+            };
+        }
+        var c = weddingInvitation;
+        (c.Manager, c.Halls, c.Now, c.Send, c.EndTalk) = (world.Manager, WeddingHallsOf(world), world.Now, world.Send, world.EndTalk);
+        weddingInvitationMovie = NewWeddingInvitationView();
         uiRoot.AddChild(weddingInvitationMovie);
     }
 
@@ -61,33 +61,35 @@ public partial class HudScene
     void ToggleWeddingGuest()
     {
         if (WeddingGuestOpen) { weddingGuest.Close(); return; }
-        if (Ms2Godot.Net.LiveSession.Instance is not { } live || !WeddingGuestDialogController.CanOpen(live.Wedding)) return;
+        if (Wedding() is not { } world || !WeddingGuestDialogController.CanOpen(world.Manager)) return;
         if (GuideRefusesOpen("WeddingGuestDialog")) return;
         if (weddingGuestMovie != null) { weddingGuestMovie.Host.Unload(); weddingGuestMovie.QueueFree(); weddingGuestMovie = null; }
-        var c = new WeddingGuestDialogController
+        if (weddingGuest == null)
         {
-            LowerCutGlobalY = () => World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
-            IllustGlobalX = () => World.NpcTalk.Current?.IllustGlobalX ?? -1,
-            Manager = live.Wedding,
-            Buddies = live.Buddies,
-            Guilds = live.Guilds,
-            Send = live.SendBirthdayWedding,
-            ShowError = WeddingShowError,
-            Notice = SystemNoticeText,
-            ProfileImagePath = (id, code) => Ms2Godot.Net.ProfileImageService.Images.Path(id, code, true),
-            SetInvitationGuests = guests => weddingInvitation?.SetGuests(guests),
-        };
-        c.Unloaded += () => { weddingGuestMovie?.Host.Unload(); weddingGuestMovie?.QueueFree(); weddingGuestMovie = null; };
-        weddingGuest = c;
-        weddingGuestMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+            weddingGuest = new WeddingGuestDialogController
+            {
+                LowerCutGlobalY = () => World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
+                IllustGlobalX = () => World.NpcTalk.Current?.IllustGlobalX ?? -1,
+                ShowError = WeddingShowError,
+                Notice = SystemNoticeText,
+                ProfileImagePath = (id, code) => Ms2Godot.Net.ProfileImageService.Images.Path(id, code, true),
+                SetInvitationGuests = guests => weddingInvitation?.SetGuests(guests),
+            };
+            weddingGuest.Unloaded += () =>
+            {
+                if (formChanges) return;
+                weddingGuestMovie?.Host.Unload();
+                weddingGuestMovie?.QueueFree();
+                weddingGuestMovie = null;
+            };
+        }
+        (weddingGuest.Manager, weddingGuest.Buddies, weddingGuest.Guilds, weddingGuest.Send) = (world.Manager, world.Buddies, world.Guilds, world.Send);
+        weddingGuestMovie = NewWeddingGuestView();
         uiRoot.AddChild(weddingGuestMovie);
     }
 
     /// <summary>WeddingManager::OnHallList (mode 0x1B): the open picker's OnStrangerFound.</summary>
-    void WeddingStrangerFound(WeddingPacket m)
-    {
-        if (WeddingGuestOpen) weddingGuest.OnStrangerFound(m.FoundAccountId, m.FoundCharacterId, m.Name);
-    }
+    void WeddingStrangerFound(WeddingPacket m) => weddingGuest?.OnStrangerFound(m.FoundAccountId, m.FoundCharacterId, m.Name);
 
     /// <summary>WeddingManager::OnInvitationOk (@0x141b84bc0, weddingmanager.cpp:298): ShowSystemNotice(s_wedding_invitation_ok, 8, 1), and the card closes.</summary>
     void WeddingInvitationOk()

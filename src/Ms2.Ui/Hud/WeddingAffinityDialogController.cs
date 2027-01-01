@@ -12,7 +12,7 @@ namespace Ms2.Ui.Hud;
 /// "\n[date hour] " + s_wedding_dialog_exp_{type} formatted with the amount. vfunc_28 (@0x140fc2510) answers nothing of its own: the
 /// movie's close button is UIDialog's.
 /// </summary>
-public sealed class WeddingAffinityDialogController : UiController
+public sealed partial class WeddingAffinityDialogController : UiController
 {
     public const int UiId = 0x4f95;
     public override string Movie => "uiweddingaffinitydialog";
@@ -36,7 +36,7 @@ public sealed class WeddingAffinityDialogController : UiController
     {
         base.OnLoadComplete();
         History = BuildHistory();
-        Host.Invoke("setHistory", new object[] { History });
+        Show();
     }
 
     /// <summary>The history text of the proxy (the code of OnLoadComplete before the Invoke).</summary>

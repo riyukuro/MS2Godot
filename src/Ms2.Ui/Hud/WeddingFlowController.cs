@@ -138,6 +138,12 @@ public sealed class WeddingFlowController
     /// <summary>The last proposal box, the last box of the ceremony's steps and the box that waits for the partner's answer to a
     /// reservation cancel.</summary>
     MessageBoxData proposeBox, stepBox, waitingBox;
+    /// <summary>A partner's wish for a divorce is asked about in one box, however often the server repeats it.</summary>
+    readonly OneQuestion divorce = new();
+    public Func<MessageBoxData, bool> QuestionStands { set => divorce.Stands = value; }
+    /// <summary>A proposal is on its way until the server says what became of it.</summary>
+    readonly OnceEach proposing = new();
+    public Func<long> Clock { set => proposing.Now = value; }
     /// <summary>CMsgBoxData::FUN_141a02d50 (GetInputText): reads typed input from a nickname message box.</summary>
     public Func<MessageBoxData, string> ReadBoxInput = box => MessageBoxQueue.Layer?.InputText(box) ?? "";
     public Action<IOutPacket> Send = _ => { };
@@ -182,6 +188,8 @@ public sealed class WeddingFlowController
             ShowError(error);
             return false;
         }
+        proposing.Expire();
+        if (!proposing.Begin(0)) return false;
         Send(WeddingAction.ProposeTo(Manager.Target));
         return true;
     }
@@ -190,6 +198,7 @@ public sealed class WeddingFlowController
     public bool HandlePacket(WeddingPacket m)
     {
         if (m == null || Manager == null) return false;
+        if (m.Mode is 0x02 or 0x06) proposing.Clear();
         switch (m.Mode)
         {
             case 0x02: OnResult(m.Result); return true;
@@ -300,13 +309,14 @@ public sealed class WeddingFlowController
     void OnDivorceRequest()
     {
         string message = Fmt("s_wedding_divorce_mutual_msgbox", ShownName(Manager.PartnerName(CharacterId())));
-        ShowBox(MessageBoxQueue.CreateWithCallback(message, 1, OnDivorceAnswer));
+        if (divorce.Open) return;
+        divorce.Ask(MessageBoxQueue.CreateWithCallback(message, 1, OnDivorceAnswer), ShowBox);
     }
 
     /// <summary>WeddingManager::OnDivorceAnswer (@0x141b89f40, weddingmanager.cpp:478-490).</summary>
     bool OnDivorceAnswer(int button, MessageBoxData box)
     {
-        Send(WeddingAction.ReplyDivorce(button == 0));
+        if (divorce.Answered(box)) Send(WeddingAction.ReplyDivorce(button == 0));
         return true;
     }
 

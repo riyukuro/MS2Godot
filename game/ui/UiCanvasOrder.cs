@@ -34,7 +34,8 @@ public static class UiCanvasOrder
     public const int HudOverlay = 11;
     /// <summary>The talk cinematic (Cinematic, 28): over the HUD's stage, under every canvas after it.</summary>
     public const int Talk = 12;
-    /// <summary>The cut scene movie (Cutscene, 33), the system menu and options, the party popup menu and the reconnect notice.</summary>
+    /// <summary>The cut scene movie (Cutscene, 33), the system menu and options, the party popup menu, the reconnect notice and the
+    /// bill of the salons and the wedding hall (PopupModal, 34).</summary>
     public const int Dialogs = 13;
     /// <summary>The massive event (MassiveEvent, 30): over the talk, under the message box. Its own number, as two canvases of
     /// one number in different parents are not drawn in add order.</summary>

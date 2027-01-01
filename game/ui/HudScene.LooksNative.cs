@@ -191,8 +191,8 @@ public partial class HudScene
                 c.Native = page.View;
                 return (new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; }), page);
             });
-        // Modal.popUp moves it to the layer of the popups (34): the salon hides that of the dialogs (25)
-        m.DepthLayer = CommonDepth.PopupModal;
+        // Modal.popUp moves it to the layer of the popups (34): the salon and the talk hide that of the dialogs (25)
+        m.SwapDepthLayer(CommonDepth.PopupModal);
         return m;
     }
 

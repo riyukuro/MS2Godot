@@ -17,9 +17,9 @@ using Ms2Godot.Ui.Native;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// Display check (res://tests/progress_window.tscn; args after `--`: --window NAME[,NAME...], --window-ui=classic|native, --phone (over the HUD of a phone, --hand left for the other hand), --cost (only what an opening costs: ten opens and what each leaves behind, a long list also scrolled for a minute), --frames N (whole frames of both forms in turn, <see cref="ProgressDriver.WholeFrames"/>), --beside (only the
+/// Display check (res://tests/progress_window.tscn; args after `--`: --window NAME[,NAME...], --window-ui=classic|native, --phone (over the HUD of a phone), --hand right|left (the hand that holds it, and its touch buttons full of skills), --cost (only what an opening costs: ten opens and what each leaves behind, a long list also scrolled for a minute), --frames N (whole frames of both forms in turn, <see cref="ProgressDriver.WholeFrames"/>), --beside (only the
 /// movie's walk, in both forms, each picture compared), --sizes (only a window size, the full screen and a UI size changed while it is open), --size WxH, --interface PERCENT (the option of that name, 80 to 120),
-/// --text PERCENT, --scale PERCENT (the size of the UI), --shot-dir DIR; for a phone the density and the safe edges come from MS2_TOUCH_DPI and MS2_TOUCH_SAFE): a window of the
+/// --text PERCENT, --scale PERCENT (the size of the UI), --names A,B (the couple of the wedding windows), --shot-dir DIR; for a phone the density and the safe edges come from MS2_TOUCH_DPI and MS2_TOUCH_SAFE): a window of the
 /// player's progress in a HudScene without a session, over state of the check's own, taken through its states with real presses: what is
 /// sent and how often, that it rests, the option "Original windows" and closing and opening in one frame. The page of a phone is measured
 /// (<see cref="PhoneMeasure"/>). A window is a <see cref="ProgressCase"/>. Quits with 0 when all of it holds.
@@ -43,6 +43,7 @@ public partial class ProgressWindowCheck : Node
         // the option "interface size", 80 to 120: the less, the larger the windows
         if (Arg("--interface") is { } option) UiScale.SetOptionScale(int.Parse(option) / 100f);
         Ui.Native.LetterLine.AsTheMovies = !Phone;   // the windows are compared with the movies, which lower a line with a letter of another font
+        PhoneHud();
         ScreenMode.ApplyRequest(new WindowRequest(false, false, size.X, size.Y));
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new ProgressDriver { Name = "ProgressDriver", Wanted = size });
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
@@ -194,6 +195,12 @@ public partial class ProgressDriver : Node
         "result" => new SurvivalResultCase(),
         "attend" => new AttendCase(),
         "club" => new ClubCase(),
+        "wed-couple" => new WedCoupleCase(),
+        "wed-history" => new WedHistoryCase(),
+        "wed-halls" => new WedHallsCase(),
+        "wed-card" => new WedCardCase(),
+        "wed-guests" => new WedGuestsCase(),
+        "wed-booking" => new WedBookingCase(),
         "alliance" => new AllianceCase(),
         "market" => new MarketCase(),
         "bill" => new BillCase(),
@@ -312,6 +319,19 @@ public partial class ProgressDriver : Node
         for (int py = from.Y; py < to.Y; py++)
             for (int px = from.X; px < Math.Max(to.X, from.X + 1); px++) most = Math.Max(most, image.GetPixel(px, py).V);
         return most;
+    }
+
+    /// <summary>Halfway between the first and the last row of a part of the window that has dark letters, as a share of its height; below 0 without any.</summary>
+    public async Task<float> LettersMiddle(double x, double y, double right, double bottom)
+    {
+        Vector2I from = (Vector2I)At(x, y).Round(), to = (Vector2I)At(right, bottom).Floor();
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        using var image = GetViewport().GetTexture().GetImage();
+        int first = -1, last = -1;
+        for (int py = from.Y; py < to.Y; py++)
+            for (int px = from.X; px < to.X; px++)
+                if (image.GetPixel(px, py).V < 0.6f) { if (first < 0) first = py; last = py; break; }
+        return first < 0 ? -1 : ((first + last + 1) / 2f - from.Y) / (to.Y - from.Y);
     }
 
     /// <summary>What of a part of the window has such a colour: the box round it in the window's units, empty when nothing has.</summary>
@@ -511,6 +531,7 @@ public partial class ProgressDriver : Node
                 for (int i = 0; i < 6000 && PhoneUi.Working; i++) await Frames(1);
             }
             for (int i = 0; i < 6000 && HudScene.BattleCodeWorking; i++) await Frames(1);
+            await PhoneHud();
             if (ProgressWindowCheck.Arg("--frames") is { } turns) { await WholeFrames(ProgressWindowCheck.Arg("--window").Split(','), int.Parse(turns)); return; }
             var since = Stopwatch.StartNew();
             foreach (var name in ProgressWindowCheck.Arg("--window").Split(','))
@@ -544,11 +565,12 @@ public partial class ProgressDriver : Node
         await OpenIt();
         await Seconds(1);
         Check(ProgressWindowCheck.Phone && it.Paged ? Page != null : Settings.OriginalInventory ? Original : Window != null, "the window has the form that is chosen");
+        TakesTheScreen();
         if (Page != null)
         {
             var art = ((PhonePageCanvas)Movie.View.Native).Set.Art;
             foreach (var name in art.Missing) Check(false, "no picture for " + name);
-            foreach (var fault in LackingPictures.Of(art, it.Page.GetField("Pictures")?.GetValue(null) as string[] ?? [])) Check(false, fault);
+            foreach (var fault in LackingPictures.Of(art, Page.GetType().GetField("Pictures")?.GetValue(null) as string[] ?? [])) Check(false, fault);
         }
         await it.Pictures();
         if (Settings.OriginalInventory && it.Light is { } there) await Shines(there);

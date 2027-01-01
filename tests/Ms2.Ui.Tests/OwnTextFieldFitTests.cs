@@ -19,7 +19,7 @@ public class OwnTextFieldFitTests
         ("$s_wedding_dialog_message_save", 64, 15), ("$s_wedding_dialog_message_cancel", 64, 15),
         ("$s_wedding_billboard_attend", 94, 15), ("$s_wedding_billboard_refresh", 96, 16), ("$s_wedding_hall_list_enter", 77, 15),
         ("$s_wedding_guest_add", 146, 16), ("$s_wedding_guest_tab_stranger_find", 94, 15),
-        ("$s_wedding_invitation_add", 88, 15), ("$s_wedding_invitation_send", 146, 16),
+        ("$s_wedding_invitation_add", 88, 15), ("$s_wedding_invitation_send", 146, 16), ("$s_ms2godot_wedding_by_name", 310, 15),
         ("$s_mentoring_shop", 94, 15), ("$s_mentoring_mentee_search_mentor", 82, 15), ("$s_mentoring_mentor_search_mentor", 82, 15),
         ("$s_mentoring_party_request", 94, 15), ("$s_mentoring_reward_button", 156, 20), ("$s_mentoring_register_button", 156, 20),
         ("$s_mentoring_invite_mentee_renderer_accept", 82, 15), ("$s_mentoring_invite_mentee_renderer_reject", 82, 15),

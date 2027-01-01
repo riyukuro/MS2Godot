@@ -12,6 +12,7 @@ public partial class HudScene
 {
     BillDialogController billDialog;
     MovieDialog billMovie;
+    CanvasLayer billLayer;      // PopupModal (34) over the talk (28): a wedding planner's talk opens the bill through the booking window
 
     bool BillOpen => billMovie != null && billDialog?.IsClosed == false;
 
@@ -49,6 +50,7 @@ public partial class HudScene
             m.QueueFree();
             billMovie = null;
         };
-        uiRoot.AddChild(billMovie);
+        if (billLayer == null) AddChild(billLayer = new CanvasLayer { Name = "BillLayer", Layer = UiCanvasOrder.Dialogs });
+        billLayer.AddChild(billMovie);
     }
 }

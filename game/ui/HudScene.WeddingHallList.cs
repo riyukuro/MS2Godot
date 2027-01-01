@@ -34,21 +34,22 @@ public partial class HudScene
 
     void OpenWeddingHallList()
     {
-        if (Ms2Godot.Net.LiveSession.Instance is not { } live) { GD.Print("wedding hall list: needs the live session"); return; }
+        if (Wedding() is not { } world) { GD.Print("wedding hall list: needs the live session"); return; }
         if (GuideRefusesOpen("WeddingHallListDialog")) return;
         if (weddingHallListMovie != null) { weddingHallListMovie.Host.Unload(); weddingHallListMovie.QueueFree(); weddingHallListMovie = null; }
-        var c = new WeddingHallListDialogController
+        if (weddingHallList == null)
         {
-            Manager = live.Wedding,
-            Halls = hudModel.Tables.WeddingHalls,
-            Now = () => live.ServerTime,
-            HallName = id => hudModel.Tables.MapName(id) ?? "",
-            Send = live.SendBirthdayWedding,
-            ShowError = WeddingShowError,
-        };
-        c.Unloaded += () => { weddingHallListMovie?.Host.Unload(); weddingHallListMovie?.QueueFree(); weddingHallListMovie = null; };
-        weddingHallList = c;
-        weddingHallListMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
+            weddingHallList = new WeddingHallListDialogController { HallName = id => hudModel.Tables.MapName(id) ?? "", ShowError = WeddingShowError };
+            weddingHallList.Unloaded += () =>
+            {
+                if (formChanges) return;
+                weddingHallListMovie?.Host.Unload();
+                weddingHallListMovie?.QueueFree();
+                weddingHallListMovie = null;
+            };
+        }
+        (weddingHallList.Manager, weddingHallList.Halls, weddingHallList.Now, weddingHallList.Send) = (world.Manager, WeddingHallsOf(world), world.Now, world.Send);
+        weddingHallListMovie = NewWeddingHallListView();
         uiRoot.AddChild(weddingHallListMovie);
     }
 
@@ -150,6 +151,10 @@ public partial class HudScene
         var flow = EnsureWeddingFlow();
         Action<WeddingPacket> applied = m =>
         {
+            weddingHallList?.OnAnswered(m.Mode);
+            weddingInvitation?.OnAnswered(m.Mode);
+            weddingGuest?.OnAnswered(m.Mode);
+            weddingResv?.OnManagerChanged();
             if (flow != null && flow.HandlePacket(m)) return;
             switch (m.Mode)
             {
@@ -159,19 +164,22 @@ public partial class HudScene
                 case 0xD or 0xF or 0x10 or 0x11 or 0x13 or 0x14 or 0x16: WeddingReservationPacket(m); break;   // the reservation requests and notices
             }
         };
+        Action couple = () => weddingResv?.OnManagerChanged();
         live.Wedding.Applied += applied;
-        unwatchWedding2 = () => live.Wedding.Applied -= applied;
+        live.Wedding.ProxyChanged += couple;
+        unwatchWedding2 = () => { live.Wedding.Applied -= applied; live.Wedding.ProxyChanged -= couple; };
     }
 
-    /// <summary>MyPC::Update's RefreshTicketsIfDirty and the open list's vfunc_72.</summary>
+    /// <summary>MyPC::Update's RefreshTicketsIfDirty.</summary>
     void WeddingTick()
     {
         if (Ms2Godot.Net.LiveSession.Instance is not { } live) return;
         if (live.Wedding.TakeTicketsDirty()) WeddingRefreshTickets();
-        if (WeddingHallListOpen) weddingHallList.Tick();
     }
 
     // the live run's steps
+    internal void WeddingProposeScripted(string name) => WeddingSendPropose(name);
+    internal void WeddingCoupleScripted() => ToggleWedding();
     internal bool WeddingHallListOpenScripted() { if (!WeddingHallListOpen) OpenWeddingHallList(); return WeddingHallListOpen; }
     internal string WeddingHallListState => weddingHallList == null ? "none" : $"loaded={weddingHallListMovie?.Loaded} open=[{string.Join(",", weddingHallList.Open)}] progress=[{string.Join(",", weddingHallList.Progress)}]";
     internal void WeddingHallListCloseScripted() { if (WeddingHallListOpen) weddingHallList.Close(); }

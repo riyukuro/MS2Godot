@@ -135,6 +135,12 @@ public partial class NativePictureCensusCheck : Node
             Walk(set, assets, look.Movie, p => WatchCanvas.Ask(p, look), typeof(WatchCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, AttendGiftCanvas.Movie, AttendGiftCanvas.Ask, typeof(AttendGiftCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, ClubCanvas.Movie, ClubCanvas.Ask, typeof(ClubCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, WeddingCanvas.Movie, WeddingCanvas.Ask, typeof(WeddingCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, WeddingHistoryCanvas.Movie, WeddingHistoryCanvas.Ask, typeof(WeddingHistoryCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, WeddingHallListCanvas.Movie, WeddingHallListCanvas.Ask, typeof(WeddingHallListCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, WeddingBookingCanvas.Movie, WeddingBookingCanvas.Ask, typeof(WeddingBookingCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, WeddingInvitationCanvas.Movie, WeddingInvitationCanvas.Ask, typeof(WeddingInvitationCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, WeddingGuestCanvas.Movie, WeddingGuestCanvas.Ask, typeof(WeddingGuestCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, AllianceQuestCanvas.Movie, AllianceQuestCanvas.Ask, typeof(AllianceQuestCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, HomeInfoCanvas.Movie, HomeInfoCanvas.Ask, typeof(HomeInfoCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, HomeMenuCanvas.Movie, HomeMenuCanvas.Ask, typeof(HomeMenuCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
@@ -300,9 +306,11 @@ public partial class NativePictureCensusCheck : Node
         || movie == StanceBarCanvas.Movie && what.StartsWith("colour offset ", StringComparison.Ordinal);
 
     /// <summary>The lights of the boxes and of the machine's emblem, the colour of its rockets, and the words that flash up at the end of a survival
-    /// round: <see cref="NoticeFilm"/> and <see cref="LayerTrack"/> draw what they add to their colours.</summary>
+    /// round: <see cref="NoticeFilm"/> and <see cref="LayerTrack"/> draw what they add to their colours. The heart on the couple's gauge too:
+    /// its canvas has the material for it.</summary>
     static bool Lit(string movie, string what) => movie is OpenBoxArt.CapsuleMovie or OpenBoxArt.LulluMovie && what.StartsWith("colour offset at depth ", StringComparison.Ordinal)
-        || movie == SurvivalResultCanvas.Movie && what is "colour offset on m_survival_level_up_text" or "colour offset on m_messgeText";
+        || movie == SurvivalResultCanvas.Movie && what is "colour offset on m_survival_level_up_text" or "colour offset on m_messgeText"
+        || movie == WeddingCanvas.Movie && what == "colour offset at depth 1";
 
     /// <summary>The light over a pressed level tile of the dungeon finder: it adds 4 of 255 at an eighth of its strength, half a step
     /// of one colour, so nothing of it can be seen.</summary>

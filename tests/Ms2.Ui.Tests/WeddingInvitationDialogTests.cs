@@ -51,7 +51,7 @@ public class WeddingInvitationDialogTests
         Assert.That(rt.Errors, Is.Empty);
     }
 
-    static WeddingInvitationDialogController Card(WeddingManagerState m, List<IOutPacket> sent, List<string> notices, Action<string, Action<int>> ask = null)
+    static WeddingInvitationDialogController Card(WeddingManagerState m, List<IOutPacket> sent, List<string> notices, List<MessageBoxData> boxes = null)
     {
         var halls = WeddingHallTable.Load(Packs());
         var hall = FirstHall(halls);
@@ -59,7 +59,7 @@ public class WeddingInvitationDialogTests
         return new WeddingInvitationDialogController
         {
             Manager = m, Halls = halls, Now = () => Now, HallName = id => "map" + id, Send = sent.Add, Notice = notices.Add,
-            AskYesNo = ask ?? ((_, _) => { }),
+            ShowBox = (boxes ?? new()).Add, QuestionStands = _ => true,
         };
     }
 
@@ -90,9 +90,9 @@ public class WeddingInvitationDialogTests
     public void SendAsksTheFeeThenSendsModeOneCWithTheGuests()
     {
         var sent = new List<IOutPacket>();
-        var asked = new List<(string Text, Action<int> Answer)>();
+        var asked = new List<MessageBoxData>();
         var model = Model();
-        var c = Card(Manager(), sent, new(), (t, a) => asked.Add((t, a)));
+        var c = Card(Manager(), sent, new(), asked);
         Open(c, model);
         c.OnCallback("onClickSend", Array.Empty<object>());
         Assert.That(asked, Is.Empty, "no guest picked: no question");
@@ -101,11 +101,17 @@ public class WeddingInvitationDialogTests
         Assert.That(c.Receiver, Is.EqualTo("Amy; Bob"));
         c.OnCallback("onClickSend", Array.Empty<object>());
         Assert.That(asked.Count, Is.EqualTo(1));
-        Assert.That(asked[0].Text, Is.EqualTo(ClientFormat.Format(model.Tables.Common("s_wedding_invitation_send") ?? "", 2, 2000L)));
-        asked[0].Answer(1);
+        Assert.That(asked[0].Msg, Is.EqualTo(ClientFormat.Format(model.Tables.Common("s_wedding_invitation_send") ?? "", 2, 2000L)));
+        c.OnCallback("onClickSend", Array.Empty<object>());
+        Assert.That(asked.Count, Is.EqualTo(1), "one question at a time");
+        asked[0].Callback(1, asked[0]);
         Assert.That(sent, Is.Empty, "No sends nothing");
-        asked[0].Answer(0);
+        c.OnCallback("onClickSend", Array.Empty<object>());
+        asked[1].Callback(0, asked[1]);
+        asked[1].Callback(0, asked[1]);
         Assert.That(sent.Count, Is.EqualTo(1));
+        c.OnCallback("onClickSend", Array.Empty<object>());
+        Assert.That(asked.Count, Is.EqualTo(2), "the first invitations are not answered yet");
         var a = (WeddingAction)sent[0];
         Assert.That(a.Mode, Is.EqualTo(WeddingAction.SendInvitation));
         Assert.That(a.Guests, Is.EqualTo(guests));

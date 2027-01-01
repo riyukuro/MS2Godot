@@ -36,7 +36,7 @@ public sealed partial class LevelUpPackageController
 
     /// <summary>The level whose box shows and the reward that was pressed for it, kept while an open window changes its form.</summary>
     (ushort Level, int Pressed)? kept;
-    public void Keep() { if (Native is { Chosen: > 0 } v) kept = ((ushort)v.Chosen, v.Path.Pressed); }
+    public override void Keep() { if (Native is { Chosen: > 0 } v) kept = ((ushort)v.Chosen, v.Path.Pressed); }
 
     void FillNativeRows()
     {

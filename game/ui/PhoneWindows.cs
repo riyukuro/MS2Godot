@@ -375,7 +375,8 @@ public partial class PhoneWindows : Node
         }
         if (talk?.Phone is not { Canvas: { } canvas } t || !IsInstanceValid(canvas)) return;
         if (last > t.Since) talkBehind = talk;
-        int layer = talkBehind != null ? UiCanvasOrder.TalkBehind : UiCanvasOrder.Talk;
+        // on a tablet a window without room beside the talk stands over it, as at a desktop
+        int layer = talkBehind != null || World.NpcTalk.Current is { StoodOver: true } ? UiCanvasOrder.TalkBehind : UiCanvasOrder.Talk;
         if (canvas.Layer != layer) canvas.Layer = layer;
     }
 

@@ -35,7 +35,7 @@ public partial class PetSystemDialogController
 
     /// <summary>The name of the page that shows, kept while an open window changes its form.</summary>
     string kept;
-    public void Keep() => kept = page?.Name;
+    public override void Keep() => kept = page?.Name;
 
     void ShowNative()
     {

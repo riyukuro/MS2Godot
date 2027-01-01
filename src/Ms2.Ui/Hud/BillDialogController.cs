@@ -158,7 +158,7 @@ public sealed partial class BillDialogController : ModalDialogController
         0 when coloring != null => (coloring.Sales.DiscountedPrice(coloring.SaleEventId, price, level), coloring.Sales.SaleIndex(coloring.SaleEventId, level)),
         1 when beauty != null => (beauty.Sales.DiscountedPrice(beauty.SaleEventId, price, level), beauty.Sales.SaleIndex(beauty.SaleEventId, level)),
         2 when style != null => (style.Sales.DiscountedPrice(style.SaleEventId, price, level), style.Sales.SaleIndex(style.SaleEventId, level)),
-        3 when wedding != null => (wedding.HallPrice(), BeautyShopSales.NoSale),
+        3 when wedding != null => (price, BeautyShopSales.NoSale),     // the client asks the dialog again (GetHallPrice); the bill's own price is that of the hall it names and sends
         _ => null,
     };
 

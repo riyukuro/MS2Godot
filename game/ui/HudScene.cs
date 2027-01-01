@@ -8658,6 +8658,10 @@ public partial class HudScene : Node, IUiStageHost
         if (itemBreak is { IsClosed: false }) itemBreak.Tick();               // UIItemBreakDialog::vfunc_15
         if (AttendGiftOpen) attendGift.Tick();                                // the attendance's day changes while it is open
         if (ClubOpen) club.Tick();
+        if (WeddingOpen) weddingSide.Tick();
+        if (WeddingHallListOpen) weddingHallList.Tick();
+        if (WeddingGuestOpen) weddingGuest.Tick();
+        if (WeddingInvitationOpen) weddingInvitation.Tick();
         if (AllianceQuestOpen) allianceQuest.Tick();                          // what changed since the last frame, and the time to the reset
         if (itemLock is { IsClosed: false }) itemLock.Tick();                 // UIItemLockDialog::vfunc_15 (uiitemlockdialog.cpp:333)
         if (TreasureMapOpen) treasureMap.Tick();                              // a question the server never answers
