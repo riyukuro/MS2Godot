@@ -135,11 +135,42 @@ public sealed partial class WeddingHallReservationDialogController : UiControlle
         (Rules.Manager, Rules.Halls) = (Manager, Halls);
         FillTabs();
         UpdateTabEnable();
+        shown = (Manager.Proxy, Manager.OwnTicket);
         if (tab > 0) SelectTab(tab);      // the other form of an open window goes on where it was
     }
 
     /// <summary>The tab bar (setupTabSize, one {page, label} row for each page, the first selected) of OnLoadComplete.</summary>
     void FillTabs()
+    /// <summary>The couple and the booking the pages were filled from.</summary>
+    (WeddingProxyState Couple, WeddingHallTicket Booking) shown;
+
+    /// <summary>The server changed the couple or its booking (the partner's answer, a change, a cancel): the open page shows what holds now,
+    /// so a price is the one that is paid. A picked hall the new booking does not allow is picked again.</summary>
+    public void OnManagerChanged()
+    {
+        if (IsClosed || leaving || Host?.Entity == null || CurrentPage == null) return;
+        var now = (Manager.Proxy, Manager.OwnTicket);
+        if (shown == now) return;
+        shown = now;
+        if (Mode == ModeChange && Hall != 0 && Halls.Grade(Package, Hall) < TicketGrade())
+        {
+            Hall = 0;
+            if (CurrentPage is PageSchedule or PageConfirm)
+            {
+                UpdateTabEnable();
+                SelectTab(TabEnabled(PageSelect) ? 1 : 0);
+                return;
+            }
+        }
+        switch (CurrentPage)
+        {
+            case PageSelect: SetupSelect(); break;
+            case PageSchedule: RefreshSchedule(); break;
+            default: SetupSummary(); break;
+        }
+        UpdateTabEnable();
+    }
+
     {
         if (Host?.Entity == null) return;
         var pages = Pages;

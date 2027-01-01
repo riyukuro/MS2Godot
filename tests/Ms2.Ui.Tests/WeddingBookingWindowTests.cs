@@ -34,7 +34,7 @@ public class WeddingBookingWindowTests
         public Rig(bool phone, int mode = 0, int booked = 0, bool near = true, PhoneScreen? screen = null, double text = 1, int halls = 3)
         {
             Manager.OnPacket(new WeddingPacket(0) { Proxy = new WeddingProxyState(0, 1, Now - 3600, Now + 86400, new WeddingPartner(Own, 2, "Rosewhisper", true), new WeddingPartner(Partner, 4, "Thornfield", true), 0, "", "", "", "", Array.Empty<WeddingLogEntry>()) });
-            if (booked != 0) Manager.OnPacket(new WeddingPacket(0x16) { Ticket = new WeddingHallTicket(9, 1, booked, Now + 30 * 3600, true, 2, Own, "Rosewhisper", "Thornfield", default, 0) });
+            if (booked != 0) Book(booked);
             C = new WeddingHallReservationDialogController
             {
                 Manager = Manager, Halls = WeddingHallTable.Of(Enumerable.Range(1, halls).Select(i => (1, i, H(2000000 + i * 2, Math.Min(i, 3), 100 * i))).ToArray()),
@@ -45,6 +45,9 @@ public class WeddingBookingWindowTests
             Hand = new Hand(C, ProgressData.Of.Model(50), phone, () => { var h = new WeddingBookingWindowHost(C); return (h, h.Window); },
                 kit => { var p = new PhoneWeddingBookingWindow(kit); return (p, new PhoneWeddingBookingHost(C, p)); }, screen, text, PhoneWeddingBookingWindow.LayoutWidth);
         }
+
+        /// <summary>The server tells of the couple's booking.</summary>
+        public void Book(int hall) => Manager.OnPacket(new WeddingPacket(0x16) { Ticket = new WeddingHallTicket(9, 1, hall, Now + 30 * 3600, true, 2, Own, "Rosewhisper", "Thornfield", default, 0) });
 
         static WeddingHallTable.Hall H(int field, int grade, int merat) => new(field, field + 1, merat)
         {
@@ -102,6 +105,29 @@ public class WeddingBookingWindowTests
         var t = r.Sent[0];
         Assert.That((t.Mode, t.Ticket.HallId, t.Ticket.Time, t.Coupon), Is.EqualTo(((byte)0xD, 2, Tomorrow(10), false)));
         Assert.That(r.Ended, Is.EqualTo(1), "the talk ends with the window");
+    }
+
+    [GameData, Test]
+    public void AChangeShowsThePriceOfTheBookingThatHoldsNow([Values] bool phone)
+    {
+        var r = new Rig(phone, mode: 1, booked: 1);
+        r.Press(WeddingBookingSpot.Left);
+        r.Choose();
+        string dearer = r.V.Summary.Price;
+        r.Book(2);      // the partner was faster
+        r.C.OnManagerChanged();
+        r.Hand.Run(0.5);
+        Assert.That((r.V.Page, r.V.Summary.Price != dearer), Is.EqualTo((WeddingBookingPage.Confirm, true)), "the difference is to the new booking");
+        r.Book(3);
+        r.C.OnManagerChanged();
+        r.Hand.Run(0.5);
+        Assert.That((r.V.Page, r.V.Hall.Id, r.Sent.Count), Is.EqualTo((WeddingBookingPage.Halls, 3, 0)), "a hall below the booking's class is picked anew");
+        Assert.That(r.V.Halls.Select(h => h.Enabled), Is.EqualTo(new[] { false, false, true }));
+        r.Press(WeddingBookingSpot.Right);
+        r.Press(WeddingBookingSpot.Later);
+        int hour = r.V.Hour;
+        r.C.OnManagerChanged();
+        Assert.That((r.V.Page, r.V.Hour), Is.EqualTo((WeddingBookingPage.Day, hour)), "the same booking changes nothing");
     }
 
     [GameData, Test]

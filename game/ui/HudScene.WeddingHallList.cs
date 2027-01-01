@@ -154,6 +154,7 @@ public partial class HudScene
             weddingHallList?.OnAnswered(m.Mode);
             weddingInvitation?.OnAnswered(m.Mode);
             weddingGuest?.OnAnswered(m.Mode);
+            weddingResv?.OnManagerChanged();
             if (flow != null && flow.HandlePacket(m)) return;
             switch (m.Mode)
             {
@@ -163,8 +164,10 @@ public partial class HudScene
                 case 0xD or 0xF or 0x10 or 0x11 or 0x13 or 0x14 or 0x16: WeddingReservationPacket(m); break;   // the reservation requests and notices
             }
         };
+        Action couple = () => weddingResv?.OnManagerChanged();
         live.Wedding.Applied += applied;
-        unwatchWedding2 = () => live.Wedding.Applied -= applied;
+        live.Wedding.ProxyChanged += couple;
+        unwatchWedding2 = () => { live.Wedding.Applied -= applied; live.Wedding.ProxyChanged -= couple; };
     }
 
     /// <summary>MyPC::Update's RefreshTicketsIfDirty.</summary>
