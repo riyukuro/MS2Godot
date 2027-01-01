@@ -124,6 +124,7 @@ public partial class OwnBuffsLookDriver : Node
         Change(classic);
         for (int i = 0; i < 300 && !movie.Loaded; i++) await Frames(1);
         await Frames(3);
+        await ToSignal(GetTree().CreateTimer(0.5), SceneTreeTimer.SignalName.Timeout);     // a new bar's gauges light up first, in a time of their own: they reach into the pictures
         if ((info.BuffStrip == null) != classic) Fail($"the mode did not change (original {classic})");
     }
 
