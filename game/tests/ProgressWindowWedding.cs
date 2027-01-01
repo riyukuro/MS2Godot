@@ -568,6 +568,12 @@ sealed class WedBookingCase : WeddingCase
         await D.Look("second");
         await press(WeddingBookingSpot.Right, 0, 1);
         await D.Look("schedule");
+        if (D.Canvas is Ui.Native.WeddingBookingCanvas own)
+        {
+            var (open, invited) = (own.ChoiceSize(true), own.ChoiceSize(false));
+            GD.Print(FormattableString.Invariant($"   who can come: {open:0.00} and {invited:0.00} of the original's letters"));
+            D.Check(Math.Min(open, invited) >= 0.99f, $"who can come: no text size makes the words smaller than the original's ({open:0.00} and {invited:0.00} of them)");
+        }
         await press(WeddingBookingSpot.Later, 0, 1);
         await press(WeddingBookingSpot.Hour, 14, 1);
         await press(WeddingBookingSpot.Public, 0, 1);

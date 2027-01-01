@@ -191,8 +191,13 @@ public sealed partial class WeddingBookingCanvas : PlacedCanvas
     /// <summary>The words beside a circle: as many lines as the field has the height for, in its middle, smaller where that is not enough.</summary>
     void Choice(DrawLayer to, int depth, string key)
     {
-        if (TextAt(pics, DayPage, depth) is { } t) DrawRich(to, t with { Style = t.Style.Wrapped() }, assets.Str(key), page, middle: true, shrinks: true);
+        if (ChoiceAt(depth) is { } t) DrawRich(to, t, assets.Str(key), page, middle: true, shrinks: true, freely: true);
     }
+    PictureText ChoiceAt(int depth) => TextAt(pics, DayPage, depth) is { } t ? t with { Style = t.Style.Wrapped() } : null;
+
+    /// <summary>How large the words beside a circle are drawn, 1 as in the original at the normal text size.</summary>
+    internal float ChoiceSize(bool open) =>
+        LaidOut(ChoiceAt(open ? 15 : 17), assets.Str(open ? WeddingBookingView.PublicChoice : WeddingBookingView.PrivateChoice), true, true).Size * Settings.TextSize / 100f;
 
     void DrawSummary(DrawLayer back, DrawLayer front, WeddingSummary s)
     {
