@@ -414,7 +414,7 @@ src/Ms2.Ui/Hud/PhoneHouseWindow.cs	name	4	masked before: a helper's name is the 
 src/Ms2.Ui/Hud/PhoneCartoonWindow.cs	name + " " + Id(n)	1	not a name: what a line of the text is called
 src/Ms2.Ui/Hud/PhoneChangeJobWindow.cs	s.Name	-	game data
 src/Ms2.Ui/Hud/PhoneChangeJobWindow.cs	View.Name	-	game data
-src/Ms2.Ui/Hud/PhoneChangeJobWindow.cs	name + " " + Id(n++)	1	not a name: what a line of the text is called
+src/Ms2.Ui/Hud/PhoneChangeJobWindow.cs	name + " " + Id(i)	1	not a name: what a line of the text is called
 src/Ms2.Ui/Hud/PhoneJobChangeWindow.cs	name	2	not a name: the height of the name's text
 src/Ms2.Ui/Hud/PhoneJobChangeWindow.cs	s.Name	-	game data
 src/Ms2.Ui/Hud/PhoneLearningQuestWindow.cs	"title " + name	-	game data
