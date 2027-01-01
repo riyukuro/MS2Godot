@@ -92,11 +92,11 @@ public class WeddingHallListWindowTests
         r.Hand.Close();
         r.Hand.Reopen(phone);
         r.Enter(0, 0);
-        Assert.That(r.Sent, Has.Count.EqualTo(2), "closed for good it waits for nothing");
+        Assert.That(r.Sent, Has.Count.EqualTo(1), "opened again it still waits");
     }
 
     [GameData, Test]
-    public void AWindowOpenedAgainWaitsForNothing([Values] bool phone)
+    public void AWindowOpenedAgainWaitsForTheSameAnswer([Values] bool answered, [Values] bool phone)
     {
         var r = new Rig(phone);
         r.Enter(0, 0);
@@ -104,9 +104,14 @@ public class WeddingHallListWindowTests
         r.Hand.Run(1);
         Assert.That(r.C.IsClosed, Is.True);
         r.Hand.Close();
+        if (answered) r.C.OnAnswered(2);
         r.Hand.Reopen(phone);
         r.Enter(0, 0);
-        Assert.That(r.Sent, Has.Count.EqualTo(2));
+        Assert.That(r.Sent, Has.Count.EqualTo(answered ? 2 : 1));
+        r.Clock += 5_000;
+        r.C.Tick();
+        r.Enter(0, 0);
+        Assert.That(r.Sent, Has.Count.EqualTo(answered ? 3 : 2), "the answer never came");
     }
 
     [GameData, Test]

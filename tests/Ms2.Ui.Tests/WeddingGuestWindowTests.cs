@@ -149,7 +149,9 @@ public class WeddingGuestWindowTests
         r.Hand.Run(1);
         r.Hand.Close();
         r.Hand.Reopen(phone);
-        Assert.That((r.V.Tab, r.V.Waits()), Is.EqualTo((WeddingGuestView.Friend, false)), "closed for good it begins with the friends and waits for nothing");
+        Assert.That((r.V.Tab, r.V.Waits()), Is.EqualTo((WeddingGuestView.Friend, true)), "closed for good it begins with the friends; the name is still looked for");
+        r.C.OnStrangerFound(31, 32, "Zed");
+        Assert.That(r.V.Waits(), Is.False);
     }
 
     [GameData, Test]

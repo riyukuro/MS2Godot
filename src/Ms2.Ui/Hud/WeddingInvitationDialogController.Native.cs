@@ -3,16 +3,13 @@ using Ms2.Avm2;
 namespace Ms2.Ui.Hud;
 
 /// <summary>The invitation card drawn by the engine: the same card, price and packet as the movie gets. The invitations are paid for, so
-/// in either form one question stands at a time and they go out once: until the server answers, or for as long as an answer may take.</summary>
+/// in either form one question stands at a time and they go out once: until the server answers, or for as long as an answer may take,
+/// also when the card is shut and opened again meanwhile.</summary>
 public sealed partial class WeddingInvitationDialogController
 {
     const int SendKey = 0;
 
-    public WeddingInvitationDialogController() => Unloaded += () =>
-    {
-        question.Drop();
-        asked.Clear();
-    };
+    public WeddingInvitationDialogController() => Unloaded += question.Drop;
 
     /// <summary>The window drawn by the engine; null while the movie shows the card.</summary>
     public WeddingInvitationView Native

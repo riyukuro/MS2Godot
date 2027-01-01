@@ -205,7 +205,40 @@ public class WeddingWindowTests
         r.Hand.Run(1);
         r.Hand.Close();
         r.Hand.Reopen(phone);
-        Assert.That(r.V.CanWrite, Is.True, "closed for good it waits for nothing");
+        Assert.That(r.V.CanWrite, Is.False, "opened again it still waits");
+        r.Server(0, mine: "Two");
+        Assert.That(r.V.CanWrite, Is.True);
+    }
+
+    /// <summary>Shut and opened again while the server is slow, the window asks for nothing a second time.</summary>
+    [GameData, Test]
+    public void WhatIsOnItsWayOutlivesTheWindow([Values] bool answered, [Values] bool phone)
+    {
+        var r = new Rig(phone, state: 4);
+        bool missions = r.Records.Count == 3;
+        void Ask()
+        {
+            r.Divorce();
+            if (r.Boxes.Count > 0) r.Answer(r.Boxes.Count - 1, 0);
+            if (!missions) return;
+            r.Tab(1);
+            r.Take(0);
+            r.Tab(0);
+        }
+        Ask();
+        int once = r.Sent.Count;
+        Assert.That(once, Is.EqualTo(missions ? 2 : 1));
+        r.C.Close();
+        r.Hand.Run(0.5);
+        r.Hand.Close();
+        if (answered) r.C.OnAnswered(2);
+        r.Hand.Reopen(phone);
+        r.Hand.Run(0.5);
+        Ask();
+        Assert.That(r.Sent, Has.Count.EqualTo(answered ? once + 1 : once), "a result answers the divorce, not the quest");
+        r.Hand.Run(6);
+        Ask();
+        Assert.That(r.Sent, Has.Count.EqualTo(answered ? 2 * once + 1 : 2 * once), "given up");
     }
 
     /// <summary>The daily reset opens the window over the game: a thumb that presses there at that moment presses nothing here.</summary>

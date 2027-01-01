@@ -137,7 +137,30 @@ public class WeddingInvitationWindowTests
         r.Hand.Run(1);
         r.Hand.Close();
         r.Hand.Reopen(phone);
-        Assert.That((r.V.Count, r.V.Waits()), Is.EqualTo((0, false)), "closed for good it begins anew");
+        Assert.That((r.V.Count, r.V.Waits()), Is.EqualTo((0, true)), "closed for good it begins with no guests");
+    }
+
+    /// <summary>The guests can be picked again faster than a slow server answers.</summary>
+    [GameData, Test]
+    public void AClosedCardDoesNotPayTwice([Values] bool answered, [Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.C.SetGuests(Rig.People(2));
+        r.Send();
+        r.Answer(0);
+        r.C.Close();
+        r.Hand.Run(1);
+        r.Hand.Close();
+        if (answered) r.C.OnAnswered(0x1D);
+        r.Hand.Reopen(phone);
+        r.C.SetGuests(Rig.People(2));
+        r.Send();
+        Assert.That((r.Sent.Count, r.Boxes.Count), Is.EqualTo((1, answered ? 2 : 1)));
+        r.Clock += 5_000;
+        r.C.Tick();
+        if (!answered) r.Send();
+        r.Answer(0);
+        Assert.That(r.Sent, Has.Count.EqualTo(2), "answered, or given up, it can be paid again");
     }
 
     [GameData, Test]

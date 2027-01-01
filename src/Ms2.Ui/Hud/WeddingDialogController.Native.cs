@@ -64,11 +64,11 @@ public sealed partial class WeddingDialogController
         Native?.Moved(WeddingChange.Waits);
     }
 
+    /// <summary>What is on its way stays so: opened again within the wait, the window does not send it a second time.</summary>
     void OnUnloaded()
     {
         binderField?.Clear();
         question.Drop();
-        asked.Clear();
         gifts.Clear();
     }
 

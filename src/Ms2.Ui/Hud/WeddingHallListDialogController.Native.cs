@@ -3,16 +3,12 @@ using Ms2.Avm2;
 namespace Ms2.Ui.Hud;
 
 /// <summary>The list of weddings drawn by the engine: the same weddings and the same request as the movie. One wedding is asked for at a
-/// time, in either form: until the server says no, or for as long as an answer may take.</summary>
+/// time, in either form: until the server says no, or for as long as an answer may take, also when the list is opened again.</summary>
 public sealed partial class WeddingHallListDialogController
 {
     const int EnterKey = 0;
 
-    public WeddingHallListDialogController() => Unloaded += () =>
-    {
-        asked.Clear();
-        refresh = false;
-    };
+    public WeddingHallListDialogController() => Unloaded += () => refresh = false;
 
     /// <summary>The window drawn by the engine; null while the movie shows the list.</summary>
     public WeddingHallListView Native

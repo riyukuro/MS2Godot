@@ -11,7 +11,6 @@ public sealed partial class WeddingGuestDialogController
 
     public WeddingGuestDialogController() => Unloaded += () =>
     {
-        asked.Clear();
         all = false;
         page = null;
     };
