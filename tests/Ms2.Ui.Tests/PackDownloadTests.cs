@@ -58,6 +58,14 @@ public class PackDownloadTests
 
     string[] Kept => Directory.Exists(Path.Combine(root, "files")) ? Directory.GetFiles(Path.Combine(root, "files")) : [];
 
+    /// <summary>On Windows a user folder on a network path is no drive either.</summary>
+    [Test]
+    public void A_folder_that_is_on_no_drive_has_no_known_room() => Assert.Multiple(() =>
+    {
+        Assert.That(PackDownload.FreeAt(""), Is.EqualTo(long.MaxValue));
+        Assert.That(PackDownload.FreeAt(folder.Dir), Is.InRange(1, long.MaxValue - 1));
+    });
+
     [Test]
     public async Task A_pack_comes_whole_and_only_once()
     {

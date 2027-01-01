@@ -52,7 +52,14 @@ public sealed class PackDownload : IDisposable
     public int LeastBytes { get; init; } = 64 << 10;
     public TimeSpan Pause { get; init; } = TimeSpan.FromSeconds(1);
     /// <summary>The bytes free for this user where the store is.</summary>
-    public Func<string, long> Free { get; init; } = folder => new DriveInfo(folder).AvailableFreeSpace;
+    public Func<string, long> Free { get; init; } = FreeAt;
+
+    /// <summary>A folder on a network path of Windows is on no drive: the load is tried then, and a full disk ends it.</summary>
+    internal static long FreeAt(string folder)
+    {
+        try { return new DriveInfo(folder).AvailableFreeSpace; }
+        catch (ArgumentException) { return long.MaxValue; }
+    }
 
     readonly ServerPackStore store;
     readonly ServerDataPlace place;
