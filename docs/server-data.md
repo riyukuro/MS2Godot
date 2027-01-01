@@ -366,6 +366,10 @@ know of them goes into `Server/Xml/`. Pictures and sounds are not merged, no ser
 `--missing-navmesh` (it makes only the meshes that are not there yet), then build the game server again and start it: the mesh is copied next to the
 program by the build. Without it the server runs, names the map in its first lines, and refuses everyone who wants to go there.
 
+**Before you take a pack away, or a map out of it,** move every character off its maps. The players' clients do not have the map any more, so a character that
+was left there has no ground: it falls, is put back and falls again until a GM moves it somewhere else. Nothing crashes and nothing is lost. Items of the
+pack that players still own stay in their bags, as a number without a name or a picture, for as long as the server's database knows them.
+
 **For the server only.** `Server/...` and `rows/server/*.json` are files and row changes for the `Server` archive (drop tables, shops and other things only a server
 reads), and under `Server/Xml/...` and `rows/server/Xml/...` for the tables of the folder that has that archive. They never get into the players' pack.
 
