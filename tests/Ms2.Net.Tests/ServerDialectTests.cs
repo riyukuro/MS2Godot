@@ -105,8 +105,9 @@ public class ServerDialectTests {
     [Test] public void TheStockClosingPhotoValueStaysAnI32() {
         var m = RoomDungeonReply.Read(new ByteReader(ClosingPhoto(false, -7)), ProtocolProfile.Gms2);
         Assert.That(m.Closing, Is.EqualTo(new[] { new ClosingPhotoEntry(0x2C1818C6CC540877L, 2, 8, -7) }));
-        Assert.Catch(() => RoomDungeonReply.Read(new ByteReader(ClosingPhoto(true, 5)), ProtocolProfile.Gms2), "the stock reader refuses the wide form");
-        Assert.Catch(() => RoomDungeonReply.Read(new ByteReader(ClosingPhoto(false, 5)), ProtocolProfile.Gms2Extended), "the wide reader refuses the stock form");
+        // the form shows by the packet's own length on every server, so neither profile refuses the other's form (LengthFormTests)
+        foreach (var p in new[] { ProtocolProfile.Gms2, ProtocolProfile.Gms2Extended })
+            Assert.That(RoomDungeonReply.Read(new ByteReader(ClosingPhoto(false, 5)), p).Closing[0].Value, Is.EqualTo(5), p.Name);
     }
 
     // ---- Emote (0x1F) list and learn
@@ -154,8 +155,8 @@ public class ServerDialectTests {
             Assert.That(s.Available, Is.EqualTo(0));
         }
         var st = new ByteReader(wide);
-        EmoteMessage.Read(st, ProtocolProfile.Gms2);
-        Assert.That(st.Available, Is.EqualTo(8), "the stock profile leaves the wide form's tail unread, as before");
+        Assert.That(((EmoteMessage.Learn) EmoteMessage.Read(st, ProtocolProfile.Gms2)).Entry, Is.EqualTo(TwoEmotes[1]), "the length tells the form, on every GMS2 server");
+        Assert.That(st.Available, Is.EqualTo(0));
     }
 
     // ---- 0xE000-0xE00E

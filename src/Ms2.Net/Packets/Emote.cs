@@ -35,7 +35,7 @@ public abstract record EmoteMessage
     public static EmoteMessage Read(ByteReader r, ProtocolProfile profile)
     {
         byte mode = r.ReadByte();
-        if (profile.IsGms2) return ReadGms2(r, mode, Extended.ExtendedWire.LongEmoteEntries(profile));
+        if (profile.IsGms2) return ReadGms2(r, mode);
         switch (mode)
         {
             case 0:
@@ -69,26 +69,28 @@ public abstract record EmoteMessage
     }
 
     /// <summary>
-    /// GMS2: 16-byte entries (i32 id, i32 level, i64 expiry) in both the list and the learn. A server of the extended dialect sends the KMS2 form
+    /// GMS2: 16-byte entries (i32 id, i32 level, i64 expiry) in both the list and the learn. Some servers send the KMS2 form
     /// instead (list entries of 26 bytes: i32 id, i32 level, u8 permanent, i64 expiry, i64 sort, u8 favorite; the learn with an i64 sort after the
-    /// expiry), which its client build turns back into the 16-byte form, keeping id, level and expiry; that form is taken only when the packet's
-    /// length is exactly it (count * 26 after the count; 24 bytes after the learn's mode), else the stock form is read.
+    /// expiry), which its client build turns back into the 16-byte form, keeping id, level and expiry; that form is taken on any server, and only when the
+    /// packet's length is exactly it and not the stock one (count * 26 after the count, stock first; 24 bytes after the learn's mode), else the stock
+    /// form is read. 16n = 26n only for n = 0, and 16 != 24, so the lengths cannot be mixed up.
     /// </summary>
-    static EmoteMessage ReadGms2(ByteReader r, byte mode, bool extended)
+    static EmoteMessage ReadGms2(ByteReader r, byte mode)
     {
         switch (mode)
         {
             case 0:
             {
                 uint n = (uint)r.ReadInt();
-                bool kmsForm = extended && n > 0 && r.Available == (long)n * 26;
+                long left = r.Available;
+                bool kmsForm = n > 0 && left != (long)n * 16 && left == (long)n * 26;
                 var list = new List<EmoteEntry>();
                 for (uint i = 0; i < n; i++) list.Add(kmsForm ? ReadKmsFormEntry(r) : ReadGms2Entry(r));
                 return new List(list);
             }
             case 1:
             {
-                if (!extended || r.Available != 24) return new Learn(ReadGms2Entry(r));
+                if (r.Available != 24) return new Learn(ReadGms2Entry(r));
                 var e = ReadGms2Entry(r);
                 r.ReadLong();   // the sort tick, dropped
                 return new Learn(e);
