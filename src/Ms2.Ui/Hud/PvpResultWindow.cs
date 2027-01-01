@@ -58,11 +58,12 @@ public sealed class PvpResultWindow : PlacedWindow
         List.Place(ListX, ListY, ListWide, ListHigh);
         List.Bar.Place(BarX, ListY, BarWide, Arrow, ListHigh - 2 * Arrow);
         List.Bar.HalfThumb();
-        Follow(List, view.Rows, RowHigh, () => Relay(PlacedMarks.Content));
+        Follow(List, view.Rows, RowHigh, Relay);
     }
 
-    /// <summary>The list has the rows of <paramref name="rows"/>, and stays where it is when one comes or changes.</summary>
-    internal static void Follow(RowList list, PvpRows rows, double step, Action moved)
+    /// <summary>The list has the rows of <paramref name="rows"/>, and stays where it is when one comes or changes. A hit changes rows only:
+    /// what stands around the list is not drawn again for it.</summary>
+    internal static void Follow(RowList list, PvpRows rows, double step, Action<PlacedMarks> mark)
     {
         void Fill()
         {
@@ -73,8 +74,9 @@ public sealed class PvpResultWindow : PlacedWindow
         }
         rows.Changed = i =>
         {
-            if (list.Count == rows.Count) list.Mark(i); else Fill();
-            moved();
+            bool same = list.Count == rows.Count;
+            if (same) list.Mark(i); else Fill();
+            mark(same ? PlacedMarks.Scrolled : PlacedMarks.Content);
         };
         Fill();
     }

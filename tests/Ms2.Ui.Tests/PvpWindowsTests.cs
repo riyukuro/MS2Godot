@@ -330,6 +330,107 @@ public class PvpWindowsTests
         hand.Close();
     }
 
+    /// <summary>Fifty fight and somebody is hit in every frame: what nobody sees change costs next to nothing, and nothing of it is kept.</summary>
+    [Test, GameData]
+    public void ABigFightCostsLittle([Values(Shown.Ranking, Shown.Result, Shown.TeamResult)] Shown what)
+    {
+        var line = new Line();
+        var hand = Open(what, false, line: line);
+        if (line.Teams != null) line.Teams.FieldPc = static id => ("Fighter" + id, 10, 0);
+        for (int i = 0; i < 50; i++)
+        {
+            line.List?.SetScore(2000 + i, 1000 - i, 1, 1, 0);
+            line.Teams?.AddOrUpdate(i % 2 == 0 ? PvpTeamTables.RedTeam : PvpTeamTables.BlueTeam, 2000 + i, 1, 1, 1);
+        }
+        void Again()
+        {
+            switch (line.C)
+            {
+                case PvPRankingDialogController c: c.Refresh(); break;
+                case PvPResultDialogController c: c.UpdateRows(40, 40); break;
+                case PvPTeamResultDialogController c: c.UpdateTeamMembers(); break;
+            }
+        }
+        for (int i = 0; i < 200; i++) Again();
+        hand.Run(0.5);
+        long least = long.MaxValue;
+        for (int run = 0; run < 5; run++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; i++) Again();
+            least = Math.Min(least, (GC.GetAllocatedBytesForCurrentThread() - before) / 100);
+        }
+        int kept = line.C switch
+        {
+            PvPRankingDialogController c => c.MemberRows.Count,
+            PvPResultDialogController c => c.SentRows.Count,
+            PvPTeamResultDialogController c => c.SentRows.Count,
+            _ => 0,
+        };
+        TestContext.Out.WriteLine($"{what}: {least} bytes a packet, {kept} rows kept");
+        Assert.That(kept, Is.LessThanOrEqualTo(what == Shown.TeamResult ? line.Teams.Rows(PvpTeamTables.RedTeam).Count + line.Teams.Rows(PvpTeamTables.BlueTeam).Count : 3));
+        Assert.That(least, Is.LessThanOrEqualTo(Math.Max(1, kept + 1) * 300));
+        hand.Close();
+    }
+
+    /// <summary>A hit draws its row, not the window around it; a player who joins draws the whole, for the scroll bar may come.</summary>
+    [Test, GameData]
+    public void AHitDrawsItsRowOnly([Values(Shown.Result, Shown.TeamResult)] Shown what)
+    {
+        var line = new Line();
+        var hand = Open(what, false, line: line);
+        hand.Run(1);
+        void Hit(long id, int kills)
+        {
+            if (what == Shown.Result)
+            {
+                var (from, to) = PvpStock.Hit(line.List, id, 68, kills, 3, 1_234_567);
+                ((PvPResultDialogController)line.C).UpdateRows(from, to);
+            }
+            else
+            {
+                line.Teams.AddOrUpdate(PvpTeamTables.RedTeam, id, kills, 2, 1);
+                ((PvPTeamResultDialogController)line.C).UpdateTeamMembers();
+            }
+        }
+        hand.Pc.TakeMarks();
+        Hit(PvpStock.Me, 77);
+        var marks = hand.Pc.TakeMarks();
+        Assert.That(marks, Is.Not.EqualTo(PlacedMarks.None));
+        Assert.That(marks & PlacedMarks.Content, Is.EqualTo(PlacedMarks.None));
+        if (line.Teams != null) line.Teams.FieldPc = static id => ("Fighter" + id, 10, 0);
+        Hit(5000, 1);
+        Assert.That(hand.Pc.TakeMarks() & PlacedMarks.Content, Is.EqualTo(PlacedMarks.Content));
+        hand.Close();
+    }
+
+    /// <summary>A battle right behind another one: the players who fought only in the first do not stand under those of the second.</summary>
+    [Test, GameData]
+    public void TheNextBattleHasItsOwnPlayersOnly([Values(Shown.Result, Shown.TeamResult)] Shown what, [Values] bool phone)
+    {
+        var line = new Line();
+        var hand = Open(what, phone, line: line);
+        hand.Run(1);
+        if (what == Shown.Result)
+        {
+            line.List.Clear();
+            var (from, to) = line.List.SetScore(PvpStock.Me, 3, 1, 0, 0);
+            var c = (PvPResultDialogController)line.C;
+            c.UpdateRows(from, to);
+            Assert.That(Enumerable.Range(0, c.Native.Rows.Count).Select(i => c.Native.Rows[i].Name), Is.EqualTo(new[] { "Player" }));
+        }
+        else
+        {
+            line.Teams.Clear();
+            line.Teams.AddOrUpdate(PvpTeamTables.BlueTeam, PvpStock.Me, 3, 1, 0);
+            var c = (PvPTeamResultDialogController)line.C;
+            c.UpdateTeamMembers();
+            Assert.That((c.Native.Rows(1).Count, c.Native.Rows(2).Count), Is.EqualTo((0, 1)));
+        }
+        hand.Run(0.5);
+        hand.Close();
+    }
+
     // ---- the team battle
 
     [Test, GameData]

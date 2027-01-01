@@ -16,23 +16,9 @@ public sealed record PvpRowView(string Rank, string Name, int? Job)
     public bool Me { get; init; }
     public string Icon { get; init; } = "";
     public int Reward { get; init; }
-
-    /// <summary>The row out of what the original window is handed, so that both show the same.</summary>
-    public static PvpRowView Of(IDictionary<string, object> row)
-    {
-        int Number(string key) => row.TryGetValue(key, out var v) ? (int)v : 0;
-        bool Is(string key) => row.TryGetValue(key, out var v) && (bool)v;
-        return new(row.TryGetValue("rankText", out var rank) ? (string)rank : "", (string)row["charName"], row.TryGetValue("job", out var job) ? (int)job : null)
-        {
-            Place = Number("rank"), Score = Number("score"), Kill = Number("kill"), Death = Number("death"), Steal = Number("steal"),
-            Damage = row.TryGetValue("damage", out var damage) ? (double)damage : 0, Offline = Is("isOffline"), Me = Is("isMe"),
-            Icon = row.TryGetValue("rewardIcon", out var icon) ? (string)icon : "", Reward = Number("rewardCount"),
-        };
-    }
 }
 
-/// <summary>The rows of one PvP list, by their place: a row that comes again takes the place of the one before it, and the list only grows,
-/// as the original's.</summary>
+/// <summary>The rows of one PvP list, by their place: a row that comes again takes the place of the one before it.</summary>
 public sealed class PvpRows
 {
     readonly List<PvpRowView> rows = new();
@@ -48,6 +34,15 @@ public sealed class PvpRows
         else if (rows[index] == row) return;
         else rows[index] = row;
         Changed(index);
+    }
+
+    /// <summary>The list has this many rows and no more. The original's only grows, so a battle right behind another one kept the last
+    /// players of the one before under its own.</summary>
+    public void Trim(int count)
+    {
+        if (count >= rows.Count) return;
+        rows.RemoveRange(count, rows.Count - count);
+        Changed(count);
     }
 
     public void Clear() { if (rows.Count == 0) return; rows.Clear(); Changed(0); }

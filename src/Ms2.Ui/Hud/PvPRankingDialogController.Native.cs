@@ -20,16 +20,10 @@ public sealed partial class PvPRankingDialogController
     /// <summary>What <see cref="Refresh"/> gives the movie, given to the engine's window.</summary>
     void ShowNative(long own)
     {
-        var first = new PvpRowView[TopRanks];
-        for (int rank = 1; rank <= TopRanks; rank++)
-        {
-            if (Row(rank, Ranking.At(rank)) is not { } row) continue;
-            memberRows.Add(row);
-            first[rank - 1] = PvpRowView.Of(row);
-        }
+        for (int rank = 1; rank <= Math.Min(TopRanks, Ranking.Count); rank++) memberRows.Add(Row(rank, Ranking.At(rank)));
         int mine = Ranking.RankOf(own);
         MeRow = Row(mine, Ranking.At(mine));
-        Native.Show(first, MeRow == null ? null : PvpRowView.Of(MeRow));
+        Native.Show(memberRows, MeRow);
     }
 
     public override AsObject FindEntity() => Native?.Open(Host) ?? base.FindEntity();

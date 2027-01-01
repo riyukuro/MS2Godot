@@ -39,9 +39,9 @@ public sealed partial class PvPRankingDialogController : UiController
     public Action ShowResult = () => { };
 
     /// <summary>The rows the last refresh gave updateMember and updateMe (the movie keeps no readable copy).</summary>
-    public IReadOnlyList<IDictionary<string, object>> MemberRows => memberRows;
-    public IDictionary<string, object> MeRow { get; private set; }
-    readonly List<IDictionary<string, object>> memberRows = new();
+    public IReadOnlyList<PvpRowView> MemberRows => memberRows;
+    public PvpRowView MeRow { get; private set; }
+    readonly List<PvpRowView> memberRows = new();
 
     /// <summary>OnLoadComplete (@0x141343060): UIDialog's, then the refresh.</summary>
     public override void OnLoadComplete()
@@ -110,25 +110,12 @@ public sealed partial class PvPRankingDialogController : UiController
 
     /// <summary>FUN_1413430f0 (@0x1413430f0): rank, rankText ("-" unless HasRank; the online flag is not read), charName, score,
     /// and job only when the character's PC is in the field. False without a row.</summary>
-    Dictionary<string, object> Row(int rank, PvpRankingList.Row entry)
-    {
-        if (entry == null) return null;
-        var row = new Dictionary<string, object>
-        {
-            ["rank"] = rank,
-            ["rankText"] = entry.HasRank ? rank.ToString() : "-",
-            ["charName"] = ShownName(entry.Name),
-            ["score"] = entry.Score,
-        };
-        if (FieldPcSubJob(entry.CharacterId) is int job) row["job"] = job;
-        return row;
-    }
+    PvpRowView Row(int rank, PvpRankingList.Row entry) => entry == null ? null
+        : new(entry.HasRank ? rank.ToString() : "-", ShownName(entry.Name), FieldPcSubJob(entry.CharacterId)) { Place = rank, Score = entry.Score };
 
-    internal static (string, object)[] Pairs(IDictionary<string, object> row)
+    static (string, object)[] Pairs(PvpRowView r)
     {
-        var pairs = new (string, object)[row.Count];
-        int i = 0;
-        foreach (var kv in row) pairs[i++] = (kv.Key, kv.Value);
-        return pairs;
+        (string, object)[] row = [("rank", r.Place), ("rankText", r.Rank), ("charName", r.Name), ("score", r.Score)];
+        return r.Job is { } job ? [.. row, ("job", job)] : row;
     }
 }

@@ -49,7 +49,7 @@ public sealed class PvpRankingBehaviour : PvpBehaviour<PvPRankingDialogControlle
 
     public override IEnumerable<(string, string)> State()
     {
-        if (C != null) yield return ("rows", string.Join(" | ", C.MemberRows.Select(r => string.Join(",", r.Values))));
+        if (C != null) yield return ("rows", string.Join(" | ", C.MemberRows));
     }
 
     public override string[] Script => new[]

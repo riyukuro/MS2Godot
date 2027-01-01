@@ -71,7 +71,7 @@ public sealed class PvpTeamResultWindow : PlacedWindow
             list.Place(x, ListY, ListWide, ListHigh);
             list.Bar.Place(x + BarIn, ListY, BarWide, Arrow, ListHigh - 2 * Arrow);
             list.Bar.HalfThumb();
-            PvpResultWindow.Follow(list, view.Rows(i + 1), RowHigh, () => Relay(PlacedMarks.Content));
+            PvpResultWindow.Follow(list, view.Rows(i + 1), RowHigh, Relay);
         }
     }
 

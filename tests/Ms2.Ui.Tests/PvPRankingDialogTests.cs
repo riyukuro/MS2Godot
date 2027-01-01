@@ -106,23 +106,23 @@ public class PvPRankingDialogTests
         var c = Ranking(f);
         var (h, rt) = Load(c);
         Assert.That(rt.Errors, Is.Empty);
-        Assert.That(c.MemberRows.Select(r => r["rank"]), Is.EqualTo(new object[] { 1, 2, 3 }));
+        Assert.That(c.MemberRows.Select(r => r.Place), Is.EqualTo(new[] { 1, 2, 3 }));
         var byId = new[] { f.List.At(1), f.List.At(2), f.List.At(3) };
         for (int i = 0; i < 3; i++)
         {
             var row = c.MemberRows[i];
-            Assert.That(row["charName"], Is.EqualTo(byId[i].Name));
-            Assert.That(row["score"], Is.EqualTo(byId[i].Score));
-            Assert.That(row["rankText"], Is.EqualTo(byId[i].HasRank ? (i + 1).ToString() : "-"));
-            Assert.That(row.ContainsKey("job"), Is.EqualTo(!f.Offline.Contains(byId[i].CharacterId)), "job only for a PC in the field");
+            Assert.That(row.Name, Is.EqualTo(byId[i].Name));
+            Assert.That(row.Score, Is.EqualTo(byId[i].Score));
+            Assert.That(row.Rank, Is.EqualTo(byId[i].HasRank ? (i + 1).ToString() : "-"));
+            Assert.That(row.Job.HasValue, Is.EqualTo(!f.Offline.Contains(byId[i].CharacterId)), "job only for a PC in the field");
         }
         // the offline row with damage keeps its rank text in the ranking (only the result dialog reads the online flag)
         Assert.That(f.List.RankOf(3), Is.EqualTo(3));
-        Assert.That(c.MemberRows[2]["rankText"], Is.EqualTo("3"));
-        Assert.That(c.MemberRows[2].ContainsKey("job"), Is.False);
-        Assert.That(c.MemberRows[1]["rankText"], Is.EqualTo("-"), "rank 2 without damage");
-        Assert.That(c.MeRow["rank"], Is.EqualTo(f.List.RankOf(4)));
-        Assert.That(c.MeRow["rankText"], Is.EqualTo("-"), "own row without damage");
+        Assert.That(c.MemberRows[2].Rank, Is.EqualTo("3"));
+        Assert.That(c.MemberRows[2].Job, Is.Null);
+        Assert.That(c.MemberRows[1].Rank, Is.EqualTo("-"), "rank 2 without damage");
+        Assert.That(c.MeRow.Place, Is.EqualTo(f.List.RankOf(4)));
+        Assert.That(c.MeRow.Rank, Is.EqualTo("-"), "own row without damage");
         var ctx = h.Child("m_context");
         Assert.That(Text(h, ctx, "m_firstRank.m_current.m_charName.text"), Is.EqualTo(f.List.At(1).Name));
         Assert.That(Text(h, ctx, "m_firstRank.m_current.m_rankText.text"), Is.EqualTo("1"));
@@ -207,33 +207,33 @@ public class PvPRankingDialogTests
         TestContext.Progress.WriteLine($"pvp constants ({DataSets.Name}): ffa item {t.PvpFfaRewardItem} rate {t.PvpFfaAdditionRewardRate} counts [{string.Join(",", t.PvpFfaRewardCounts)}]; one punch item {t.PvpOnePunchRewardItem} counts [{string.Join(",", t.PvpOnePunchRewardCounts)}]");
         Assert.That(c.Mode, Is.EqualTo(mode));
         Assert.That(c.RewardItem, Is.EqualTo(mode == 5 ? t.PvpOnePunchRewardItem : t.PvpFfaRewardItem));
-        Assert.That(c.SentRows.Select(r => r["rank"]), Is.EqualTo(Enumerable.Range(1, 12).Cast<object>()));
+        Assert.That(c.SentRows.Select(r => r.Place), Is.EqualTo(Enumerable.Range(1, 12)));
         int[] counts = mode == 5 ? t.PvpOnePunchRewardCounts : t.PvpFfaRewardCounts;
         // free for all has counts on both data sets; one punch only where the data sets them (all 0 otherwise, the Define default)
         if (mode == 2) Assert.That(counts.Any(n => n != 0), Is.True, "the data has free for all reward counts");
         string icon = Item.Create(t.Items, c.RewardItem, 1)?.IconPath ?? "";
         foreach (var row in c.SentRows)
         {
-            int rank = (int)row["rank"];
+            int rank = row.Place;
             var e = f.List.At(rank);
             int expect = !e.Online ? 0
                 : e.HasRank ? (rank <= 10 ? counts[rank - 1] + (mode == 2 ? t.PvpFfaAdditionRewardRate * e.Kill : 0) : 0)
                 : counts[9];
-            Assert.That(row["rewardCount"], Is.EqualTo(expect), "rank " + rank);
-            Assert.That(row["rankText"], Is.EqualTo(e.HasRank && e.Online ? rank.ToString() : "-"), "rank " + rank);
-            Assert.That(row["isOffline"], Is.EqualTo(!e.Online));
-            Assert.That(row["isMe"], Is.EqualTo(e.CharacterId == 4));
-            Assert.That(row["job"], Is.EqualTo(e.Online ? (int)e.CharacterId * 10 : 0));
-            Assert.That(row["damage"], Is.EqualTo((double)(long)e.Damage));
-            Assert.That(row["rewardIcon"], Is.EqualTo(icon));
+            Assert.That(row.Reward, Is.EqualTo(expect), "rank " + rank);
+            Assert.That(row.Rank, Is.EqualTo(e.HasRank && e.Online ? rank.ToString() : "-"), "rank " + rank);
+            Assert.That(row.Offline, Is.EqualTo(!e.Online));
+            Assert.That(row.Me, Is.EqualTo(e.CharacterId == 4));
+            Assert.That(row.Job, Is.EqualTo(e.Online ? (int)e.CharacterId * 10 : 0));
+            Assert.That(row.Damage, Is.EqualTo((double)(long)e.Damage));
+            Assert.That(row.Icon, Is.EqualTo(icon));
         }
-        var off = c.SentRows.Single(r => (bool)r["isOffline"]);
-        Assert.That(off["rewardCount"], Is.EqualTo(0));
-        var unranked = c.SentRows.Single(r => (bool)r["isMe"]);
-        Assert.That(unranked["rewardCount"], Is.EqualTo(counts[9]));
-        var past10 = c.SentRows.Single(r => (int)r["rank"] == 11);
+        var off = c.SentRows.Single(r => r.Offline);
+        Assert.That(off.Reward, Is.EqualTo(0));
+        var unranked = c.SentRows.Single(r => r.Me);
+        Assert.That(unranked.Reward, Is.EqualTo(counts[9]));
+        var past10 = c.SentRows.Single(r => r.Place == 11);
         Assert.That(f.List.At(11).HasRank, Is.True);
-        Assert.That(past10["rewardCount"], Is.EqualTo(0));
+        Assert.That(past10.Reward, Is.EqualTo(0));
         Assert.That(Rt.ToInt32(h.Get(h.Get(h.Child("m_list"), "dataProvider"), "length")), Is.EqualTo(12));
     }
 
@@ -250,9 +250,9 @@ public class PvPRankingDialogTests
         var (h, rt) = Load(c);
         Assert.That(rt.Errors, Is.Empty);
         var t = tables;
-        string line = ClientFormat.Format(t.Common(PvPResultDialogController.RewardTextId), t.StringTableText(1, c.RewardItem), (int)c.SentRows[1]["rewardCount"]);
+        string line = ClientFormat.Format(t.Common(PvPResultDialogController.RewardTextId), t.StringTableText(1, c.RewardItem), c.SentRows[1].Reward);
         Assert.That(line, Is.Not.Empty);
-        Assert.That((int)c.SentRows[1]["rewardCount"], Is.GreaterThan(2));
+        Assert.That(c.SentRows[1].Reward, Is.GreaterThan(2));
         Assert.That(c.LastResultText, Is.EqualTo(line));
         var msg = h.Child("m_rewardMessage");
         Assert.That(Rt.ToBoolean(h.Get(msg, "visible")), Is.True);
@@ -273,12 +273,10 @@ public class PvPRankingDialogTests
         Fill(f, 6, 1, 2, 3, 4, 5, 6);
         var c = Result(f);
         Load(c);
-        int before = c.SentRows.Count;
         c.UpdateRows(5, 2);
-        Assert.That(c.SentRows.Skip(before).Select(r => r["rank"]), Is.EqualTo(new object[] { 2, 3, 4, 5 }));
-        before = c.SentRows.Count;
+        Assert.That(c.SentRows.Select(r => r.Place), Is.EqualTo(new[] { 2, 3, 4, 5 }));
         c.UpdateRows(0, 9);
-        Assert.That(c.SentRows.Skip(before).Select(r => r["rank"]), Is.EqualTo(new object[] { 1, 2, 3, 4, 5, 6 }), "ranks without a row skipped");
+        Assert.That(c.SentRows.Select(r => r.Place), Is.EqualTo(new[] { 1, 2, 3, 4, 5, 6 }), "ranks without a row skipped");
     }
 
     /// <summary>vfunc_67: the close sends Pvp 0x68 only while a last rank is set (0 counts), and the rank goes back to -1; the

@@ -48,9 +48,9 @@ public sealed partial class PvPTeamResultDialogController : UiController
     public int WinTeam { get; private set; }
     public int MyTeam { get; private set; }
 
-    /// <summary>The members given to AddOrUpdateTeamMember (red team flag, row), in call order, for checks.</summary>
-    public IReadOnlyList<(bool Red, IDictionary<string, object> Row)> SentRows => sentRows;
-    readonly List<(bool, IDictionary<string, object>)> sentRows = new();
+    /// <summary>The members the last update gave to AddOrUpdateTeamMember (red team flag, row), in call order, for checks.</summary>
+    public IReadOnlyList<(bool Red, PvpRowView Row)> SentRows => sentRows;
+    readonly List<(bool, PvpRowView)> sentRows = new();
     /// <summary>The last showLastResult reward text, for checks.</summary>
     public string LastRewardText { get; private set; } = "";
     readonly SortedSet<string> slots = new(StringComparer.Ordinal);
@@ -145,37 +145,37 @@ public sealed partial class PvPTeamResultDialogController : UiController
     public void UpdateTeamMembers()
     {
         if (Host?.Entity == null) return;
-        foreach (int team in new[] { PvpTeamTables.RedTeam, PvpTeamTables.BlueTeam })
+        sentRows.Clear();
+        Update(true);
+        Update(false);
+
+        void Update(bool red)
         {
-            var rows = Teams.Rows(team);
+            var rows = Teams.Rows(red ? PvpTeamTables.RedTeam : PvpTeamTables.BlueTeam);
+            var shown = Native?.Rows(red ? PvpTeamResultView.Red : PvpTeamResultView.Blue);
             for (int j = 0; j < rows.Count; j++)
             {
-                if (Row(j, rows[j]) is not { } row) continue;
-                bool red = team == PvpTeamTables.RedTeam;
+                if (Row(rows[j]) is not { } row) continue;
                 sentRows.Add((red, row));
-                if (Native != null) Native.Rows(red ? PvpTeamResultView.Red : PvpTeamResultView.Blue).Put(j, PvpRowView.Of(row));
-                else Host.Invoke(Host.Entity, "AddOrUpdateTeamMember", red, Host.Obj(PvPRankingDialogController.Pairs(row)));
+                if (shown != null) shown.Put(j, row);
+                else Host.Invoke(Host.Entity, "AddOrUpdateTeamMember", red, Host.Obj(Pairs(j, row)));
             }
+            shown?.Trim(rows.Count);
         }
     }
 
     /// <summary>FUN_141345c60: index, charName, kill (the row's win), death (its lose), steal (its kill), isOffline, isMe, job;
     /// null without a row or a local PC.</summary>
-    Dictionary<string, object> Row(int index, PvpTeamTables.Row r)
+    PvpRowView Row(PvpTeamTables.Row r)
     {
         if (r == null || OwnCharacterId() is not long own) return null;
-        return new Dictionary<string, object>
-        {
-            ["index"] = index,
-            ["charName"] = ShownName(r.Name),
-            ["kill"] = r.Win,
-            ["death"] = r.Lose,
-            ["steal"] = r.Kill,
-            ["isOffline"] = !r.Online,
-            ["isMe"] = own == r.CharacterId,
-            ["job"] = r.Job,
-        };
+        return new("", ShownName(r.Name), r.Job) { Kill = r.Win, Death = r.Lose, Steal = r.Kill, Offline = !r.Online, Me = own == r.CharacterId };
     }
+
+    static (string, object)[] Pairs(int index, PvpRowView r) =>
+    [
+        ("index", index), ("charName", r.Name), ("kill", r.Kill), ("death", r.Death), ("steal", r.Steal), ("isOffline", r.Offline), ("isMe", r.Me), ("job", r.Job),
+    ];
 
     /// <summary>FUN_1413456a0 (Pvp 0x6c): needs the movie; UpdateScore(red, blue).</summary>
     public void UpdateScore()
