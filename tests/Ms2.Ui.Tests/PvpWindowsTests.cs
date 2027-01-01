@@ -496,6 +496,20 @@ public class PvpWindowsTests
         Assert.That(line.Sent, Is.Empty);
     }
 
+    /// <summary>Somebody whose window missed the start of the battle still reads the winner's line when the own team won.</summary>
+    [Test, GameData]
+    public void TheWinnersLineNeedsNoStart([Values] bool phone)
+    {
+        var line = new Line();
+        var hand = Open(Shown.TeamResult, phone, line: line);
+        var c = (PvPTeamResultDialogController)line.C;
+        var heard = new List<string>();
+        c.Sound = heard.Add;
+        c.SetResult(PvpTeamTables.RedTeam, 5);
+        Assert.That(heard, Is.EqualTo(new[] { PvPTeamResultDialogController.WinSound }));
+        hand.Close();
+    }
+
     [Test, GameData]
     public void TheTeamScoresAreDrawnAndTheirButtonTogglesTheResult([Values] bool phone)
     {

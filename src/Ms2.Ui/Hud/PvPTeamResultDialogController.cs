@@ -188,12 +188,14 @@ public sealed partial class PvPTeamResultDialogController : UiController
         else Host.Invoke(Host.Entity, "UpdateScore", red, blue);
     }
 
-    /// <summary>SetResult (Pvp 0x6e): the count, the winning team as 1, 2 or 0; then the result when the movie is there.</summary>
+    /// <summary>SetResult (Pvp 0x6e): the count, the winning team as 1, 2 or 0; then the result when the movie is there. Without a team from
+    /// 0x6b (it came before the own team was known) the team is asked for now; the original tells such a winner of a defeat.</summary>
     public void SetResult(int team, int count)
     {
         Count = count;
         heard = false;
         WinTeam = TeamIndex(team);
+        if (MyTeam == 0) SetMyTeam();
         if (Host?.Entity != null) ShowResult();
     }
 
