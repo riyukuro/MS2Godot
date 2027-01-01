@@ -435,6 +435,46 @@ public class PvpWindowsTests
         hand.Close();
     }
 
+    /// <summary>A leader leaves, or somebody joins in the middle: the rows that moved for it are drawn too, so nobody stands twice and nobody is missing.</summary>
+    [Test, GameData]
+    public void RowsThatMoveForAnotherAreDrawnToo([Values] bool phone, [Values("leaves", "leaves at the end", "joins")] string how)
+    {
+        var line = new Line();
+        var hand = Open(Shown.Result, phone, line: line);
+        hand.Run(1);
+        var c = (PvPResultDialogController)line.C;
+        var names = line.List.FieldPcName;
+        long first = line.List.At(1).CharacterId;
+        var d = new PvpFieldDialogs(new PvpManager(line.List)) { RankingDialog = static _ => null, ResultDialog = _ => c };
+        if (how == "joins")
+        {
+            line.List.FieldPcName = id => id == 5000 ? "Newcomer" : names(id);
+            var (from, to) = line.List.SetScore(5000, line.List.At(3).Score, 99, 0, 0);
+            Assert.That((from, to), Is.EqualTo((0, 3)));
+            d.OnRanking(new PvpRankRow(5000, 0, 99, 0, 0), from, to);
+        }
+        else
+        {
+            line.List.FieldPcName = id => id == first ? null : names(id);
+            if (how == "leaves")
+            {
+                int last = line.List.Count;
+                while (!line.List.At(last).Online) last--;
+                var (from, to) = PvpStock.Hit(line.List, line.List.At(last).CharacterId, 1, 1, 9, 1);
+                d.OnRanking(new PvpRankRow(0, 0, 0, 0, 0), from, to);
+            }
+            else
+            {
+                line.List.RefreshFirst();
+                d.OnRanking(new PvpLastRank(3), 3, 3);
+            }
+        }
+        string Of(string name, int score, bool offline) => name + " " + score + (offline ? " left" : "");
+        Assert.That(Enumerable.Range(0, c.Native.Rows.Count).Select(i => Of(c.Native.Rows[i].Name, c.Native.Rows[i].Score, c.Native.Rows[i].Offline)),
+            Is.EqualTo(Enumerable.Range(1, line.List.Count).Select(line.List.At).Select(r => Of(r.Name, r.Score, !r.Online))));
+        hand.Close();
+    }
+
     // ---- the team battle
 
     [Test, GameData]

@@ -150,7 +150,9 @@ public sealed class PvpFieldDialogs
                 break;
             }
             case PvpLastRank:
-                ResultDialog(true)?.SetLastResult(from);
+                if (ResultDialog(true) is not { } over) break;
+                over.UpdateMovedRows();
+                over.SetLastResult(from);
                 break;
             case PvpDamage:
                 RankingDialog(false)?.Refresh();

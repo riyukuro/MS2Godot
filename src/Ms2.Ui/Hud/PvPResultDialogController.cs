@@ -112,13 +112,34 @@ public sealed partial class PvPResultDialogController : UiController
     }
 
     /// <summary>FUN_141343c10 (@0x141343c10): needs the movie. The ranks from the lower to the higher of the two that have a row
-    /// go to AddOrUpdateMember.</summary>
+    /// go to AddOrUpdateMember. The original leaves the rows that moved for it as they were (somebody joins in the middle: the last one
+    /// is missing; a leader left: the next one stands twice); our own window draws those too.</summary>
     public void UpdateRows(int from, int to)
     {
         if (Host?.Entity == null) return;
+        int first = Math.Max(1, Math.Min(from, to)), last = Math.Max(from, to);
         sentRows.Clear();
-        for (int n = Math.Max(1, Math.Min(from, to)); n <= Math.Min(Ranking.Count, Math.Max(from, to)); n++) AddRow(n);
-        Native?.Rows.Trim(Ranking.Count);
+        AddRows(first, last);
+        if (Native == null) return;
+        var (a, b) = Ranking.Touched;
+        if (last < first) AddRows(a, b);
+        else
+        {
+            AddRows(a, Math.Min(b, first - 1));
+            AddRows(Math.Max(a, last + 1), b);
+        }
+        Native.Rows.Trim(Ranking.Count);
+    }
+
+    /// <summary>The result itself (Pvp 0x68) sorts the list again: the rows that moved for it, in our own window.</summary>
+    public void UpdateMovedRows()
+    {
+        if (Native != null) UpdateRows(0, 0);
+    }
+
+    void AddRows(int first, int last)
+    {
+        for (int n = first; n <= Math.Min(Ranking.Count, last); n++) AddRow(n);
     }
 
     void AddRow(int rank)
