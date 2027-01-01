@@ -118,6 +118,9 @@ public abstract partial class MovablePartsTests
         public string Read(string file) => files.GetValueOrDefault(file);
         public void Write(string file, string text) => files[file] = text;
 
+        /// <summary>An offer's window has its place on the offer, which the badges' dialog writes.</summary>
+        public readonly AdPushEntityLimitedBundle Offer = new(1, new() { Premium = new() { Id = 1, Type = 3, Name = "x", Price = 2, SalePrice = 1, Currency = 1, EndDate = 4_000_000_000 } });
+
         /// <summary>For the group chats' windows, which write files of their own.</summary>
         public readonly Lazy<string> Dir = new(() => Directory.CreateTempSubdirectory("ms2-moves-").FullName);
         public void Dispose() { if (Dir.IsValueCreated) Directory.Delete(Dir.Value, true); }
@@ -231,7 +234,7 @@ public abstract partial class MovablePartsTests
             : (UiController)New(type);
         if (c is WriteMusicDialogController music) (music.Session = new WriteMusicSession { ShowBox = _ => { }, Notice = _ => { } }).Attach(new InstrumentManager());
         // an offer's window is nothing without its offer
-        if (c is AdPushLimitedDialogController offer) offer.SetOwner(new AdPushEntityLimitedBundle(1, new() { Premium = new() { Id = 1, Type = 3, Name = "x", Price = 2, SalePrice = 1, Currency = 1, EndDate = 4_000_000_000 } }));
+        if (c is AdPushLimitedDialogController offer) offer.SetOwner((folder ??= new Folder()).Offer);
         with?.Invoke(c);
         var s = new Shown();
         Player p;

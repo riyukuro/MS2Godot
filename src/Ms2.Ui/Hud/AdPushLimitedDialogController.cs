@@ -27,6 +27,10 @@ public sealed partial class AdPushLimitedDialogController : UiController
     public override bool KeysWhileTextFocused => true;   // FUN_1422dc3b0(1) in the ctor (uiadpushlimiteddialog.cpp:103)
     public override int LoadLayer => CommonDepth.Dialog;          // m_2c = 0x19 (:105)
 
+    /// <summary>UIAdPushLimitedDialog::vfunc_52 (@0x140e02720, :187-190) returns 1: the movie's bar is not the dialog's own child but
+    /// m_maxComp.m_dragBar, which the movie's initData binds itself (setVisibleComp -> setupDragBar). The phone's page has no bar.</summary>
+    protected override bool HasDragBar => Native == null || base.HasDragBar;
+
     /// <summary>Owning limited bundle entity (m_spOwner).</summary>
     public AdPushEntityLimitedBundle Owner { get; private set; }
     /// <summary>Resolved banner image path (m_spBanner->m_strImgPath).</summary>
@@ -138,28 +142,27 @@ public sealed partial class AdPushLimitedDialogController : UiController
         if (Owner?.Product == null || Host == null) return;
         maxComp = Host.Child("m_maxComp");
         limitedRenderer = maxComp != null ? Host.Child("m_limitedRenderer", maxComp) : null;
-        if (Owner.HasMaximizePos && Host.Entity != null && !CoversStage)
-        {
-            // UIAdPushLimitedDialog::vfunc_54 (@0x140e02c50, uiadpushlimiteddialog.cpp:259-267): restore saved position.
-            Host.Set(Host.Entity, "x", (double)Owner.MaximizeX);
-            Host.Set(Host.Entity, "y", (double)Owner.MaximizeY);
-        }
         if (Native != null) ShowOffer();
         else Host.Invoke("initData", BuildInitData());
     }
 
-    /// <summary>UIAdPushLimitedDialog::vfunc_43 (@0x140e03010, uiadpushlimiteddialog.cpp:314-362): restores on-stage saved
-    /// (MaximizeX, MaximizeY) position or applies multi-bundle stagger offset when opened fresh without a badge.</summary>
+    /// <summary>The ctor's m_80 = 0 (:102): the window has no settings file of its own. Its place belongs to the offer
+    /// (<see cref="SavePosition"/>), which the badges' dialog stores: another offer opens in its own first place.</summary>
+    public override void SaveTransform() { }
+
+    /// <summary>UIAdPushLimitedDialog::vfunc_5 and vfunc_54 (@0x140e02ce0, @0x140e02c50, :259-288): the place the offer was left at.</summary>
+    public override void LoadTransform()
+    {
+        if (Owner is not { HasMaximizePos: true } || Host?.Entity == null || CoversStage) return;
+        SetPosition(Owner.MaximizeX, Owner.MaximizeY);
+        MarkPlaced();
+    }
+
+    /// <summary>UIAdPushLimitedDialog::vfunc_43 (@0x140e03010, uiadpushlimiteddialog.cpp:314-362): keeps the place the player gave it
+    /// or applies multi-bundle stagger offset when opened fresh without a badge.</summary>
     void OwnLayout(double stageW, double stageH)
     {
         if (Host?.Entity == null) return;
-        if (Owner is { HasMaximizePos: true } && Owner.MaximizeX >= 0 && Owner.MaximizeX <= stageW
-            && Owner.MaximizeY >= 0 && Owner.MaximizeY <= stageH)
-        {
-            Host.Set(Host.Entity, "x", (double)Owner.MaximizeX);
-            Host.Set(Host.Entity, "y", (double)Owner.MaximizeY);
-            return;
-        }
         base.Layout(stageW, stageH);
         if (!PlacedFromFile && Owner is { HasMaximizePos: false, Badge: null, GroupSize: > 1 })
         {

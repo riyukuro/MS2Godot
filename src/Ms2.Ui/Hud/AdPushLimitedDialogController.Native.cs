@@ -34,6 +34,7 @@ public sealed partial class AdPushLimitedDialogController
     public override void Layout(double stageW, double stageH)
     {
         if (Native is not { } view) { OwnLayout(stageW, stageH); return; }
+        if (Host?.Entity != null && Position() == clampedPlace) SetPosition(ownPlace.Item1, ownPlace.Item2);
         clampedPlace = (float.NaN, float.NaN);
         view.Layout(this, (w, h) => { OwnLayout(w, h); ownPlace = Position(); }, stageW, stageH);
         if (Host?.Entity != null) clampedPlace = Position();
