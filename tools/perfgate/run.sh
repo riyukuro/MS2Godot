@@ -3,10 +3,12 @@
 #   1. a fresh install: setup.tscn into SCRATCH/xdg (the UI code and caches), stopped once the flow scene starts;
 #   2. sessions of the offline field + HUD (hud.tscn, MS2_PERF_GATE): the first as "install", then one "session"
 #      (--full: two, as the baseline runs use);
-#   3. the gpu session: the same session in a window on its own Xvnc display (Vulkan), for the render rows only
+#   3. the level_up session: the same field under a made-up live session that brings a level up's packets
+#      (game/tests/level_up.tscn), for the level_up.* rows only;
+#   4. the gpu session: the same session in a window on its own Xvnc display (Vulkan), for the render rows only
 #      (gpu.*: GPU ms, draw calls, primitives, objects drawn, video memory); PERFGATE_GPU=0 skips it, and compare then
 #      notes the gpu.* rows instead of checking them;
-#   4. tools/PerfGate summarize: one JSON (OUT, default SCRATCH/run.json) of them.
+#   5. tools/PerfGate summarize: one JSON (OUT, default SCRATCH/run.json) of them.
 # Needs MS2_DATA and MS2_NIFXML (the merge gate's: the raw KR Data and the external/nifxml submodule's nif.xml; the
 # baseline holds the fingerprint of the inputs it was made with, see fingerprint below); GODOT (default godot-mono).
 # SCRATCH must not exist or be empty; it is left for the caller, and holds the run's temporary files too.
@@ -82,6 +84,13 @@ for i in $(seq $n); do
   files+=("$scratch/s$i.json")
   echo "perfgate: session $i ($c) done, $((SECONDS - t0)) s"
 done
+timeout 300 "$godot" --headless --audio-driver Dummy --fixed-fps 60 --path . res://tests/level_up.tscn -- --gate "$scratch/level_up.json" ${PERFGATE_ARGS-} \
+  > "$scratch/level_up.log" 2>&1
+[ -s "$scratch/level_up.json" ] || { echo "perfgate: the level_up session wrote no result ($scratch/level_up.log)" >&2; exit 2; }
+got=$(grep -o -m1 'libraries: [0-9]* precompiled' "$scratch/level_up.log" | tr -dc 0-9)
+[ "$got" = "$libs" ] || { echo "perfgate: the level_up session loaded ${got:-no} libraries precompiled, not $libs ($scratch/level_up.log: libraries:)" >&2; exit 2; }
+files+=("$scratch/level_up.json")
+echo "perfgate: level_up session done, $((SECONDS - t0)) s"
 if [ "${PERFGATE_GPU-1}" != 0 ]; then
   # an own X server: the first free display from 600 (Xvnc refuses a taken one, so two gates never share one)
   command -v Xvnc > /dev/null || { echo "perfgate: no Xvnc for the gpu session (PERFGATE_GPU=0 skips it)" >&2; exit 2; }
