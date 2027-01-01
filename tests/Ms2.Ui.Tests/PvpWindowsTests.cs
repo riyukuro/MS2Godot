@@ -1,5 +1,7 @@
+using Ms2.Formats.Pack;
 using Ms2.Net.Wire;
 using Ms2.Net.Packets;
+using Ms2.Swf;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Phone;
 using Ms2.Ui.Skills;
@@ -422,6 +424,17 @@ public class PvpWindowsTests
         Assert.That((c.Native.Left.Won, c.Native.Right.Won), Is.EqualTo((false, true)), "the own guild stands left");
         Assert.That((c.Native.Reward, hand.Has("reward icon")), Is.EqualTo(("", false)));
         hand.Close();
+    }
+
+    /// <summary>Opened before the server tells a round, the bar has the words the movie's own field has.</summary>
+    [Test, GameData]
+    public void ABarWithoutARoundSaysTheFirst()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var fields = SwfMovie.Parse(packs.Read("Resource/Gfx", packs.FindByFileName("Resource/Gfx", "uipvpguildteamdialog.gfx"))).Characters.Values.Select(c => c.Text?.InitialText).Where(t => t?.Contains("ROUND") == true).ToArray();
+        Assert.That(fields, Has.Length.EqualTo(1));
+        Assert.That(new PvpGuildTeamView().Round, Is.Not.Empty);
+        Assert.That(fields[0], Does.Contain(new PvpGuildTeamView().Round));
     }
 
     static PvpGuildTeamView Hud(Line line) => ((PvPGuildTeamDialogController)line.C).Native;

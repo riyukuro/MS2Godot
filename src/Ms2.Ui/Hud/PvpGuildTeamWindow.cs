@@ -42,7 +42,8 @@ public sealed class PvpGuildTeamView : WindowView
     public string RightGuild { get; private set; } = "";
     public string LeftMark { get; private set; } = "";
     public string RightMark { get; private set; } = "";
-    public string Round { get; private set; } = "";
+    /// <summary>The round's words: before any round is told the first one, as the movie's own field has it.</summary>
+    public string Round { get; private set; } = "ROUND 1";
     public int LeftScore { get; private set; }
     public int RightScore { get; private set; }
     /// <summary>The time left, "mmss".</summary>

@@ -59,6 +59,7 @@ sealed class PvpResultCase : TableCase
         C.SetLastResult(list.RankOf(PvpStock.Me)); await Wait("end");
         for (int i = 6; i < 14; i++) { var (from, to) = PvpStock.Hit(list, PvpStock.Other + i, 90 - 7 * i, 20 - i, i, 44_444); C.UpdateRows(from, to); }
         C.UpdateRows(1, list.Count); await Wait("many");
+        C.SetLastResult(list.RankOf(PvpStock.Me)); await Wait("many-end");
     }
     async Task Wait(string name) { await D.Seconds(1); await D.Look(name); }
 }
