@@ -14,10 +14,11 @@ public sealed class GameAsks
     /// <summary>The most one frame counts.</summary>
     public const double MostAFrame = 0.1;
 
+    static readonly Func<bool> Nowhere = static () => true;     // above Game, which starts with it
+
     /// <summary>The game's own.</summary>
     public static GameAsks Game { get; } = new();
 
-    static readonly Func<bool> Nowhere = static () => true;
     Func<bool> open = Nowhere;
     double frameAt = double.NaN;
     double askedAt = double.NegativeInfinity;

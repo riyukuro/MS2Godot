@@ -104,6 +104,7 @@ public class GameAsksTests
         var none = new GameAsks();
         for (int i = 0; i < 100; i++) none.Frame(i);
         Assert.That(none.Quiet, Is.False);
+        Assert.That(GameAsks.Game.Quiet, Is.False, "the game's own before there is a HUD");
         asks.Open = null;
         Frames(100);
         Assert.That(asks.Quiet, Is.False);
