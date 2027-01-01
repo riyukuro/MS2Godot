@@ -3717,6 +3717,7 @@ public partial class LiveSession : Node
         }
         // a new field: no region skill or trigger object survives it (an error or the loading map again keeps the field)
         LeaveField();
+        serverBlocks?.FieldLeft();   // not in LeaveField: the field that stays on the screen for another channel keeps them (LiveSession.Seamless.cs)
         Extended.NewField();   // what a server told about the old field's players goes with it
         // the old field's own player stops sending: SetMyPC(0) until the new field's FieldAddUser
         DropOwnPc();
@@ -3746,8 +3747,7 @@ public partial class LiveSession : Node
     /// worldservice_1.cpp:3320, :3353), and OnGameToGame runs the same FUN_141bbc580 (networkservice.cpp:953). It clears the
     /// region skills (m_3a0, worldservice_1.cpp:10068), the field properties (:10093) and fishing (:10132).
     /// </summary>
-    /// <param name="stays">The field on the screen stays for another channel: what a server showed on it stands until the new one shows its own.</param>
-    void LeaveField(bool stays = false)
+    void LeaveField()
     {
         // StateUseFurniture::vfunc_5 runs before the old field's effects are cleared (its end effect, its kept start effect)
         if (player != null && IsInstanceValid(player)) player.LeaveUseFurniture();
@@ -3762,7 +3762,6 @@ public partial class LiveSession : Node
         Cinematic.FieldUnloaded();
         Movie.FieldLeft();      // the trigger that would answer the movie's skip or end stays behind
         serverWindows?.FieldLeft();
-        if (!stays) serverBlocks?.FieldLeft();
         FishingFieldLeft();     // FUN_141bbc580 (worldservice_1.cpp:10132) → FUN_140cdac20: fishing ends with the old field
         ClearUgcBanners();      // FUN_141bbc580 empties the banner map m_708 (worldservice_1.cpp:10084)
         ClearQuestUserFind();   // drop polled user_find target, candidates, and caption on field leave / migration

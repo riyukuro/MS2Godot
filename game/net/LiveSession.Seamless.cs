@@ -100,6 +100,7 @@ public partial class LiveSession
         Ms2.Ui.FieldMoveCover.Raise();
         fieldEntry.TornDown();   // m_state = 6: the next server's entry is a fresh load, the cube map values go
         LeaveField();            // the same FUN_141bbc580 as LoadMap's: region skills, field properties, fishing, ...
+        serverBlocks?.FieldLeft();
         DropOwnPc();
         guide?.StopAndUpdate();  // FUN_141bbc580 (worldservice_1.cpp:10021): stop active guide events before SceneLeft hides UIGuideEvent
         PortalAction.Current = null;
@@ -148,7 +149,7 @@ public partial class LiveSession
         var (xblock, entities) = attachedField;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         HudChannelLeft?.Invoke();
-        LeaveField(stays: true);
+        LeaveField();            // what a server showed stands until the new channel shows its own
         fieldEntry.TornDown();
         DropOwnPc(keepBody: true);
         channelBody = player;
