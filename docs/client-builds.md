@@ -13,7 +13,7 @@ Each release holds one archive per platform, two small scripts for the Android a
 - `copy-game-files.bat` and `copy-game-files.sh` beside the APK: they copy your own game files onto the phone over a USB cable
   ([android.md](android.md#put-it-on-the-phone-with-your-own-game-data))
 - `server-data-<number>-linux-x86_64.tar.xz` and `server-data-<number>-windows-x86_64.zip`, when they could be made: the tool that makes and
-  checks server data packs ([server-data.md](server-data.md#the-authors-tool); "The server data tool", below). Nobody needs it to play
+  checks server data packs ([server-data.md](server-data.md#for-authors); "The server data tool", below). Nobody needs it to play
 
 The rest of this page is about Linux and Windows unless it names Android.
 
