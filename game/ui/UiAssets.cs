@@ -1110,7 +1110,13 @@ public sealed class UiAssets
                     if (!Readable(q)) { q.Queued = false; readQueue.RemoveAt(i--); }   // back in at a take (StartReads)
                     else if (reads == null || q.Reading < reads.Reading) reads = q;
                 }
-                if (reads == null) { readers--; return; }
+                if (reads == null)
+                {
+                    readers--;
+                    // what it came for was taken or let go of meanwhile: who waits for that goes on
+                    System.Threading.Monitor.PulseAll(readGate);
+                    return;
+                }
                 r = reads.Files[reads.Next++];
                 r.State = 1;
                 reads.Reading++;

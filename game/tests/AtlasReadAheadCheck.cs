@@ -101,6 +101,7 @@ public partial class AtlasReadAheadCheck : Node
             $"{movie2}: a dropped read-ahead was taken or not read on the main thread ({reads2?.Files.Count} named, {taken2} taken)");
         Is(t2 != null && t2.GetImage().GetData().AsSpan().SequenceEqual(plain[f2]), $"{f2}: the main thread's read differs");
 
+        LetGoBeforeAReader(packs, picked[1].Files[^1], Is);
         await Packed(assets, packs, picked[1].Files.Skip(1).ToList(), plain, Is);
         await Shared(Is);
 
@@ -264,6 +265,29 @@ public partial class AtlasReadAheadCheck : Node
         await Case("two go", 60, true, false);
         await Case("one goes, on a phone", 60, false, true);
         await Case("one is drawn and goes", 60, false, false, drawn: true);
+    }
+
+    /// <summary>A queued atlas is let go of before any reader came to it: who waits for the readers goes on.</summary>
+    static void LetGoBeforeAReader(PackSet packs, string file, Action<bool, string> Is)
+    {
+        using var open = new System.Threading.ManualResetEventSlim();
+        // ahead of the reader in the pool's queue
+        var busy = Enumerable.Range(0, 4 * System.Environment.ProcessorCount).Select(_ => System.Threading.Tasks.Task.Run(() => open.Wait())).ToArray();
+        System.Threading.Thread waiter = null;
+        try
+        {
+            var reads = new UiAssets(packs).ReadAtlases([file], "let go of");
+            Is(reads != null, $"{file} is there already: nothing to let go of");
+            if (reads == null) return;
+            waiter = new System.Threading.Thread(() => UiAssets.WaitRead(reads)) { IsBackground = true };
+            waiter.Start();
+            for (int i = 0; i < 1000 && (waiter.ThreadState & System.Threading.ThreadState.WaitSleepJoin) == 0; i++) System.Threading.Thread.Sleep(1);
+            Is(waiter.IsAlive && reads.Read == 0, $"{file} was read before it was let go of");
+            UiAssets.DropAtlasReads(reads);
+        }
+        finally { open.Set(); }
+        System.Threading.Tasks.Task.WaitAll(busy);
+        Is(waiter.Join(2000), "who waits for an atlas let go of before a reader came to it waits for ever");
     }
 
     /// <summary>On a phone: what waits is packed after a while, on a worker, and gives the same pixels at its take; one let go or taken while
