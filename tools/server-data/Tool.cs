@@ -10,9 +10,12 @@ static class Tool
     const string Usage = """
         server-data check <folder> --data <game folder> [--all] [--nifxml <file>]
         server-data build <folder> --data <game folder> --out <folder> [--all] [--nifxml <file>]
+        server-data merge <folder> --data <game folder> --out <folder> [--import] [--all] [--nifxml <file>]
         server-data compare <game folder> <changed folder> --out <folder> [--nifxml <file>]
 
         <game folder> is the game's Data folder. docs/server-data.md says what an author's folder holds.
+        merge writes a copy of the game folder with the author's folder laid over it, for a server's import: changed archives are
+        new, all else are links. --import is for the import's own data folder, which is laid out in another way than the client's.
         Many files of a folder with the same fault take one line; --all has a line for each.
         nif.xml describes the model files; it is needed for a pack with models. Without --nifxml it is the file that
         MS2_NIFXML names, or the one beside the tool.
@@ -23,6 +26,7 @@ static class Tool
     {
         var folders = new List<string>();
         var report = new Report();
+        bool import = false;
         string data = null, output = null, nifXml = null;
         for (int i = 1; i < args.Length; i++)
         {
@@ -37,6 +41,7 @@ static class Tool
                 nifXml = args[i];
             }
             else if (args[i] == "--all") report.All = true;
+            else if (args[i] == "--import") import = true;
             else if (args[i].StartsWith("--", StringComparison.Ordinal)) return Wrong($"{args[i]} is not known");
             else folders.Add(args[i]);
         }
@@ -45,6 +50,12 @@ static class Tool
         {
             switch (args.FirstOrDefault())
             {
+                case "merge" when folders.Count == 1 && data != null && output != null:
+                    var own = AuthorFolder.Read(folders[0], models, report);
+                    using (var plain = new PackSet(data)) own.Merge(plain, output, import, report);
+                    break;
+                case var _ when import && args[0] != "merge":
+                    return Wrong("--import is for merge");
                 case "check" when folders.Count == 1 && data != null && output == null:
                 case "build" when folders.Count == 1 && data != null && output != null:
                     var pack = AuthorFolder.Read(folders[0], models, report);

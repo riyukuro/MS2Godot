@@ -38,5 +38,5 @@ sealed class Report
         to.WriteLine($"{Count(Errors.Count, "error")}, {Count(Warnings.Count, "warning")}");
     }
 
-    public static string Count(int n, string what) => n == 1 ? "1 " + what : $"{n} {what}s";
+    public static string Count(int n, string what, string many = null) => n == 1 ? "1 " + what : $"{n} {many ?? what + "s"}";
 }

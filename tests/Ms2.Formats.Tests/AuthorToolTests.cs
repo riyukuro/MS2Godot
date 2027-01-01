@@ -137,12 +137,142 @@ public class AuthorToolTests
         Assert.That(Directory.GetFileSystemEntries(a.Folder), Has.Length.EqualTo(2));
     }
 
-    [TestCase(), TestCase("check"), TestCase("check", "x"), TestCase("check", "x", "--data"), TestCase("compare", "x", "--out", "y"), TestCase("build", "x", "--data", "y", "--force"), TestCase("check", "x", "--data", "y", "--nifxml")]
+    [TestCase(), TestCase("check"), TestCase("check", "x"), TestCase("check", "x", "--data"), TestCase("compare", "x", "--out", "y"), TestCase("build", "x", "--data", "y", "--force"), TestCase("check", "x", "--data", "y", "--nifxml"), TestCase("merge", "x", "--data", "y"), TestCase("build", "x", "--data", "y", "--out", "z", "--import")]
     public void A_wrong_command_line_shows_the_right_ones(params string[] args)
     {
         var (code, text) = Run(args);
         Assert.That(code, Is.EqualTo(2));
         Assert.That(text, Does.Contain("server-data compare <game folder> <changed folder> --out <folder> [--nifxml <file>]"));
+    }
+
+    static SmallPack MergeGame(params (string, string)[] more) => new SmallPack([("string/en/itemname.xml", Items), ("string/de/itemname.xml", Items), ("table/a.xml", "<ms2/>"), .. more])
+        .Write("Resource/Image", ("item/icon/1.png", icon)).Write("Resource/Exported", ("xblock/old.xblock", "<game/>"u8.ToArray()))
+        .Write("Server", ("table/Server/Drop.xml", "<ms2><d id=\"1\" n=\"1\"/><d id=\"2\" n=\"1\"/></ms2>"u8.ToArray()), ("AI/Boss.xml", "<ai/>"u8.ToArray()));
+
+    static string Text(PackSet packs, string archive, string entry) => Encoding.UTF8.GetString(packs.Read(archive, entry));
+
+    [Test]
+    public void A_merged_folder_has_the_pack_in_its_archives_and_links_for_the_rest()
+    {
+        using var game = MergeGame();
+        File.WriteAllText(Path.Combine(game.Dir, "loose.txt"), "x");
+        File.SetAttributes(game.Body, FileAttributes.ReadOnly);
+        using var a = new Author();
+        a.Rows("{`file`:`string/*/itemname.xml`,`set`:`key[@id='2'][not(@feature)]`,`to`:{`name`:`Helm`}}")
+            .Put("Xml/Table/server/New.xml", "<ms2><row/></ms2>").Put("Resource/Image/server/x.png", PackFolder.Png(3, 3))
+            .Put("Server/table/server/Own.xml", "<ms2><own/></ms2>").Put("Server/AI/boss.xml", "<ai n=`2`/>").Put("Server/Xml/table/a.xml", "<ms2><r id=`1`/></ms2>")
+            .Put("rows/server/drop.json", "{`changes`:[{`file`:`table/Server/Drop.xml`,`set`:`d[@id='2']`,`to`:{`n`:`5`}},{`file`:`table/server/Own.xml`,`set`:`own`,`to`:{`n`:`6`}}]}")
+            .Put("rows/server/Xml/a.json", "{`changes`:[{`file`:`table/a.xml`,`set`:`r[@id='1']`,`to`:{`n`:`7`}}]}");
+        var (code, text) = Run("merge", a.Folder, "--data", game.Dir, "--out", a.Built);
+        TestContext.Out.WriteLine(text);
+        File.SetAttributes(game.Body, FileAttributes.Normal);
+        Assert.That(code, Is.Zero, text);
+        Assert.That(text, Does.Contain("Xml: 3 entries changed, 1 new").And.Contain("Server: 2 entries changed, 1 new").And.Contain("5 files for the server only merged too").And.Contain("0 errors, 0 warnings"));
+
+        using var merged = new PackSet(a.Built);
+        foreach (string l in (string[])["en", "de"]) Assert.That(Text(merged, "Xml", $"string/{l}/itemname.xml"), Is.EqualTo(Items.Replace("Hat", "Helm")));
+        Assert.That(merged.List("Xml"), Is.EqualTo(new[] { "string/en/itemname.xml", "string/de/itemname.xml", "table/a.xml", "table/server/new.xml" }), "new names as the import looks for them");
+        Assert.That(merged.List("Server"), Is.EqualTo(new[] { "table/Server/Drop.xml", "AI/Boss.xml", "table/Server/Own.xml" }), "the server's own spelling");
+        Assert.That(Text(merged, "Xml", "table/a.xml"), Is.EqualTo("<ms2><r id=\"1\" n=\"7\"/></ms2>"), "the rows go over the files");
+        Assert.That(Text(merged, "Server", "table/Server/Drop.xml"), Is.EqualTo("<ms2><d id=\"1\" n=\"1\"/><d id=\"2\" n=\"5\"/></ms2>"));
+        Assert.That(Text(merged, "Server", "table/Server/Own.xml"), Is.EqualTo("<ms2><own n=\"6\"/></ms2>"));
+        Assert.That(Text(merged, "Server", "AI/Boss.xml"), Is.EqualTo("<ai n=\"2\"/>"));
+
+        // the pictures are for the players only, and what the pack does not touch is not copied
+        foreach (string link in (string[])["Resource", "loose.txt"]) Assert.That(new FileInfo(Path.Combine(a.Built, link)).LinkTarget, Is.EqualTo(Path.Combine(game.Dir, link)));
+        foreach (string own in (string[])["Xml.m2d", "Xml.m2h", "Server.m2d", "Server.m2h"]) Assert.That(new FileInfo(Path.Combine(a.Built, own)).LinkTarget, Is.Null);
+        Assert.That(File.ReadAllBytes(Path.Combine(a.Built, "Xml.m2d")).AsSpan().StartsWith(File.ReadAllBytes(game.Body)), "the old data stays where it was");
+        Assert.That(Directory.Exists(a.Built + ".part"), Is.False);
+    }
+
+    [Test]
+    public void A_merge_for_the_import_writes_the_files_it_reads()
+    {
+        using var game = MergeGame(("item/2/00/20000001.xml", "<ms2><property/></ms2>"), ("map/02000001.xml", "<ms2/>"), ("table/na/x.xml", "<ms2/>"));
+        using var a = new Author();
+        a.Rows("{`file`:`itemdata/200.xml`,`add`:`<item id='20099901'><property type='1'/><limit/></item>`,`key`:[`id`]}",
+                "{`file`:`itemdata/200.xml`,`add`:`<item id='20000001'><property type='9'/></item>`,`key`:[`id`]}",
+                "{`file`:`itemdata/200.xml`,`set`:`item[@id='20000001']/property`,`to`:{`type`:`3`}}",
+                "{`file`:`table/fielddata.xml`,`add`:`<fieldData id='2099901'><cubes/></fieldData>`,`key`:[`id`]}",
+                "{`file`:`npcdata/110.xml`,`add`:`<npc id='11099901'/>`,`key`:[`id`]}",
+                "{`file`:`string/en/itemname.xml`,`add`:`<key id='20099901' name='Coin'/>`,`key`:[`id`]}")
+            .Put("Resource/Exported/xblock/server/new.xblock", "<game><entitySet/></game>").Put("Resource/Image/server/x.png", PackFolder.Png(3, 3)).Put("Sound/mine.fev", [.. "RIFF"u8, 0, 0, 0, 0, .. "FEV more"u8]);
+        var (code, text) = Run("merge", a.Folder, "--data", game.Dir, "--out", a.Built, "--import");
+        TestContext.Out.WriteLine(text);
+        Assert.That(code, Is.Zero, text);
+        foreach (string line in (string[])["itemdata/200.xml: 1 new row written as a file in item/", "table/fielddata.xml: 1 new row written as a file in map/", "2 pictures and sounds not merged",
+            "warning: rows/a.json: change 2: ", "there is a item/2/00/20000001.xml already; it stays", "warning: itemdata/200.xml: 1 change left out", "warning: npcdata/110.xml: 1 change left out", "0 errors, 3 warnings"])
+            Assert.That(text, Does.Contain(line));
+        using var merged = new PackSet(a.Built);
+        Assert.That(Text(merged, "Xml", "item/2/00/20099901.xml"), Is.EqualTo("<ms2><property type=\"1\" /><limit /></ms2>"));
+        Assert.That(Text(merged, "Xml", "item/2/00/20000001.xml"), Is.EqualTo("<ms2><property/></ms2>"));
+        Assert.That(Text(merged, "Xml", "map/02099901.xml"), Is.EqualTo("<ms2><cubes /></ms2>"));
+        Assert.That(Text(merged, "Xml", "string/en/itemname.xml"), Does.Contain("Coin"));
+        Assert.That(merged.Exists("Resource/Exported", "xblock/server/new.xblock"));
+        Assert.That(new FileInfo(Path.Combine(a.Built, "Resource", "Image.m2d")).LinkTarget, Is.EqualTo(Path.Combine(game.Dir, "Resource", "Image.m2d")));
+
+        (code, text) = Run("merge", a.Folder, "--data", game.Dir, "--out", Path.Combine(a.Dir, "plain"));
+        Assert.That((code, Directory.Exists(Path.Combine(a.Dir, "plain"))), Is.EqualTo((1, false)), "without the word it is the client's layout");
+        Assert.That(text, Does.Contain("error: npcdata/110.xml: "));
+        a.Put("pack.json", "{`id`:`mine`,`name`:`M`,`revision`:1,`base`:{`region`:`GMS2`,`version`:12},`needed`:true}");
+        Assert.That(Run("merge", a.Folder, "--data", game.Dir, "--out", Path.Combine(a.Dir, "plain")).Text, Does.Contain("made for GMS2 game data").And.Contain("merged with --import"));
+    }
+
+    [Test]
+    public void A_merge_with_a_fault_leaves_nothing()
+    {
+        using var game = MergeGame();
+        using var a = new Author();
+        a.Put("Server/bad.xml", "<a>").Put("rows/server/a.json", "{`changes`:[{`file`:`table/none.xml`,`remove`:`r`},{`file`:`table/Server/Drop.xml`,`set`:`d`,`to`:{`n`:`5`}},{`file`:`table/Server/Drop.xml`,`remove`:`d[@id='9']`}]}");
+        var (code, text) = Run("merge", a.Folder, "--data", game.Dir, "--out", a.Built);
+        Assert.That(code, Is.EqualTo(1));
+        foreach (string line in (string[])["Server/bad.xml: ", "rows/server/a.json: change 1: Server has no table table/none.xml", "rows/server/a.json: change 2: ", "rows/server/a.json: change 3: "])
+            Assert.That(text, Does.Contain("error: " + line));
+        Assert.That(text, Does.Contain("4 errors"));
+        Assert.That(Directory.GetFileSystemEntries(a.Dir), Has.Length.EqualTo(1));
+
+        File.Delete(Path.Combine(a.Folder, "Server/bad.xml"));
+        Directory.Delete(Path.Combine(a.Folder, "rows"), true);
+        foreach (string to in (string[])[a.Folder, Path.Combine(a.Folder, "out"), a.Dir, game.Dir, Path.Combine(game.Dir, "out"), Path.Combine(game.Dir, "Resource")])
+            Assert.That(Run("merge", a.Folder, "--data", game.Dir, "--out", to).Code, Is.EqualTo(1), to);
+        Directory.CreateDirectory(a.Built + ".part");
+        (code, text) = Run("merge", a.Folder, "--data", game.Dir, "--out", a.Built);
+        Assert.That((code, text.Contains("delete it")), Is.EqualTo((1, true)), text);
+        Assert.That(Directory.Exists(a.Built), Is.False);
+        Directory.Delete(a.Built + ".part");
+        a.Put("Xml/table/a,b.xml", "<ms2><own/></ms2>");
+        Assert.That(Run("merge", a.Folder, "--data", game.Dir, "--out", a.Built).Text, Does.Contain("error: table/a,b.xml: an archive can not have a name with a comma"));
+        Assert.That(Directory.GetFileSystemEntries(a.Dir), Has.Length.EqualTo(1), "and the half of a folder is gone");
+        a.Put("Server/a.txt", "");
+        Assert.That(Run("merge", a.Folder, "--data", game.Dir, "--out", a.Built).Text, Does.Contain("error: a.txt: an archive can not have an empty file"));
+        File.Delete(Path.Combine(a.Folder, "Server/a.txt"));
+        File.Delete(Path.Combine(a.Folder, "Xml/table/a,b.xml"));
+        Directory.CreateDirectory(a.Built);
+        Assert.That(Run("merge", a.Folder, "--data", game.Dir, "--out", a.Built).Code, Is.Zero, "an empty folder may be there");
+        Assert.That(Run("merge", a.Folder, "--data", game.Dir, "--out", a.Built).Code, Is.EqualTo(1), "a full one not");
+    }
+
+    /// <summary>On the game's own archives, whose index has another form than the small ones of the tests.</summary>
+    [Test, GameData]
+    public void A_copy_of_a_game_archive_reads_back()
+    {
+        string data = DataSets.Dir();
+        using var packs = new PackSet(data);
+        string archive = PackIndex.Archives(data).Where(n => n.StartsWith("Resource/", StringComparison.Ordinal) && packs.FilesOf(n) is [_, var index] && !PackIndex.IsSplit(index) && packs.List(n).Take(3).Count() == 3)
+            .MinBy(n => new FileInfo(packs.FilesOf(n)[0]).Length);
+        var names = packs.List(archive).ToList();
+        using var a = new Author();
+        string to = Path.Combine(a.Dir, "copy", archive);
+        Directory.CreateDirectory(Path.GetDirectoryName(to));
+        Directory.CreateDirectory(Path.Combine(a.Dir, "copy", "Resource"));
+        byte[] own = [.. Enumerable.Range(0, 5000).Select(i => (byte)(i * i))];
+        ArchiveCopy.Write(packs.FilesOf(archive)[0], packs.FilesOf(archive)[1], to + ".m2d", to + ".m2h",
+            new Dictionary<string, Func<byte[]>> { [names[1].ToUpperInvariant()] = () => own, ["server/new.txt"] = () => own[..10] });
+        TestContext.Out.WriteLine($"{archive}: {names.Count} entries");
+        using var copy = new PackSet(Path.Combine(a.Dir, "copy"));
+        Assert.That(copy.List(archive), Is.EqualTo(names.Append("server/new.txt")));
+        foreach (string name in names) Assert.That(copy.Read(archive, name).AsSpan().SequenceEqual(name == names[1] ? own : packs.Read(archive, name)), name);
+        Assert.That(copy.Read(archive, "server/new.txt"), Is.EqualTo(own[..10]));
     }
 
     [Test]

@@ -12,7 +12,7 @@ namespace ServerData;
 /// An author's folder: <c>pack.json</c>, <c>rows/*.json</c> and new files laid out like the archives. It is checked with the client's own
 /// rules, all the faults at once, and then opened the way a client opens the built pack, with every changed table read.
 /// </summary>
-sealed class AuthorFolder
+sealed partial class AuthorFolder
 {
     public const string Head = "pack.json", Rows = "rows", Server = "Server", LeftOut = "left-out.txt";
 
@@ -23,6 +23,7 @@ sealed class AuthorFolder
     readonly ModelFiles models;
     JsonObject head;
     List<Source> files = [];
+    readonly List<(string Path, string Rel)> serverOnly = [];
     readonly List<string> changes = [];         // where each row change of the pack stands, by its order
 
     AuthorFolder(string folder, ModelFiles models) => (this.folder, this.models) = (Path.GetFullPath(folder), models);
@@ -63,15 +64,13 @@ sealed class AuthorFolder
     {
         bool optional = head["needed"] is JsonValue v && v.TryGetValue(out bool needed) && !needed;
         var found = new List<(string Path, string Rel)>();
-        int server = 0;
         foreach (string path in Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }))
         {
             string rel = Path.GetRelativePath(folder, path).Replace('\\', '/');
             if (rel.Split('/').Any(p => p.StartsWith('.')) || rel is Head or LeftOut) continue;
-            if (Under(rel, Server) || Under(rel, Rows + "/" + Server)) server++;
+            if (Under(rel, Server) || Under(rel, Rows + "/" + Server)) serverOnly.Add((path, rel));
             else found.Add((path, rel));
         }
-        if (server > 0) report.Note($"{Report.Count(server, "file")} for the server only: not in the pack the players get");
 
         var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (path, rel) in found.OrderBy(f => f.Rel, StringComparer.Ordinal))
@@ -125,8 +124,10 @@ sealed class AuthorFolder
     static bool Under(string rel, string folder) => rel.Length > folder.Length && rel[folder.Length] == '/' && rel.StartsWith(folder, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Checks the folder against the game's data: each file, each model id and each row change.</summary>
-    public void Check(PackSet plain, Report report)
+    /// <param name="then">What is done with the opened pack when nothing is wrong.</param>
+    public void Check(PackSet plain, Report report, Action<ServerPack> then = null)
     {
+        if (then == null && serverOnly.Count > 0) report.Note($"{Report.Count(serverOnly.Count, "file")} for the server only: not in the pack the players get");
         List<(string, string, string)> errors = [], warnings = [];
         files = files.Where(f => InPlace(f, plain, errors, warnings)).ToList();
         FindCopies(plain, errors);
@@ -134,21 +135,32 @@ sealed class AuthorFolder
         warnings.RemoveAll(w => refused.Contains(w.Item1));
         foreach (var f in files) CheckMap(f, plain, warnings);
         if (!(report.Files(report.Warning, warnings) & report.Files(report.Error, errors))) report.Note("\"check\" with --all has a line for each file");
+        Opened(report, report.Error, pack =>
+        {
+            if (pack.Fits(plain) is { } fault) { report.Error(then == null ? fault : fault + "; the data folder of a server's import is merged with --import"); return; }
+            CheckAssets(pack, plain, report.Error, report);
+            var tables = CheckRows(pack, plain, report.Error, report);
+            report.Note($"{Report.Count(changes.Count, "row change")} in {Report.Count(tables.Count == 0 ? 0 : pack.Tables.Count, "table")}");
+            if (report.Errors.Count == 0) then?.Invoke(pack);
+        });
+    }
+
+    /// <summary>Opens the folder the way a client opens the built pack.</summary>
+    void Opened(Report report, Action<string> log, Action<ServerPack> use)
+    {
         string stage = Directory.CreateTempSubdirectory("ms2-server-data-").FullName;
         try
         {
             Write(stage, link: true);
             ServerPack pack;
-            try { pack = ServerPack.Open(stage, report.Error, () => models.Path); }
+            try { pack = ServerPack.Open(stage, log, () => models.Path); }
             catch (ServerPackException e)
             {
                 report.Error(e.Message.StartsWith(ServerPack.ListName, StringComparison.Ordinal) ? Head + e.Message[ServerPack.ListName.Length..] : e.Message);
                 return;
             }
             pack.MostLines = int.MaxValue;
-            if (pack.Fits(plain) is { } fault) { report.Error(fault); return; }
-            CheckAssets(pack, plain, report);
-            CheckRows(pack, plain, report);
+            use(pack);
         }
         finally { Directory.Delete(stage, true); }
     }
@@ -166,7 +178,7 @@ sealed class AuthorFolder
         if (!plain.HasArchive(f.Archive)) { errors.Add((f.Shown, "the game data has no archive " + f.Archive, "lie in an archive the game data does not have")); return false; }
         if (plain.Exists(f.Archive, f.Name))
         {
-            if (ServerPackRules.KindOf(f.Name) == ServerPackRules.Kind.Xml && !f.Name.EndsWith(".xblock", StringComparison.OrdinalIgnoreCase))
+            if (ServerPackRules.IsTable(f.Name))
             {
                 const string rows = "; change it by rows (\"compare\" writes them from two game folders)";
                 errors.Add((f.Shown, "the game has this file" + rows, "are files the game has" + rows));
@@ -220,24 +232,31 @@ sealed class AuthorFolder
         foreach (var f in files) if (copies.TryGetValue(f, out var place)) errors.Add((f.Shown, $"it is the game's own {place}; the players have it, so name that one", "are the game's own; the players have them, so name those"));
     }
 
-    static void CheckAssets(ServerPack pack, PackSet plain, Report report)
+    /// <param name="bad">Takes what keeps a pack from being built.</param>
+    static void CheckAssets(ServerPack pack, PackSet plain, Action<string> bad, Report report)
     {
         if (pack.Assets.Count == 0) return;
         var game = plain.HasArchive(AssetIndex.Archive) ? AssetIndex.For(plain) : null;
         var own = pack.Files.Where(f => f.Archive != null).Select(f => f.Archive + ":" + f.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var a in pack.Assets)
         {
-            if (game?.RelPath(a.Id.ToString("D")) is { } path) report.Error($"{Head}: the game has the model id {a.Id} already, for {path}");
-            if (!own.Contains(a.Archive + ":" + a.Entry) && !(plain.HasArchive(a.Archive) && plain.Exists(a.Archive, a.Entry))) report.Error($"{Head}: model id {a.Id}: there is no {a.Archive}/{a.Entry}");
+            if (game?.RelPath(a.Id.ToString("D")) is { } path) bad($"{Head}: the game has the model id {a.Id} already, for {path}");
+            if (!own.Contains(a.Archive + ":" + a.Entry) && !(plain.HasArchive(a.Archive) && plain.Exists(a.Archive, a.Entry))) bad($"{Head}: model id {a.Id}: there is no {a.Archive}/{a.Entry}");
+            // a server's import does not read the catalog: it knows a model by this number, which the game's own ids begin with
+            string begins = PathHash($"{a.Archive["Resource".Length..]}/{a.Entry}".ToLowerInvariant());
+            if (ServerPackRules.KindOf(a.Entry) == ServerPackRules.Kind.Model && !a.Id.ToString("D").StartsWith(begins, StringComparison.Ordinal))
+                report.Warning($"{Head}: model id {a.Id}: a server finds the shape of {a.Archive}/{a.Entry} only under an id that begins with {begins}");
         }
     }
 
     /// <summary>Lays the pack over the game's data as the client does, reads every changed table, and says what did not go as written.</summary>
-    void CheckRows(ServerPack pack, PackSet plain, Report report)
+    /// <returns>The number of tables each change was laid over, by its order.</returns>
+    Dictionary<int, int> CheckRows(ServerPack pack, PackSet plain, Action<string> bad, Report report)
     {
         const string xml = "Xml";
-        if (pack.Tables.Count == 0) return;
-        if (!plain.HasArchive(xml)) { report.Error("the game data has no archive Xml"); return; }
+        var tables = new Dictionary<int, int>();
+        if (pack.Tables.Count == 0) return tables;
+        if (!plain.HasArchive(xml)) { report.Error("the game data has no archive Xml"); return tables; }
         var notes = new SortedDictionary<int, (RowChange Change, List<(string Table, RowNote Note)> Of)>();
         pack.Noted = (table, change, note) =>
         {
@@ -247,14 +266,12 @@ sealed class AuthorFolder
                 if (!n.Of.Contains((table, note))) n.Of.Add((table, note));
             }
         };
-        var tables = new Dictionary<int, int>();
         using (var laid = new PackSet(plain.DataDir, pack))
         {
             var changed = laid.ChangedTables(xml);
             foreach (var c in changed.SelectMany(t => t.Changes)) tables[c.Order] = tables.GetValueOrDefault(c.Order) + 1;
             Parallel.ForEach(changed, t => laid.Read(xml, t.Entry));
         }
-        report.Note($"{Report.Count(changes.Count, "row change")} in {Report.Count(tables.Count == 0 ? 0 : pack.Tables.Count, "table")}");
         foreach (var (order, (change, of)) in notes)
         {
             of.Sort((x, y) => string.CompareOrdinal(x.Table, y.Table));
@@ -267,15 +284,24 @@ sealed class AuthorFolder
                 switch (kind.Key)
                 {
                     case RowNote.Several:
-                        report.Error(says + ": add a condition" + string.Concat(SeveralRows(change, plain.Read(xml, where[0])).Select(r => "\n    " + r)));
+                        bad(says + ": add a condition" + string.Concat(SeveralRows(change, plain.Read(xml, where[0])).Select(r => "\n    " + r)));
                         break;
-                    case RowNote.Address: report.Error(says); break;
+                    case RowNote.Address: bad(says); break;
                     case RowNote.Overruled: report.Warning(says); break;
                     // a table of one language may lack a row that the others have
-                    default: if (where.Count < tables.GetValueOrDefault(order)) report.Warning(says); else report.Error(says); break;
+                    default: if (where.Count < tables.GetValueOrDefault(order)) report.Warning(says); else bad(says); break;
                 }
             }
         }
+        return tables;
+    }
+
+    /// <summary>FNV-1a of a model's path, as eight hex digits.</summary>
+    internal static string PathHash(string path)
+    {
+        uint hash = 2166136261;
+        foreach (char c in path) hash = (hash ^ c) * 16777619;
+        return hash.ToString("x8");
     }
 
     /// <summary>The start tags of the first rows that a change's name fits where it must fit one.</summary>

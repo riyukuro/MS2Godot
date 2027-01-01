@@ -104,6 +104,9 @@ public static class ServerPackRules
 
     static readonly UTF8Encoding strict = new(false, true);
 
+    /// <summary>A file that a pack can only add: one the game has already is changed by rows.</summary>
+    internal static bool IsTable(string name) => KindOf(name) == Kind.Xml && !name.EndsWith(".xblock", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>A file that only <see cref="ModelCheck"/> can tell the use of, which needs the description of the model files.</summary>
     internal static bool IsModel(string name) => KindOf(name) is Kind.Model or Kind.Animation or Kind.ModelList;
 
