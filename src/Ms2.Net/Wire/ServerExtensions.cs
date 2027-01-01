@@ -35,6 +35,9 @@ public enum ServerExtension {
     ServerData = 12,
     /// <summary>Windows a server describes as data and this client draws (extension command ServerWindows, docs/server-windows.md).</summary>
     ServerWindows = 13,
+    /// <summary>Announced restarts: the time and the reason before one, and after it the way back without a password (extension command
+    /// ServerRestart, docs/planned-restarts.md).</summary>
+    ServerRestart = 15,
 }
 
 /// <summary>A set of extension bits. Bits past 63 are dropped: none is defined, and a reader ignores bits it does not know.</summary>
@@ -45,7 +48,7 @@ public readonly record struct ExtensionSet(ulong Bits) {
     public static readonly ExtensionSet Implemented =
         Of(ServerExtension.ChannelLoad, ServerExtension.RemoteMotion, ServerExtension.SessionResume, ServerExtension.PacketCompression,
             ServerExtension.SeamlessChannel, ServerExtension.WebLogin, ServerExtension.BalanceTables, ServerExtension.DesignLabScript,
-            ServerExtension.Register, ServerExtension.ServerData, ServerExtension.ServerWindows);
+            ServerExtension.Register, ServerExtension.ServerData, ServerExtension.ServerWindows, ServerExtension.ServerRestart);
 
     public bool IsEmpty => Bits == 0;
 
