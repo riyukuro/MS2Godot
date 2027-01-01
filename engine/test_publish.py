@@ -20,10 +20,19 @@ with open(f"{root}/state.json") as f: s = json.load(f)
 def files(): return sorted(os.listdir(f"{root}/release"))
 def log(): open(f"{root}/calls", "a").write(" ".join(os.path.basename(x) if "/" in x and x[0] == "/" else x for x in a) + "\\n")
 def after(name): return a[a.index(name) + 1]
+def cut(at):    # the network goes here, once
+    if s["cut"] != at: return False
+    with open(f"{root}/state.json", "w") as f: json.dump({**s, "cut": ""}, f)
+    return True
 if os.path.basename(sys.argv[0]) == "curl":
-    assert not s["draft"]; print(s["seen"] or open(f"{root}/release/" + a[-1].split("/")[-1]).read(), end="")
+    assert not s["draft"]
+    if cut("look"): sys.exit(6)
+    print(s["seen"] or open(f"{root}/release/" + a[-1].split("/")[-1]).read(), end="")
 elif a[:2] == ["run", "view"]: print(json.dumps(s["run"]))
-elif a[:2] == ["run", "download"]: shutil.copytree(f"{root}/run", after("--dir")); log()
+elif a[:2] == ["run", "download"]:
+    log()
+    if cut("fetch"): os.makedirs(after("--dir")); sys.exit(1)
+    shutil.copytree(f"{root}/run", after("--dir"))
 elif a[0] == "api" and a[-1].startswith("repos/riyukuro/MS2Godot/contents/engine/source.txt?ref=" + s["run"]["headSha"]): print(s["source"])
 elif a[0] == "api" and a[1] == "repos/riyukuro/godot-ms2/commits/tags/4.8-stable-ms20": print(s["leads"])
 else:
@@ -36,8 +45,12 @@ else:
         for n in files(): shutil.copy(f"{root}/release/{n}", after("--dir"))
     else:
         log()
-        for p in a:
-            if p.startswith("/") and not p.endswith("notes.md"): shutil.copy(p, f"{root}/release")
+        sent = [p for p in a if p.startswith("/") and not p.endswith("notes.md")]
+        if cut(a[1]):
+            for p in sent[:2]: shutil.copy(p, f"{root}/release")
+            with open(f"{root}/state.json", "w") as f: json.dump({**s, "draft": True, "cut": ""}, f)
+            sys.exit(1)
+        for p in sent: shutil.copy(p, f"{root}/release")
         if "--notes-file" in a: shutil.copy(after("--notes-file"), f"{root}/notes.md")
         if "--draft" in a: s["draft"] = True
         if "--draft=false" in a: s["draft"] = False
@@ -62,7 +75,7 @@ class PublishTest(unittest.TestCase):
         self.write("calls", "")
         self.state(run={"workflowName": "Engine", "status": "completed", "conclusion": "success", "headBranch": "main", "headSha": SHA,
                         "event": "push"}, leads=COMMIT,
-                   source=f"# x\nrepository https://github.com/riyukuro/godot-ms2.git\ntag {TAG}\ncommit {COMMIT}\nstart {'c' * 40}\n", draft=None, times=1, then={}, spoil="", seen="")
+                   source=f"# x\nrepository https://github.com/riyukuro/godot-ms2.git\ntag {TAG}\ncommit {COMMIT}\nstart {'c' * 40}\n", draft=None, times=1, then={}, spoil="", seen="", cut="")
 
     @staticmethod
     def sum(name):
@@ -177,6 +190,31 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(["run download 77", f"release upload {TAG}", f"release edit {TAG}"], self.calls())
         self.write("release/old.txt", "x")    # a file this run has not
         self.refused("the release has other files: old.txt", "--public", calls=self.calls())
+
+    def test_the_network_goes_and_comes_back(self):
+        self.state(cut="fetch")
+        self.refused("`gh run download 77 ...` failed", calls=["run download 77"])
+        part = os.path.join(self.out, "run-77.part")
+        self.refused("is what a broken off download left", calls=["run download 77"])
+        os.rmdir(part)
+        self.write("calls", "")
+        self.state(cut="create")
+        made = ["run download 77", f"release create {TAG}"]
+        self.refused("`gh release create", calls=made)
+        self.refused("the release has other files", "--public", calls=made)    # two of seven files are there
+        self.state(cut="upload")
+        made.append(f"release upload {TAG}")
+        self.refused("`gh release upload", calls=made)
+        self.refused("the release has other files", "--public", calls=made)
+        self.assertEqual(0, self.publish()[0])
+        # public, but the last look got no answer: the next call gives the lines for the pin and changes nothing
+        made += [f"release upload {TAG}", f"release edit {TAG}", f"release edit {TAG}"]
+        self.state(cut="look")
+        self.refused("`curl", "--public", calls=made)
+        rc, out = self.publish("--public")
+        self.assertEqual(0, rc, out)
+        self.assertIn("for engine/release.txt", out)
+        self.assertEqual(made, self.calls())
 
     def test_public_needs_a_draft(self):
         self.refused("has no draft", "--public")
