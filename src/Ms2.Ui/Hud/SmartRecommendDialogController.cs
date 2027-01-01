@@ -124,7 +124,7 @@ public sealed partial class SmartRecommendNotifyDialogController : UiController
 /// with mesos (mode 1) or a required item (mode 2), validates client-side balances (notices 0x34 / 0x4b), sends
 /// SendOp::SmartRecommendBilling (0x64 KMS / 0x65 GMS2), and closes both dialogs on accepted reply (0xA0 KMS / 0xA2 GMS2).
 /// </summary>
-public sealed class SmartRecommendBillingDialogController : UiController
+public sealed partial class SmartRecommendBillingDialogController : UiController
 {
     public const int UiId = 0x4e9f;
     public const int PreviewSlotIconType = 0x415;
@@ -140,11 +140,12 @@ public sealed class SmartRecommendBillingDialogController : UiController
     /// <summary>Ctor (@0x14134c9d0, uismartrecommendbillingdialog.cpp:102) does not call SetTweenEnabled(1).</summary>
     protected override bool TweenEnabled => false;
     /// <summary>vfunc_43 (@0x14134cb60, uismartrecommendbillingdialog.cpp:137): pDialog->vfunc_2(0, 0, 0).</summary>
-    public override void Layout(double stageW, double stageH) => AlignTo(0, 0, 0);
+    public override void Layout(double stageW, double stageH) { if (Native != null) NativePlace(stageW, stageH); else AlignTo(0, 0, 0); }
 
     SmartRecommendItem item;
     string boundSlotKey;
-    bool confirmPending;
+    /// <summary>What was asked for; the windows of one HUD share it, so that an answer finds its offer.</summary>
+    public SmartBillAsks Asks = new();
 
     public SmartRecommendItem Item => item;
 
@@ -167,7 +168,6 @@ public sealed class SmartRecommendBillingDialogController : UiController
     public void SetItem(SmartRecommendItem recommendItem)
     {
         item = recommendItem;
-        confirmPending = false;
     }
 
     /// <summary>OnLoadInit (@0x14134cb30 -> FUN_14134cfa0 @0x14134cfa0, uismartrecommendbillingdialog.cpp:130, 222).</summary>
@@ -185,7 +185,8 @@ public sealed class SmartRecommendBillingDialogController : UiController
         string costText = mode == 1
             ? item.RequireMoney.ToString("#,0", CultureInfo.InvariantCulture)
             : $"{Model.Tables.ItemName(item.RequireItemId) ?? ""} x{item.RequireItemCount}";
-        Host.Invoke("Open", (uint)mode, boundSlotKey, Model.Tables.ItemName(item.ItemId) ?? "", item.StoreDescription, costText);
+        if (Native != null) ShowBill(Model.ItemSlots[boundSlotKey], Model.Tables.ItemName(item.ItemId), item.StoreDescription, costText, mode == 1);
+        else Host.Invoke("Open", (uint)mode, boundSlotKey, Model.Tables.ItemName(item.ItemId) ?? "", item.StoreDescription, costText);
     }
 
     void ReleasePreviewSlot()
@@ -193,7 +194,6 @@ public sealed class SmartRecommendBillingDialogController : UiController
         if (boundSlotKey != null && Model != null)
             Model.UnregisterItemSlot(boundSlotKey);
         boundSlotKey = null;
-        confirmPending = false;
     }
 
     /// <summary>vfunc_28 (@0x14134cd00, uismartrecommendbillingdialog.cpp:174): OnConfirm and OnCancel.</summary>
@@ -202,7 +202,7 @@ public sealed class SmartRecommendBillingDialogController : UiController
         if (base.OnCallback(method, args)) return true;
         if (method.Equals("OnConfirm", StringComparison.OrdinalIgnoreCase))
         {
-            if (item == null || confirmPending) return false;
+            if (item == null || Asks.Out(item)) return false;
             if (item.RequireMoney != 0)
             {
                 if (PlayerMesos() < item.RequireMoney)
@@ -219,7 +219,8 @@ public sealed class SmartRecommendBillingDialogController : UiController
                     return false;
                 }
             }
-            confirmPending = true;
+            Asks.Begin(item);
+            Native?.AskedChanged();
             Send(new SmartRecommendBillingRequest(item.Code));
             return true;
         }
@@ -231,16 +232,15 @@ public sealed class SmartRecommendBillingDialogController : UiController
         return false;
     }
 
-    /// <summary>vfunc_79 (@0x14134cbd0, uismartrecommendbillingdialog.cpp:145): accepted reply closes both dialogs.</summary>
+    /// <summary>vfunc_79 (@0x14134cbd0, uismartrecommendbillingdialog.cpp:145): accepted reply closes both dialogs. A refused one leaves
+    /// the bill open. The reply does not name its offer: a bill of another offer that was opened meanwhile stays.</summary>
     public void OnPacket(SmartRecommendBillingReply reply)
     {
         if (reply == null) return;
-        if (!reply.Accepted)
-        {
-            confirmPending = false;
-            return;
-        }
-        if (item != null) OnPurchaseAccepted(item);
-        Close();
+        var bought = Asks.Bought(reply);
+        Native?.AskedChanged();
+        if (bought == null) return;
+        OnPurchaseAccepted(bought);
+        if (!IsClosed && item?.Code == bought.Code) Close();
     }
 }

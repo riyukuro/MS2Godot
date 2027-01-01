@@ -40,6 +40,8 @@ public sealed partial class AttendGiftCanvas : PlacedCanvas
         Rests(p, EventButton); Rests(p, PayButton);
         Ground(p); Unused(p);
         foreach (string s in signs) Only(p, Gift, s);
+        // what an early day is paid with, on its button
+        p.InText(MesoCoin); p.InText(MeratCoin);
     }
 
     protected override void DrawGround(DrawLayer back, DrawLayer front)

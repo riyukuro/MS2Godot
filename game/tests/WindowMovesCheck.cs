@@ -96,8 +96,11 @@ public partial class WindowMovesDriver : Node
 
     // ---- the mouse
 
+    /// <summary>The real pointer goes along: every 50 ms the windows ask the display where it is, and one that lay over another window
+    /// there took the arrows of the title bar the check's own mouse was on.</summary>
     void Mouse(Vector2 at, bool? press = null)
     {
+        if (OnScreen) GetViewport().WarpMouse(at);
         at = GetTree().Root.GetFinalTransform() * at;
         Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at, ButtonMask = held || press == false ? MouseButtonMask.Left : 0 });
         if (press is not { } down) return;

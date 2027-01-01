@@ -154,6 +154,17 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
         Run(0.1);
     }
 
+    /// <summary>A phone's page counts the screen's pixels: it lies at the corner of a stage that counts other units too.</summary>
+    public void LiesOnTheWholeScreen()
+    {
+        var (w, h) = (player.StageW, player.StageH);
+        foreach (double scale in new[] { 1, 1.135, 0.75 })
+        {
+            Stage(w * scale, h * scale);
+            Assert.That(controller.Position(), Is.EqualTo((0f, 0f)), $"on a stage of {w * scale:0} x {h * scale:0}");
+        }
+    }
+
     /// <summary>A window larger than the stage is drawn smaller: all of it is on the screen, and the mouse finds <paramref name="spot"/> where it is drawn.</summary>
     public void StaysWhole(double above, Func<double> fit, Enum spot)
     {
@@ -186,6 +197,7 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
         Close();
         opensOn = (1024, 768);
         Open(false);
+        Run(0.5);   // the opening starts lower than the window's place
         var (_, bottom) = PcHost.Entity.LocalToGlobal(0, h);
         var (right, _) = PcHost.Entity.LocalToGlobal(w, 0);
         Assert.That(right <= 1024.01 && bottom <= 768.01, Is.True, $"opened on a small stage: to {right:F1},{bottom:F1}");

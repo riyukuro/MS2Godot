@@ -230,6 +230,8 @@ public abstract partial class MovablePartsTests
             : type == typeof(GroupMessengerController) ? new GroupMessengerController(new GroupMessengerBrowserController { SettingsDir = () => folder?.Dir.Value }, 1, 0, false)
             : (UiController)New(type);
         if (c is WriteMusicDialogController music) (music.Session = new WriteMusicSession { ShowBox = _ => { }, Notice = _ => { } }).Attach(new InstrumentManager());
+        // an offer's window is nothing without its offer
+        if (c is AdPushLimitedDialogController offer) offer.SetOwner(new AdPushEntityLimitedBundle(1, new() { Premium = new() { Id = 1, Type = 3, Name = "x", Price = 2, SalePrice = 1, Currency = 1, EndDate = 4_000_000_000 } }));
         with?.Invoke(c);
         var s = new Shown();
         Player p;

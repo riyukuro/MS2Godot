@@ -212,6 +212,11 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     /// <summary>What a dialog's symbol shows by itself: its pieces without a name, and the ground some give one.</summary>
     protected static NativePicture Frame(NativePictures p, string dialog) => p.Part(dialog, "frame", static (n, _) => n is null or "m_bg", 0, Transform2D.Identity);
 
+    /// <summary>The coins the game's own texts name.</summary>
+    protected const string MesoCoin = "export_common_icon_meso", MeratCoin = "export_common_icon_merat";
+    /// <summary>The coins of a price's text (<see cref="NativePictures.InText"/>).</summary>
+    protected static void AskCoins(NativePictures p) { foreach (string coin in Ms2.Ui.Shop.MeratMarketRows.PriceCoins) p.InText(coin); }
+
     /// <summary>What every such window shows. The heights are those of its bars.</summary>
     protected static void AskCommon(NativePictures p, string bar, double width, params double[] heights)
     {
@@ -485,6 +490,18 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         RenderingServer.CanvasItemSetTransform(l.Id, turned.Place.Translated(at));
         DrawRich(l, t with { Rect = turned.Box, Scale = Vector2.One }, s, Vector2.Zero, shrinks: true);
     }
+
+    /// <summary>The line through the price before a reduction: four units longer than the drawn price, from where that begins.</summary>
+    /// <param name="down">How far under the top of the price's field.</param>
+    /// <param name="right">The price stands at the right end of its field: the line ends where it ends.</param>
+    /// <param name="most">The line is no longer than this.</param>
+    /// <param name="past">How far past the field's right end a line at the right ends.</param>
+    protected void DrawStrike(DrawLayer l, PictureText old, string price, Vector2 at, float down = 11, bool right = false, float most = float.MaxValue, float past = -1)
+    {
+        float wide = Math.Min(most, DrawnWidth(old, price) + 4);
+        RenderingServer.CanvasItemAddRect(l.Id, new Rect2(at + new Vector2(right ? old.Rect.End.X + past - wide : old.Rect.Position.X + 2, old.Rect.Position.Y + down), wide, 2), StrikeColor);
+    }
+    static readonly Color StrikeColor = Color.Color8(112, 112, 112);
 
     /// <summary>The line through a price of before, <paramref name="wide"/> long: it comes in steps, so that a list of prices does not make a picture for each length.</summary>
     protected static NativePicture StrikeOf(NativePictures p, string symbol, double wide) => p.Get(symbol, 0, Scaled(StrikeWidth(wide) / StrikeWide, 1));

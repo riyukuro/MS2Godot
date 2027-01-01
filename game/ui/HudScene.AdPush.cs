@@ -19,6 +19,16 @@ public partial class HudScene
     MovieDialog adPushMovie;
     /// <summary>One offer window per bundle on screen (<see cref="AdPushLimitedWindows"/>).</summary>
     AdPushLimitedWindows adPushOffers;
+    /// <summary>The windows of <see cref="adPushOffers"/> that are open, the newest last.</summary>
+    readonly System.Collections.Generic.List<LimitedOffer> limitedOffers = new();
+    ProgressLook limitedOfferLook;
+
+    /// <summary>An open limited offer and the form it is drawn in now.</summary>
+    sealed class LimitedOffer
+    {
+        public AdPushLimitedDialogController C;
+        public MovieDialog Movie;
+    }
     BannerAdvertisingDialogController bannerAdvertising;
     MovieDialog bannerAdvertisingMovie;
     AdPushCoordinator adPushFlow;
@@ -125,7 +135,6 @@ public partial class HudScene
     {
         if (adPush != null && (adPushMovie == null || !adPush.IsClosed)) return adPush;
         DropAdPush();   // the field unload closed it (CloseClosableDialogs): the client opens it again at each entry
-        menuModel ??= NewModel();
         var live = Net.LiveSession.Instance;
         var buyer = adPushFlow?.Buyer ?? (live != null ? BuildAdPushBuyer(live) : null);
         var c = new AdPushDialogController
@@ -133,12 +142,16 @@ public partial class HudScene
             ServerTime = () => live?.ServerTime ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             LocalPlayerReady = () => live == null || live.SelfObjectId >= 0,
             CanPush = buyer != null ? p => MeratProductRules.IsPushable(p, buyer) : null,
+            AccountFolder = CharacterFolder.ForAccount,
+            Minimap = EventFieldMinimap,
+            EventBoard = AdPushEventBoard,
+            HasDtReward = () => live?.DtEventBoard.HasReward(PlayerLevel) == true,
         };
         (adPushOffers ??= new AdPushLimitedWindows { Create = OpenAdPushLimited }).Follow(c);
         adPush = c;
         if (uiRoot != null)
         {
-            adPushMovie = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
+            adPushMovie = NewAdPush(c);
             uiRoot.AddChild(adPushMovie);
         }
         return c;
@@ -192,18 +205,57 @@ public partial class HudScene
             live?.ServerTime ?? System.DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         if (live != null)
             c.BuyClick += (b, oid, priceType) => EnsureAdPushBuyFlow(live)?.OnClickBuy(b, oid, priceType);
-        var m = new MovieDialog(assets, c, menuModel, ScreenMode.PixelSize(GetWindow()));
+        var o = new LimitedOffer { C = c };
+        o.Movie = NewLimitedOfferView(o);
+        limitedOffers.Add(o);
         bool gone = false;
         void Unload()
         {
             if (gone) return;
             gone = true;
-            m.Host.Unload();
-            m.QueueFree();
+            limitedOffers.Remove(o);
+            // its form may be another one than it was opened in
+            o.Movie.Host.Unload();
+            o.Movie.QueueFree();
         }
         c.Unloaded += () => { Unload(); adPushOffers?.Forget(bundle, c); };
-        uiRoot.AddChild(m);
+        uiRoot.AddChild(o.Movie);
         return (c, Unload);
+    }
+
+    /// <summary>The one opened last, which stands over the others.</summary>
+    internal (AdPushLimitedDialogController C, MovieDialog Movie) NewestLimitedOffer => limitedOffers.Count > 0 ? (limitedOffers[^1].C, limitedOffers[^1].Movie) : default;
+
+    /// <summary>The look of all open limited offers: they take another form together.</summary>
+    ProgressLook LimitedOfferLook() => limitedOfferLook ??= new(Native.AdPushLimitedCanvas.Movie, Native.AdPushLimitedCanvas.Ask)
+    {
+        Shown = () => NewestLimitedOffer.Movie,
+        Also = m => limitedOffers.Exists(o => o.Movie == m),
+        IsNative = () => limitedOffers.Count > 0 && limitedOffers.TrueForAll(static o => o.C.Native != null),
+        Again = () =>
+        {
+            foreach (var o in limitedOffers.ToArray()) o.Movie = o.Movie.ReplacedBy(() => NewLimitedOfferView(o));
+        },
+        Model = () => menuModel,
+    };
+
+    MovieDialog NewLimitedOfferView(LimitedOffer o)
+    {
+        var c = o.C;
+        c.Native = null;
+        _ = ProgressLooks;
+        return NewProgressView(limitedOfferLook, c, PhoneAdPushLimitedWindow.LayoutWidth,
+            () =>
+            {
+                var h = new AdPushLimitedWindowHost(c);
+                return (h, (art, image, missing) => new Native.AdPushLimitedCanvas(h, assets, art, image, missing));
+            },
+            kit =>
+            {
+                var page = new PhoneAdPushLimitedWindow(kit);
+                c.Native = page.View;
+                return (new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; }), page);
+            });
     }
 
     /// <summary>

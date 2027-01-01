@@ -260,6 +260,8 @@ sealed class SymbolCase : TableCase
     public override string MovieField => "nametagSymbolMovie";
     public override string ControllerField => "nametagSymbol";
     public override Type Page => typeof(PhoneNametagSymbolWindow);
+    // the symbols the player has lie on two
+    public override int SheetsOfItsData => 2;
     NametagSymbolSettingController C => (NametagSymbolSettingController)D.Controller;
     public override void Prepare() { }
     public override void Open() => D.Call("ToggleNametagSymbol");

@@ -7,8 +7,8 @@
 # none     has no movie of the client's
 Achieve	AchieveWindowHost	bar
 ActionTooltip	NativeActionTooltip	fixed
-AdPushDialog	movie	fixed
-AdPushLimitedDialog	movie	fixed
+AdPushDialog	NativeAdPushBadges	part
+AdPushLimitedDialog	AdPushLimitedWindowHost	bar
 AdventureLevel	AdventureLevelWindowHost	bar
 AdventureLevelExpBar	NativeExpBar	fixed
 AdventureLevelOld	AdventureLevelWindowHost	bar
@@ -273,7 +273,7 @@ SkillCompactControl	SkillSetWindowHost	bar
 SkillPreview	SkillPreviewWindowHost	bar
 SlimeEventBar	movie	fixed
 SmartPushStrip	NativeSmartPush	fixed
-SmartRecommendBillingDialog	movie	fixed
+SmartRecommendBillingDialog	SmartBillWindowHost	fixed
 SmartRecommendNotifyDialog	OfferWindowHost	fixed
 SnowmanEventDialog	movie	bar
 StampEventDialog	movie	bar
@@ -317,7 +317,7 @@ UnlimitedEnchantDialog	BoardWindowHost	fixed
 UpperHpBar	NativeTargetBar	fixed
 UpperHud	NativeUpperHud	fixed
 VipDialog	VipWindowHost	bar
-VipGoodsShopDialog	movie	bar
+VipGoodsShopDialog	VipGoodsShopWindowHost	bar
 VisitorsBookDialog	movie	bar
 WatchAGameDialog	movie	forgets
 WebBrowserDialog	movie	bar

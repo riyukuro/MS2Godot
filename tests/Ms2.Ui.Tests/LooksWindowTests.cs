@@ -11,7 +11,7 @@ namespace Ms2.Ui.Tests;
 [DataFixture]
 public class VipWindowTests
 {
-    static readonly PhoneScreen[] Screens = [PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60), new(1280, 720, 320)];
+    static readonly PhoneScreen[] Screens = [PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60), new(1280, 720, 320), new(3120, 1440, 510, Left: 130, Right: 130, Bottom: 60)];
 
     sealed class Rig
     {
@@ -172,7 +172,7 @@ public class VipWindowTests
 [DataFixture]
 public class OfferAndSalonsTests
 {
-    static readonly PhoneScreen[] Screens = [PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60), new(1280, 720, 320)];
+    static readonly PhoneScreen[] Screens = [PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60), new(1280, 720, 320), new(3120, 1440, 510, Left: 130, Right: 130, Bottom: 60)];
 
     sealed class OfferRig
     {
@@ -266,9 +266,16 @@ public class OfferAndSalonsTests
         r.Hand.PartsFit("the offer");
         var page = r.Hand.Page as PhoneOfferWindow;
         Assert.That(page.Touched, Is.EqualTo(page.Offer.Box), "beside the card the taps are the game's");
-        page.PutAt(1);
+        page.PutAtFoot(1);
         Assert.That(page.Offer.Box.Y, Is.GreaterThan(0), "it stays on the screen");
         r.Hand.PartsFit("elsewhere");
+        page.PutAtFoot(screen.Height);
+        Assert.That(page.Offer.Box.Bottom, Is.InRange(page.M.SafeBottom - 2 * page.M.Gap, page.M.SafeBottom), "over the bar at the foot of some screens");
+        r.Hand.PartsFit("at the foot");
+        var (wide, high) = PhoneOfferWindow.SizeOn(page.M, narrow: true);
+        page.PutAt(new(page.M.SafeLeft + page.M.Gap, page.M.SafeTop + page.M.Gap, wide, high));
+        Assert.That(page.Touched, Is.EqualTo(page.Offer.Box));
+        r.Hand.PartsFit("narrow");
     }
 
     sealed class SalonsRig
@@ -348,7 +355,7 @@ public class OfferAndSalonsTests
 [DataFixture]
 public class ServiceBillWindowTests
 {
-    static readonly PhoneScreen[] Screens = [PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60), new(1280, 720, 320)];
+    static readonly PhoneScreen[] Screens = [PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60), new(1280, 720, 320), new(3120, 1440, 510, Left: 130, Right: 130, Bottom: 60)];
 
     sealed class Rig
     {

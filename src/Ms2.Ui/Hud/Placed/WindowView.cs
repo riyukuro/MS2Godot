@@ -90,8 +90,13 @@ public abstract class WindowView
         FitTo(stageW, stageH);
         bool other = Fit != laidFit;
         laidFit = Fit;
+        if (CoversStage)
+        {       // a phone's page counts the screen's pixels, the stage its own units: its size says nothing about a place on the stage
+            if (controller.Host is { Entity: not null } page) Put(page, 0, 0);
+            return;
+        }
         own(stageW, stageH);
-        if (CoversStage || controller.Host is not { Entity: not null } host || Fit == 1 && !other || controller.KeepsPlace(stageW, stageH)) return;
+        if (controller.Host is not { Entity: not null } host || Fit == 1 && !other || controller.KeepsPlace(stageW, stageH)) return;
         var (x, y) = controller.Position();
         double top = Above * Fit;
         var (nx, ny) = (Math.Clamp(x, 0, Math.Max(0, stageW - (CentredSize.Width + Beside) * Fit)), Math.Clamp(y, top, Math.Max(top, stageH - CentredSize.Height * Fit)));
