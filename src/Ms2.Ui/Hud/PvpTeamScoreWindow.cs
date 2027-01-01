@@ -99,6 +99,7 @@ public sealed class PhonePvpTeamScoreCard : PhoneCardWindow
     }
 
     protected override int Shapes => 1;
+    protected override bool Yields => true;
     int ScoreWide => Math.Max(M.S(150), (int)Math.Ceiling(Kit.Width(Number(Math.Max(View.Red, View.Blue)), M.Text(60))) + 2 * M.Gap);
     int ButtonWide => Math.Clamp((int)Math.Ceiling(Kit.Width(label, M.Text(40))) + M.S(60), M.S(240), M.S(420));
     protected override (int W, int H) SizeOf(int shape) => (2 * ScoreWide + ButtonWide + 4 * M.Gap, M.Button + 2 * M.Gap);

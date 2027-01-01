@@ -105,6 +105,7 @@ public sealed class PhonePvpRankingCard : PhoneCardWindow
     }
 
     protected override int Shapes => 2;
+    protected override bool Yields => true;
     int High => Math.Max(M.S(RowHigh), PhoneKit.LinePitch(M.Text(Letters)));
     int ButtonWide => Math.Clamp((int)Math.Ceiling(Kit.Width(label, M.Text(40))) + M.S(60), M.S(240), M.S(420));
     protected override (int W, int H) SizeOf(int shape) => shape == 0

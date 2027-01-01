@@ -267,16 +267,23 @@ public sealed class PhonePvpGuildTeamCard : PhoneCardWindow
     /// <summary>How many places of the fuller side are taken: between two rounds nobody stands there, and the card is only its head.</summary>
     int Rows { get { int rows = 0; foreach (var f in View.Fighters) if (f.Shown) rows = Math.Max(rows, f.Index % PvpGuildTeamView.Side + 1); return rows; } }
 
-    /// <summary>The six in one row; and three over each other on each side, where the screen has no room for that.</summary>
-    protected override int Shapes => 2;
-    protected override (int W, int H) SizeOf(int shape) => shape == 0
-        ? (6 * M.S(CellWide) + 9 * M.Gap, High(Math.Min(Rows, 1)))
-        : (2 * M.S(CellWide) + 4 * M.Gap, High(Rows));
+    /// <summary>The six in one row; three over each other on each side, where the screen has no room for that; and the head alone beside
+    /// the card of the revival, which leaves no room for the fighters.</summary>
+    protected override int Shapes => 3;
+    protected override int Spare => 1;
+    protected override bool Yields => true;
+    protected override (int W, int H) SizeOf(int shape) => shape switch
+    {
+        0 => (6 * M.S(CellWide) + 9 * M.Gap, High(Math.Min(Rows, 1))),
+        1 => (2 * M.S(CellWide) + 4 * M.Gap, High(Rows)),
+        _ => (2 * M.S(CellWide) + 4 * M.Gap, High(0)),
+    };
     int High(int rows) => HeadHigh + M.Gap + rows * (CellHigh + M.Gap);
 
     protected override void BuildCard(PhoneRect box)
     {
         Head(new PhoneRect(box.X, box.Y, box.W, HeadHigh));
+        if (Shape == 2) return;
         int g = M.Gap, wide = M.S(CellWide), top = box.Y + HeadHigh;
         foreach (var f in View.Fighters)
         {

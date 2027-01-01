@@ -76,7 +76,7 @@ public partial class HudScene
         Take(touchMenuBox);
         helpNeeded = helpTaken.Count;
         foreach (var part in BesideNotices) if (part is not (TouchHudPart.ChatLine or TouchHudPart.Minimap)) Take(TouchPlaceBox(part));
-        Take(PhoneCardBox);
+        for (int i = 0; i < PhoneCardBoxes; i++) Take(PhoneCardBox(i));
         Take(PhoneFurnitureBox);
         Take(LabConsoleBox);
         Take(new Rect2((float)portalBox.X, (float)portalBox.Y, (float)portalBox.W, (float)portalBox.H));
