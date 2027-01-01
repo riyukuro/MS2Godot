@@ -28,7 +28,9 @@ elif a[0] == "api" and a[-1].startswith("repos/riyukuro/MS2Godot/contents/engine
 elif a[0] == "api" and a[1] == "repos/riyukuro/godot-ms2/commits/tags/4.8-stable-ms20": print(s["leads"])
 else:
     assert a[0] == "release" and after("--repo") == "riyukuro/godot-ms2", a
-    if a[1] == "list": print(json.dumps([{"tagName": "4.8-stable-ms19", "isDraft": False}] + [{"tagName": "4.8-stable-ms20", "isDraft": s["draft"]}] * (s["draft"] is not None)))
+    if a[1] == "list":
+        print(json.dumps([{"tagName": "4.8-stable-ms19", "isDraft": False}] + [{"tagName": "4.8-stable-ms20", "isDraft": s["draft"]}] * (0 if s["draft"] is None else s["times"])))
+        with open(f"{root}/state.json", "w") as f: json.dump({**s, **s["then"]}, f)    # what somebody else does after the first look
     elif a[1] == "view": print(json.dumps({"assets": [{"name": n} for n in files()]}))
     elif a[1] == "download":
         for n in files(): shutil.copy(f"{root}/release/{n}", after("--dir"))
@@ -60,7 +62,7 @@ class PublishTest(unittest.TestCase):
         self.write("calls", "")
         self.state(run={"workflowName": "Engine", "status": "completed", "conclusion": "success", "headBranch": "main", "headSha": SHA,
                         "event": "push"}, leads=COMMIT,
-                   source=f"# x\nrepository https://github.com/riyukuro/godot-ms2.git\ntag {TAG}\ncommit {COMMIT}\nstart {'c' * 40}\n", draft=None, spoil="", seen="")
+                   source=f"# x\nrepository https://github.com/riyukuro/godot-ms2.git\ntag {TAG}\ncommit {COMMIT}\nstart {'c' * 40}\n", draft=None, times=1, then={}, spoil="", seen="")
 
     @staticmethod
     def sum(name):
@@ -129,6 +131,20 @@ class PublishTest(unittest.TestCase):
         self.state(leads="d" * 40)
         self.refused("leads to " + "d" * 40)
 
+    def test_what_changes_while_the_files_are_fetched_and_compared(self):
+        self.state(draft=True, then={"draft": False})
+        self.refused("is public already", calls=["run download 77"])    # and is not taken back
+        self.state(draft=None, then={})
+        self.write("calls", "")
+        self.assertEqual(0, self.publish()[0])
+        self.state(then={"leads": "d" * 40})
+        self.refused("leads to " + "d" * 40, "--public", calls=[f"release create {TAG}"])
+
+    def test_two_drafts_of_one_tag(self):
+        self.state(draft=True, times=2)
+        for more in ((), ("--public",)):
+            self.refused("has 2 releases of", *more)
+
     def test_a_source_that_is_not_the_forks(self):
         source = json.loads(self.read("state.json"))["source"]
         for old, new in (("riyukuro/godot-ms2.git", "someone/godot.git"), (f"tag {TAG}", "tag 4.8-stable")):
@@ -157,6 +173,7 @@ class PublishTest(unittest.TestCase):
         self.write(f"release/{FILES[0]}", "half")
         rc, out = self.publish()
         self.assertEqual(0, rc, out)
+        self.assertIn("--draft --title Godot", self.read("calls"))
         self.assertEqual(["run download 77", f"release upload {TAG}", f"release edit {TAG}"], self.calls())
         self.write("release/old.txt", "x")    # a file this run has not
         self.refused("the release has other files: old.txt", "--public", calls=self.calls())

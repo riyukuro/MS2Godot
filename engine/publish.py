@@ -91,6 +91,22 @@ def same(tag, files, folder):
                 stop(f"GitHub gives back another {name}")
 
 
+def ready(tag, commit, public):
+    """Whether there is a draft of the tag (None: no release, False: it is public); stops when the tag or the releases are not as they must be."""
+    leads = run("gh", "api", f"repos/{FORK}/commits/tags/{tag}", "--jq", ".sha").strip()
+    if leads != commit:
+        stop(f"{tag} of {FORK} leads to {leads}, the engine was built from {commit}")
+    releases = json.loads(run("gh", "release", "list", "--repo", FORK, "--limit", "1000", "--json", "tagName,isDraft"))
+    drafts = [r["isDraft"] for r in releases if r["tagName"] == tag]
+    if len(drafts) > 1:
+        stop(f"{FORK} has {len(drafts)} releases of {tag}: remove the wrong ones first")
+    if drafts == [False] and not public:
+        stop(f"{tag} is public already")
+    if not drafts and public:
+        stop(f"{FORK} has no draft of {tag}: call it without --public first")
+    return drafts[0] if drafts else None
+
+
 def main(argv):
     public = argv[2:] == ["--public"]
     if len(argv) != 2 + public or not argv[0].isdigit():
@@ -109,14 +125,7 @@ def main(argv):
     tag, commit = source["tag"], source["commit"]
     if source["repository"] != f"https://github.com/{FORK}.git" or not re.fullmatch(r"4\.8-stable-ms[0-9]+", tag):
         stop(f"engine/source.txt of {sha} names {source['repository']} {tag}")
-    leads = run("gh", "api", f"repos/{FORK}/commits/tags/{tag}", "--jq", ".sha").strip()
-    if leads != commit:
-        stop(f"{tag} of {FORK} leads to {leads}, the engine was built from {commit}")
-    drafts = {r["tagName"]: r["isDraft"] for r in json.loads(run("gh", "release", "list", "--repo", FORK, "--limit", "1000", "--json", "tagName,isDraft"))}
-    if drafts.get(tag) is False and not public:
-        stop(f"{tag} is public already")
-    if public and tag not in drafts:
-        stop(f"{FORK} has no draft of {tag}: call it without --public first")
+    ready(tag, commit, public)
 
     os.makedirs(folder, exist_ok=True)
     files, sums = built(run_id, os.path.join(folder, f"run-{run_id}"))
@@ -125,18 +134,18 @@ def main(argv):
         notes = os.path.join(folder, "notes.md")
         with open(notes, "w", encoding="utf-8") as f:
             f.write(NOTES.format(commit=commit, fork=FORK, game=GAME, sha=sha, run=run_id))
-        if tag in drafts:
+        title = f"Godot 4.8-stable engine for MS2Godot ({tag})"
+        if ready(tag, commit, public):    # asked again: the download took minutes
             run("gh", "release", "upload", tag, "--repo", FORK, "--clobber", *files.values())
-            run("gh", "release", "edit", tag, "--repo", FORK, "--draft", "--notes-file", notes)
+            run("gh", "release", "edit", tag, "--repo", FORK, "--draft", "--title", title, "--notes-file", notes)
         else:
-            run("gh", "release", "create", tag, "--repo", FORK, "--verify-tag", "--draft", "--title", f"Godot 4.8-stable engine for MS2Godot ({tag})",
-                "--notes-file", notes, *files.values())
+            run("gh", "release", "create", tag, "--repo", FORK, "--verify-tag", "--draft", "--title", title, "--notes-file", notes, *files.values())
     same(tag, files, folder)
     print(f"release {tag}: {len(files)} files, each the same when it is downloaded again")
     if not public:
         print(f"next: python3 -I engine/publish.py {run_id} {argv[1]} --public")
         return 0
-    if drafts[tag]:
+    if ready(tag, commit, public):    # asked again: comparing took minutes
         run("gh", "release", "edit", tag, "--repo", FORK, "--draft=false", "--latest", "--verify-tag")
     page = f"https://github.com/{FORK}"
     seen = run("curl", "-fsSL", "--retry", "5", "--retry-all-errors", f"{page}/releases/download/{tag}/{SUMS}")
