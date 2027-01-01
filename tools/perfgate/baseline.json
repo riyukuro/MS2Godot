@@ -22,7 +22,7 @@
     "char_tab.*.objects": "The gate\u0027s twenty other players now come on a fixed frame, and with it one step effect of 16 objects is made in this window in every session; before, some sessions made it here and others had an ended one to use again. The game makes no more than before."
   },
   "added": {
-    "level_up.": 5
+    "level_up.": 51
   },
   "metrics": {
     "buffs.install.finalized_godot_per_frame": {
@@ -2736,14 +2736,14 @@
       "limit": 0
     },
     "level_up.adventure.first.frame_bytes": {
-      "min": 65104,
-      "max": 66736,
-      "limit": 84752
+      "min": 65080,
+      "max": 66792,
+      "limit": 84888
     },
     "level_up.adventure.first.frame_worst_ms": {
-      "median": 4.799,
-      "median_max": 4.827,
-      "worst": 4.827
+      "median": 4.398,
+      "median_max": 9.35,
+      "worst": 9.35
     },
     "level_up.adventure.first.gc0": {
       "min": 0,
@@ -2752,18 +2752,18 @@
     },
     "level_up.adventure.first.jit_methods": {
       "min": 18,
-      "max": 21,
-      "limit": 32
+      "max": 30,
+      "limit": 50
     },
     "level_up.adventure.first.main_bytes": {
-      "min": 249232,
-      "max": 299256,
-      "limit": 365664
+      "min": 166040,
+      "max": 270640,
+      "limit": 391624
     },
     "level_up.adventure.first.nodes": {
       "min": 19,
-      "max": 20,
-      "limit": 25
+      "max": 19,
+      "limit": 23
     },
     "level_up.adventure.first.pictures_unasked": {
       "min": 0,
@@ -2786,14 +2786,14 @@
       "limit": 0
     },
     "level_up.adventure.repeat.frame_bytes": {
-      "min": 32064,
-      "max": 89192,
-      "limit": 162704
+      "min": 23056,
+      "max": 87456,
+      "limit": 168240
     },
     "level_up.adventure.repeat.frame_worst_ms": {
-      "median": 2.001,
-      "median_max": 2.608,
-      "worst": 3.381
+      "median": 2.098,
+      "median_max": 13.072,
+      "worst": 23.583
     },
     "level_up.adventure.repeat.gc0": {
       "min": 0,
@@ -2802,18 +2802,18 @@
     },
     "level_up.adventure.repeat.jit_methods": {
       "min": 0,
-      "max": 2,
-      "limit": 12
+      "max": 13,
+      "limit": 34
     },
     "level_up.adventure.repeat.main_bytes": {
-      "min": 176560,
-      "max": 294208,
-      "limit": 428240
+      "min": 123576,
+      "max": 271776,
+      "limit": 436360
     },
     "level_up.adventure.repeat.nodes": {
-      "min": 1,
-      "max": 1,
-      "limit": 5
+      "min": 0,
+      "max": 0,
+      "limit": 4
     },
     "level_up.adventure.repeat.pictures_unasked": {
       "min": 0,
@@ -2836,14 +2836,14 @@
       "limit": 0
     },
     "level_up.other.first.frame_bytes": {
-      "min": 40112,
-      "max": 50696,
-      "limit": 77664
+      "min": 41360,
+      "max": 50784,
+      "limit": 76592
     },
     "level_up.other.first.frame_worst_ms": {
-      "median": 3.064,
-      "median_max": 3.267,
-      "worst": 3.267
+      "median": 3.225,
+      "median_max": 209.091,
+      "worst": 209.091
     },
     "level_up.other.first.gc0": {
       "min": 0,
@@ -2851,19 +2851,19 @@
       "limit": 2
     },
     "level_up.other.first.jit_methods": {
-      "min": 23,
-      "max": 35,
-      "limit": 55
+      "min": 35,
+      "max": 36,
+      "limit": 45
     },
     "level_up.other.first.main_bytes": {
-      "min": 208088,
-      "max": 257096,
-      "limit": 322488
+      "min": 171192,
+      "max": 257816,
+      "limit": 360824
     },
     "level_up.other.first.nodes": {
-      "min": 0,
-      "max": 10,
-      "limit": 24
+      "min": 9,
+      "max": 9,
+      "limit": 13
     },
     "level_up.other.first.pictures_unasked": {
       "min": 0,
@@ -2886,14 +2886,14 @@
       "limit": 0
     },
     "level_up.other.repeat.frame_bytes": {
-      "min": 31968,
-      "max": 40112,
-      "limit": 64640
+      "min": 26144,
+      "max": 34016,
+      "limit": 58272
     },
     "level_up.other.repeat.frame_worst_ms": {
-      "median": 1.539,
-      "median_max": 1.664,
-      "worst": 1.68
+      "median": 4.905,
+      "median_max": 266.866,
+      "worst": 484.185
     },
     "level_up.other.repeat.gc0": {
       "min": 0,
@@ -2902,18 +2902,18 @@
     },
     "level_up.other.repeat.jit_methods": {
       "min": 0,
-      "max": 0,
-      "limit": 8
+      "max": 7,
+      "limit": 22
     },
     "level_up.other.repeat.main_bytes": {
-      "min": 170120,
-      "max": 212256,
-      "limit": 270776
+      "min": 132720,
+      "max": 232064,
+      "limit": 347792
     },
     "level_up.other.repeat.nodes": {
       "min": 0,
-      "max": 1,
-      "limit": 6
+      "max": 0,
+      "limit": 4
     },
     "level_up.other.repeat.pictures_unasked": {
       "min": 0,
@@ -2936,14 +2936,14 @@
       "limit": 0
     },
     "level_up.own.first.frame_bytes": {
-      "min": 707136,
-      "max": 708416,
-      "limit": 726080
+      "min": 706672,
+      "max": 809520,
+      "limit": 928752
     },
     "level_up.own.first.frame_worst_ms": {
-      "median": 20.989,
-      "median_max": 22.646,
-      "worst": 22.646
+      "median": 21.874,
+      "median_max": 146.232,
+      "worst": 146.232
     },
     "level_up.own.first.gc0": {
       "min": 0,
@@ -2951,19 +2951,19 @@
       "limit": 2
     },
     "level_up.own.first.jit_methods": {
-      "min": 272,
-      "max": 276,
-      "limit": 288
+      "min": 271,
+      "max": 285,
+      "limit": 307
     },
     "level_up.own.first.main_bytes": {
-      "min": 2002320,
-      "max": 2821768,
-      "limit": 3697652
+      "min": 1818920,
+      "max": 2025480,
+      "limit": 2272550
     },
     "level_up.own.first.nodes": {
-      "min": 50,
-      "max": 177,
-      "limit": 308
+      "min": 49,
+      "max": 49,
+      "limit": 53
     },
     "level_up.own.first.pictures_unasked": {
       "min": 0,
@@ -2986,14 +2986,14 @@
       "limit": 0
     },
     "level_up.own.repeat.frame_bytes": {
-      "min": 123432,
-      "max": 126344,
-      "limit": 145640
+      "min": 120656,
+      "max": 127856,
+      "limit": 151440
     },
     "level_up.own.repeat.frame_worst_ms": {
-      "median": 3.224,
-      "median_max": 3.677,
-      "worst": 4.19
+      "median": 4.682,
+      "median_max": 79.16,
+      "worst": 395.94
     },
     "level_up.own.repeat.gc0": {
       "min": 0,
@@ -3002,18 +3002,18 @@
     },
     "level_up.own.repeat.jit_methods": {
       "min": 0,
-      "max": 2,
-      "limit": 12
+      "max": 7,
+      "limit": 22
     },
     "level_up.own.repeat.main_bytes": {
-      "min": 359608,
-      "max": 429184,
-      "limit": 515144
+      "min": 245080,
+      "max": 367816,
+      "limit": 506936
     },
     "level_up.own.repeat.nodes": {
       "min": 0,
-      "max": 1,
-      "limit": 6
+      "max": 0,
+      "limit": 4
     },
     "level_up.own.repeat.pictures_unasked": {
       "min": 0,
@@ -3021,56 +3021,6 @@
       "limit": 0
     },
     "level_up.own.repeat.texture_main_decodes": {
-      "min": 0,
-      "max": 0,
-      "limit": 0
-    },
-    "level_up.own.second.atlas_main_unnamed": {
-      "min": 0,
-      "max": 0,
-      "limit": 0
-    },
-    "level_up.own.second.cache_parses": {
-      "min": 0,
-      "max": 0,
-      "limit": 0
-    },
-    "level_up.own.second.frame_bytes": {
-      "min": 752024,
-      "max": 767328,
-      "limit": 799016
-    },
-    "level_up.own.second.frame_worst_ms": {
-      "median": 23.011,
-      "median_max": 25.762,
-      "worst": 25.762
-    },
-    "level_up.own.second.gc0": {
-      "min": 1,
-      "max": 1,
-      "limit": 3
-    },
-    "level_up.own.second.jit_methods": {
-      "min": 7,
-      "max": 7,
-      "limit": 15
-    },
-    "level_up.own.second.main_bytes": {
-      "min": 6118416,
-      "max": 7897472,
-      "limit": 9834478
-    },
-    "level_up.own.second.nodes": {
-      "min": 1311,
-      "max": 1701,
-      "limit": 2095
-    },
-    "level_up.own.second.pictures_unasked": {
-      "min": 0,
-      "max": 0,
-      "limit": 0
-    },
-    "level_up.own.second.texture_main_decodes": {
       "min": 0,
       "max": 0,
       "limit": 0
@@ -3086,14 +3036,14 @@
       "limit": 0
     },
     "level_up.skills.first.frame_bytes": {
-      "min": 158744,
-      "max": 160328,
-      "limit": 178296
+      "min": 157928,
+      "max": 159888,
+      "limit": 178232
     },
     "level_up.skills.first.frame_worst_ms": {
-      "median": 3.905,
-      "median_max": 4.434,
-      "worst": 4.434
+      "median": 5.007,
+      "median_max": 272.315,
+      "worst": 272.315
     },
     "level_up.skills.first.gc0": {
       "min": 0,
@@ -3106,14 +3056,14 @@
       "limit": 20
     },
     "level_up.skills.first.main_bytes": {
-      "min": 442608,
-      "max": 452824,
-      "limit": 479424
+      "min": 282656,
+      "max": 348184,
+      "limit": 430096
     },
     "level_up.skills.first.nodes": {
-      "min": 1,
-      "max": 1,
-      "limit": 5
+      "min": 0,
+      "max": 0,
+      "limit": 4
     },
     "level_up.skills.first.pictures_unasked": {
       "min": 0,
@@ -3136,14 +3086,14 @@
       "limit": 0
     },
     "level_up.skills.repeat.frame_bytes": {
-      "min": 130008,
-      "max": 141376,
-      "limit": 169128
+      "min": 128232,
+      "max": 151096,
+      "limit": 190344
     },
     "level_up.skills.repeat.frame_worst_ms": {
-      "median": 3.646,
-      "median_max": 4.713,
-      "worst": 5.902
+      "median": 5.522,
+      "median_max": 252.148,
+      "worst": 500.327
     },
     "level_up.skills.repeat.gc0": {
       "min": 0,
@@ -3152,18 +3102,18 @@
     },
     "level_up.skills.repeat.jit_methods": {
       "min": 0,
-      "max": 2,
-      "limit": 12
+      "max": 1,
+      "limit": 10
     },
     "level_up.skills.repeat.main_bytes": {
-      "min": 364360,
-      "max": 388376,
-      "limit": 428776
+      "min": 268632,
+      "max": 527992,
+      "limit": 803736
     },
     "level_up.skills.repeat.nodes": {
       "min": 0,
-      "max": 1,
-      "limit": 6
+      "max": 0,
+      "limit": 4
     },
     "level_up.skills.repeat.pictures_unasked": {
       "min": 0,

@@ -151,7 +151,10 @@ public partial class LevelUpCheck : Node
     {
         profile = Settings.DataDir.Contains("GMS2", StringComparison.OrdinalIgnoreCase) ? ProtocolProfile.Gms2 : ProtocolProfile.Kms2525;
         game = new TcpTransport(false);
-        Set(game, "session", new ClientSession(new MapleChannel(Stream.Null) { Profile = profile }));
+        var channel = new MapleChannel(Stream.Null) { Profile = profile };
+        var (encrypt, decrypt) = new Handshake { Version = profile.Version, ServerRecvIv = 1, BlockIv = 23 }.CreateCiphers();
+        channel.SetCiphers(encrypt, decrypt);   // what the client sends goes out, to nowhere
+        Set(game, "session", new ClientSession(channel));
         Set(game, "connected", true);
         session = new LiveSession { Name = "LiveSession", ProcessMode = ProcessModeEnum.Always };
         Set(session, "game", game);
@@ -202,6 +205,7 @@ public partial class LevelUpCheck : Node
     const int GateFrames = 120;   // measured frames of each level up
     readonly JsonArray gateRows = new();
     Counts gateFrom;
+    int gateClock;               // frames since the settle began
     long gateFrame, gateMost, gateLongest;
 
     /// <summary>What the main thread has done so far.</summary>
@@ -216,6 +220,7 @@ public partial class LevelUpCheck : Node
     void GateStep()
     {
         at++;
+        if (wait <= 0 || EffectPreload.Queued == 0) Ui.HudScene.GateClockTo(++gateClock);   // the HUD's and the field's timers run by the frames too
         if (wait > 0)
         {
             if (EffectPreload.Queued > 0 && at < 60 * 600) { unread = at; return; }
@@ -245,7 +250,7 @@ public partial class LevelUpCheck : Node
         int before = gateRows.Count(r => (string)r!["kind"] == kind);
         gateRows.Add(new JsonObject
         {
-            ["kind"] = kind, ["time"] = before == 0 ? "first" : before == 1 && kind == "own" ? "second" : "repeat",   // the second opens the learning quests' window
+            ["kind"] = kind, ["time"] = before == 0 ? "first" : "repeat",
             ["main_bytes"] = to.Bytes - gateFrom.Bytes, ["frame_bytes"] = gateMost, ["jit_methods"] = to.Methods - gateFrom.Methods,
             ["gc0"] = to.Gc0 - gateFrom.Gc0, ["nodes"] = to.Nodes - gateFrom.Nodes, ["atlas_main_unnamed"] = to.AtlasReads - gateFrom.AtlasReads,
             ["texture_main_decodes"] = to.Decodes - gateFrom.Decodes, ["cache_parses"] = to.Parses - gateFrom.Parses, ["pictures_unasked"] = to.Pictures - gateFrom.Pictures,
@@ -306,6 +311,7 @@ public partial class LevelUpCheck : Node
         // the same book with the skills a level up teaches not learnt yet
         unlearnt = new SkillBook { Rank = learnt.Rank, JobGroup = learnt.JobGroup, Skills = learnt.Skills.Select(static s => s with { Learned = false }).ToList() };
         Own(f);
+        Send(Inbound.Job, w => Book(w, Self, learnt));   // a character enters with its book: its skills' effects are read ahead before the first level up, not in it
         if (others > 0)
         {
             var u = new FieldAddUser
@@ -319,13 +325,16 @@ public partial class LevelUpCheck : Node
         }
         if (gateFile != null)
         {
+            if (Ui.HudScene.GateTickMs == null) { Fail("--gate needs MS2_PERF_GATE_CASE=level_up: the timers run by the real clock without it"); return; }
             // what runs by the clock would give each run other counts: held, as the gate's other sessions hold it (HudScene.GateStep)
             Ms2.Formats.World.EffectRandom.Tick = 1;
+            GD.Seed(1);                                                     // the effects' particles
+            if (session.OwnPlayer is { } me) me.IdleRandom = static _ => 0;   // the own player's idle gestures
             AheadTask.WaitForWorker = true;
             FieldAudio.Instance?.GateHoldMusic();
             FieldAudio.Instance?.GateHold3d();
             var pregrow = typeof(Ui.HudScene).GetMethod("GatePregrowTrackers", Private | BindingFlags.Static)!;
-            if (!(bool)pregrow.Invoke(pregrow.IsStatic ? null : Under<Ui.HudScene>(GetTree().Root), null)!) { Fail("the DisposablesTracker pre-grow failed"); return; }
+            if (!(bool)pregrow.Invoke(null, new object[] { 60_000 })!) { Fail("the DisposablesTracker pre-grow failed"); return; }
         }
         frameAt = Stopwatch.GetTimestamp();
         GD.Print($"level up: the field stands after {frames} frames, {learnt.Skills.Count} skills in the book, {cases.Count} level ups");

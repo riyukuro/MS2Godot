@@ -307,7 +307,7 @@ public class PerfGateToolTests
         var s = new JsonObject
         {
             ["case"] = "level_up", ["inputs"] = new JsonObject { ["a"] = "b" },
-            ["level_ups"] = new JsonArray(One("own", "first", first), One("own", "second", 4_500_000), One("own", "repeat", repeat), One("own", "repeat", repeat + 64), One("other", "first", 900)),
+            ["level_ups"] = new JsonArray(One("own", "first", first), One("own", "repeat", repeat), One("own", "repeat", repeat + 64), One("other", "first", 900)),
         };
         File.WriteAllText(At(name), s.ToJsonString());
         return At(name);
@@ -329,7 +329,6 @@ public class PerfGateToolTests
         Assert.Multiple(() =>
         {
             Assert.That(Row("level_up.own.first.main_bytes"), Is.EqualTo(new double[] { 1_700_000 }));
-            Assert.That(Row("level_up.own.second.main_bytes"), Is.EqualTo(new double[] { 4_500_000 }), "the one that opens a window does not hide the others");
             Assert.That(Row("level_up.own.repeat.main_bytes"), Is.EqualTo(new double[] { 130_000, 130_064 }));
             Assert.That(Row("level_up.own.repeat.frame_bytes"), Is.EqualTo(new double[] { 65_000, 65_032 }));
             Assert.That(Row("level_up.other.first.main_bytes"), Is.EqualTo(new double[] { 900 }));
