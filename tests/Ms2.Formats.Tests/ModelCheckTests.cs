@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using Ms2.Formats.Model;
 using Ms2.Formats.Nif;
 using Ms2.Formats.Pack;
 using NUnit.Framework;
@@ -17,11 +18,39 @@ public class ModelCheckTests
 
     static readonly ParallelOptions Eight = new() { MaxDegreeOfParallelism = Math.Min(8, Environment.ProcessorCount) };
 
+    // props of the map editor of another version, which no map has and the client can not read either
+    const string Unreadable = "triggerslibrary/gamebryodata/generic/props/";
+
     [Test, GameData]
     public void The_games_own_models_pass() => Pass(20);
 
     [Test, GameData, Explicit("every model: about 20 s")]
     public void Every_model_of_the_game_passes() => Pass(1);
+
+    /// <summary>A map's grids are laid over all of its models: a point far out would make them without an end. A point that is no
+    /// number is dropped by the reader itself, with its triangles.</summary>
+    [Test, GameData]
+    public void A_model_with_a_point_far_outside_is_refused([Values(-1e30f, 2_000_000f)] float far)
+    {
+        string dir = DataSets.Dir();
+        var spec = new NifSpec(NifEnv.NifXml());
+        using var packs = new PackSet(dir);
+        int tried = 0;
+        foreach (var (archive, name) in Models(dir, packs).Where(f => f.Name.EndsWith(".nif", StringComparison.OrdinalIgnoreCase)
+            && !f.Name.Contains(Unreadable, StringComparison.OrdinalIgnoreCase)))
+        {
+            byte[] b = packs.Read(archive, name);
+            if (ModelData.Load(NifFile.Load(spec, b)).Meshes.FirstOrDefault(m => !m.Skinned && m.Positions is { Length: >= 9 } && m.Positions.Take(3).All(v => v != 0)) is not { } mesh) continue;
+            byte[] points = System.Runtime.InteropServices.MemoryMarshal.AsBytes(mesh.Positions.AsSpan(0, 9)).ToArray();
+            if (b.AsSpan().IndexOf(points) < 0) continue;
+            ModelCheck.Check(spec, name, b);
+            // a morphing mesh has its points twice in the file
+            for (int at; (at = b.AsSpan().IndexOf(points)) >= 0;) BinaryPrimitives.WriteSingleLittleEndian(b.AsSpan(at), far);
+            Assert.That(() => ModelCheck.Check(spec, name, b), Throws.TypeOf<InvalidDataException>().With.Message.Contains("from its origin"), name);
+            if (++tried == 3) return;
+        }
+        Assert.Fail($"{tried} models with a point to move");
+    }
 
     static void Pass(int every)
     {
@@ -37,8 +66,7 @@ public class ModelCheckTests
             catch (ServerPackException e) { lock (refused) refused.Add(e.Message); }
         });
         foreach (string r in refused) TestContext.Out.WriteLine(r);
-        // props of the map editor of another version, which no map has and the client can not read either
-        Assert.That(refused.Where(r => !r.Contains("triggerslibrary/gamebryodata/generic/props/", StringComparison.OrdinalIgnoreCase)), Is.Empty);
+        Assert.That(refused.Where(r => !r.Contains(Unreadable, StringComparison.OrdinalIgnoreCase)), Is.Empty);
         Assert.That(refused, every == 1 ? Has.Count.EqualTo(9) : Has.Count.LessThan(10));
     }
 
@@ -78,54 +106,23 @@ public class ModelCheckTests
         Assert.That(read, Is.GreaterThan(files.Count * 2));
     }
 
-    /// <summary>A model of nodes; each holds the ones named.</summary>
-    static byte[] Nodes(int count, Func<int, int[]> children)
-    {
-        using var m = new MemoryStream();
-        using var w = new BinaryWriter(m);
-        w.Write(Encoding.ASCII.GetBytes("Gamebryo File Format, Version 20.6.5.0\n"));
-        w.Write(0x14060500u);
-        w.Write((byte)1);
-        w.Write(0u);
-        w.Write(count);
-        w.Write((ushort)1);
-        w.Write(6);
-        w.Write(Encoding.ASCII.GetBytes("NiNode"));
-        for (int i = 0; i < count; i++) w.Write((ushort)0);
-        for (int i = 0; i < count; i++) w.Write(82 + 4 * children(i).Length);
-        w.Write(1);
-        w.Write(4);
-        w.Write(4);
-        w.Write(Encoding.ASCII.GetBytes("node"));
-        w.Write(0);
-        for (int i = 0; i < count; i++)
-        {
-            w.Write(0);                                 // name
-            w.Write(0);                                 // extra data
-            w.Write(-1);                                // controller
-            w.Write((ushort)14);
-            for (int k = 0; k < 3; k++) w.Write(0f);
-            for (int k = 0; k < 9; k++) w.Write(k % 4 == 0 ? 1f : 0f);
-            w.Write(1f);
-            w.Write(0);                                 // properties
-            w.Write(-1);                                // collision
-            var held = children(i);
-            w.Write(held.Length);
-            foreach (int c in held) w.Write(c);
-            w.Write(0);                                 // effects
-        }
-        w.Write(1);
-        w.Write(0);
-        return m.ToArray();
-    }
-
     static void Check(byte[] b) => ServerPackRules.CheckContent("a.nif", b, new NifSpec(NifEnv.NifXml()));
+
+    [Test]
+    public void The_text_keys_of_a_sequence_are_limited()
+    {
+        KfAnimation Keys(int n) => new() { Duration = 1, TextKeys = Enumerable.Repeat((0.5, "p0"), n).ToList() };
+        var met = new ModelCheck.Met();
+        ModelCheck.Clip(Keys(ModelCheck.MaxTextKeys), ref met);
+        Assert.That(met.TextKeys, Is.EqualTo(ModelCheck.MaxTextKeys));
+        Assert.That(() => ModelCheck.Clip(Keys(ModelCheck.MaxTextKeys + 1), ref met), Throws.TypeOf<InvalidDataException>().With.Message.Contains("text keys"));
+    }
 
     /// <summary>The deepest model that is let in is read on a stack half as large as the smallest one a system gives a thread of the game.</summary>
     [Test]
     public void The_deepest_model_needs_little_stack()
     {
-        byte[] b = Nodes(NifGraph.MaxDepth, i => i + 1 < NifGraph.MaxDepth ? [i + 1] : []);
+        byte[] b = PackFolder.Nodes(NifGraph.MaxDepth, i => i + 1 < NifGraph.MaxDepth ? [i + 1] : []);
         Exception fault = null;
         var t = new Thread(() => { try { Check(b); } catch (Exception e) { fault = e; } }, 512 << 10);
         t.Start();
@@ -137,20 +134,20 @@ public class ModelCheckTests
     public void Blocks_that_hold_each_other_without_end_are_refused()
     {
         void Refused(byte[] b, string why) => Assert.That(() => Check(b), Throws.TypeOf<ServerPackException>().With.Message.Contains(why));
-        Refused(Nodes(NifGraph.MaxDepth + 1, i => i < NifGraph.MaxDepth ? [i + 1] : []), "129 deep");
-        Refused(Nodes(200_000 / 82, i => i + 1 < 200_000 / 82 ? [i + 1] : []), "deep");
-        Refused(Nodes(3, i => [(i + 1) % 3]), "holds itself");
-        Refused(Nodes(2, i => i == 0 ? [1] : [1]), "holds itself");
-        Refused(Nodes(60, i => i < 59 ? [i + 1, i + 1] : []), "blocks and");
-        Refused(Nodes(2, i => i == 0 ? [2] : []), "names block 2 of 2");
-        Refused(Nodes(2, i => i == 0 ? [-2] : []), "names block -2 of 2");
-        Check(Nodes(2, i => i == 0 ? [1, -1] : []));
+        Refused(PackFolder.Nodes(NifGraph.MaxDepth + 1, i => i < NifGraph.MaxDepth ? [i + 1] : []), "129 deep");
+        Refused(PackFolder.Nodes(200_000 / 82, i => i + 1 < 200_000 / 82 ? [i + 1] : []), "deep");
+        Refused(PackFolder.Nodes(3, i => [(i + 1) % 3]), "holds itself");
+        Refused(PackFolder.Nodes(2, i => i == 0 ? [1] : [1]), "holds itself");
+        Refused(PackFolder.Nodes(60, i => i < 59 ? [i + 1, i + 1] : []), "blocks and");
+        Refused(PackFolder.Nodes(2, i => i == 0 ? [2] : []), "names block 2 of 2");
+        Refused(PackFolder.Nodes(2, i => i == 0 ? [-2] : []), "names block -2 of 2");
+        Check(PackFolder.Nodes(2, i => i == 0 ? [1, -1] : []));
     }
 
     [Test]
     public void A_count_larger_than_the_file_takes_no_memory()
     {
-        byte[] b = Nodes(1, _ => []);
+        byte[] b = PackFolder.Nodes(1, _ => []);
         var spec = new NifSpec(NifEnv.NifXml());
         BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(b.Length - 16), 0x1fffffff);        // the children
         void Read() { try { ModelCheck.Check(spec, "a.nif", b); } catch (InvalidDataException) { return; } Assert.Fail("it was read"); }

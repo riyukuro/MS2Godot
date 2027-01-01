@@ -49,7 +49,7 @@ sealed partial class AuthorFolder
         int players = files.RemoveAll(f => f.Name != null && f.Archive is null or Pictures);
         List<(string, string, string)> left = [];
         files = files.Where(f => InPlace(f, plain, left, [])).ToList();
-        report.Files(report.Warning, left);
+        Say(report, report.Warning, left);
         if (players > 0) report.Note($"{Report.Count(players, "picture or sound", "pictures and sounds")} not merged: only the players need them");
         Opened(report, line => { if (!line.EndsWith(PackLayer.NoTable, StringComparison.Ordinal)) report.Warning(line); }, pack =>
         {

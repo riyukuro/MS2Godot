@@ -376,6 +376,9 @@ public class PoolThreadEngineCallTests
         new("scripts/PipelineWarmup.cs", "f.Make(rd, seed)", null,
             "the six small pipelines that have the engine save its cache: each between EngineCalls.Enter and Leave, which the quit waits " +
             "for; the device lets any thread make them, the ids are freed on the render thread"),
+        new("scripts/ShaderCacheCleanup.cs", "Task.Run(() => CleanWork(", null,
+            "the clean of earlier engine builds' shader files, once per new build after the graphics step: System.IO only on the " +
+            "engine's cache folder, the one engine call is GD.Print (thread-safe) for the result line; no node, resource or device"),
         new("scripts/GpuDriver.cs", "Task.Run(Ask)", null,
             "the graphics driver's name: one question to the engine (it starts the system's tools, or asks the registry), between " +
             "EngineCalls.Enter and Leave, which the quit waits for; touches no object of the engine"),
@@ -525,6 +528,9 @@ public class PoolThreadEngineCallTests
             "a lobby window left before its pictures were laid out: once they are, the atlases read ahead for them are let go " +
             "(UiAssets.DropAtlasReads, under the readers' lock; its perf log line prints), under EngineCalls.Gate while the quit has " +
             "not closed it"),
+        new("ui/HudScene.CutSceneFilmNative.cs", "t.Result.EndReads()", "EngineCalls.Gate",
+            "a cut scene film left before its pictures were laid out: once they are, the atlases read ahead for them are let go, as those " +
+            "of a lobby window (ui/LobbyArt.cs)"),
         new("ui/native/NativePictures.Later.cs", "new NativePictures(new NativeArt(art.Assets), movie)", null,
             "the symbols and backgrounds of players' names laid out when a sign first asks for them, one task after the other with a maker " +
             "of their own (NativePictures.Alone: no texture is asked for): reads the layouts as NativeWindowArt does and fills lists of " +

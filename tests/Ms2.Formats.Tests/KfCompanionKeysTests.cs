@@ -58,6 +58,16 @@ public class KfCompanionKeysTests
         Assert.That(map.ContainsKey("Idle_A"), Is.False, "the first one's key had no text");
     }
 
+    /// <summary>A text that stands on many keys is told at each of them as often as it stands there, so the keys of a sequence are limited: a
+    /// server's file can have millions.</summary>
+    [Test]
+    public void ASequenceTakesSoManyKeysAndNoMore()
+    {
+        string xml = "<ms2><A>" + string.Concat(Enumerable.Repeat("<key text=\"p0\" time=\"1\"/>", KfCompanionKeys.MaxKeys + 5)) + "</A><B><key text=\"p1\" time=\"1\"/></B></ms2>";
+        foreach (var map in (Dictionary<string, List<(double, string)>>[])[KfCompanionKeys.Parse(XDocument.Parse(xml)), KfCompanionKeys.Read(new StringReader(xml))])
+            Assert.That((map["A"].Count, map["B"].Count), Is.EqualTo((KfCompanionKeys.MaxKeys, 1)));
+    }
+
     static string Flat(Dictionary<string, List<(double time, string text)>> map) =>
         map == null ? "null" : string.Join("\n", map.OrderBy(m => m.Key, StringComparer.Ordinal).Select(m => m.Key + ": " + string.Join(", ", m.Value.Select(k => FormattableString.Invariant($"{k.time:R} {k.text}")))));
 

@@ -105,7 +105,8 @@ in every language see them. A `*` that fits more than 100 folders changes nothin
 
 **What the client does with it.** The table is changed when it is read. The changed rows are cut into the player's own bytes;
 everything else stays byte for byte as it was. A base table that is not well-formed XML in UTF-8, or that declares another encoding, is not changed (none
-of the tables is like that; six or seven effect files are). Neither is a table whose changes take too many steps or put more than 64 MB into it.
+of the tables is like that; six or seven effect files are). Neither is a table whose changes take too many
+steps, or put more into it than their own texts and twice its size (256 KB for a small one), or more than 64 MB.
 
 **Whole files** are only for entries that the player's data does not have, and for pictures, models and sounds, which have no rows. A
 whole XML file for an entry the base already has is refused by the author's tool, with the hint to compare the two and write row
@@ -162,7 +163,7 @@ what it really counts with.
 | Kept | Made from | With a pack |
 |---|---|---|
 | UI code, layouts, font and picture sheets | The `Gfx` archive | Same for all servers: a pack cannot change `Gfx` |
-| Converted textures (phones) | Named by the hash of the texture's own bytes, and found again by the entry of the player's archive | A changed picture has another name, and an entry the pack has a say in is never found by the archive (`PackSet.StampOf`), so the old one cannot be shown |
+| Converted textures (phones) | Named by the hash of the texture's own bytes; the game's own are found again by their place in the archive | A changed picture has another name, so the old one cannot be shown. A picture the pack has a say in is never looked up by its place (`PackSet.StampOf`) |
 | Compiled shaders | Shader text | Same for all servers: no shaders in a pack |
 | Balance tables | Their hash | Unchanged |
 | Packs | The hash of the list, each file by its own hash | Two servers with the same file keep it once |
@@ -182,7 +183,7 @@ All others are refused: `Resource/Gfx` (movies with code), `Resource/Shaders`, `
 
 | Kind | Endings | Checked |
 |---|---|---|
-| XML | `.xml`, `.flat`, `.xblock` | Well-formed UTF-8 that names no other encoding, no DOCTYPE, no own entities, depth, no web address |
+| XML | `.xml`, `.flat`, `.xblock` | Well-formed UTF-8 that names no other encoding, no DOCTYPE, no own entities, depth, no web address. In a map also the number of objects and where and how large they are |
 | Model | `.nif`, `.kf`, `.kfm` | Header of a version the client reads, block and string counts against the file's size. Then the whole file as the game reads it, and the sizes, counts and lengths it asks for against limits above the largest of the game's own models |
 | Picture | `.png`, `.dds` | Header, size in pixels, bytes against the size |
 | Animated texture list | `.ifl` | Plain text, file names without folders |
@@ -200,10 +201,15 @@ the disk are named by their hash only, so no name from a pack ever becomes a pat
 | Files | 20,000 |
 | One file | 64 MB |
 | All files | 1 GB |
-| Row changes | 200,000, all files with row changes together 64 MB |
+| Row changes | 200,000, all files with row changes together 64 MB, one change 4 MB |
 | Different tables with row changes | 20,000 |
 | XML depth | 64 |
-| A picture | 4096 x 4096 |
+| One map | 100,000 objects with 500,000 settings |
+| A place, size or range in a map (`.xblock`, `.flat`) | 1,000,000 from its origin, a number with an end; a scale 1,000 |
+| A point of a model | 1,000,000 from its origin |
+| Text keys of a sequence | 512 |
+| A picture | 4096 x 4096 for a model, 2048 x 2048 in `Resource/Image`, 1024 x 1024 in its `item/` |
+| Pixels of a PNG over 4 MB (four bytes each, eight with 16 bits a colour) | 256 times the file's size |
 | Free disk space after the download | 1 GB must be left |
 
 **Web addresses.** The game's tables hold addresses that a button opens in the browser. A value with a web address in it is refused, in a row change
@@ -350,10 +356,18 @@ Server/...             files for the server only
 
 The last two are left out of the players' pack. The tool says how many there are.
 
-`tools/server-data`:
+The tool is `tools/server-data` in the source of this client; no release has it. It needs the .NET SDK, version 8 or later,
+and for models the source's `external/nifxml` (`git submodule update --init external/nifxml`). From the folder of the source:
+
+```
+dotnet run --project tools/server-data -- <command> ...
+```
+
+`<game folder>` is the game's `Data` folder, the one with `Xml.m2d`.
 
 | Command | Does |
 |---|---|
+| `show <name> --data <game folder> [--find <text>] [--all]` | Prints rows of the game's tables, each with the name that a row change gives it, and finds the names of files |
 | `check <folder> --data <game folder> [--all] [--nifxml <file>]` | All rules of the client, and every row change against the game's data |
 | `build <folder> --data <game folder> --out <folder> [--all] [--nifxml <file>]` | Checks, then writes `list.json` and `files/` |
 | `compare <game folder> <changed folder> --out <folder> [--nifxml <file>]` | Writes an author's folder from the differences of two game folders: row changes for tables, whole files for the rest. It lists what a pack cannot carry |
@@ -376,3 +390,47 @@ To try a pack, start the client with the user argument `--server-data=<built fol
 
 A pack must hold only what its author may give away. The tool does not put a table's unchanged rows into a pack, it refuses exact copies of the game's
 files, and it names those that stand in the place of one. It cannot know who made a picture.
+
+### First steps
+
+Take the example of your data set as the start: copy `tools/server-data/example/kms` or `.../gms2`, and give the pack an `id` and a `name` of its own
+in `pack.json`. The name of a file in `rows/` is free, and one file may hold changes for many tables.
+
+**Finding things.** `show` takes a part of a table's name, and `--find` a text or a number that stands in the row:
+
+| To find | Command (each with `--data <game folder>`) |
+|---|---|
+| The row of an npc's name | `show string/en/npcname.xml --find "Orange Mushroom"` |
+| The tables that have a row for a number | `show .xml --find 21000001` |
+| An item to copy, KMS data | `show itemdata/132.xml --find <id>` (132: the first three digits of the item's id) |
+| The same, GMS2 data | `show item/1/32/<id>.xml` (each item has a file of its own) |
+| Icons, models, map parts | `show Resource/Image/item/icon/132`, `show Resource/Model/Item/spatha`, `show Resource/Exported/he_ground_grass` |
+
+It prints the row's name as `set` and `remove` take it, and the row itself, which is the pattern for an `add`. It does not take pictures and
+models out of the archives; that needs a program that unpacks `.m2d` files.
+
+**Another name for an npc:**
+
+```json
+{ "file": "string/*/npcname.xml", "set": "key[@id='21000001']", "to": { "name": "Mushroom of Mine" } }
+```
+
+**A new weapon** with a model of the game and an own icon needs four things. Copy the first two from a weapon like it, and use an id that the game does
+not have:
+
+1. The item. KMS data: an `add` to `itemdata/132.xml`. GMS2 data: a new file `Xml/item/1/32/<id>.xml`. `slotIcon` names the icon, `itemPreset` the look.
+2. The look, which names the model. KMS data: an `add` of an `ItemModel` row to `itemmodel/132.xml`. GMS2 data: a new file
+   `Xml/itempreset/1/32/<id>.xml`.
+3. The icon: a PNG under `Resource/Image/server/<your name>/`, named in `slotIcon` as `./Data/Resource/Image/server/<your name>/sword.png`.
+4. The name: `{ "file": "string/*/itemname.xml", "add": "<key id='13299901' class='longsword' name='Sword of Mine' />", "key": ["id"] }`.
+
+**A new map:** the example has one with everything it needs; see above for what that is.
+
+The pack only tells the client what these things are. The server must know the item, the map or the npc as well before a player can meet it.
+
+**What `check` says.** An error is something that a client would refuse or that does nothing, for example a row that is not there. A warning can be
+meant: among others, a row or a map that names a picture, model, map or map part that neither the game nor the pack has. The client draws nothing for
+such a name. `check` does not know what a value means: whether an item is too strong, or a number stands where a word belongs.
+
+**When a value is wrong all the same.** Where the client expects a number and finds none, that row counts as 0 or is left out. If the changed
+tables cannot be read at all, the client uses the player's own for that run, and its log names the pack.

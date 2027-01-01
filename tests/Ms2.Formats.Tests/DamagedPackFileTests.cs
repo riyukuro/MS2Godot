@@ -195,15 +195,16 @@ public class DamagedPackFileTests
         using var packs = new PackSet(dir);
         var refused = new List<string>();
         int count = 0;
-        Parallel.ForEach(Files(dir, packs, ".png", ".dds", ".ifl", ".xblock", ".xml"), Eight, f =>
+        Parallel.ForEach(Files(dir, packs, ".png", ".dds", ".ifl", ".xblock", ".flat", ".xml"), Eight, f =>
         {
             Interlocked.Increment(ref count);
-            try { ServerPackRules.CheckContent(f.Name, packs.Read(f.Archive, f.Name)); }
+            try { ServerPackRules.CheckContent(f.Name, packs.Read(f.Archive, f.Name), null, f.Archive + "/" + f.Name); }
             catch (ServerPackException e) { lock (refused) refused.Add($"{f.Archive}: {e.Message}"); }
         });
         TestContext.Out.WriteLine($"{count} files, {refused.Count} refused");
         foreach (var g in refused.GroupBy(r => r[(r.LastIndexOf(": ", StringComparison.Ordinal) + 2)..]).OrderByDescending(g => g.Count()).Take(40))
             TestContext.Out.WriteLine($"{g.Count()}: {g.Key}: {g.First()}");
+        Assert.That(refused.Where(r => r.Contains(".xblock: ") || r.Contains(".flat: ")), Is.Empty);
         Assert.That(refused, Has.Count.LessThan(200)); // files with a web address, in another encoding or broken in the game itself
     }
 }

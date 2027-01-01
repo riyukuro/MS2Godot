@@ -63,6 +63,15 @@ public class DebugInfoTests
     }
 
     [Test]
+    public void TheVersionStandsBeforeTheCommit()
+    {
+        var r = Sample(); r.Version = "0.826";
+        Assert.That(Value(Text(r), "build"), Is.EqualTo("0.826, commit a1b2c3d4e5f6"));
+        r.Version = "0.826 source build"; r.Dirty = true;
+        Assert.That(Value(Text(r), "build"), Is.EqualTo("0.826 source build, commit a1b2c3d4e5f6 (modified)"));
+    }
+
+    [Test]
     public void AMissingCommitReadsUnknown()
     {
         var r = Sample(); r.Commit = null; r.Dirty = true;

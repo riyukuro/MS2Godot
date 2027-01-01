@@ -94,6 +94,8 @@ public sealed class NativeArt
     public const string Running = "*";
     /// <summary>The first clip on the stage of a movie that has no class of its own.</summary>
     public const string OnStage = "#";
+    /// <summary>The whole main timeline of a movie, with everything that stands on its stage.</summary>
+    public const string Stage = "##";
     /// <summary>In a symbol's path: the first part without a name that is a clip.</summary>
     public const string Unnamed = "~";
     /// <summary>In a symbol's path, with a depth and a frame behind it ("@8,30"): the part that stands there in that frame.</summary>
@@ -141,6 +143,7 @@ public sealed class NativeArt
     {
         if (head == OnStage)
             return ScopesOf(movie) is [var own, ..] && LayoutPart.Of(own.Layout["root"])?["children"] is JsonArray { Count: > 0 } on && (int?)on[0]["id"] is { } first ? (own, first) : null;
+        if (head == Stage) return ScopesOf(movie) is [var whole, ..] && whole.Read(UiScope.StageId) != null ? (whole, UiScope.StageId) : null;
         if (head.StartsWith('#')) return int.TryParse(head[1..], out int id) ? (ScopesOf(movie)[0], id) : null;
         return FindClass(movie, head);
     }

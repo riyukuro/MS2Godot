@@ -15,14 +15,15 @@ static class ModelCheck
     /// <summary>What the check met in a file: the measures its limits are set by.</summary>
     internal struct Met
     {
-        public int Blocks, Structs, Depth, Particles, Sequences;
+        public int Blocks, Structs, Depth, Particles, Sequences, TextKeys;
         public long Held, HeldBytes, Regions, Vertices;
-        public double Seconds, Sampled, Keys;
+        public double Seconds, Sampled, Keys, Far;
     }
 
-    // the largest of the game's own files: 7,550 particles, 3,334 s (a sequence file: 50 s), each stream once, 4 sequences
-    internal const int MaxParticles = 20_000, MaxRegionTimes = 8, MaxSequences = 64;
-    internal const double MaxSeconds = 3600;
+    // the largest of the game's own files: 7,550 particles, 3,334 s (a sequence file: 50 s), each stream once, 4 sequences, 3 text keys, a point
+    // 112,381 from its origin
+    internal const int MaxParticles = 20_000, MaxRegionTimes = 8, MaxSequences = 64, MaxTextKeys = KfCompanionKeys.MaxKeys;
+    internal const double MaxSeconds = 3600, MaxFar = 1_000_000;
 
     /// <summary>The frames of all the curves that the game samples 30 times a second when it makes a clip.</summary>
     internal const long MaxSampled = 1_000_000;
@@ -68,7 +69,11 @@ static class ModelCheck
             Clip(KfAnimation.PropControllers(nif)?.Looping, ref met);
             if (nif.Blocks.Any(b => b.Type == "NiPhysXD6JointDesc")) PhysXChain.Read(nif, md);
         }
-        foreach (var c in PhysXCollision.Load(nif)) Within(c.Triangles, c.Vertices.Length / 3, "collision triangle");
+        foreach (var c in PhysXCollision.Load(nif))
+        {
+            Within(c.Triangles, c.Vertices.Length / 3, "collision triangle");
+            Reach(c.Vertices, Xform.Identity, ref met);
+        }
         if (NifCollision.HasData(nif)) NifCollision.Read(nif);
         ModelData.HasShaderTexture(nif);
         ActionCameraPath.FromNif(nif, new ActionCameraData("", "", false, 0f));
@@ -135,12 +140,23 @@ static class ModelCheck
             int n = m.VertexCount;
             met.Vertices += n;
             Within(m.Indices, n, "vertex");
+            Reach(m.Positions, m.Skinned ? Xform.Identity : m.BoundToRoot, ref met);
             if (m.Skinned) Within(m.Joints, md.Bones.Count, "bone");
             foreach (var (a, per, what) in (ReadOnlySpan<(float[], int, string)>)[(m.Normals, 3, "normals"), (m.Tangents, 3, "tangents"), (m.Binormals, 3, "binormals"),
                 (m.Uvs, 2, "uvs"), (m.Uvs1, 2, "uvs"), (m.Uvs2, 2, "uvs"), (m.Uvs3, 2, "uvs"), (m.Colors, 4, "colours"), (m.Weights, 4, "weights")])
                 if (a != null && a.Length != per * (long)n) throw new InvalidDataException($"{a.Length / per} {what} for {n} vertices");
             m.DropCopies();
         }
+    }
+
+    /// <summary>The farthest a point is from the model's origin on one axis: the grids of a map are laid over all of its models.</summary>
+    static void Reach(float[] points, in Xform at, ref Met met)
+    {
+        double far = 0;
+        foreach (float v in points ?? []) far = Math.Max(far, Math.Abs(v));     // Max keeps a NaN
+        far = Math.Max(Math.Max(Math.Abs(at.T.X), Math.Abs(at.T.Y)), Math.Abs(at.T.Z)) + Math.Abs(at.S) * far;
+        if (!(far <= MaxFar)) throw new InvalidDataException($"a point {far:G3} from its origin");
+        met.Far = Math.Max(met.Far, far);
     }
 
     static void Within(int[] indices, int count, string what)
@@ -170,10 +186,12 @@ static class ModelCheck
             if (n.Anim is { } ch) Curves(ch, sc.Duration);
     }
 
-    static void Clip(KfAnimation kf, ref Met met)
+    internal static void Clip(KfAnimation kf, ref Met met)
     {
         if (kf == null) return;
         Seconds(kf.Duration, ref met);
+        met.TextKeys = Math.Max(met.TextKeys, kf.TextKeys.Count);
+        if (kf.TextKeys.Count > MaxTextKeys) throw new InvalidDataException($"a sequence of {kf.TextKeys.Count} text keys");
         double sampled = (kf.Duration * 30 + 2) * (kf.MaterialAlpha.Count + kf.TextureFlip.Count + kf.TextureTransforms.Count + kf.ParticleEmitterFloats.Count);
         met.Sampled = Math.Max(met.Sampled, sampled);
         if (sampled > MaxSampled) throw new InvalidDataException($"curves of {sampled:0} frames");

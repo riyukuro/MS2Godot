@@ -56,7 +56,9 @@ import tarfile
 import zipfile
 import zlib
 
+sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import release_name  # noqa: E402
 import update_pack  # noqa: E402
 
 # --- what we ship -----------------------------------------------------------------------------------------------------
@@ -387,7 +389,7 @@ def truetype(head):
 def list_findings(text, files):
     """What is wrong with a package's own list. files: {path: Entry}, or for the APK those the list is to name."""
     read = update_pack.read_list(text.decode("ascii", "replace"))
-    if read is None or not re.fullmatch(r"client-[0-9a-f]{7,40}", read[0]) or read[1] and not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", read[1]):
+    if read is None or not release_name.is_client(read[0]) or read[1] and not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", read[1]):
         return [f"{update_pack.LIST}: not a list of files"]
     listed = read[2]
     if read[1] and not read[3]:
@@ -1029,7 +1031,7 @@ def commit_version(repo):
     git = lambda *a: subprocess.run(["git", "-C", repo, *a], capture_output=True, check=True, text=True).stdout.strip()
     if git("rev-parse", "--is-shallow-repository") != "false":
         raise SystemExit("package-check: --platform android --repo needs the whole history (a shallow clone)")
-    return int(git("rev-list", "--count", "HEAD")), git("rev-parse", "--short=9", "HEAD")
+    return int(git("rev-list", "--count", "HEAD")), release_name.number_at("HEAD", repo)
 
 
 # --- the pack a release export would make, from the repository alone -------------------------------------------------

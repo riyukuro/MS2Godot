@@ -25,6 +25,7 @@ sealed partial class AuthorFolder
     List<Source> files = [];
     readonly List<(string Path, string Rel)> serverOnly = [];
     readonly List<string> changes = [];         // where each row change of the pack stands, by its order
+    readonly List<RowChange> rows = [];         // the changes themselves
 
     AuthorFolder(string folder, ModelFiles models) => (this.folder, this.models) = (Path.GetFullPath(folder), models);
 
@@ -45,7 +46,8 @@ sealed partial class AuthorFolder
         if (!File.Exists(path)) throw new ToolException($"{Head} is missing in {folder}");
         try
         {
-            head = JsonNode.Parse(File.ReadAllBytes(path), null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject
+            byte[] b = File.ReadAllBytes(path);
+            head = JsonNode.Parse(b.AsSpan(ServerPackRules.Mark(b)), null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject
                 ?? throw new ToolException($"{Head}: it is no object");
             head.ToJsonString();
             foreach (string f in fields) if (head[f] == null) report.Error($"{Head}: \"{f}\" is missing");
@@ -119,6 +121,7 @@ sealed partial class AuthorFolder
         var own = new List<RowChange>();
         RowChange.Parse(rel, b, own, odd => report.Warning(odd));
         for (int i = 0; i < own.Count; i++) changes.Add($"{rel}: change {i + 1}");
+        rows.AddRange(own);
     }
 
     static bool Under(string rel, string folder) => rel.Length > folder.Length && rel[folder.Length] == '/' && rel.StartsWith(folder, StringComparison.OrdinalIgnoreCase);
@@ -134,14 +137,20 @@ sealed partial class AuthorFolder
         var refused = errors.Select(e => e.Item1).ToHashSet();
         warnings.RemoveAll(w => refused.Contains(w.Item1));
         foreach (var f in files) CheckMap(f, plain, warnings);
-        if (!(report.Files(report.Warning, warnings) & report.Files(report.Error, errors))) report.Note("\"check\" with --all has a line for each file");
+        Say(report, report.Warning, warnings);
+        Say(report, report.Error, errors);
         Opened(report, report.Error, pack =>
         {
             if (pack.Fits(plain) is { } fault) { report.Error(then == null ? fault : fault + "; the data folder of a server's import is merged with --import"); return; }
             CheckAssets(pack, plain, report.Error, report);
             var tables = CheckRows(pack, plain, report.Error, report);
             report.Note($"{Report.Count(changes.Count, "row change")} in {Report.Count(tables.Count == 0 ? 0 : pack.Tables.Count, "table")}");
-            if (report.Errors.Count == 0) then?.Invoke(pack);
+            if (then == null)
+            {
+                using var laid = new PackSet(plain.DataDir, pack);
+                CheckNames(laid, report);
+            }
+            else if (report.Errors.Count == 0) then(pack);
         });
     }
 
@@ -247,6 +256,34 @@ sealed partial class AuthorFolder
             if (ServerPackRules.KindOf(a.Entry) == ServerPackRules.Kind.Model && !a.Id.ToString("D").StartsWith(begins, StringComparison.Ordinal))
                 report.Warning($"{Head}: model id {a.Id}: a server finds the shape of {a.Archive}/{a.Entry} only under an id that begins with {begins}");
         }
+    }
+
+    /// <summary>Warns of names of files that are nowhere. Only a warning: the game's own tables have some too.</summary>
+    void CheckNames(PackSet laid, Report report)
+    {
+        var names = new NamedFiles(laid);
+        List<(string, string, string)> inRows = [], inFiles = [];
+        void Find(List<(string, string, string)> missing, string where, IEnumerable<string> of, string part = "")
+        {
+            var some = of.Distinct().ToList();
+            if (some.Count == 0) return;
+            missing.Add((where, $"names {part}{(part.Length > 0 && some.Count > 1 ? "s" : "")}{(part.Length > 0 ? " " : "")}{string.Join(", ", some.Take(5))}{(some.Count > 5 ? ", ..." : "")}, which neither the game nor the pack has", "name files that neither the game nor the pack has"));
+        }
+        for (int i = 0; i < rows.Count; i++) Find(inRows, changes[i], names.Missing(rows[i]));
+        foreach (var f in files.Where(f => f.Archive != null && ServerPackRules.KindOf(f.Name) == ServerPackRules.Kind.Xml))
+        {
+            byte[] b = File.ReadAllBytes(f.Path);
+            if (f.Name.EndsWith(".xblock", StringComparison.OrdinalIgnoreCase)) Find(inFiles, f.Shown, names.MissingParts(b), "the map part");
+            else Find(inFiles, f.Shown, names.Missing(b));
+        }
+        Say(report, report.Warning, inRows, "change");
+        Say(report, report.Warning, inFiles);
+    }
+
+    static void Say(Report report, Action<string> put, List<(string, string, string)> files, string what = "file")
+    {
+        const string all = "\"check\" with --all has a line for each";
+        if (!report.Files(put, files, what) && !report.Notes.Contains(all)) report.Note(all);
     }
 
     /// <summary>Lays the pack over the game's data as the client does, reads every changed table, and says what did not go as written.</summary>

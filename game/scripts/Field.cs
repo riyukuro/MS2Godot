@@ -226,7 +226,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         }
         catch (Exception ex)
         {
-            GD.PushError("field load: " + ex);
+            GD.PushError($"field load{packs?.WithPack}: {ex}");
             dropPrep?.Invoke();   // the pixels the model prep staged for this load (no texture load takes them now)
             dropPrep = null;
             // a loading screen this load carried but never adopted would stay over the field, and its move would be taken by the next load

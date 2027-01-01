@@ -18,7 +18,8 @@ public sealed class RowChange
     public string File { get; private set; }
     public Change What { get; private set; }
     /// <summary>The changed rows' path, or the text of the added row.</summary>
-    public string Text { get; private set; }
+    public string Text => path ?? Encoding.UTF8.GetString(Row);
+    string path;
     /// <summary>The change is for every row its path fits.</summary>
     public bool All { get; private set; }
 
@@ -33,20 +34,60 @@ public sealed class RowChange
 
     public override string ToString() => $"{File}: {What.ToString().ToLowerInvariant()} {(Text.Length > 200 ? Text[..200] + "..." : Text)}";
 
+    /// <summary>One copy of each short text of a row file: a pack repeats the same few names in every one of its changes.</summary>
+    internal sealed class Words
+    {
+        readonly HashSet<string> texts = new(StringComparer.Ordinal);
+        readonly Dictionary<string, byte[]> names = new(StringComparer.Ordinal);
+
+        public string One(string text)
+        {
+            if (text == null || text.Length > ServerPackRules.MaxPath) return text;
+            if (texts.TryGetValue(text, out var one)) return one;
+            texts.Add(text);
+            return text;
+        }
+
+        /// <summary>The bytes of an attribute's name; no one writes to them.</summary>
+        public byte[] Name(string name) => names.TryGetValue(name, out var bytes) ? bytes : names[name] = Encoding.UTF8.GetBytes(name);
+    }
+
     /// <summary>The changes of one row file, put behind <paramref name="all"/>. <paramref name="odd"/> is told of fields it does not know.</summary>
     /// <exception cref="ServerPackException">The file breaks a rule.</exception>
     public static void Parse(string name, ReadOnlyMemory<byte> json, List<RowChange> all, Action<string> odd = null)
     {
         int at = -1;
+        var words = new Words();
+        json = json[ServerPackRules.Mark(json.Span)..];
         try
         {
-            using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 8 });
-            foreach (var row in Member(doc.RootElement, "changes", JsonValueKind.Array).EnumerateArray())
-            {
-                at++;
-                if (all.Count >= ServerPackRules.MaxChanges) throw new ServerPackException($"more than {ServerPackRules.MaxChanges} row changes");
-                all.Add(Read(row, all.Count, odd == null ? null : field => odd($"{name}: change {at + 1}: \"{field}\" is not known")));
-            }
+            // one change after the other: a document of the whole file takes many times the file's size
+            var r = new Utf8JsonReader(json.Span, new JsonReaderOptions { MaxDepth = 8 });
+            bool found = false;
+            if (r.Read() && r.TokenType == JsonTokenType.StartObject)
+                while (r.Read() && r.TokenType == JsonTokenType.PropertyName)
+                {
+                    bool changes = r.ValueTextEquals("changes"u8);
+                    r.Read();
+                    if (!changes) { r.Skip(); continue; }
+                    if (found) throw new FormatException("\"changes\" comes twice");
+                    if (r.TokenType != JsonTokenType.StartArray) break;
+                    found = true;
+                    while (r.Read() && r.TokenType != JsonTokenType.EndArray)
+                    {
+                        at++;
+                        if (all.Count >= ServerPackRules.MaxChanges) throw new ServerPackException($"more than {ServerPackRules.MaxChanges} row changes");
+                        int from = (int)r.TokenStartIndex;
+                        r.Skip();
+                        int length = (int)r.BytesConsumed - from;
+                        if (length > ServerPackRules.MaxRowChange) throw new FormatException($"a change of {length} bytes; at most {ServerPackRules.MaxRowChange}");
+                        using var row = JsonDocument.Parse(json.Slice(from, length), new JsonDocumentOptions { MaxDepth = 8 });
+                        all.Add(Read(row.RootElement, all.Count, words, odd == null ? null : field => odd($"{name}: change {at + 1}: \"{field}\" is not known")));
+                    }
+                    at = -1;
+                }
+            if (!found) throw new FormatException("\"changes\" is missing or of another kind");
+            r.Read();       // something behind the end
         }
         // a lone half of a surrogate pair is an InvalidOperationException
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException or XmlException or ServerPackException)
@@ -61,18 +102,18 @@ public sealed class RowChange
     static string Word(JsonElement of, string name) => !of.TryGetProperty(name, out var v) ? null
         : v.ValueKind == JsonValueKind.String ? v.GetString() : throw new FormatException($"\"{name}\" is not a text");
 
-    static RowChange Read(JsonElement row, int order, Action<string> odd)
+    static RowChange Read(JsonElement row, int order, Words words, Action<string> odd)
     {
-        var c = new RowChange { Order = order, File = Member(row, "file", JsonValueKind.String).GetString() };
+        var c = new RowChange { Order = order, File = words.One(Member(row, "file", JsonValueKind.String).GetString()) };
         if (FileFault(c.File) is { } fault) throw new FormatException($"\"{c.File}\" is no table: {fault}");
         string set = Word(row, "set"), add = Word(row, "add"), remove = Word(row, "remove");
         if ((set != null ? 1 : 0) + (add != null ? 1 : 0) + (remove != null ? 1 : 0) != 1) throw new FormatException("it needs one of \"set\", \"add\" and \"remove\"");
-        c.Text = set ?? add ?? remove;
+        c.path = set ?? remove;
         c.What = set != null ? Change.Set : add != null ? Change.Add : Change.Remove;
-        if (add == null) c.Path = RowPath.Parse(c.Text);
+        if (add == null) c.Path = RowPath.Parse(c.path, words);
         if (row.TryGetProperty("all", out var every)) c.All = every.ValueKind is JsonValueKind.True or JsonValueKind.False ? every.GetBoolean() : throw new FormatException("\"all\" is not true or false");
-        if (set != null) c.To = Values(Member(row, "to", JsonValueKind.Object));
-        if (add != null) c.ReadAdded(row);
+        if (set != null) c.To = Values(Member(row, "to", JsonValueKind.Object), words);
+        if (add != null) c.ReadAdded(row, add, words);
         if (odd != null)
             foreach (var field in row.EnumerateObject())
                 if (!(field.Name is "file" or "set" or "add" or "remove" || field.Name == "all" && add == null || field.Name == "to" && set != null
@@ -93,7 +134,7 @@ public sealed class RowChange
         return ServerPackRules.PathFault(file) ?? (file.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) ? null : "it does not end in .xml");
     }
 
-    static (byte[], byte[])[] Values(JsonElement to)
+    static (byte[], byte[])[] Values(JsonElement to, Words words)
     {
         var values = new Dictionary<string, byte[]>();
         foreach (var v in to.EnumerateObject())
@@ -109,7 +150,7 @@ public sealed class RowChange
             values[v.Name] = Encoding.UTF8.GetBytes(Quoted(text));
         }
         if (values.Count == 0) throw new FormatException("\"to\" is empty");
-        return values.Select(v => (Encoding.UTF8.GetBytes(v.Key), v.Value)).ToArray();
+        return values.Select(v => (words.Name(v.Key), v.Value)).ToArray();
     }
 
     /// <summary>A text as it stands between the quotes of an attribute.</summary>
@@ -117,11 +158,11 @@ public sealed class RowChange
         : new StringBuilder(text).Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;").Replace("'", "&apos;")
             .Replace("\t", "&#9;").Replace("\r", "&#13;").Replace("\n", "&#10;").ToString();
 
-    void ReadAdded(JsonElement row)
+    void ReadAdded(JsonElement row, string text, Words words)
     {
         if (All) throw new FormatException("\"all\" is for \"set\" and \"remove\"");
-        Row = Encoding.UTF8.GetBytes(XmlConvert.VerifyXmlChars(Text));
-        if (Text.Length < 4 || Text[0] != '<' || Text[^1] != '>' || Text[1] is '?' or '!') throw new FormatException("an added row is one element and nothing around it");
+        Row = Encoding.UTF8.GetBytes(XmlConvert.VerifyXmlChars(text));
+        if (text.Length < 4 || text[0] != '<' || text[^1] != '>' || text[1] is '?' or '!') throw new FormatException("an added row is one element and nothing around it");
         string element = null;
         var texts = new StringBuilder();
         var values = new Dictionary<string, string>();
@@ -146,12 +187,12 @@ public sealed class RowChange
         {
             foreach (string always in (string[])["feature", "locale"]) if (!key.Contains(always)) key.Add(always);
             if (key.Count > RowPath.MaxConditions) throw new FormatException("\"key\" has too many names");
-            Same = new RowPath.Step(element, key.Distinct().Select(k => values.TryGetValue(k, out var v) ? new RowPath.Condition(k, RowPath.Test.Equal, v)
-                : k is "feature" or "locale" ? new RowPath.Condition(k, RowPath.Test.HasNot, null) : throw new FormatException($"the added row has no {k}")), 0);
+            Same = new RowPath.Step(words.One(element), key.Distinct().Select(k => values.TryGetValue(k, out var v) ? new RowPath.Condition(words.One(k), RowPath.Test.Equal, words.One(v))
+                : k is "feature" or "locale" ? new RowPath.Condition(words.One(k), RowPath.Test.HasNot, null) : throw new FormatException($"the added row has no {k}")), 0);
         }
-        if (Word(row, "in") is { } parent) In = RowPath.Parse(parent);
-        if (Word(row, "before") is { } before) Before = RowPath.Parse(before);
-        if (Word(row, "after") is { } after) After = RowPath.Parse(after);
+        if (Word(row, "in") is { } parent) In = RowPath.Parse(parent, words);
+        if (Word(row, "before") is { } before) Before = RowPath.Parse(before, words);
+        if (Word(row, "after") is { } after) After = RowPath.Parse(after, words);
         if (Before != null && After != null) throw new FormatException("\"before\" and \"after\" can not both be there");
         if ((Before ?? After) is { } beside && beside.Steps.Length != (In?.Steps.Length ?? 0) + 1) throw new FormatException("the row to stand before or after is not in the same parent");
     }
@@ -179,7 +220,7 @@ sealed class RowPath
     RowPath(Step[] steps) => Steps = steps;
 
     /// <exception cref="FormatException"/>
-    public static RowPath Parse(string s)
+    public static RowPath Parse(string s, RowChange.Words words)
     {
         if (s.Length is 0 or > MaxLength) throw new FormatException("a row's name is empty or too long");
         var steps = new List<Step>();
@@ -218,15 +259,15 @@ sealed class RowPath
                     if (conditions.Count == MaxConditions) throw Bad("too many conditions");
                     bool not = Take("not(");
                     if (!Take("@")) throw Bad("only [@name='value'], [@name], [not(@name)] and [number] are known; something else");
-                    string name = Name();
+                    string name = words.One(Name());
                     if (conditions.Exists(c => c.Name == name)) throw Bad($"a second condition for {name}");
                     if (not) { if (!Take(")")) throw Bad("a ) is missing"); conditions.Add(new(name, Test.HasNot, null)); }
-                    else if (Take("=")) conditions.Add(new(name, Test.Equal, Value()));
+                    else if (Take("=")) conditions.Add(new(name, Test.Equal, words.One(Value())));
                     else conditions.Add(new(name, Test.Has, null));
                 }
                 if (!Take("]")) throw Bad("a ] is missing");
             }
-            steps.Add(new Step(element, conditions, nth));
+            steps.Add(new Step(words.One(element), conditions, nth));
             if (at == s.Length) return new RowPath(steps.ToArray());
             if (!Take("/")) throw Bad("a / is missing");
         }

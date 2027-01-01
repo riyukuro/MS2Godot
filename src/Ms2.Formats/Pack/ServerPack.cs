@@ -108,7 +108,7 @@ public sealed class ServerPack
         Hash = Convert.ToHexString(SHA256.HashData(list)).ToLowerInvariant();
         try
         {
-            using var doc = JsonDocument.Parse(list, new JsonDocumentOptions { MaxDepth = 8 });
+            using var doc = JsonDocument.Parse(list.AsMemory(ServerPackRules.Mark(list)), new JsonDocumentOptions { MaxDepth = 8 });
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) throw new FormatException("it is no object");
             // the format and the abilities come first: what follows may look different in a later one
@@ -209,19 +209,20 @@ public sealed class ServerPack
         var models = files.Any(f => !f.Rows && ServerPackRules.IsModel(f.Name)) ? ModelFiles(nifXml) : null;
         var changes = new List<RowChange>();
         var small = new List<int>();
+        void Check(int i, byte[] b) => ServerPackRules.CheckContent(files[i].Name, b, models, files[i].Archive + "/" + files[i].Name);
         for (int i = 0; i < files.Length; i++)
         {
             if (!files[i].Rows && files[i].Size <= Large) { small.Add(i); continue; }
             var b = ReadChecked(i);
             if (files[i].Rows) RowChange.Parse(files[i].ToString(), b, changes);
-            else ServerPackRules.CheckContent(files[i].Name, b, models);
+            else Check(i, b);
         }
         // of several faults the first one of the list is told, however the threads run
         ServerPackException fault = null;
         int first = int.MaxValue;
         Parallel.For(0, small.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 4) }, (k, loop) =>
         {
-            try { ServerPackRules.CheckContent(files[small[k]].Name, ReadChecked(small[k]), models); }
+            try { Check(small[k], ReadChecked(small[k])); }
             catch (Exception e)
             {
                 loop.Break();
@@ -330,6 +331,9 @@ public sealed class ServerPack
         if (n <= MostLines) log(line);
         else if (n == MostLines + 1) log("more of these are not written");
     }
+
+    /// <summary>One line about a reader the pack broke; it is written after any number of the others.</summary>
+    internal void Failed(string line) => log?.Invoke(line);
 
     static bool Showable(string text) => !text.EnumerateRunes().Any(r => System.Text.Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.Format
         or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned);

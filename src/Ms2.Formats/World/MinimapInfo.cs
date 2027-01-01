@@ -102,11 +102,13 @@ public sealed class MinimapInfo
         a.C10 * b.C00 + a.C11 * b.C10 + a.C12 * b.C20, a.C10 * b.C01 + a.C11 * b.C11 + a.C12 * b.C21, a.C10 * b.C02 + a.C11 * b.C12 + a.C12 * b.C22,
         a.C20 * b.C00 + a.C21 * b.C10 + a.C22 * b.C20, a.C20 * b.C01 + a.C21 * b.C11 + a.C22 * b.C21, a.C20 * b.C02 + a.C21 * b.C12 + a.C22 * b.C22);
 
-    static double D(XElement e, string a) => double.Parse((string)e.Attribute(a) ?? "0", CultureInfo.InvariantCulture);
+    static double D(XElement e, string a) => Number((string)e.Attribute(a));
+    static double Number(string s) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && double.IsFinite(v) ? v : 0;
 
     static Vec3 V(string s)
     {
-        var p = (s ?? "0,0,0").Split(',').Select(x => double.Parse(x.Trim(), CultureInfo.InvariantCulture)).ToArray();
-        return new Vec3(p[0], p[1], p[2]);
+        var p = (s ?? "").Split(',');
+        double At(int i) => i < p.Length ? Number(p[i]) : 0;
+        return new Vec3(At(0), At(1), At(2));
     }
 }

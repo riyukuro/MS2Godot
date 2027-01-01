@@ -57,6 +57,9 @@ public class LayoutCodecTests
             if (LayoutSymbols.Of(built["symbols"]) is { } some && LayoutSymbols.Of(packed["symbols"]) is { } some2)
                 foreach (var (id, sym) in some.Take(50))
                     if (PlainDiff(sym, some2.Read(int.Parse(id))) is { } d6) bad.Add($"{k} symbol {id} as plain values from blocks: {d6}");
+            // the movie's own timeline, which a film is drawn from
+            foreach (var (what, root) in new[] { ("bytes", back["root"]), ("blocks", packed["root"]), ("the built layout", built["root"]) })
+                if (StageDiff(built["root"], LayoutPart.Stage(root)) is { } d10) bad.Add($"{k}: its own timeline from {what}: {d10}");
             // the same symbols as plain values, from the bytes and from the built layout
             if (LayoutSymbols.Of(built["symbols"]) is { } json && LayoutSymbols.Of(back["symbols"]) is { } plain)
             {
@@ -174,6 +177,9 @@ public class LayoutCodecTests
     }
 
     /// <summary>The first difference between a symbol's JSON tree and its plain values, null for none.</summary>
+    static string StageDiff(JsonNode root, LayoutSymbol s) =>
+        PlainDiff(new JsonObject { ["kind"] = "sprite", ["timeline"] = root.DeepClone() }, s);
+
     static string PlainDiff(JsonObject j, LayoutSymbol s)
     {
         if (s == null) return "missing";

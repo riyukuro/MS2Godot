@@ -84,4 +84,45 @@ public sealed class PackFolder : IDisposable
     }
 
     public void Dispose() => Directory.Delete(Dir, true);
+
+    /// <summary>A model of nodes; each holds the ones named.</summary>
+    public static byte[] Nodes(int count, Func<int, int[]> children)
+    {
+        using var m = new MemoryStream();
+        using var w = new BinaryWriter(m);
+        w.Write(Encoding.ASCII.GetBytes("Gamebryo File Format, Version 20.6.5.0\n"));
+        w.Write(0x14060500u);
+        w.Write((byte)1);
+        w.Write(0u);
+        w.Write(count);
+        w.Write((ushort)1);
+        w.Write(6);
+        w.Write(Encoding.ASCII.GetBytes("NiNode"));
+        for (int i = 0; i < count; i++) w.Write((ushort)0);
+        for (int i = 0; i < count; i++) w.Write(82 + 4 * children(i).Length);
+        w.Write(1);
+        w.Write(4);
+        w.Write(4);
+        w.Write(Encoding.ASCII.GetBytes("node"));
+        w.Write(0);
+        for (int i = 0; i < count; i++)
+        {
+            w.Write(0);                                 // name
+            w.Write(0);                                 // extra data
+            w.Write(-1);                                // controller
+            w.Write((ushort)14);
+            for (int k = 0; k < 3; k++) w.Write(0f);
+            for (int k = 0; k < 9; k++) w.Write(k % 4 == 0 ? 1f : 0f);
+            w.Write(1f);
+            w.Write(0);                                 // properties
+            w.Write(-1);                                // collision
+            var held = children(i);
+            w.Write(held.Length);
+            foreach (int c in held) w.Write(c);
+            w.Write(0);                                 // effects
+        }
+        w.Write(1);
+        w.Write(0);
+        return m.ToArray();
+    }
 }

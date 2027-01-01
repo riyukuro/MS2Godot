@@ -29,8 +29,21 @@ static class RowTable
 {
     /// <summary>Compares a table may take: about a second of them. 60,000 changes of 60,000 rows need less than a fifth.</summary>
     internal const long Budget = 20_000_000;
-    /// <summary>What the changes can put into one table.</summary>
+    /// <summary>What the changes can put into one table, however large it is and they are.</summary>
     internal const long MaxGrowth = 64 << 20;
+
+    /// <summary>What <paramref name="changes"/> can put into <paramref name="table"/>: their own texts, each with its blanks, and for those that
+    /// change many rows twice the table's size. So a small pack can not make every table of the game a large one.</summary>
+    static long Growth(byte[] table, IReadOnlyList<RowChange> changes)
+    {
+        long own = 0;
+        foreach (var c in changes)
+        {
+            own += 256 + (c.Row?.Length ?? 0);
+            if (c.To != null) foreach (var (name, value) in c.To) own += name.Length + (value?.Length ?? 0) + 4;
+        }
+        return Math.Min(MaxGrowth, own + Math.Max(2L * table.Length, 256 << 10));
+    }
 
     /// <summary>The table with <paramref name="changes"/> (in the order in which they count) applied, or the array itself when nothing of
     /// it changes. <paramref name="fault"/>: why the whole table stays as it is, else null.</summary>
@@ -107,7 +120,7 @@ static class RowTable
 
         public Walk(byte[] table, IReadOnlyList<RowChange> changes, long budget)
         {
-            (b, this.changes, left) = (table, changes, budget);
+            (b, this.changes, left, most) = (table, changes, budget, Growth(table, changes));
             (rows, parents, besides) = (new List<Hit>[changes.Count], new List<Hit>[changes.Count], new List<Hit>[changes.Count]);
             var shapes = new Dictionary<(Node, string), Shape>();
             for (int i = 0; i < changes.Count; i++)
@@ -378,12 +391,13 @@ static class RowTable
         }
 
         readonly List<Edit> edits = [];
+        readonly long most;
         long put;
 
         /// <summary>One attribute set in every row of a large table shares its text, so the texts' sizes are counted before any is copied.</summary>
         void Put(int at, int end, int phase, byte[] text, int change)
         {
-            if ((put += text.Length) > MaxGrowth) Fault ??= "the changes make it too large";
+            if ((put += text.Length) > most) Fault ??= "the changes make it too large";
             if (Fault == null) edits.Add(new Edit(at, end, phase, edits.Count, text, change));
         }
 

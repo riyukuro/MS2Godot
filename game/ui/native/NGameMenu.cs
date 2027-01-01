@@ -84,6 +84,8 @@ public partial class NGameMenu : Control
         return e.Attribute("filterType") == null;
     }
 
+    static int Place(XElement e, string name) => Ms2.Formats.World.ReservedWords.Atoi((string)e.Attribute(name) ?? "");
+
     public List<Entry> Entries(XDocument table)
     {
         var list = new List<Entry>();
@@ -98,7 +100,7 @@ public partial class NGameMenu : Control
                 foreach (var c in m.Elements("child"))
                     if (Allowed(c) && Known(c, out var cd)) kids.Add((cd.Name, cd.Caption));
             }
-            list.Add(new Entry((string)m.Attribute("id"), def.Name, def.Caption, (int?)m.Attribute("col") ?? 0, (int?)m.Attribute("row") ?? 0, kids));
+            list.Add(new Entry((string)m.Attribute("id"), def.Name, def.Caption, Place(m, "col"), Place(m, "row"), kids));
         }
         return list;
     }

@@ -23,7 +23,7 @@ public sealed class PackageList
 
     readonly Dictionary<string, PackageFile> byName = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The release's tag (client-0123abcde).</summary>
+    /// <summary>The release's tag (version-0.827, client-0123abcde; <see cref="ReleaseName"/>).</summary>
     public string Tag { get; private init; }
     /// <summary>The repository whose release job made the package (owner/name), null for a package made anywhere else.</summary>
     public string Repository { get; private init; }

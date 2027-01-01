@@ -76,6 +76,77 @@ public class AuthorToolTests
     }
 
     [Test]
+    public void Show_names_a_row_as_a_row_change_does()
+    {
+        using var game = Game();
+        string Shown(params string[] args) { var (code, text) = Run(["show", .. args, "--data", game.Dir]); Assert.That(code, Is.Zero, text); return text; }
+
+        string hood = Shown("string/en/itemname.xml", "--find", "hoo");
+        Assert.That(hood, Does.StartWith("string/en/itemname.xml: key[@id='2'][@feature='F']").And.Contains("<key id=\"2\" name=\"Hood\" feature=\"F\" />"));
+        Assert.That(hood, Does.Not.Contain("Cap"));
+        Assert.That(Shown("itemname", "--find", "Hat"), Does.Contain("string/de/itemname.xml: key").And.Contains("string/en/itemname.xml: key"));
+        Assert.That(Shown("Xml/string/en/itemname.xml"), Does.Contain("name=\"Cap\"").And.Contains("Hood"));
+        Assert.That(Shown("itemname"), Does.Contain("string/kr/itemname.xml").And.Not.Contains("<key"));
+        Assert.That(Shown("itemname", "--find", "Boot"), Does.Contain("no row has \"Boot\""));
+        Assert.That(Run("show", "nosuch", "--data", game.Dir).Code, Is.EqualTo(1));
+        Assert.That(Shown("Resource/Image/item"), Does.StartWith("item/icon/1.png"));
+
+        // the shown name works as it stands
+        using var a = new Author();
+        string row = hood.Split('\n')[0].Split(": ", 2)[1].Trim();
+        a.Rows($"{{`file`:`string/en/itemname.xml`,`set`:`{row}`,`to`:{{`name`:`Hood of mine`}}}}");
+        var (code, text) = Run("check", a.Folder, "--data", game.Dir);
+        Assert.That(code, Is.Zero, text);
+    }
+
+    [Test]
+    public void Show_puts_the_exact_value_first_and_says_what_it_leaves_out()
+    {
+        using var game = new SmallPack(("table/many.xml", "<ms2>" + string.Concat(Enumerable.Range(1, 90).Select(i => $"<v id=\"{i}5\" />")) + $"<v id=\"5\" text=\"{new string('a', 400)}\" /></ms2>"));
+        var (code, text) = Run("show", "table/many.xml", "--data", game.Dir, "--find", "5");
+        Assert.That(code, Is.Zero, text);
+        Assert.That(text, Does.StartWith("table/many.xml: v[@id='5']").And.Contains(new string('a', 400) + "\" />").And.Contains("warning: 71 more rows are not shown"));
+        Assert.That(Run("show", "table/many.xml", "--data", game.Dir, "--find", "5", "--all").Text, Does.Not.Contain("warning: "));
+    }
+
+    [Test]
+    public void A_name_of_a_file_that_is_nowhere_is_a_warning()
+    {
+        using var game = Game();
+        using var a = new Author();
+        a.Put("Resource/Image/server/sword.png", PackFolder.Png(4, 4, 9));
+        string Item(string icon) => $"{{`file`:`string/en/itemname.xml`,`add`:`<key id='{icon.GetHashCode()}' icon='{icon}' />`,`key`:[`id`]}}";
+        a.Rows(string.Join(',', Item("./Data/Resource/Image/server/sword.png"), Item("item/icon/2.png"), Item("icon0.png"), Item("a/one.nif,a/two.nif")));
+        Assert.That(Run("check", a.Folder, "--data", game.Dir).Text, Does.Contain("0 errors, 0 warnings"));
+
+        a.Rows(string.Join(',', Item("./Data/Resource/Image/server/sword.png"), Item("./Data/Resource/Image/server/swrod.png"),
+            "{`file`:`string/en/itemname.xml`,`set`:`key[@id='1']`,`to`:{`model`:`Model/spathaa.nif`}}", "{`file`:`table/a.xml`,`add`:`<xblock name='server_medow' />`,`key`:[]}"));
+        a.Put("Xml/table/new.xml", "<ms2><v picture=`./Data/Resource/Image/item/icon/3.png` /></ms2>");
+        var (code, text) = Run("check", a.Folder, "--data", game.Dir);
+        Assert.That(code, Is.Zero, text);
+        Assert.That(text, Does.Contain("change 2: names ./Data/Resource/Image/server/swrod.png, which neither the game nor the pack has").And.Contains("change 3: names Model/spathaa.nif,")
+            .And.Contains("change 4: names map server_medow.xblock,").And.Contains("Xml/table/new.xml: names ./Data/Resource/Image/item/icon/3.png,").And.Contains("0 errors, 4 warnings"));
+
+        a.Rows(string.Join(',', Enumerable.Range(1, 9).Select(i => Item($"x/{i}.dds"))));
+        Assert.That(Run("check", a.Folder, "--data", game.Dir).Text, Does.Contain("rows: 9 changes name files that neither"));
+    }
+
+    [Test]
+    public void A_byte_order_mark_of_an_editor_does_no_harm()
+    {
+        using var game = Game();
+        using var a = new Author();
+        a.Put("pack.json", "\ufeff{`id`:`mine`,`name`:`Mine`,`revision`:3,`base`:{`region`:`KMS`,`version`:2525},`needed`:true}")
+            .Put("rows/a.json", "\ufeff{`changes`:[{`file`:`string/en/itemname.xml`,`set`:`key[@id='1']`,`to`:{`name`:`Helm`}}]}");
+        var (code, text) = Run("build", a.Folder, "--data", game.Dir, "--out", a.Built);
+        Assert.That(code, Is.Zero, text);
+        string list = Path.Combine(a.Built, "list.json");
+        File.WriteAllBytes(list, [0xef, 0xbb, 0xbf, .. File.ReadAllBytes(list)]);
+        using var laid = game.Open(ServerPack.Open(a.Built));
+        Assert.That(Encoding.UTF8.GetString(laid.Read("Xml", "string/en/itemname.xml")), Is.EqualTo(Items.Replace("Cap", "Helm")));
+    }
+
+    [Test]
     public void Every_fault_is_said_at_once()
     {
         using var game = Game();
@@ -341,7 +412,7 @@ public class AuthorToolTests
     public void A_map_that_nobody_can_play_in_is_said()
     {
         static string Map(params string[] models) => "<game><entitySet>" + string.Concat(models.Select((m, i) => $"<entity id=`{i}` modelName=`{m}` name=`{i}`/>")) + "</entitySet></game>";
-        using var game = Game().Write("Resource/Exported", ("xblock/old.xblock", Encoding.UTF8.GetBytes(Map())));
+        using var game = Game().Write("Resource/Exported", ("xblock/old.xblock", Encoding.UTF8.GetBytes(Map())), ("flat/ms2bounding.flat", "<model/>"u8.ToArray()), ("flat/spawnpointpc.flat", "<model/>"u8.ToArray()));
         using var a = new Author();
         a.Put("Resource/Exported/xblock/bare.xblock", Map("MS2Bounding")).Put("Resource/Exported/xblock/good.xblock", Map("MS2Bounding", "SpawnPointPC", "MS2Bounding"))
             .Put("Xml/mapxblock/good.xml", "<ms2><fog near=`1` far=`2`/></ms2>");
@@ -350,6 +421,9 @@ public class AuthorToolTests
         foreach (string line in (string[])["needs two MS2Bounding objects", "has no SpawnPointPC", "has no Xml/mapxblock/bare.xml"])
             Assert.That(text, Does.Contain("warning: Resource/Exported/xblock/bare.xblock: the map " + line));
         Assert.That(text, Does.Contain("0 errors, 3 warnings"));
+
+        a.Put("Resource/Exported/xblock/good.xblock", Map("MS2Bounding", "SpawnPointPC", "MS2Bounding", "he_ground_grss"));
+        Assert.That(Run("check", a.Folder, "--data", game.Dir).Text, Does.Contain("good.xblock: names the map part he_ground_grss, which neither").And.Contains("0 errors, 4 warnings"));
     }
 
     /// <summary>The example beside the tool, on the game's own data: a potion with another name, a new item with an own icon and

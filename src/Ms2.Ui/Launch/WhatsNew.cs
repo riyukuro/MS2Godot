@@ -1,4 +1,5 @@
 using System.Text;
+using Ms2.Formats.Update;
 
 namespace Ms2.Ui.Launch;
 
@@ -15,10 +16,12 @@ public static class WhatsNew
 
     public readonly record struct Note(string English, string Korean);
 
-    /// <summary>The notes of one version: its date, with a number behind it when the day had more than one.</summary>
+    /// <summary>The notes of one version. Its name is the release's number (0.827); the versions before the numbers have their date, with
+    /// a .2 or higher behind it when the day had more than one.</summary>
     public sealed record Version(string Id, IReadOnlyList<Note> Notes)
     {
-        public string Date => Id[..10];
+        /// <summary>What stands over its notes.</summary>
+        public string Shown => ReleaseName.IsNumber(Id) ? "MS2Godot " + Id : Id[..10];
     }
 
     static IReadOnlyList<Version> all;
@@ -42,7 +45,7 @@ public static class WhatsNew
         foreach (var v in all)
         {
             if (string.IsNullOrEmpty(seen)) { due.Add(v); break; }
-            if (string.CompareOrdinal(v.Id, seen) > 0) due.Add(v);
+            if (Order.Compare(v.Id, seen) > 0) due.Add(v);
         }
         return due;
     }
@@ -60,7 +63,7 @@ public static class WhatsNew
         string oldest = own.Count > 0 ? own[0].Id : "";
         var ahead = new List<Version>();
         int left = MostAhead;
-        foreach (var v in read.Where(v => string.CompareOrdinal(v.Id, oldest) >= 0).OrderByDescending(v => v.Id, StringComparer.Ordinal))
+        foreach (var v in read.Where(v => Order.Compare(v.Id, oldest) >= 0).OrderByDescending(v => v.Id, Order))
         {
             var notes = v.Notes.Where(n => !known.Contains(n.English)).Take(left).Select(n => new Note(Plain(n.English), Plain(n.Korean))).ToList();
             left -= notes.Count;
@@ -109,8 +112,17 @@ public static class WhatsNew
         return versions;
     }
 
-    /// <summary>yyyy-MM-dd, or with .2 to .9 behind it: so versions sort as texts.</summary>
-    static bool IsId(string s) =>
+    /// <summary>Which of two versions is the older. The dates sort as texts; every number is after every date.</summary>
+    internal static readonly IComparer<string> Order = Comparer<string>.Create((a, b) =>
+        (ReleaseName.IsNumber(a), ReleaseName.IsNumber(b)) switch
+        {
+            (true, true) => ReleaseName.Compare(a, b),
+            (false, false) => string.CompareOrdinal(a, b),
+            (var number, _) => number ? 1 : -1,
+        });
+
+    /// <summary>The number of a release, or, for those before the numbers, yyyy-MM-dd, also with .2 to .9 behind it.</summary>
+    static bool IsId(string s) => ReleaseName.IsNumber(s) ||
         (s.Length == 10 || s.Length == 12 && s[10] == '.' && s[11] is >= '2' and <= '9')
         && DateOnly.TryParseExact(s[..10], "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _);
 

@@ -129,6 +129,44 @@ public class RowTableTests
     }
 
     [Test]
+    public void A_small_table_stays_small()
+    {
+        var table = Encoding.UTF8.GetBytes("<ms2>" + string.Concat(Enumerable.Repeat("<a/>", 2000)) + "</ms2>");
+        Assert.That(RowTable.Apply(table, Changes(Row($"`set`:`a`,`to`:{{`n`:`{new string('x', 1000)}`}},`all`:true")), null, out var fault), Is.SameAs(table));
+        Assert.That(fault, Does.Contain("too large"));
+        // what a pack brings itself may be more than the table
+        string own = new('x', 1_000_000);
+        Assert.That(RowTable.Apply(table, Changes(Row($"`add`:`<b n='{own}'/>`,`key`:[]"), Row($"`set`:`a[1]`,`to`:{{`n`:`{own}`}}")), null, out fault), Has.Length.GreaterThan(2_000_000));
+        Assert.That(fault, Is.Null);
+        var many = RowTable.Apply(table, Changes(Enumerable.Range(0, 60_000).Select(i => Row($"`add`:`<b i='{i}'/>`,`key`:[`i`]")).ToArray()), null, out fault);
+        Assert.That((fault, many.Length), Is.EqualTo(((string)null, table.Length + Enumerable.Range(0, 60_000).Sum(i => $"<b i='{i}'/>".Length))));
+    }
+
+    [Test]
+    public void A_change_that_is_nothing_but_large_is_refused()
+    {
+        Assert.That(() => Changes("[" + string.Join(',', Enumerable.Repeat("0", 3_000_000)) + "]"), Throws.TypeOf<ServerPackException>().With.Message.Contains("change 1: a change of"));
+        List<RowChange> Read(string json) { var all = new List<RowChange>(); RowChange.Parse("a", Encoding.UTF8.GetBytes(json), all); return all; }
+        string one = Row("`remove`:`a`");
+        Assert.That(Read($"{{\"note\":[[1],{{}}],\"changes\":[{one},{one}],\"end\":null}}"), Has.Count.EqualTo(2));
+        foreach (string bad in new[] { "[]", "1", "", "{}", "{\"changes\":{}}", $"{{\"changes\":[{one}],\"changes\":[{one}]}}", $"{{\"changes\":[{one}]", $"{{\"changes\":[{one}]}} 1", "{\"changes\":[1]}" })
+            Assert.That(() => Read(bad), Throws.TypeOf<ServerPackException>(), bad);
+    }
+
+    [Test]
+    public void Changes_keep_one_copy_of_what_they_repeat()
+    {
+        var c = Changes(Enumerable.Range(0, 2).SelectMany(i => new[] {
+            Row($"`set`:`item[@id='{i}'][@locale='NA']`,`to`:{{`name`:`{i}`}}"), Row($"`add`:`<item id='{i}' locale='NA'/>`,`key`:[`id`],`in`:`list[@locale='NA']`") }).ToArray());
+        Assert.That(c.Select(x => x.Text), Is.EqualTo(new[] { "item[@id='0'][@locale='NA']", "<item id='0' locale='NA'/>", "item[@id='1'][@locale='NA']", "<item id='1' locale='NA'/>" }));
+        void Same(Func<RowChange, object> of, params int[] at) { foreach (int i in at) Assert.That(of(c[i]), Is.Not.Null.And.SameAs(of(c[at[0]]))); }
+        Same(x => x.File, 0, 1, 2, 3);
+        Same(x => x.To[0].Name, 0, 2);
+        Same(x => (x.Path ?? x.In).Steps[0].Conditions[^1].Value, 0, 1, 2, 3);
+        Same(x => x.Same.Conditions[^1].Name, 1, 3);
+    }
+
+    [Test]
     public void Many_changes_to_a_large_table_cost_their_sum()
     {
         const int Rows = 60_000;

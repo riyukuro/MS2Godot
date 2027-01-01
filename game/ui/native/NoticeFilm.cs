@@ -41,6 +41,8 @@ sealed class NoticeFilm
         public bool Cuts;
         /// <summary>They cut as well where they are other shapes.</summary>
         public bool CutsShapes;
+        /// <summary>A colour that is added to a child changes from frame to frame.</summary>
+        public bool Flashes;
         /// <summary>Clips that stand in one of their labelled states: <see cref="Pose"/> says in which. One without a name goes by the
         /// name of the clip it is in.</summary>
         public string[] States = [];
@@ -86,9 +88,10 @@ sealed class NoticeFilm
             drawn = true;
             Layer.Clear();
             if (Text.Length == 0) return;
-            painter.Zoom = zoom;
+            float around = painter.Zoom;        // of what the canvas has the clip in
+            painter.Zoom = around * zoom;
             try { write(this, color); }
-            finally { painter.Zoom = 1; }
+            finally { painter.Zoom = around; }
         }
     }
 
@@ -156,10 +159,11 @@ sealed class NoticeFilm
             var moves = part;
             if ((rules.Cuts || rules.CutsShapes) && way.Length == 0 && part.Behind is { } mask && (mask.Id < 0 || rules.CutsShapes)) (around, moves) = Covered(mask, part, around);
             var child = new Child { Part = moves, Own = part, Layer = canvas.NewLayer(around, added), Adds = added, Loops = Turns(rules, way, part, name) || rules.GoesOn && part.Name == null && pics.PlaysOn(path) };
-            if (Material(part, added) is { } tint) RenderingServer.CanvasItemSetMaterial(child.Layer.Id, tint.GetRid());
+            bool flashes = rules.Flashes && AddedColour.Changes(part);
+            if (!flashes && Material(part, added) is { } tint) RenderingServer.CanvasItemSetMaterial(child.Layer.Id, tint.GetRid());
             foreach (var (clip, start) in rules.Begins) if (part.Name != null && clip == name) child.Begins = start;
             var kind = KindOf(pics, part, path, name, rules, look);
-            if (kind != Kind.Grid) child.Track = new LayerTrack(child.Layer, moves);
+            if (kind != Kind.Grid) child.Track = new LayerTrack(child.Layer, moves, flashes);
             switch (kind)
             {
                 case Kind.Still:
@@ -205,7 +209,7 @@ sealed class NoticeFilm
         }
         var inside = new (Transform2D, Color)[part.Frames.Length];
         for (int i = 0; i < inside.Length; i++) inside[i] = (i < mask.Frames.Length ? mask.Frames[i].AffineInverse() * part.Frames[i].Xf : part.Frames[i].Xf, part.Frames[i].Mul);
-        return (covered, new NativeSweep.Part { Name = part.Name, Depth = part.Depth, First = part.First, Add = part.Add, Frames = inside });
+        return (covered, new NativeSweep.Part { Name = part.Name, Depth = part.Depth, First = part.First, Add = part.Add, Frames = inside, Adds = part.Adds });
     }
 
     /// <summary>The clip's mask is so large, in its own units: the movie's code changes it.</summary>
