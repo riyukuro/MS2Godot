@@ -76,6 +76,40 @@ public class AuthorToolTests
     }
 
     [Test]
+    public void Blocks_are_built_checked_and_asked_for_by_the_list()
+    {
+        using var game = Game();
+        using var a = new Author();
+        a.Put("blocks/words.json", "\ufeff{`words`:{}}").Put("rows/server/drop.json", "no json");
+        var (code, text) = Run("build", a.Folder, "--data", game.Dir, "--out", a.Built);
+        Assert.That(code, Is.Zero, text);
+        var pack = ServerPack.Open(a.Built);
+        Assert.That(pack.Files.Select(f => (f.Archive, f.Name)), Is.EqualTo(new[] { ((string)null, "blocks/words.json") }));
+        Assert.That(pack.Block("blocks/words.json"), Is.EqualTo("{\"words\":{}}"u8.ToArray()));
+        string list = File.ReadAllText(Path.Combine(a.Built, "list.json"));
+        Assert.That(list, Does.Contain("\"requires\"").And.Contain("\"screen\""), "an older client says that it is too old");
+
+        // without them the list asks for nothing
+        File.Delete(Path.Combine(a.Folder, "blocks/words.json"));
+        a.Put("xml/table/server/new.xml", "<ms2><row/></ms2>");
+        (code, text) = Run("build", a.Folder, "--data", game.Dir, "--out", a.Built);
+        Assert.That(code, Is.Zero, text);
+        Assert.That(File.ReadAllText(Path.Combine(a.Built, "list.json")), Does.Not.Contain("requires"));
+    }
+
+    [Test]
+    public void A_block_the_client_does_not_have_stops_the_build()
+    {
+        using var game = Game();
+        using var a = new Author();
+        a.Put("blocks/words.json", "{`words`:{`no.such.word`:1}}").Put("blocks/panels/a.json", "{`id`:`a`,`where`:`place:no.such.place`}").Put("blocks/panels/B.json", "{}");
+        var (code, text) = Run("build", a.Folder, "--data", game.Dir, "--out", a.Built);
+        Assert.That(code, Is.Not.Zero, text);
+        foreach (string name in (string[])["blocks/words.json: ", "blocks/panels/a.json: ", "blocks/panels/B.json: "]) Assert.That(text, Does.Contain(name));
+        Assert.That(Directory.Exists(a.Built) && File.Exists(Path.Combine(a.Built, "list.json")), Is.False);
+    }
+
+    [Test]
     public void Show_names_a_row_as_a_row_change_does()
     {
         using var game = Game();

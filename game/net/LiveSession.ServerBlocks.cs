@@ -1,4 +1,5 @@
 using Godot;
+using Ms2.Formats.Pack;
 using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
@@ -12,6 +13,7 @@ public partial class LiveSession
 {
     ServerBlockState serverBlocks;      // none until something of a source comes
     ServerBlockSource wireBlocks;
+    ServerBlockPack wireBlocksPack;     // the laid pack's, on a connection whose server offered it
     bool wireBlocksAgreed;
     PressGate serverPresses;
 
@@ -40,7 +42,11 @@ public partial class LiveSession
     {
         wireBlocksAgreed = g.Session?.Extensions.Has(ServerExtension.ServerBlocks) == true;
         serverBlocks?.Connected(held: fieldStays);
+        wireBlocksPack = ServerBlockPack.For(PackSet.Offered, g.ServerData?.List, ServerDataRule.Current.BlocksAnywhere);
         if (!wireBlocksAgreed && wireBlocks != null) serverBlocks.Closes(wireBlocks);
+        if (!wireBlocksAgreed || wireBlocksPack?.HasWords != true) return;
+        OpenWireBlocks().Take(wireBlocks, wireBlocksPack);
+        WarnOfServerBlocks();
     }
 
     /// <summary>The server sends the player to another one: its connection is over, so nothing of it is read and no press goes out any
@@ -48,6 +54,7 @@ public partial class LiveSession
     void ServerBlocksLeft(bool fieldStays)
     {
         wireBlocksAgreed = false;
+        wireBlocksPack = null;
         serverBlocks?.Connected(held: fieldStays);
     }
 
@@ -68,7 +75,7 @@ public partial class LiveSession
     ServerBlockState OpenWireBlocks()
     {
         var state = ServerBlocksForSource();
-        wireBlocks ??= new ServerBlockSource("server", Send);
+        wireBlocks ??= new ServerBlockSource("server", Send) { PackPanel = name => wireBlocksPack?.Panel(name) };
         state.Opens(wireBlocks);
         return state;
     }

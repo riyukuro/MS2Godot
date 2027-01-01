@@ -364,6 +364,17 @@ public sealed class ServerBlockState
         Set(source, m);
     }
 
+    /// <summary>The words of a source's pack, when its connection opens. They come from the disk once, so they count to no rate.</summary>
+    public void Take(ServerBlockSource source, ServerBlockPack pack)
+    {
+        IReadOnlyList<ServerBlockMessage.Word> all;
+        try { all = pack.Words(); }
+        catch (InvalidDataException ex) { Refused(ex); return; }
+        foreach (var word in all)
+            try { Set(source, word); }
+            catch (InvalidDataException ex) { Refused(ex); }
+    }
+
     void Set(ServerBlockSource source, ServerBlockMessage.Word m)
     {
         if (table.WordOf(m.Name) is not { } word) throw new InvalidDataException($"the word '{m.Name}', which this client does not have");

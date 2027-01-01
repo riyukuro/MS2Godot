@@ -15,6 +15,12 @@ public class ServerDataStartTests
     [TestCase(null, "--server-data", "/packs/one")]
     public void The_argument_names_the_folder(string folder, params string[] args) => Assert.That(ServerDataStart.FolderOf(args), Is.EqualTo(folder));
 
+    [TestCase(true, "--server-data=/packs/one", "--server-blocks-anywhere")]
+    [TestCase(false, "--server-data=/packs/one")]
+    [TestCase(false, "--server-blocks-anywhere")]
+    [TestCase(false, "--server-data=", "--server-blocks-anywhere")]
+    public void Blocks_at_every_server_are_for_a_pack_laid_by_hand(bool anywhere, params string[] args) => Assert.That(ServerDataStart.BlocksAnywhere(args), Is.EqualTo(anywhere));
+
     [Test]
     public void A_pack_that_cannot_be_used_is_told_and_the_run_goes_on_without_it()
     {

@@ -75,7 +75,7 @@ public partial class LiveSession
         // the server's balance numbers: a single player game started after the session has the data files' ones
         r.Register(nameof(balance), () => { ResetBalance(); balancePacks = null; });
         r.Register(nameof(serverWindows), () => serverWindows?.Reset());
-        r.Register(nameof(serverBlocks), () => serverBlocks?.Reset());
+        r.Register(nameof(serverBlocks), () => { serverBlocks?.Reset(); wireBlocksPack = null; });
         r.Register(nameof(ChannelLoads), () => { ChannelLoads.Clear(); lastChannelLoadAsk = long.MinValue / 2; });
         r.Register(nameof(LastLoginRefusal), () =>
         {

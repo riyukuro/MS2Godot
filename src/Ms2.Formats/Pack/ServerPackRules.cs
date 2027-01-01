@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using System.Text.Json;
 using System.Xml;
 
 namespace Ms2.Formats.Pack;
@@ -20,10 +21,11 @@ public sealed class ServerPackException : Exception
 public static class ServerPackRules
 {
     public const int MaxList = 8 << 20, MaxFiles = 20_000, MaxFile = 64 << 20, MaxChanges = 200_000, MaxXmlDepth = 64, MaxPicture = 4096, MaxPath = 200, MaxAssets = 20_000,
-        MaxRowBytes = 64 << 20, MaxTables = 20_000, MaxStar = 100, MaxRowChange = 4 << 20;
+        MaxRowBytes = 64 << 20, MaxTables = 20_000, MaxStar = 100, MaxRowChange = 4 << 20,
+        MaxBlock = 16 << 10, MaxBlockPanels = 64, MaxBlockDepth = 16, MaxBlockName = 40;
     public const long MaxAll = 1L << 30;
 
-    public enum Kind { Xml, Model, Animation, ModelList, Png, Dds, TextureList, SoundBank, SoundProject }
+    public enum Kind { Xml, Model, Animation, ModelList, Png, Dds, TextureList, SoundBank, SoundProject, Block }
 
     /// <summary>The kind of a file by its ending, or null: no file of another ending can be in a pack.</summary>
     public static Kind? KindOf(string name) => Path.GetExtension(name).ToLowerInvariant() switch
@@ -37,6 +39,7 @@ public static class ServerPackRules
         ".ifl" => Kind.TextureList,
         ".fsb" => Kind.SoundBank,
         ".fev" => Kind.SoundProject,
+        ".json" => Kind.Block,
         _ => null,
     };
 
@@ -83,6 +86,7 @@ public static class ServerPackRules
     {
         if (PathFault(name) is { } fault) return fault;
         if (KindOf(name) is not { } kind) return "files with this ending can not be in a pack";
+        if (kind == Kind.Block) return archive == null && IsBlock(name) ? null : $"a pack has {BlockPanels}<name>.json, with a name of a-z, 0-9, _ - . and {MaxBlockName} characters at most, and {BlockWords}";
         bool sound = kind is Kind.SoundBank or Kind.SoundProject;
         if (archive == null)
         {
@@ -95,7 +99,18 @@ public static class ServerPackRules
         return null;
     }
 
-    /// <summary>An optional pack may leave this out: a model, a sound, or a picture that shows no item.</summary>
+    /// <summary>Where a pack has what its server draws (docs/server-blocks.md): a panel in each file, and the words.</summary>
+    public const string BlockPanels = "blocks/panels/", BlockWords = "blocks/words.json";
+    const string BlockEnd = ".json";
+
+    internal static bool IsBlockPanel(string name) => name.StartsWith(BlockPanels, StringComparison.Ordinal) && name.EndsWith(BlockEnd, StringComparison.Ordinal)
+        && name.Length - BlockPanels.Length - BlockEnd.Length is > 0 and <= MaxBlockName
+        && name.AsSpan(BlockPanels.Length).IndexOfAnyExcept("abcdefghijklmnopqrstuvwxyz0123456789_-.") < 0;
+
+    // a later kind of file gets its name here, and a word in ServerPack's abilities that tells an older client why it can not use the pack
+    internal static bool IsBlock(string name) => name == BlockWords || IsBlockPanel(name);
+
+    /// <summary>An optional pack may leave this out: a model, a sound, a picture that shows no item, or what its server draws.</summary>
     internal static bool MayBeOptional(string archive, string name)
     {
         if (KindOf(name) == Kind.Xml || archive == "Xml") return false;
@@ -127,6 +142,7 @@ public static class ServerPackRules
                 Kind.Dds => DdsFault(b, PictureSide(place ?? name)),
                 Kind.TextureList => TextureListFault(b),
                 Kind.SoundBank => SoundBankFault(b),
+                Kind.Block => BlockContentFault(b),
                 Kind.SoundProject => b.Length > 12 && b.AsSpan().StartsWith("RIFF"u8) && b.AsSpan(8, 4).SequenceEqual("FEV "u8) ? null : "it is no sound project",
                 _ => "files with this ending can not be in a pack",
             };
@@ -137,6 +153,29 @@ public static class ServerPackRules
         try { ModelCheck.Check(models, name, b); }
         catch (InvalidDataException e) { throw new ServerPackException($"{name}: {e.Message}", e); }
     }
+
+    /// <summary>What can be told of a panel or the words without the parts and the words a client has: who draws them reads them once more.</summary>
+    static string BlockContentFault(byte[] b)
+    {
+        if (b.Length > MaxBlock) return $"it has {b.Length} bytes; at most {MaxBlock}";
+        try
+        {
+            int mark = Mark(b);
+            using var doc = JsonDocument.Parse(b.AsMemory(mark), new JsonDocumentOptions { MaxDepth = MaxBlockDepth });
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return "it is no object";
+            return TextWithAddress(doc.RootElement) ? "it has a web address in it" : null;
+        }
+        catch (JsonException e) { return "it does not read: " + e.Message; }
+        catch (InvalidOperationException) { return "it has a text that is not UTF-8"; }
+    }
+
+    static bool TextWithAddress(JsonElement e) => e.ValueKind switch
+    {
+        JsonValueKind.String => HasAddress(e.GetString()),
+        JsonValueKind.Array => e.EnumerateArray().Any(TextWithAddress),
+        JsonValueKind.Object => e.EnumerateObject().Any(p => HasAddress(p.Name) || TextWithAddress(p.Value)),
+        _ => false,
+    };
 
     static string XmlFault(byte[] b, MapCheck map)
     {

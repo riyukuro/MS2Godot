@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
+using Ms2.Ui.ServerBlocks;
 
 namespace ServerData;
 
@@ -14,7 +15,7 @@ namespace ServerData;
 /// </summary>
 sealed partial class AuthorFolder
 {
-    public const string Head = "pack.json", Rows = "rows", Server = "Server", LeftOut = "left-out.txt";
+    public const string Head = "pack.json", Rows = "rows", Server = "Server", Blocks = "blocks", LeftOut = "left-out.txt";
 
     /// <summary>One file of the pack: row changes (<see cref="Name"/> null), an entry of an archive, or a loose file (<see cref="Archive"/> null).</summary>
     sealed record Source(string Path, string Shown, string Archive, string Name, int Size, string Hash);
@@ -54,7 +55,7 @@ sealed partial class AuthorFolder
             foreach (string f in head.Select(f => f.Key).ToList())
             {
                 if (fields.Contains(f) || f == "assets") continue;
-                report.Warning($"{Head}: \"{f}\" is not known; it is left out");
+                report.Warning($"{Head}: \"{f}\" {(f == "requires" ? "is written by this tool, by what the pack has" : "is not known")}; it is left out");
                 head.Remove(f);
             }
         }
@@ -82,6 +83,7 @@ sealed partial class AuthorFolder
             {
                 if (!rel.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) { report.Warning($"{rel}: it is left out; {Rows}/ has .json files only"); continue; }
             }
+            else if (Under(rel, Blocks)) name = rel;
             else if (Under(rel, "Sound")) name = "Sound" + rel[5..];
             else if (Under(rel, "Xml") || Under(rel, "Resource"))
             {
@@ -92,7 +94,7 @@ sealed partial class AuthorFolder
                 if (ServerPackRules.OwnSpelling(archive) is not { } own) { report.Error($"{rel}: a pack can not add to {archive}"); continue; }
                 (archive, name) = (own, string.Join('/', parts[depth..]));
             }
-            else { report.Warning($"{rel}: it is left out; a pack has {Head}, {Rows}/, Xml/, Resource/ and Sound/"); continue; }
+            else { report.Warning($"{rel}: it is left out; a pack has {Head}, {Rows}/, Xml/, Resource/, Sound/ and {Blocks}/"); continue; }
 
             string fault = name == null ? null : ServerPackRules.PlaceFault(archive, name);
             if (fault == null && optional && (name == null || !ServerPackRules.MayBeOptional(archive, name))) fault = "it can only be in a pack that every player needs (\"needed\": true)";
@@ -107,6 +109,7 @@ sealed partial class AuthorFolder
                 if (name != null)
                 {
                     ServerPackRules.CheckContent(rel, b);
+                    if (ServerPackRules.KindOf(rel) == ServerPackRules.Kind.Block) CheckBlock(name, b[ServerPackRules.Mark(b)..], report);
                     if (ServerPackRules.IsModel(rel)) ServerPackRules.CheckContent(rel, b, models.Spec);
                 }
                 else ReadRows(rel, b, report);
@@ -114,6 +117,12 @@ sealed partial class AuthorFolder
             }
             catch (ServerPackException e) { report.Error(e.Message); }
         }
+    }
+
+    /// <summary>Reads a panel or the words the way the client does when the server shows them.</summary>
+    static void CheckBlock(string name, byte[] b, Report report)
+    {
+        foreach (string fault in ServerBlockPack.Faults(ServerBlockTable.Client, name, b)) report.Error($"{name}: {fault}");
     }
 
     void ReadRows(string rel, byte[] b, Report report)
@@ -422,6 +431,12 @@ sealed partial class AuthorFolder
         using var w = new Utf8JsonWriter(to, written);
         w.WriteStartObject();
         w.WriteNumber("format", 1);
+        if (files.Any(f => f.Archive == null && f.Name != null && ServerPackRules.KindOf(f.Name) == ServerPackRules.Kind.Block))
+        {
+            w.WriteStartArray("requires");
+            w.WriteStringValue(ServerPack.Screen);
+            w.WriteEndArray();
+        }
         foreach (string f in fields) if (head[f] is { } value) { w.WritePropertyName(f); value.WriteTo(w); }
         w.WriteStartArray("files");
         foreach (var f in files)
