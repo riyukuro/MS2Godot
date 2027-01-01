@@ -4,6 +4,7 @@ using Ms2.Formats.Tests;
 using Ms2.Net.Packets;
 using Ms2.Net.Tests;
 using Ms2.Ui.Launch;
+using Ms2.Ui.Phone;
 using NUnit.Framework;
 using static Ms2.Net.Tests.FakeInfoServer;
 using ServerList = Ms2.Ui.Launch.ServerList;
@@ -374,6 +375,19 @@ public class ServerInfoListTests
         page.Cancel();
         await reading;
         Assert.That(all, Is.Empty);
+    }
+
+    /// <summary>A server's picture is looked at, not pressed: on a phone it is no button, however small its words leave it.</summary>
+    [Test]
+    public void OnAPhoneThePictureIsNoButton()
+    {
+        var b = Page(new Told { Says = () => Say(Full) }, "192.0.2.1:6553");
+        b.Refresh();
+        b.Choose(0);
+        var w = new ServerPhoneWindow(b, new PhoneKit(new PhoneMetrics(PhonePartsTests.Phone, ServerPhoneWindow.Width), new PhonePartsTests.Letters())) { Click = () => { } };
+        w.Settle();
+        var picture = w.Areas.SelectMany(a => a.Parts).Single(x => x.Name == "picture");
+        Assert.That((picture.Kind, picture.Tap == null, picture.Press == null), Is.EqualTo((PhoneKind.Picture, true, true)));
     }
 
     // ---- the file

@@ -191,7 +191,7 @@ public sealed class ServerPhoneWindow : PhoneWindow
             double k = Math.Min((double)w / info.PictureWidth, (double)Math.Clamp(bottom - y - words - g, M.S(LeastPicture), M.S(PictureHeight)) / info.PictureHeight);
             int pw = (int)Math.Round(info.PictureWidth * k), ph = (int)Math.Round(info.PictureHeight * k);
             var at = new PhoneRect(x + (w - pw) / 2, y, pw, ph);
-            var picture = new PhonePart { Name = "picture", Box = at };
+            var picture = new PhonePart { Name = "picture", Kind = PhoneKind.Picture, Box = at };
             picture.Icons.Add(new PhoneIcon(PictureName + info.Picture, at));
             side.Parts.Add(picture);
             y += ph + g;
