@@ -18,7 +18,7 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Display check (res://tests/progress_window.tscn; args after `--`: --window NAME[,NAME...], --window-ui=classic|native, --phone, --cost (only what an opening costs: ten opens and what each leaves behind, a long list also scrolled for a minute), --beside (only the
-/// movie's walk, in both forms, each picture compared), --sizes (only a window size, the full screen and a UI size changed while it is open), --size WxH, --interface PERCENT (the option of that name, 80 to 120),
+/// movie's walk, in both forms, each picture compared), --sizes (only a window size, the full screen and a UI size changed while it is open), --size WxH, --interface PERCENT (the option of that name, 80 to 120), --hand right|left (a phone's page over the touch buttons with skills and the lean HUD),
 /// --text PERCENT, --scale PERCENT (the size of the UI), --shot-dir DIR; for a phone the density and the safe edges come from MS2_TOUCH_DPI and MS2_TOUCH_SAFE): a window of the
 /// player's progress in a HudScene without a session, over state of the check's own, taken through its states with real presses: what is
 /// sent and how often, that it rests, the option "Original windows" and closing and opening in one frame. The page of a phone is measured
@@ -43,6 +43,7 @@ public partial class ProgressWindowCheck : Node
         // the option "interface size", 80 to 120: the less, the larger the windows
         if (Arg("--interface") is { } option) UiScale.SetOptionScale(int.Parse(option) / 100f);
         Ui.Native.LetterLine.AsTheMovies = !Phone;   // the windows are compared with the movies, which lower a line with a letter of another font
+        PhoneHud();
         ScreenMode.ApplyRequest(new WindowRequest(false, false, size.X, size.Y));
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new ProgressDriver { Name = "ProgressDriver", Wanted = size });
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
@@ -448,6 +449,7 @@ public partial class ProgressDriver : Node
                 PhoneUi.Prepare(Field<UiAssets>("assets"), GetWindow());
                 for (int i = 0; i < 6000 && PhoneUi.Working; i++) await Frames(1);
             }
+            await PhoneHud();
             var since = Stopwatch.StartNew();
             foreach (var name in ProgressWindowCheck.Arg("--window").Split(','))
             {
@@ -480,6 +482,7 @@ public partial class ProgressDriver : Node
         await OpenIt();
         await Seconds(1);
         Check(ProgressWindowCheck.Phone && it.Paged ? Page != null : Settings.OriginalInventory ? Original : Window != null, "the window has the form that is chosen");
+        TakesTheScreen();
         if (Page != null) foreach (var name in ((PhonePageCanvas)Movie.View.Native).Set.Art.Missing) Check(false, "no picture for " + name);
         await it.Pictures();
         if (Settings.OriginalInventory && it.Light is { } there) await Shines(there);
