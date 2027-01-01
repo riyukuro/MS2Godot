@@ -170,8 +170,13 @@ def own_assemblies(project=PROJECT):
     return {os.path.splitext(os.path.basename(p))[0] + ".dll" for p in seen}
 
 
+def work_folder():
+    """A folder for a while. On Windows the compiler's server or a virus scanner may still hold a file of it: that is no fault of the archive."""
+    return tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+
+
 def hook_scan(name, body):
-    with tempfile.TemporaryDirectory() as d:
+    with work_folder() as d:
         path = os.path.join(d, name)
         with open(path, "wb") as f:
             f.write(body)
@@ -333,7 +338,7 @@ def try_out(path, commit, before=()):
     """Runs the program. before: what starts it, where it is another system's."""
     bad = []
     platform = next(p for p in SYSTEMS if os.path.basename(path) == archive_name(p, commit))
-    with tempfile.TemporaryDirectory() as d:
+    with work_folder() as d:
         folder = unpack(path, d)
         program = os.path.join(folder, SYSTEMS[platform][2])
         if platform == "linux" and not os.stat(program).st_mode & stat.S_IXUSR:
@@ -368,7 +373,7 @@ def publish(platform, out, commit):
 
 
 def make(platform, out, commit):
-    with tempfile.TemporaryDirectory() as d:
+    with work_folder() as d:
         path = pack(platform, publish(platform, d, commit), os.path.join(d, "packed"), commit)
         bad = check(path, commit)
         if not bad and platform == ("windows" if os.name == "nt" else "linux"):

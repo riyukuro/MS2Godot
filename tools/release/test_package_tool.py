@@ -10,6 +10,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -287,6 +288,20 @@ class PackageTool(unittest.TestCase):
 
     def test_every_project_of_ours_in_the_tool_is_known(self):
         self.assertLessEqual({"ServerData.dll", "Ms2.Formats.dll"}, pt.own_assemblies())
+
+    def test_a_file_that_is_still_held_does_not_cost_the_archive(self):
+        """Windows deletes no file that another program has open."""
+        def publish(platform, d, commit):
+            return published(os.path.join(d, "published"), platform, program(platform, inside(pt.number(self.NAME), self.NAME)))
+        def held(path, *a, **k):
+            raise PermissionError(13, "The process cannot access the file", str(path))
+        out = os.path.join(self.tmp, "out")
+        # the other system's, so that the stand-in is not started
+        other = "linux" if os.name == "nt" else "windows"
+        with mock.patch.object(pt, "publish", publish), mock.patch.object(os, "unlink", held):
+            path = pt.make(other, out, self.NAME)
+        self.assertEqual([pt.archive_name(other, self.NAME)], os.listdir(out))
+        self.assertEqual([], pt.check(path, self.NAME))
 
     def test_trying_the_program(self):
         """A shell script in its place: each answer that is not the right one is a finding."""
