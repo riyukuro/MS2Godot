@@ -203,6 +203,7 @@ public sealed partial class EffectInstance : Node3D
     readonly bool danger;                // enemy danger marker (RegionSkills / enemy cast effect, OwnerKind 5/6): colour-blind remapped when ms2_cb_mode != 0
     /// <summary>Whether this effect is marked as an enemy danger marker (OwnerKind 5/6) for colour-blind remapping.</summary>
     public bool IsDanger => danger;
+    bool regrouping;
     EffectOpacityGroup opacityGroup;   // party / other-player opacity group (ms2_fx_opacity); Full for own, bosses, NPCs, scenery
     /// <summary>The opacity group driving this effect's shader parameter <c>fx_opacity_group</c>.</summary>
     public EffectOpacityGroup OpacityGroup => opacityGroup;
@@ -210,8 +211,9 @@ public sealed partial class EffectInstance : Node3D
     /// and mesh-particle clones) with zero material duplication and zero allocations (e.g. on mid-fight party join/leave).</summary>
     public void SetOpacityGroup(EffectOpacityGroup group)
     {
-        if (opacityGroup == group) return;
+        if (opacityGroup == group && !regrouping) return;
         opacityGroup = group;
+        regrouping = true;   // until all of it is in the group: when a material cannot be made, the next call goes through it again
         int v = (int)group;
         for (int i = 0; i < meshes.Count; i++)
         {
@@ -253,6 +255,7 @@ public sealed partial class EffectInstance : Node3D
                     }
                 }
         }
+        regrouping = false;
     }
     /// <summary>Distinct ShaderMaterials currently owned by this effect's meshes and particle systems (for material-count verification).</summary>
     public int MaterialCount
