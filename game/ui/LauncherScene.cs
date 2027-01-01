@@ -60,14 +60,7 @@ public partial class LauncherScene : Control, ILanguageScene
     async void ReadPicture(string hash)
     {
         var store = Reader.Pictures;
-        var image = await Task.Run(() =>
-        {
-            if (!store.Read(hash, out int width, out int height, out var png)) return null;
-            var read = new Image();
-            if (read.LoadPngFromBuffer(png) == Error.Ok && read.GetWidth() == width && read.GetHeight() == height && read.GenerateMipmaps() == Error.Ok) return read;
-            read.Dispose();
-            return null;
-        });
+        var image = await Task.Run(() => DecodePicture(store, hash));
         using (image)
         {
             if (!IsInstanceValid(this) || !IsInsideTree()) return;
@@ -75,6 +68,20 @@ public partial class LauncherScene : Control, ILanguageScene
         }
         pictures.Remove(hash);      // it can come anew
         servers.NoPicture(hash);
+    }
+
+    /// <summary>A kept picture as an image, on a worker; null when it is not there or not what its header says, and once the quit has closed the engine calls.</summary>
+    static Image DecodePicture(ServerPictureStore store, string hash)
+    {
+        if (!store.Read(hash, out int width, out int height, out var png) || !EngineCalls.Enter()) return null;
+        try
+        {
+            var read = new Image();
+            if (read.LoadPngFromBuffer(png) == Error.Ok && read.GetWidth() == width && read.GetHeight() == height && read.GenerateMipmaps() == Error.Ok) return read;
+            read.Dispose();
+            return null;
+        }
+        finally { EngineCalls.Leave(); }
     }
 
     /// <summary>The pictures no server of the list has any more go, beside the page.</summary>
