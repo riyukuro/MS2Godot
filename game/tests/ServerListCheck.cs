@@ -122,7 +122,7 @@ public partial class ServerListCheck : Node
     }
 
 #pragma warning disable CS1998      // nothing to wait for
-    static async IAsyncEnumerable<ServerInfo> Told(string host, int port, System.Threading.CancellationToken ct)
+    static async IAsyncEnumerable<ServerInfo> Told(string host, int port, string kept, System.Threading.CancellationToken ct)
     {
         yield return Infos[(int.Parse(host.Split('.')[3]) - 10) % Infos.Length];
     }

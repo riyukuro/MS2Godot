@@ -53,7 +53,7 @@ public sealed class ServerBrowser
     public Func<DateTime> Now = () => DateTime.UtcNow;
     public Func<string, int, CancellationToken, Task<ServerAnswer>> Probe = ServerProbe.Ask;
     /// <summary>What a server that says so tells of itself, as <see cref="ServerInfoReader.Read"/> gives it.</summary>
-    public Func<string, int, CancellationToken, IAsyncEnumerable<ServerInfo>> ReadInfo = (_, _, _) => Silent();
+    public Func<string, int, string, CancellationToken, IAsyncEnumerable<ServerInfo>> ReadInfo = (_, _, _, _) => Silent();
 #pragma warning disable CS1998      // nothing to wait for
     static async IAsyncEnumerable<ServerInfo> Silent() { yield break; }
 #pragma warning restore CS1998
@@ -256,7 +256,7 @@ public sealed class ServerBrowser
     /// <summary>What the server tells of itself comes after its signal, and its picture last: nothing on the page waits for them.</summary>
     async void Inform(ServerEntry e)
     {
-        await foreach (var info in ReadInfo(e.Host, e.Port, life.Token))
+        await foreach (var info in ReadInfo(e.Host, e.Port, e.Info?.Picture, life.Token))
         {
             if (life.IsCancellationRequested) return;
             Told(e, info);

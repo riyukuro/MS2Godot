@@ -207,7 +207,7 @@ website. What the owner writes, and what the client shows of it, is in [server-i
 - All of them may be left out, and a client skips a field it does not know by its length. A new field therefore needs no new version; the
   version goes up only when this frame changes, and a client shows nothing of a version it does not know. New fields are given out like bits.
 - Server to client, the picture: command 16, `byte 1`, `i32 offset`, `u16 count`, `count` bytes, as often as it takes, in order and without a gap,
-  up to 16 KB each. The client asks for it only when it does not have a picture with this SHA-256 yet, and drops it when size or SHA-256 differ.
+  up to 16 KB each. The client asks for it only when it does not have a picture with this SHA-256 from this server yet, and drops it when size or SHA-256 differ.
 - The client waits 3 s for the info and 15 s for the picture, and reads at most the announced picture (512 KB) and 64 KB besides.
 - The fork answers 60 infos and 10 pictures a minute for one address and closes the connection past that. It takes the number of players
   from its World server at most every 10 s, so asking costs it no more than that.

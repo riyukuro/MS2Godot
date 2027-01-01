@@ -45,7 +45,7 @@ public partial class LauncherScene : Control, ILanguageScene
     static ServerInfoReader reader;
     static ServerInfoReader Reader => reader ??= new(new ServerPictureStore(ProjectSettings.GlobalizePath("user://" + ServerPictureStore.FolderName)));
     /// <summary>Asks a server what it tells of itself; a check puts its own here, as with <see cref="Probe"/>.</summary>
-    internal Func<string, int, CancellationToken, IAsyncEnumerable<ServerInfo>> ReadInfo;
+    internal Func<string, int, string, CancellationToken, IAsyncEnumerable<ServerInfo>> ReadInfo;
     /// <summary>A server's picture by its hash, null while it is read and for none.</summary>
     internal Func<string, Texture2D> PictureOf;
 

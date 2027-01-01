@@ -66,7 +66,10 @@ The client leaves out what is past a limit and shows the rest. It does not cut a
   nothing about the player: no name, no account, no version of the game's files.
 - It asks a server at most once a minute, however often the list is refreshed. The list never waits for it.
 - It reads the picture's size from the file's header before anything unpacks it, and gives the decoder only the parts that make up the
-  picture. A picture that does not arrive whole, or that it cannot show, is not asked for again until the client is started anew.
+  picture. A picture that does not arrive whole, or that it cannot show, is asked for again when the
+  player refreshes the list, with the next question to the server: at most five times for one picture until the client is started anew.
+- A picture counts for the server that gave it only. A server that names the picture of another one is asked for it like any other, so it
+  does not learn from the question which servers the player has in the list.
 - It keeps the picture (`server_pictures` beside the list's file, under its SHA-256) and the words, so that they stand there at once the
   next time. The number of players is not kept. A picture that no server of the list has any more is removed after a day.
 - A server that stops telling loses all of it at the next answer. A server that is down keeps its words and its picture.

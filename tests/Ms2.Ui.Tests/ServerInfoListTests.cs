@@ -151,10 +151,10 @@ public class ServerInfoListTests
 
     // ---- asking
 
-    static async Task<List<ServerInfo>> All(ServerInfoReader r, FakeInfoServer s)
+    static async Task<List<ServerInfo>> All(ServerInfoReader r, FakeInfoServer s, string kept = null)
     {
         var all = new List<ServerInfo>();
-        await foreach (var i in r.Read("127.0.0.1", s.Port, default)) all.Add(i);
+        await foreach (var i in r.Read("127.0.0.1", s.Port, kept, default)) all.Add(i);
         return all;
     }
 
@@ -176,12 +176,12 @@ public class ServerInfoListTests
         Assert.That(await All(r, s), Is.EqualTo(new[] { whole with { Players = 4 } }));
         Assert.That((s.Connections, s.Asked(0), s.Asked(1)), Is.EqualTo((2, 2, 1)));
         // another run has the picture from the disk
-        Assert.That(await All(new ServerInfoReader(new ServerPictureStore(Pictures)), s), Is.EqualTo(new[] { whole with { Players = 4 } }));
+        Assert.That(await All(new ServerInfoReader(new ServerPictureStore(Pictures)), s, whole.Picture), Is.EqualTo(new[] { whole with { Players = 4 } }));
         Assert.That(s.Asked(1), Is.EqualTo(1));
     }
 
     [Test]
-    public async Task APictureThatCannotBeShownIsAskedForOnce()
+    public async Task APictureThatFailsIsAskedForAgainWithTheInfoAFewTimes()
     {
         foreach (var file in new[] { PackFolder.Png(4, 513), new byte[500] })
         {
@@ -189,10 +189,49 @@ public class ServerInfoListTests
             long now = 0;
             var r = new ServerInfoReader(new ServerPictureStore(Pictures)) { Ticks = () => now };
             Assert.That(await All(r, s), Is.EqualTo(new[] { new ServerInfo { Text = "Hello" } }));
-            now += ServerInfoReader.EveryMs;
             Assert.That(await All(r, s), Is.EqualTo(new[] { new ServerInfo { Text = "Hello" } }));
-            Assert.That((s.Asked(0), s.Asked(1)), Is.EqualTo((2, 1)));
+            Assert.That((s.Asked(0), s.Asked(1)), Is.EqualTo((1, 1)), "not at once");
+            for (int i = 2; i <= ServerInfoReader.PictureTries + 3; i++)
+            {
+                now += ServerInfoReader.EveryMs;
+                Assert.That(await All(r, s), Is.EqualTo(new[] { new ServerInfo { Text = "Hello" } }));
+                Assert.That((s.Asked(0), s.Asked(1)), Is.EqualTo((i, Math.Min(i, ServerInfoReader.PictureTries))));
+            }
+            // its owner puts a good one there
+            var good = PackFolder.Png(64, 32);
+            (s.Info, s.Picture) = (new[] { Answer(PictureField(good)) }, Pieces(good));
+            now += ServerInfoReader.EveryMs;
+            Assert.That((await All(r, s))[^1]?.Picture, Is.EqualTo(HashOf(good)));
         }
+    }
+
+    [Test]
+    public async Task APictureThatDidNotComeIsThereAfterTheNextQuestion()
+    {
+        var file = PackFolder.Png(64, 32);
+        using var s = new FakeInfoServer { Info = new[] { Answer(PictureField(file)) }, Picture = new[] { Piece(5, file) } };
+        long now = 0;
+        var r = new ServerInfoReader(new ServerPictureStore(Pictures)) { Ticks = () => now };
+        Assert.That(await All(r, s), Is.EqualTo(new ServerInfo[] { null }));
+        s.Picture = Pieces(file);
+        now += ServerInfoReader.EveryMs;
+        Assert.That((await All(r, s))[^1]?.Picture, Is.EqualTo(HashOf(file)));
+    }
+
+    /// <summary>A server can name the picture of another one. It neither takes that one's picture away nor learns that it is here.</summary>
+    [Test]
+    public async Task AServerThatNamesAnothersPictureIsAskedForItAndBlocksNothing()
+    {
+        var file = PackFolder.Png(64, 32);
+        using var liar = new FakeInfoServer { Info = new[] { Answer(PictureField(file)) }, Picture = new[] { Piece(5, file) } };
+        using var owner = new FakeInfoServer { Info = new[] { Answer(PictureField(file)) }, Picture = Pieces(file) };
+        long now = 0;
+        var r = new ServerInfoReader(new ServerPictureStore(Pictures)) { Ticks = () => now };
+        Assert.That(await All(r, liar), Is.EqualTo(new ServerInfo[] { null }));
+        Assert.That((await All(r, owner))[^1]?.Picture, Is.EqualTo(HashOf(file)));
+        now += ServerInfoReader.EveryMs;
+        Assert.That(await All(r, liar), Is.EqualTo(new ServerInfo[] { null }));
+        Assert.That((liar.Asked(1), owner.Asked(1)), Is.EqualTo((2, 1)), "asked for, though it is here");
     }
 
     [Test]
@@ -221,7 +260,7 @@ public class ServerInfoListTests
 
     // ---- the page
 
-    sealed class Told { public bool Tells = true; public bool Up = true; public int Asked; public Func<IAsyncEnumerable<ServerInfo>> Says; public readonly List<string> Opened = new(); public int Redrawn; }
+    sealed class Told { public bool Tells = true; public bool Up = true; public int Asked; public string Kept; public Func<IAsyncEnumerable<ServerInfo>> Says; public readonly List<string> Opened = new(); public int Redrawn; }
 
     static async IAsyncEnumerable<ServerInfo> Say(params ServerInfo[] all) { foreach (var i in all) { yield return i; await Task.CompletedTask; } }
 
@@ -232,7 +271,7 @@ public class ServerInfoListTests
         return new ServerBrowser(list, ListPath)
         {
             Text = k => k, Probe = (_, _, _) => Task.FromResult(new ServerAnswer(told.Up, 20, ServerKind.Korean, Tells: told.Up && told.Tells)),
-            ReadInfo = (_, _, _) => { told.Asked++; return told.Says(); }, OpenWeb = told.Opened.Add, Changed = () => told.Redrawn++,
+            ReadInfo = (_, _, kept, _) => { told.Asked++; told.Kept = kept; return told.Says(); }, OpenWeb = told.Opened.Add, Changed = () => told.Redrawn++,
         };
     }
 
@@ -267,8 +306,11 @@ public class ServerInfoListTests
         var b = Page(told, "192.0.2.1:6553", "192.0.2.2:6553");
         Assert.That(b.HasInfo, Is.False);
         b.Refresh();
-        Assert.That((b.HasInfo, b.InfoOf(0)), Is.EqualTo((true, Full)));
+        Assert.That((b.HasInfo, b.InfoOf(0), told.Kept), Is.EqualTo((true, Full, (string)null)));
+        b.Refresh();
+        Assert.That(told.Kept, Is.EqualTo(Hash), "the picture the list has of it");
         b.Close();
+        told.Asked = 2;
 
         told.Up = false;
         b = Page(told);
@@ -326,7 +368,7 @@ public class ServerInfoListTests
         var r = new ServerInfoReader(new ServerPictureStore(Pictures));
         using var page = new CancellationTokenSource();
         var all = new List<ServerInfo>();
-        async Task Read() { await foreach (var i in r.Read("127.0.0.1", s.Port, page.Token)) all.Add(i); }
+        async Task Read() { await foreach (var i in r.Read("127.0.0.1", s.Port, null, page.Token)) all.Add(i); }
         var reading = Read();
         Assert.That(() => s.Asked(0), Is.EqualTo(1).After(2000, 10));
         page.Cancel();
