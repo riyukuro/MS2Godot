@@ -17,9 +17,9 @@ sealed partial class ServerPlainPage : ServerPage
     readonly List<Row> rows = new();
     VBoxContainer rowsBox;
     Label empty, note, askTitle, askText, askError;
-    Button single, add, edit, remove, refresh, connect, files, filesSet, webForget, also, yes, no;
-    HBoxContainer webLine;
-    Label webText;
+    Button single, add, edit, remove, refresh, connect, files, filesSet, webForget, packForget, also, yes, no;
+    HBoxContainer webLine, packLine;
+    Label webText, packText;
     Control overlay, fieldsBox;
     LineEdit nameEdit, addressEdit;
     float unit;
@@ -192,11 +192,16 @@ sealed partial class ServerPlainPage : ServerPage
         files.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         (files.Alignment, files.ClipText) = (HorizontalAlignment.Left, true);
         filesSet = Press(folder, LaunchText.FilesPick, Servers.PressFiles, 120);
-        webLine = Box<HBoxContainer>(fields, 8);
-        webLine.AddChild(new Label { Text = T(LaunchText.Web) });
-        webText = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, HorizontalAlignment = HorizontalAlignment.Right };
-        webLine.AddChild(webText);
-        webForget = Press(webLine, LaunchText.WebForget, Servers.ForgetWeb, 120);
+        (webLine, webText, webForget) = Kept(LaunchText.Web, LaunchText.WebForget, Servers.ForgetWeb);
+        (packLine, packText, packForget) = Kept(LaunchText.Pack, LaunchText.Remove, Servers.ForgetPack);
+        (HBoxContainer, Label, Button) Kept(string label, string button, Action press)
+        {
+            var line = Box<HBoxContainer>(fields, 8);
+            line.AddChild(new Label { Text = T(label) });
+            var said = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, HorizontalAlignment = HorizontalAlignment.Right };
+            line.AddChild(said);
+            return (line, said, Press(line, button, press, 120));
+        }
         askError = Quiet("", Error);
         box.AddChild(askError);
         var buttons = Box<HBoxContainer>(box, 8);
@@ -231,6 +236,7 @@ sealed partial class ServerPlainPage : ServerPage
         askError.Visible = askError.Text.Length > 0;
         (files.Text, filesSet.Text) = (Servers.FilesText, Servers.FilesButton);
         (webLine.Visible, webText.Text, webForget.Disabled) = (Servers.HasWeb, Servers.WebText, Servers.WebGoes);
+        (packLine.Visible, packText.Text, packForget.Text, packForget.Disabled) = (Servers.HasPack, Servers.PackText, Servers.PackButton, Servers.PackGoes);
     }
 
     Row AddRow(int row)

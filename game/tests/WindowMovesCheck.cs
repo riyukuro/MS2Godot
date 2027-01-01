@@ -189,6 +189,16 @@ public partial class WindowMovesDriver : Node
         yield return ("OpenGameOption", () => typeof(HudScene).GetMethod("OpenGameOption", Any)!.Invoke(hud, new object[] { 0 }));
         // only a server opens it: the board the other checks show
         yield return ("ServerWindow", () => typeof(HudScene).GetMethod("ServerWindowShot", Any)!.Invoke(hud, null));
+        // the battles' too, with fighters of the checks' own
+        void Battle(string host, object shown) => typeof(HudScene).GetMethod(host, Any, [shown.GetType()])!.Invoke(hud, [shown]);
+        var model = (UiModel)typeof(HudScene).GetField("hudModel", Any)!.GetValue(hud);
+        yield return ("BattleRanking", () => Battle("HostPvpRanking", PvpStock.RankingOf(PvpStock.Ranking(6))));
+        yield return ("BattleResult", () => Battle("HostPvpResult", PvpStock.ResultOf(PvpStock.Ranking(6), model)));
+        yield return ("BattleTeamScore", () => Battle("HostTeamScore", PvpStock.ScoreOf(PvpStock.Teams(4))));
+        yield return ("BattleTeamResult", () => Battle("HostTeamResult", PvpStock.TeamResultOf(PvpStock.Teams(4), model)));
+        yield return ("BattleGuildResult", () => Battle("HostGuildTeamResult", PvpStock.GuildResultOf(model)));
+        yield return ("WorldChampion", () => ((WorldChampionRewardDialogController)typeof(HudScene).GetMethod("EnsureWorldChampion", Any)!.Invoke(hud, null))!.OnPacket(PvpStock.Season(model, 25, 4)));
+        yield return ("PrizeMoney", () => Battle("OnUgcOxStage", new Ms2.Net.Packets.UgcOxStage(Ms2.Net.Packets.UgcOxStage.First, 1, 1, 1, 1_250_000, 125_000)));
     }
 
     async Task Run()
@@ -361,7 +371,8 @@ public partial class WindowMovesDriver : Node
         if (rule == "part") return;      // docks, by rules of its own: DockedPartsTests
         if ((rule is "bar" or "kept" or "forgets") != c.IsDraggable) Fail($"{name}: MovableParts.tsv says {rule}, the window {(c.IsDraggable ? "can" : "cannot")} be dragged");
         var home = At(m);
-        if (!c.IsDraggable || m.Host.Child("m_dragBar") is not AsDisplayObject bar)
+        // a window without a bar of that name is held anywhere
+        if (!c.IsDraggable || (m.Host.Child("m_dragBar") ?? m.Host.Entity) is not AsDisplayObject bar)
         {
             var b = ((AsDisplayObject)m.Host.Entity).GetBounds(null);
             await Drag(m, Math.Clamp(b.X + b.W / 2, 2, m.Player.StageW - 2), Math.Clamp(b.Y + 14, 2, m.Player.StageH - 2), 40, 30);

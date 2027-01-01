@@ -419,3 +419,7 @@ club_shop	change	(track|up) \d+	over any track \d+|click any buy \d+	The mouse s
 limited_offer	sound	button_click .* times, the native window [1-9].*	(click|press) buy \d+	The movie asks for the click of the button and of the card under it. One press is one sound in the native window.
 limited_offer	sound	button_click.*	click @446,312	Nothing can be bought there any more: the native window does not answer the press with the sound of a button.
 limited_offer	change	the rest	server (sold|both|over)	The same frame of the board, which the native window draws on whole pixels: the dark ground covers one line more of the ten counted there.
+pvp_guild_team	picture|change	camera \d+	click camera 4|out|server two	The camera under a resting mouse stays lit when the window changes it. The movie's is plain after the click, until the mouse comes back.
+pvp_guild_result	picture	the rest<=60	.*	The movie leaves its placeholder word "text" before the rating; the native window names the rating there.
+pvp_ranking	change	the rest<=30	click results|out	After the rows have turned the movie's names stand one pixel low for a moment. The native window has them in their place at once.
+world_champion	tooltip|state	movie|native|tooltip	over item .*|over any item .*	The items of the reward explain themselves in the native window. The movie shows them without a word.

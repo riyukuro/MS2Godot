@@ -23,13 +23,15 @@ public partial class LiveSession
         /// <summary>The entry ended and the server had said why in a notice: its box is <see cref="EnterResult.Box"/>, the code is the
         /// notice's kind (5: the server ends the session with it).</summary>
         Notice,
+        /// <summary>The server has another data pack by now than this run (<see cref="EnterResult.Data"/>).</summary>
+        DataHeld,
         /// <summary>The login connection was gone (<see cref="EnterResult.Code"/>: the socket error, 0 for a clean close).</summary>
         Dropped,
         /// <summary>Anything else: no answer in time, the game connection lost before the field; the code is that connection's.</summary>
         Failed,
     }
 
-    public readonly record struct EnterResult(EnterEnd End, int Code = 0, LoginToGame Answer = null, Ms2.Ui.Hud.MessageBoxData Box = null);
+    public readonly record struct EnterResult(EnterEnd End, int Code = 0, LoginToGame Answer = null, Ms2.Ui.Hud.MessageBoxData Box = null, ServerDataHeldException Data = null);
 
     /// <summary>The box of a server's notice on the way in (<see cref="Ms2.Ui.Hud.EntryNotice"/>), null when it has no text here.</summary>
     static Ms2.Ui.Hud.MessageBoxData EntryNoticeBox(NoticeMessage n, bool gms2, CharacterEntry who)

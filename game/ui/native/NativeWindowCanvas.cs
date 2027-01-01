@@ -572,6 +572,22 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         DrawTextWithin(l, t, s, at, room, middle: !StaysAtTop(t) && TextWidth(t, s) > room);
     protected void DrawFitted(DrawLayer l, PictureText t, string s, Vector2 at) => DrawFitted(l, t, s, at, t.Rect.Size.X - 4);
 
+    /// <summary>A line that is wider than <paramref name="room"/> ends in dots; <paramref name="least"/>: how small its letters may become
+    /// before that, as a share of their size.</summary>
+    protected string Shortened(PictureText t, string s, float room, float least = 1)
+    {
+        const string Cut = "...";
+        room /= least;
+        if (string.IsNullOrEmpty(s) || TextWidth(t, s) <= room) return s;
+        for (int length = s.Length - 1; length > 0; length--)
+        {
+            if (char.IsHighSurrogate(s[length - 1])) continue;
+            string cut = string.Concat(s.AsSpan(0, length), Cut);
+            if (TextWidth(t, cut) <= room) return cut;
+        }
+        return Cut;
+    }
+
     /// <summary>The hint of an empty search field with <paramref name="room"/> for it (<see cref="SearchHint"/>).</summary>
     protected string SearchHintIn(PaintStyle style, string sentence, float room, float scale = 1) =>
         SearchHint.For(sentence, string.IsNullOrEmpty(sentence) ? 0 : text.WholeWidth(style, sentence, scale), room);

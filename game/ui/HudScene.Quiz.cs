@@ -370,7 +370,7 @@ public partial class HudScene
 
     void QuizOpenPrize()
     {
-        if (prizeMoney != null && PrizeMoneyDialog == null) OpenMovie(prizeMoney, ref prizeMoneyMovie);
+        if (prizeMoney != null) OpenPrizeMoney();
     }
 
     /// <summary>Sub 0xc @0x140e010c0: the host dialog's submit (mode 1 enables it and clears the input) and finish buttons (more than

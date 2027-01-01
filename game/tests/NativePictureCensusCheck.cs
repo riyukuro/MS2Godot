@@ -113,6 +113,15 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, ArenaCanvas.Movie, ArenaCanvas.Ask, typeof(ArenaCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, RankDuelCanvas.Movie, RankDuelCanvas.Ask, typeof(RankDuelCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, DuelResultCanvas.Movie, DuelResultCanvas.Ask, typeof(DuelResultCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, PvpRankingCanvas.Movie, PvpRankingCanvas.Ask, typeof(PvpRankingCanvas), typeof(PvpListCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, PvpResultCanvas.Movie, PvpResultCanvas.Ask, typeof(PvpResultCanvas), typeof(PvpListCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, PvpTeamScoreCanvas.Movie, PvpTeamScoreCanvas.Ask, typeof(PvpTeamScoreCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, PvpTeamResultCanvas.Movie, PvpTeamResultCanvas.Ask, typeof(PvpTeamResultCanvas), typeof(PvpListCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, PvpGuildResultCanvas.Movie, PvpGuildResultCanvas.Ask, typeof(PvpGuildResultCanvas), typeof(PvpListCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, PvpGuildTeamCanvas.Movie, PvpGuildTeamCanvas.Ask, typeof(PvpGuildTeamCanvas), typeof(PvpListCanvas), typeof(FlipDigits), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, WorldChampionCanvas.Movie, WorldChampionCanvas.Ask, typeof(WorldChampionCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, PvpFlagGaugeCanvas.Movie, PvpFlagGaugeCanvas.Ask, typeof(PvpFlagGaugeCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, PrizeMoneyCanvas.Movie, PrizeMoneyCanvas.Ask, typeof(PrizeMoneyCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, SurvivalLobbyCanvas.Movie, SurvivalLobbyCanvas.Ask, typeof(SurvivalLobbyCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, SurvivalResultCanvas.Movie, SurvivalResultCanvas.Ask, typeof(SurvivalResultCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, StormBarCanvas.Movie, StormBarCanvas.Ask, typeof(StormBarCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
@@ -147,7 +156,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, KeyboardGuideCanvas.Movie, KeyboardGuideCanvas.Ask, typeof(KeyboardGuideCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, DungeonLobbyCanvas.Movie, DungeonLobbyCanvas.Ask, typeof(DungeonLobbyCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         foreach (var look in new[] { TimerCanvas.Room, TimerCanvas.Trigger })
-            Walk(set, assets, look.Movie, p => TimerCanvas.Ask(p, look), typeof(TimerCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+            Walk(set, assets, look.Movie, p => TimerCanvas.Ask(p, look), typeof(TimerCanvas), typeof(FlipDigits), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, TimerGaugeCanvas.Movie, TimerGaugeCanvas.Ask, typeof(TimerGaugeCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, ClosingPhotoCanvas.Movie, ClosingPhotoCanvas.Ask, typeof(ClosingPhotoCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, DungeonResultCanvas.Movie, DungeonResultCanvas.Ask, typeof(DungeonResultCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
@@ -227,6 +236,7 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, OptionCanvas.Movie, OptionCanvas.Ask, typeof(OptionCanvas), typeof(SliderBubble), typeof(NativeWindowCanvas));
         Walk(set, assets, LoginCanvas.Movie, LoginCanvas.Ask, typeof(LoginCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, RegisterCanvas.Movie, RegisterCanvas.Ask, typeof(RegisterCanvas), typeof(NativeWindowCanvas));
+        Walk(set, assets, ServerDataCanvas.Movie, ServerDataCanvas.Ask, typeof(ServerDataCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, RegisterButtonCanvas.Movie, RegisterButtonCanvas.Ask, typeof(RegisterButtonCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, SceneTitleCanvas.Movie, SceneTitleCanvas.Ask, typeof(SceneTitleCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));
         Walk(set, assets, BannerCanvas.Movie, BannerCanvas.Ask, typeof(BannerCanvas), typeof(PlacedCanvas), typeof(NativeWindowCanvas));

@@ -65,7 +65,7 @@ public partial class LoginScene
     }
 
     /// <summary>The form is there to be used and nothing goes on.</summary>
-    bool RegisterWanted => registers && !registerBroken && !Controller.Connecting && !ServerListOpen && dialog != null && MovieDialog.IsViewShown(dialog);
+    bool RegisterWanted => registers && !ServerDataLayer.IsOpen && !registerBroken && !Controller.Connecting && !ServerListOpen && dialog != null && MovieDialog.IsViewShown(dialog);
 
     /// <summary>Something over the screen has the mouse and the keys: the options, a message box.</summary>
     bool RegisterCovered => options is { IsOpen: true } || MessageBoxQueue.Current() != null;

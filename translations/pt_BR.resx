@@ -1379,6 +1379,84 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_server_web_goes" xml:space="preserve">
     <value>Esquecido ao salvar</value>
   </data>
+  <data name="$s_ms2godot_server_pack" xml:space="preserve">
+    <value>Dados do servidor</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_goes" xml:space="preserve">
+    <value>Excluídos ao salvar</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_refused" xml:space="preserve">
+    <value>Você recusou</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_asks" xml:space="preserve">
+    <value>Vamos perguntar de novo</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_ask_again" xml:space="preserve">
+    <value>Perguntar de novo</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_needed" xml:space="preserve">
+    <value>"{0}" usa seus próprios dados de jogo. Você precisa deles para jogar lá.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_offered" xml:space="preserve">
+    <value>"{0}" oferece seus próprios dados de jogo. Você também pode jogar lá sem eles.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_changed" xml:space="preserve">
+    <value>Os dados de jogo de "{0}" mudaram.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_size" xml:space="preserve">
+    <value>Tamanho do download: {0}</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_what" xml:space="preserve">
+    <value>Eles mudam textos, imagens, itens e mapas só neste servidor. Seus próprios arquivos do jogo ficam como estão.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_mobile" xml:space="preserve">
+    <value>Você está usando dados móveis. Baixar {0} mesmo assim?</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_load" xml:space="preserve">
+    <value>Baixar</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_without" xml:space="preserve">
+    <value>Jogar sem eles</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_try" xml:space="preserve">
+    <value>Tentar de novo</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_looking" xml:space="preserve">
+    <value>Verificando o que é preciso baixar...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_loading" xml:space="preserve">
+    <value>Baixando os dados do servidor...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_testing" xml:space="preserve">
+    <value>Verificando os dados do servidor...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_stays" xml:space="preserve">
+    <value>Se você parar, o próximo download continua de onde parou.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_bad_address" xml:space="preserve">
+    <value>O endereço dos dados do servidor não é permitido. Só o dono do servidor pode mudar isso.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_unreachable" xml:space="preserve">
+    <value>Não foi possível acessar os dados do servidor. Verifique sua conexão.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_moved" xml:space="preserve">
+    <value>Os dados não correspondem ao que o servidor anunciou. Talvez tenham acabado de mudar.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_broken" xml:space="preserve">
+    <value>Os dados do servidor não funcionam com seus arquivos do jogo.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_newer" xml:space="preserve">
+    <value>Os dados do servidor precisam de uma versão mais nova deste cliente. Atualize-o primeiro.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_larger" xml:space="preserve">
+    <value>Os dados são maiores do que o servidor informou. Nada mais foi baixado.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_no_space" xml:space="preserve">
+    <value>Não há espaço livre suficiente. São necessários {0}.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_disk" xml:space="preserve">
+    <value>Não foi possível salvar os dados do servidor neste dispositivo.</value>
+  </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve">
     <value>Criar conta</value>
   </data>

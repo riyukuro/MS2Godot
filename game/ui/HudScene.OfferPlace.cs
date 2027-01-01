@@ -106,7 +106,7 @@ public partial class HudScene
         Take(touchMenuBox);
         Take(TouchPlaceBox(TouchHudPart.Minimap));
         Take(new Rect2(new Vector2(m.Screen.Width, m.Screen.Height) * .5f + OfferFigure.Position * m.Screen.Height, OfferFigure.Size * m.Screen.Height));
-        Take(PhoneCardBesideOffer);
+        for (int i = 0; i < PhoneCardBoxes; i++) if (i != OfferCard) Take(PhoneCardBox(i));
         foreach (var look in progressLooks)
             if (look.Page is { Dims: false } other && other != phoneOffer && !other.Touched.Empty) Take(Of(other.Touched));
         Take(PhoneFurnitureBox);

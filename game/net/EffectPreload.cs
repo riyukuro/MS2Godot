@@ -169,7 +169,7 @@ public sealed partial class EffectPreload : Node
     /// <summary>Reads what <see cref="AddSkill"/> walks of a skill (its row, the skills it chains to and the additional effects they
     /// give) into the shared tables: for a worker, before the main thread's walk. No list and no engine object is made.</summary>
     public static void ReadChain(PackSet packs, SkillTable skills, IEnumerable<(int Id, int Level)> casts) =>
-        ReadChain(packs, skills, casts.ToList(), new());
+        ReadChain(packs, skills, new List<(int Id, int Level)>(casts), new List<(int Id, int Level)>());
 
     /// <summary>The same for all that npcs bring (<see cref="AddNpc"/>): their spawn buffs and their skills.</summary>
     public static void ReadChain(PackSet packs, SkillTable skills, params IEnumerable<NpcRow> npcs)
@@ -183,7 +183,8 @@ public sealed partial class EffectPreload : Node
         ReadChain(packs, skills, own, gives);
     }
 
-    // link by link: the rows one link of the chains names stand in few files, and each file is read once for all of them
+    // link by link: the rows one link of the chains names stand in few files, and each file is read once for all of them.
+    // Loops, not Select and Where: over pairs those are about thirty methods the runtime has to compile first.
     static void ReadChain(PackSet packs, SkillTable skills, List<(int Id, int Level)> skillsNow, List<(int Id, int Level)> buffsNow)
     {
         var buffs = Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).Additional;
@@ -191,8 +192,12 @@ public sealed partial class EffectPreload : Node
         while (skillsNow.Count > 0 || buffsNow.Count > 0)
         {
             List<(int Id, int Level)> skillsNext = new(), buffsNext = new();
-            skills.Ahead(skillsNow.Select(s => s.Id));
-            buffs.Ahead(buffsNow.Where(b => b.Id > 0).Select(b => (uint)b.Id));
+            var skillIds = new List<int>(skillsNow.Count);
+            var buffIds = new List<uint>(buffsNow.Count);
+            foreach (var (id, _) in skillsNow) skillIds.Add(id);
+            foreach (var (id, _) in buffsNow) if (id > 0) buffIds.Add((uint)id);
+            skills.Ahead(skillIds);
+            buffs.Ahead(buffIds);
             foreach (var (id, level) in skillsNow)
             {
                 int lv = Math.Max(1, level);

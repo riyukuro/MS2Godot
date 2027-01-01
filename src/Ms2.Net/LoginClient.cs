@@ -155,6 +155,7 @@ public sealed class LoginClient {
     /// (UIServerListDialog::ConnectToServer, :502-517). A refused login is returned in <see cref="ServerListAnswer.Refusal"/>.
     /// </summary>
     public async Task<ServerListAnswer> ServerListAsync(string host, int port, string user, string password, byte[] machineId = null, CancellationToken ct = default, int timeoutMs = 15000) {
+        var data = new ServerDataTalk(transport);
         if (transport.Session == null) await transport.ConnectAsync(host, port, ct);
         machineId ??= new byte[16];
         if (Ticket != null && MachineIdPath != null && transport.Profile.IsGms2 && machineId.Length == 16) MachineIdFile.LoadOrCreate(MachineIdPath, machineId);
@@ -180,8 +181,10 @@ public sealed class LoginClient {
                 }
                 case Inbound.Extension:
                     TakeWebLoginOffer(p);
+                    await data.TakeAsync(p, ct);
                     break;
                 case Inbound.RequestLogin: {
+                    data.Hold(true);
                     var (login, refusal) = await LoginPacketAsync(ServerListType, user, password, machineId, ct);
                     if (refusal != null) return new ServerListAnswer(null, refusal);
                     await transport.SendAsync(login, ct);
@@ -284,6 +287,7 @@ public sealed class LoginClient {
     }
 
     public async Task<LoginOutcome> RunAsync(string user, string password, byte[] machineId, CancellationToken ct = default, int timeoutMs = 15000) {
+        var data = new ServerDataTalk(transport);
         LoginResult result = null;
         int limit = 0, rows = 0;
         UgcEndpoint endpoint = null;
@@ -312,8 +316,10 @@ public sealed class LoginClient {
                 }
                 case Inbound.Extension:
                     TakeWebLoginOffer(p);
+                    await data.TakeAsync(p, ct);
                     break;
                 case Inbound.RequestLogin: {
+                    data.Hold(true);
                     var (login, refusal) = await LoginPacketAsync(CharacterListType, user, password, machineId, ct);
                     if (refusal != null) return new LoginOutcome(refusal, list);
                     await transport.SendAsync(login, ct);
@@ -353,6 +359,7 @@ public sealed class LoginClient {
     /// runs at the good MoveResult, the client's early scene switch.
     /// </summary>
     public async Task<LoginOutcome> ReturnAsync(string host, ushort port, ulong token, long accountId, byte[] machineId, CancellationToken ct = default, int timeoutMs = 15000, int connectTimeoutMs = 10000, Action onMoveResult = null) {
+        var data = new ServerDataTalk(transport);
         if (transport.Session == null) {
             // the client's ConnectTo bounds the connect at 10 s (CSceneStateGame's reconnect timer)
             using var connect = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -379,8 +386,12 @@ public sealed class LoginClient {
                 // runs in, CSceneStateGame::OnRequestLogin @0x14170dc90 (scenestategame.cpp:2054-2064): both send ResponseKey with the
                 // account, the GameToLogin tokens and the machine id. A login server that asks with RequestLogin after the version
                 // check gets the key the same way.
+                case Inbound.Extension:
+                    await data.TakeAsync(p, ct);
+                    break;
                 case Inbound.RequestKey:
                 case Inbound.RequestLogin:
+                    data.Hold(false);
                     await transport.SendAsync(new ResponseKey(accountId, token, machineId ?? new byte[16]), ct);
                     break;
                 case Inbound.Notice: {

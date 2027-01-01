@@ -15,7 +15,7 @@ namespace Ms2.Ui.Hud;
 /// (WorldChampion u8 8) or closes the open dialog; the inbound WorldChampion packet (its handler registered in the ctor, so it
 /// is read while closed) fills it and opens it. Tween on.
 /// </summary>
-public sealed class WorldChampionRewardDialogController : UiController
+public sealed partial class WorldChampionRewardDialogController : UiController
 {
     public override string Movie => "uiworldchampionrewarddialog";
     protected override bool TweenEnabled => true;   // UIWorldChampionRewardDialog ctor: SetTweenEnabled(1) (uiworldchampionrewarddialog.cpp:194)
@@ -42,8 +42,11 @@ public sealed class WorldChampionRewardDialogController : UiController
     public Action<string> SystemNotice = _ => { };
     /// <summary>FUN_140d73ff0(key) / ShowMessageBoxWithCallback(text, 0, ...): an OK box.</summary>
     public Action<string> OkBox = _ => { };
-    /// <summary>ShowYesNoMessageBox(callback, text): the callback gets the box's result, 0 for yes.</summary>
-    public Action<string, Action<int>> YesNoBox = (_, _) => { };
+    /// <summary>ShowYesNoMessageBox(callback, text): shows the question, whose callback gets 0 for yes.</summary>
+    public Action<MessageBoxData> ShowBox = MessageBoxQueue.Show;
+    readonly OneQuestion question = new();
+    /// <summary>Whether a question is still to be answered, for tests without the boxes.</summary>
+    public Func<MessageBoxData, bool> QuestionStands { set => question.Stands = value; }
 
     /// <summary>m_season, m_start, m_end (unix seconds), m_maxStep, m_step, m_field, m_selected, m_page, m_maxPage.</summary>
     public uint Season { get; private set; }
@@ -69,7 +72,8 @@ public sealed class WorldChampionRewardDialogController : UiController
     /// <summary>vfunc_26 @0x140feb0d0: UIDialog's, the reward ids, the slots, buttons and items dropped.</summary>
     protected internal override void OnUnload()
     {
-        rewards.Clear();
+        if (!keeps) rewards.Clear();
+        DropIcons();
         stepSlots.Clear();
         stepButtons.Clear();
         items.Clear();
@@ -83,6 +87,8 @@ public sealed class WorldChampionRewardDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
+        keeps = false;
+        if (Native != null) { Refresh(); return; }
         BindDragBar();   // BindDragBar("m_dragBar")
         if (Find("m_closeButton") is { } close) Click(close, Close);
         else Host.RT.NoteMissing("world champion reward dialog: m_closeButton");
@@ -187,6 +193,7 @@ public sealed class WorldChampionRewardDialogController : UiController
         RefreshSteps();
         RefreshReward();
         string text = ClientFormat.Format(Common("s_world_champion_season_info"), Season, MonthDayHourMinuteSecond(Start), MonthDayHourMinuteSecond(End));
+        if (Native != null) { Native.ShowSeason(text); Native.ShowGuide(HasWebGuide()); return; }
         if (Find("m_curSeason") is { } cur) Host.Set(cur, "htmlText", text);   // SetChildHtmlText
     }
 
@@ -203,6 +210,7 @@ public sealed class WorldChampionRewardDialogController : UiController
     /// the current step, "process" on it and "hold" above it.</summary>
     void RefreshSteps()
     {
+        if (Native != null) { ShowSteps(); return; }
         for (int i = 0; i < stepSlots.Count && i < stepButtons.Count; i++)
         {
             byte step = (byte)(Page * StepsPerPage + i + 1);
@@ -224,6 +232,7 @@ public sealed class WorldChampionRewardDialogController : UiController
     /// spare slots hidden at 0,0), the area centred on the dialog's width.</summary>
     void RefreshReward()
     {
+        if (Native != null) { ShowReward(); return; }
         if (title == null || area == null) return;
         if (LocalLevel() is not { } level) return;
         int index = Selected - 1;
@@ -310,18 +319,19 @@ public sealed class WorldChampionRewardDialogController : UiController
 
     /// <summary>FUN_140fec310 @0x140fec310: on the season's field the box s_world_champion_msg_current_field; else the yes/no
     /// box s_world_champion_msg_move_field with the field's name, yes sending WorldChampion u8 9 (SendWorldChampionMode9
-    /// @0x140fec4c0).</summary>
+    /// @0x140fec4c0). A second press while the question stands asks nothing more.</summary>
     public void OnMoveFieldClick()
     {
+        if (question.Open) return;
         if (CurrentField() == Field)
         {
             OkBox(Common("s_world_champion_msg_current_field"));
             return;
         }
-        YesNoBox(ClientFormat.Format(Common("s_world_champion_msg_move_field"), MapName(Field)), result =>
+        question.Ask(MessageBoxQueue.CreateWithCallback(ClientFormat.Format(Common("s_world_champion_msg_move_field"), MapName(Field)), 1, (button, box) =>
         {
-            if (result != 0) return;
-            Send(new WorldChampionRequest(WorldChampionRequest.Move));
-        });
+            if (question.Answered(box) && button == 0) Send(new WorldChampionRequest(WorldChampionRequest.Move));
+            return true;
+        }), ShowBox);
     }
 }
