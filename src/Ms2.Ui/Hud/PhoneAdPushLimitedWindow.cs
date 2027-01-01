@@ -110,9 +110,9 @@ public sealed class PhoneAdPushLimitedWindow : PhoneProgressWindow
 
         PhoneKit.Cell Price(string name, bool second)
         {
-            var (coin, text) = PhonePrice.Of(second ? r.SalePrice2 : r.SalePrice, Kit);
+            var (coin, text) = PhonePrice.Of(r.Free ? T(MarketRow.Receive) : second ? r.SalePrice2 : r.SalePrice, Kit);
             bool waits = View.Waits && why == null;
-            return new(name, T("$s_marketbill_btn_buy") + "  " + text, () => View.PickBuy(second), why, coin, waits ? PhoneLook.Off : PhoneLook.Yellow,
+            return new(name, r.Free ? text : T("$s_marketbill_btn_buy") + "  " + text, () => View.PickBuy(second), why, coin, waits ? PhoneLook.Off : PhoneLook.Yellow,
                 Key: FormattableString.Invariant($"{(waits ? "late " : "")}{MeratMarketWindow.PriceThing(r, second)}"), Again: waits);
         }
     }

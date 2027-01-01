@@ -89,6 +89,25 @@ public class AdPushLimitedWindowTests
 
     [GameData]
     [Test]
+    public void WhatCostsNothingIsReceivedAndNotBoughtForZero([Values] bool phone)
+    {
+        var r = new Rig(phone, p => (p.Price, p.SalePrice, p.Currency) = (0, 0, 3));
+        Assert.That((r.View.Row.Free, r.View.Row.TwoPrices), Is.EqualTo((true, false)));
+        r.Hand.Run(1);
+        if (phone) PhoneSays(r.Hand.Part("buy"));
+        r.Buy();
+        Assert.That(r.Bought, Is.EqualTo(new[] { (Key, (int?)1) }));
+    }
+
+    /// <summary>The button of an offer that costs nothing: the client's word for it, with no number and no coin.</summary>
+    internal static void PhoneSays(PhonePart button)
+    {
+        Assert.That(string.Concat(button.Texts.Select(static t => t.Text)), Is.EqualTo(MarketRow.Receive.TrimStart('$')));
+        Assert.That(button.Icons, Is.Empty);
+    }
+
+    [GameData]
+    [Test]
     public void EachOfTwoPricesAsksForItsOwnMoney([Values] bool phone)
     {
         var r = new Rig(phone, p => p.Currency = 3);
