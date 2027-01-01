@@ -1378,6 +1378,84 @@
   <data name="$s_ms2godot_server_web_goes" xml:space="preserve">
     <value>保存すると忘れます</value>
   </data>
+  <data name="$s_ms2godot_server_pack" xml:space="preserve">
+    <value>サーバーデータ</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_goes" xml:space="preserve">
+    <value>保存すると削除されます</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_refused" xml:space="preserve">
+    <value>ダウンロードしない設定です</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_asks" xml:space="preserve">
+    <value>次回もう一度確認します</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_ask_again" xml:space="preserve">
+    <value>もう一度確認</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_needed" xml:space="preserve">
+    <value>「{0}」は独自のゲームデータを使っています。このサーバーで遊ぶには必要です。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_offered" xml:space="preserve">
+    <value>「{0}」は独自のゲームデータを配布しています。なくても遊べます。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_changed" xml:space="preserve">
+    <value>「{0}」のゲームデータが更新されました。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_size" xml:space="preserve">
+    <value>ダウンロードサイズ: {0}</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_what" xml:space="preserve">
+    <value>このサーバーだけでテキスト、画像、アイテム、マップが変わります。お使いのゲームファイルはそのまま残ります。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_mobile" xml:space="preserve">
+    <value>モバイルデータ通信中です。このまま {0} をダウンロードしますか？</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_load" xml:space="preserve">
+    <value>ダウンロード</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_without" xml:space="preserve">
+    <value>なしで遊ぶ</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_try" xml:space="preserve">
+    <value>再試行</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_looking" xml:space="preserve">
+    <value>ダウンロードする内容を確認中...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_loading" xml:space="preserve">
+    <value>サーバーデータをダウンロード中...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_testing" xml:space="preserve">
+    <value>サーバーデータを確認中...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_stays" xml:space="preserve">
+    <value>中断しても、次回は続きからダウンロードします。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_bad_address" xml:space="preserve">
+    <value>サーバーデータのアドレスは許可されていません。変更できるのはサーバーの運営者だけです。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_unreachable" xml:space="preserve">
+    <value>サーバーデータに接続できませんでした。接続を確認してください。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_moved" xml:space="preserve">
+    <value>サーバーデータが案内された内容と一致しません。更新された直後かもしれません。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_broken" xml:space="preserve">
+    <value>サーバーデータはお使いのゲームファイルでは使用できません。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_newer" xml:space="preserve">
+    <value>サーバーデータにはこのクライアントの新しいバージョンが必要です。先に更新してください。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_larger" xml:space="preserve">
+    <value>サーバーデータが案内されたサイズより大きいため、ダウンロードを中止しました。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_no_space" xml:space="preserve">
+    <value>空き容量が足りません。{0} の空きが必要です。</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_disk" xml:space="preserve">
+    <value>サーバーデータをこの端末に保存できませんでした。</value>
+  </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve">
     <value>アカウント作成</value>
   </data>

@@ -74,17 +74,17 @@ public partial class HudScene
                 MessageBoxQueue.Show(box);
             },
         };
-        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
-            m.Host.Unload();
-            m.QueueFree();
-            if (vipGoodsShopMovie == m) { vipGoodsShopMovie = null; vipGoodsShop = null; }
+            if (vipGoodsShop != c) return;    // another one is open by now
+            vipGoodsShopMovie?.Host.Unload();
+            vipGoodsShopMovie?.QueueFree();
+            (vipGoodsShopMovie, vipGoodsShop) = (null, null);
         };
         vipGoodsShop = c;
-        vipGoodsShopMovie = m;
-        GD.Print($"vip goods shop: load={m.Loaded}");
-        uiRoot.AddChild(m);
+        vipGoodsShopMovie = NewVipGoodsShopView();
+        GD.Print($"vip goods shop: load={vipGoodsShopMovie.Loaded}");
+        uiRoot.AddChild(vipGoodsShopMovie);
     }
 
     void CloseVipGoodsShopAtLeave()

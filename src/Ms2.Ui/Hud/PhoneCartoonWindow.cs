@@ -20,7 +20,7 @@ public sealed class PhoneCartoonWindow : PhoneProgressWindow
         Take(View);
     }
 
-    public override void Start() { ComesByItself(); SetTitle(default, null); MarkAll(); }
+    public override void Start() { ComesUnasked(); SetTitle(default, null); MarkAll(); }
 
     protected override void Build(PhoneArea a)
     {

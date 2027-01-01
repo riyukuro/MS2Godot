@@ -411,3 +411,25 @@ treasure	tooltip	movie|native	server gives	The answer draws the list anew, and t
 treasure	state	tooltip	server gives	The answer draws the list anew, and the movie explains the map under the resting mouse once more. The native window explains it with the next move.
 treasure	picture	shown 0<=100	server gives	The light of the stamp, taken at another moment: the movie's step lasts longer by the tooltip that comes again.
 treasure	state	cursor	press item \d+	The movie's hand closes over an item as if it could be dragged out. Nothing can be dragged out of this window, and its pointer stays the hand.
+offer_bill	time	window	open|reopen	A price has to be seen before it can be paid: OK comes on a moment after the window.
+offer_bill	picture|change	ok \d+	click ok 0|out|server no	OK is off until the server's answer, so that it is asked for once. The movie's button stays on.
+offer_bill	picture|change	the rest<=50	click ok 0|out|server no	The same button's edge, one square further.
+offer_bill	picture	the rest<=80	.*	The movie cuts the long name of the traded item. The native window writes it whole and smaller.
+club_shop	sound	button_click .* times, the native window [1-9].*	.*(buy|next|prev|first) \d+.*	The movie asks for the click of the button and of the card under it. One press is one sound in the native window.
+club_shop	picture|change	(next|prev) \d+	click (next|prev|first) \d+|out	The button keeps its light while the mouse stays on it. The movie makes its buttons anew with each page and the light is gone.
+club_shop	picture	buy 2	.*	A price of seven digits: the movie loses the coin beside it. The native window writes the price smaller, with its coin.
+club_shop	picture	the rest<=120	.*	The movie cuts a long name. The native window writes it whole and smaller. The light that wanders over the cards is in another phase.
+club_shop	change	buy \d+<=14	.*	The light that wanders over the cards, in another phase.
+club_shop	change	effect \d+<=32	.*	The light that beats on the benefit's picture, in another phase.
+club_shop	motion	the rest|buy \d+	.*	The lights that wander over the cards and on the items, in another phase.
+club_shop	time	window	.*	The window never stands still: lights wander over its cards.
+club_shop	picture|change	buy \d+<=50	.*	the engine sets a short price between two pixels where the movie sets it on one
+club_shop	picture	track \d+	.*	The native bar counts the lines of the text as they are drawn, so its thumb is a few pixels shorter than the movie's.
+club_shop	change	(track|up) \d+	over any track \d+|click any buy \d+	The mouse stands on the end of the movie's longer thumb and beside the shorter native one.
+limited_offer	sound	button_click .* times, the native window [1-9].*	(click|press) buy \d+	The movie asks for the click of the button and of the card under it. One press is one sound in the native window.
+limited_offer	sound	button_click.*	click @446,312	Nothing can be bought there any more: the native window does not answer the press with the sound of a button.
+limited_offer	change	the rest	server (sold|both|over)	The same frame of the board, which the native window draws on whole pixels: the dark ground covers one line more of the ten counted there.
+pvp_guild_team	picture|change	camera \d+	click camera 4|out|server two	The camera under a resting mouse stays lit when the window changes it. The movie's is plain after the click, until the mouse comes back.
+pvp_guild_result	picture	the rest<=60	.*	The movie leaves its placeholder word "text" before the rating; the native window names the rating there.
+pvp_ranking	change	the rest<=30	click results|out	After the rows have turned the movie's names stand one pixel low for a moment. The native window has them in their place at once.
+world_champion	tooltip|state	movie|native|tooltip	over item .*|over any item .*	The items of the reward explain themselves in the native window. The movie shows them without a word.

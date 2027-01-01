@@ -20,6 +20,9 @@ sealed class BillCase : ProgressCase
     public override Type Page => typeof(PhoneMarketBillWindow);
     /// <summary>The movie stands half a pixel lower, so every line and edge of it is a little off: looked at beside each other.</summary>
     public override (double Far, int NearMost) Likeness => (43, 45);
+    public override bool OwnMiddle => true;
+    /// <summary>The prices of the second pack, the old one and the new one, and what it is cheaper by.</summary>
+    public override IEnumerable<Rect2> SameHeight(string step) => step is "packs" or "many-packs" ? [new(299, 209, 51, 31), new(354, 209, 49, 31), new(168, 212, 96, 24)] : [];
     MarketBillDialogController C => (MarketBillDialogController)D.Controller;
     MarketBillView View => C.Native;
     readonly List<int> things = new();
@@ -74,11 +77,14 @@ sealed class BillCase : ProgressCase
         await D.Frames(3);
         Open();
         await D.Seconds(wait);
+        D.StandAsTheMovie(Settings.OriginalInventory, ++opening);
     }
+    int opening;
     void Gift() { if (View != null) View.PickGift(); else C.Host.Invoke(C.Host.Entity, "goGiftMode"); }
 
     public override async Task Pictures()
     {
+        opening = 0;
         await D.Look("one");
         Gift();
         await D.Seconds(0.5);

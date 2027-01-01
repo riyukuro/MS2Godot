@@ -53,6 +53,13 @@ public sealed class AdPushEntityLimitedBundle
     /// <summary>Raised when the bundle expires or sells out (vfunc_3).</summary>
     public event Action<AdPushEntityLimitedBundle> Expired;
 
+    /// <summary>AdPushEntityLimitedBundle::vfunc_5 (@0x140e437f0): what the player's file says of this offer, before it is activated.</summary>
+    internal void Restore(bool minimized, long endTime, (float X, float Y)? place)
+    {
+        (Minimized, EndTime) = (minimized, endTime);
+        if (place is { } p) SetMaximizePos(p.X, p.Y);
+    }
+
     /// <summary>AdPushEntityLimitedBundle::vfunc_1 (@0x140e42d40, :942-955): initializes end time from Value104.</summary>
     public void Activate(long nowSeconds)
     {
@@ -140,7 +147,7 @@ public sealed class AdPushEntityLimitedBundle
 /// UIAdPushDialog (unnamed/unit_140e3efd0_uiadpushdialog.cpp; UI id 0x4f34, movie uiadpushdialog): floating HUD stack of
 /// limited-time bundle badges and DT reward event notifications.
 /// </summary>
-public sealed class AdPushDialogController : UiController
+public sealed partial class AdPushDialogController : UiController
 {
     /// <summary>UIAdPushDialog::vfunc_48 (@0x140e457c0).</summary>
     public const int UiId = 0x4f34;
@@ -192,46 +199,21 @@ public sealed class AdPushDialogController : UiController
 
     public override void OnLoadComplete()
     {
-        limitedBundle = Host?.Child("m_limitedBundle");
         base.OnLoadComplete();
-        if (limitedBundle != null)
+        if (limitedBundle != null && Native == null)
         {
             Host.Invoke(limitedBundle, "addEventListener", "dirtyPos",
                 (Func<object[], object>)(_ => { Host.RT.Guard("adpush dirtyPos", OnDirtyPos); return null; }),
                 false, 0, false);
         }
+        // the stack took its other form: its cards are made again
+        foreach (var entity in active.Values)
+        {
+            entity.Badge = entity.RemainField = null;
+            SyncBadge(entity);
+        }
         RequestAdList?.Invoke();
         Refresh(FlagLoaded);
-    }
-
-    void OnDirtyPos()
-    {
-        if (Host?.Entity == null) return;
-        showStateDirty = true;
-        FixPosition();
-    }
-
-    /// <summary>UIAdPushDialog::vfunc_43 (unit_140e3efd0_uiadpushdialog.cpp:398-410): repositions badge stack on stage resize.</summary>
-    public override void Layout(double stageW, double stageH) => FixPosition(stageW, stageH);
-
-    /// <summary>UIAdPushDialog::FixPosition (@0x140e42250, unit_140e3efd0_uiadpushdialog.cpp:808-842): clamps or resets m_limitedBundle inside stage bounds.</summary>
-    public void FixPosition(double stageW = 0, double stageH = 0)
-    {
-        if (limitedBundle == null || Host?.Player == null) return;
-        showStateDirty = false;
-        if (stageW <= 0 && Host.Player.Stage != null) stageW = Rt.ToNumber(Host.Get(Host.Player.Stage, "stageWidth"));
-        if (stageH <= 0 && Host.Player.Stage != null) stageH = Rt.ToNumber(Host.Get(Host.Player.Stage, "stageHeight"));
-        if (stageW <= 0) stageW = 1280;
-        if (stageH <= 0) stageH = 720;
-        double x = Rt.ToNumber(Host.Get(limitedBundle, "x"));
-        double y = Rt.ToNumber(Host.Get(limitedBundle, "y"));
-        const double margin = 100.0;
-        if (!PlacedFromFile || x < margin || x > stageW + margin || y < 0 || y > stageH)
-        {
-            var (dx, dy) = DefaultBadgePosition(stageW);
-            Host.Set(limitedBundle, "x", (double)dx);
-            Host.Set(limitedBundle, "y", (double)dy);
-        }
     }
 
     /// <summary>UIAdPushDialog::AddBundle (@0x140e406c0, :437-456): registers a limited bundle deduplicated by product id.</summary>
@@ -269,6 +251,7 @@ public sealed class AdPushDialogController : UiController
         pending.Clear();
         foreach (var entity in batch)
         {
+            RestoreEntity(entity);
             entity.Activate(now);
             if (entity.Removed) continue;
             active[entity.Id] = entity;
@@ -292,6 +275,14 @@ public sealed class AdPushDialogController : UiController
     void SyncBadge(AdPushEntityLimitedBundle entity)
     {
         if (Host?.Entity == null || entity == null) return;
+        if (Native != null)
+        {
+            if (entity.Minimized) entity.Badge ??= Native.Add(entity.Id, entity.Product.Premium?.Icon, entity.ShowRemain);
+            if (entity.Badge is not NativeAdPushBadges.Badge card) return;
+            Native.SetTime(card, entity.RemainText);
+            Native.Show(card, entity.Minimized);
+            return;
+        }
         if (entity.Minimized)
         {
             if (entity.Badge == null)
@@ -331,6 +322,11 @@ public sealed class AdPushDialogController : UiController
 
     void UpdateBadgeRemainText(AdPushEntityLimitedBundle entity)
     {
+        if (entity?.Badge is NativeAdPushBadges.Badge card)
+        {
+            Native?.SetTime(card, entity.RemainText);
+            return;
+        }
         if (Host == null || entity?.RemainField == null || !entity.ShowRemain) return;
         Host.Set(entity.RemainField, "text", entity.RemainText ?? "");
     }
@@ -338,7 +334,8 @@ public sealed class AdPushDialogController : UiController
     void RemoveBadge(AdPushEntityLimitedBundle entity)
     {
         if (entity?.Badge == null) return;
-        if (Host?.Entity != null) Host.Invoke("removeLimitedBundle", entity.Badge);
+        if (entity.Badge is NativeAdPushBadges.Badge card) Native?.Remove(card);
+        else if (Host?.Entity != null) Host.Invoke("removeLimitedBundle", entity.Badge);
         entity.Badge = null;
         entity.RemainField = null;
     }
@@ -418,7 +415,10 @@ public sealed class AdPushDialogController : UiController
     {
         if (!string.Equals(eventName, "DTReward", StringComparison.Ordinal)) return;
         if ((type == 0 && hasDtReward) || type == 1)
+        {
+            ShowOrRetry();
             DtRewardRetryRequested?.Invoke();
+        }
     }
 
     /// <summary>UIAdPushDialog::FixPosition (@0x140e41e70, :808-842): default position when out of stage bounds.</summary>
@@ -434,6 +434,7 @@ public sealed class AdPushDialogController : UiController
         productIds.Clear();
         foreach (var b in all)
         {
+            if (!b.Removed) SaveEntity(b);
             b.MinimizedChanged -= OnEntityMinimizedChanged;
             RemoveBadge(b);
             BundleRemoved?.Invoke(b);
@@ -446,9 +447,14 @@ public sealed class AdPushDialogController : UiController
         CloseAll();
         lastTickMs = -1000;
         showStateDirty = false;
-        limitedBundle = null;
         if (Host != null) base.Close();
+        limitedBundle = null;
     }
 
-    void OnEntityExpired(AdPushEntityLimitedBundle bundle) => RemoveBundle(bundle);
+    /// <summary>AdPushEntityLimitedBundle::vfunc_3: an offer that is over is saved (a sold out one's entry goes) and leaves the stack.</summary>
+    void OnEntityExpired(AdPushEntityLimitedBundle bundle)
+    {
+        SaveEntity(bundle);
+        RemoveBundle(bundle);
+    }
 }

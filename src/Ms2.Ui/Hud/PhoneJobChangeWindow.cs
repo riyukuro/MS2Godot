@@ -39,7 +39,7 @@ public sealed class PhoneJobChangeWindow : PhoneProgressWindow
         Take(View);
     }
 
-    public override void Start() { ComesByItself(); SetTitle(PhoneMarkup.Text(View.Main), null); MarkAll(); }
+    public override void Start() { ComesUnasked(); SetTitle(PhoneMarkup.Text(View.Main), null); MarkAll(); }
 
     protected override void Build(PhoneArea area) { if (area == job) BuildJob(); else if (area == page) BuildPage(); }
 

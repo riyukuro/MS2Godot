@@ -1049,7 +1049,7 @@ public abstract class UiController
 
     /// <summary>UISwfEntity::vfunc_44 (uiswfentity.cpp:587): ASDisplayObject::vfunc_2 on m_30; returns its width, rounded
     /// up.</summary>
-    internal int AlignTo(int alignType, int dx, int dy)
+    internal virtual int AlignTo(int alignType, int dx, int dy)
     {
         Host.Align(Host.Entity, alignType, dx, dy);
         return (int)Math.Ceiling(Rt.ToNumber(Host.Get(Host.Entity, "width")));
@@ -1215,6 +1215,9 @@ public abstract class UiController
         return target.Parent?.GlobalToLocal(tx, ty) ?? (tx, ty);
     }
 
+    /// <summary>Ours: a click on a part that is dragged by all of it moves nothing.</summary>
+    protected virtual bool DragMovedNothing => PartHost != null && Host?.Entity != null && Position() == dragFrom;
+
     /// <summary>vfunc_77 (uidialog.cpp:794): a drag that ends marks the dialog moved (m_74) and saves the file.</summary>
     void StopDrag()
     {
@@ -1240,7 +1243,7 @@ public abstract class UiController
                 if (MathF.Abs(cx - x) > 1e-3f || MathF.Abs(cy - y) > 1e-3f) SetPosition(cx, cy);
             }
         }
-        if (PartHost != null && Host?.Entity != null && Position() == dragFrom) return;     // ours: a click on a part that is dragged by all of it moves nothing
+        if (DragMovedNothing) return;
         EditAlign = 1;
         if (KeepsGivenPlace && Host?.Entity != null) TakeGiven();
         SaveTransform();

@@ -101,6 +101,7 @@ public partial class HudScene
         ShowGamePadMenu();
         ShowGuideEvent();
         ShowEventWidgets();
+        ShowAdPush();
         ShowChapterBookForm();
         ShowCinematic();
         ShowCutSceneFilm();

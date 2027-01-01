@@ -61,6 +61,7 @@ static class PhoneUi
         (PhoneNametagSymbolWindow.LayoutWidth, PhoneNametagSymbolWindow.Pictures), (PhoneSkillPreviewWindow.LayoutWidth, Array.Empty<string>()),
         (PhoneInstrumentWindow.LayoutWidth, PhoneInstrumentWindow.Pictures), (PhoneSystemShopWindow.LayoutWidth, PhoneSystemShopWindow.Pictures), (PhoneSurvivalResultWindow.LayoutWidth, PhoneSurvivalResultWindow.Pictures), (PhoneArenaWindow.LayoutWidth, PhoneArenaWindow.Pictures), (PhoneRankDuelWindow.LayoutWidth, PhoneRankDuelWindow.Pictures), (PhoneDuelResultWindow.LayoutWidth, PhoneDuelResultWindow.Pictures), (PhoneSurvivalLobbyWindow.LayoutWidth, PhoneSurvivalLobbyWindow.Pictures),
         (PhoneEmoteWindow.LayoutWidth, PhoneEmoteWindow.Pictures), (PhoneChatTabWindow.LayoutWidth, Array.Empty<string>()), (PhoneSuperChatWindow.LayoutWidth, Array.Empty<string>()), (PhoneLootOptionWindow.LayoutWidth, Array.Empty<string>()),
+        (PhonePvpTeamScoreCard.LayoutWidth, Array.Empty<string>()), (PhonePvpRankingCard.LayoutWidth, PhonePvpRankingCard.Pictures), (PhonePvpResultWindow.LayoutWidth, PhonePvpResultWindow.Pictures), (PhonePvpTeamResultWindow.LayoutWidth, PhonePvpTeamResultWindow.Pictures), (PhonePvpGuildResultWindow.LayoutWidth, PhonePvpGuildResultWindow.Pictures), (PhonePvpGuildTeamCard.LayoutWidth, PvpGuildJobs.Pictures), (PhoneWorldChampionWindow.LayoutWidth, PhoneWorldChampionWindow.Pictures),
         (PhonePetUseWindow.LayoutWidth, Array.Empty<string>()), (PhoneSkillPresetWindow.LayoutWidth, Array.Empty<string>()), (PhoneSkillSetWindow.LayoutWidth, Array.Empty<string>()),
         (PhoneTreasureMapWindow.LayoutWidth, Array.Empty<string>()), (PhoneJobChangeWindow.LayoutWidth, PhoneJobChangeWindow.Pictures),
         (PhoneGambleWindow.LayoutWidth, Array.Empty<string>()), (PhoneChangeJobWindow.LayoutWidth, PhoneChangeJobWindow.Pictures), (PhoneCartoonWindow.LayoutWidth, Array.Empty<string>()),
@@ -136,7 +137,15 @@ static class PhoneUi
         typeof(ShopWindow), typeof(PhoneWindow), typeof(PhoneWindowHost), typeof(PhoneKit), typeof(PhoneSheet), typeof(PhoneArea), typeof(PhonePart), typeof(PhoneList), typeof(PhoneScroll), typeof(PhoneMarkup),
         typeof(PhoneMetrics), typeof(PhoneArt), typeof(PhoneInk), typeof(PhonePainter), typeof(PhoneCanvas), typeof(NativeWindowCanvas), typeof(NativePictures), typeof(NativePicture),
         typeof(DrawLayer), typeof(TextPainter), typeof(TextNode), typeof(ShapedGlyphs), typeof(GlyphShadow), typeof(PaintStyle),
-        typeof(PhoneSet), typeof(StyleBoxFlat), typeof(List<ShopPurse>), typeof(List<ShopPurse>.Enumerator), typeof(List<PhoneMoney>), typeof(List<ShopCategoryLine>), typeof(Dictionary<(int, int), int>));
+        typeof(PhoneSet), typeof(StyleBoxFlat), typeof(List<ShopPurse>), typeof(List<ShopPurse>.Enumerator), typeof(List<PhoneMoney>), typeof(List<ShopCategoryLine>), typeof(Dictionary<(int, int), int>),
+        // what every page's first drawing fills: the runtime has no compiled code for lists and tables of our own values
+        typeof(List<PhoneRun>), typeof(List<PhoneRun>.Enumerator), typeof(List<PhoneText>), typeof(List<PhoneText>.Enumerator), typeof(List<PhoneIcon>), typeof(List<PhoneIcon>.Enumerator), typeof(List<PhoneKit.Cell>),
+        typeof(Dictionary<int, LetterLine>), typeof(Dictionary<(Rid, long), Rect2>), typeof((Rid, long)),
+        typeof(EqualityComparer<(Rid, long)>), EqualityComparer<(Rid, long)>.Default.GetType(), typeof(EqualityComparer<(string, int, int)>), EqualityComparer<(string, int, int)>.Default.GetType(), typeof((string, int, int)),
+        typeof(EqualityComparer<PhoneLook>), EqualityComparer<PhoneLook>.Default.GetType(), typeof(Dictionary<PhoneLook, object>), typeof(Dictionary<(string, int, int), object>), typeof(Dictionary<(string, int), object>),
+        typeof(Dictionary<(string, int), double>), typeof(Dictionary<double, object>), typeof(Dictionary<double, (object, object)>), typeof(Dictionary<string, (float, float)>),
+        typeof(PhoneScreen?), typeof((object, PhoneRect)?), typeof((object, PhoneRect, object)?), typeof((int, int, int, int, int)?), typeof(BagSlotLayer?), typeof(int?), typeof(StyleBox), typeof(MovieDialog),
+        PhoneMarkup.ReadType, PhoneMarkup.ReadWalkType, typeof(PhoneWindows), typeof(UiAudio), typeof(MusicVoice));
 
     static void Begin(UiAssets assets, PhoneMetrics m)
     {

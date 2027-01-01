@@ -16,6 +16,10 @@ public sealed class VipState
     public IReadOnlyDictionary<int, int> GoodsRemaining => goodsRemaining;
     public bool GoodsReady { get; private set; }
 
+    /// <summary>The memberships that were paid for and not answered yet: until then theirs cannot be bought again, in this shop or in one
+    /// that is opened meanwhile.</summary>
+    public Hud.OnceEach GoodsOrders { get; } = new();
+
     public event Action ClaimedListChanged;
     public event Action<int> BenefitClaimed;
     public event Action GoodsListChanged;
@@ -25,6 +29,7 @@ public sealed class VipState
     {
         claimedIds.Clear();
         goodsRemaining.Clear();
+        GoodsOrders.Clear();
         GoodsReady = false;
     }
 
@@ -67,7 +72,11 @@ public sealed class VipState
     }
 
     /// <summary>Applies inbound PremiumClub mode 4 (UIVIPGoodsShopDialog::vfunc_79, uivipgoodsshopdialog.cpp:292).</summary>
-    public void ApplyGoodsPurchased(int goodsId) => GoodsPurchased?.Invoke(goodsId);
+    public void ApplyGoodsPurchased(int goodsId)
+    {
+        GoodsOrders.End(goodsId);
+        GoodsPurchased?.Invoke(goodsId);
+    }
 
     public int RemainingOf(int goodsId) => goodsRemaining.TryGetValue(goodsId, out int n) ? n : 0;
 }

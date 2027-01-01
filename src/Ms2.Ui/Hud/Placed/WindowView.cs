@@ -22,6 +22,14 @@ public abstract class WindowView
     public double? Top;
     /// <summary>It opens so far over the stage's lower edge, instead of halfway down.</summary>
     public double? FromBottom;
+    /// <summary>The original centres it with parts so wide at its right that never show, and so it opens left of the stage's middle.</summary>
+    public double UnseenWide;
+    /// <summary>How far left of the middle that is on a stage so wide, which the window never leaves for it.</summary>
+    public int Left(double stageW)
+    {
+        int From(double wide) => Math.Max(0, (int)((stageW - wide * Fit) / 2));
+        return From(CentredSize.Width) - From(CentredSize.Width + UnseenWide);
+    }
     /// <summary>It fills the screen: nothing centres or drags it.</summary>
     public bool CoversStage;
     /// <summary>Closes the innermost box that is open over it; whether there was one.</summary>
@@ -82,8 +90,13 @@ public abstract class WindowView
         FitTo(stageW, stageH);
         bool other = Fit != laidFit;
         laidFit = Fit;
+        if (CoversStage)
+        {       // a phone's page counts the screen's pixels, the stage its own units: its size says nothing about a place on the stage
+            if (controller.Host is { Entity: not null } page) Put(page, 0, 0);
+            return;
+        }
         own(stageW, stageH);
-        if (CoversStage || controller.Host is not { Entity: not null } host || Fit == 1 && !other || controller.KeepsPlace(stageW, stageH)) return;
+        if (controller.Host is not { Entity: not null } host || Fit == 1 && !other || controller.KeepsPlace(stageW, stageH)) return;
         var (x, y) = controller.Position();
         double top = Above * Fit;
         var (nx, ny) = (Math.Clamp(x, 0, Math.Max(0, stageW - (CentredSize.Width + Beside) * Fit)), Math.Clamp(y, top, Math.Max(top, stageH - CentredSize.Height * Fit)));

@@ -8,7 +8,7 @@ namespace Ms2.Ui.Hud;
 /// opens it when closed and refreshes it, and so does 0x6a without the open. The ctor (@0x141342f10) sets flag 1 only: not
 /// closable, no tween. The movie's result button asks for the result dialog (OnShowResult).
 /// </summary>
-public sealed class PvPRankingDialogController : UiController
+public sealed partial class PvPRankingDialogController : UiController
 {
     public PvPRankingDialogController(PvpRankingList ranking) => Ranking = ranking;
 
@@ -39,9 +39,9 @@ public sealed class PvPRankingDialogController : UiController
     public Action ShowResult = () => { };
 
     /// <summary>The rows the last refresh gave updateMember and updateMe (the movie keeps no readable copy).</summary>
-    public IReadOnlyList<IDictionary<string, object>> MemberRows => memberRows;
-    public IDictionary<string, object> MeRow { get; private set; }
-    readonly List<IDictionary<string, object>> memberRows = new();
+    public IReadOnlyList<PvpRowView> MemberRows => memberRows;
+    public PvpRowView MeRow { get; private set; }
+    readonly List<PvpRowView> memberRows = new();
 
     /// <summary>OnLoadComplete (@0x141343060): UIDialog's, then the refresh.</summary>
     public override void OnLoadComplete()
@@ -53,7 +53,14 @@ public sealed class PvPRankingDialogController : UiController
     /// <summary>vfunc_43 (@0x141343620): UIDialog's, then align (5, 0, 100) unless placed from the settings file (m_78).</summary>
     public override void Layout(double stageW, double stageH)
     {
+        if (Native != null) Native.Layout(this, Place, stageW, stageH);
+        else Place(stageW, stageH);
+    }
+
+    void Place(double stageW, double stageH)
+    {
         base.Layout(stageW, stageH);
+        if (Native is { CoversStage: true }) return;     // a phone's page lies on the whole screen
         if (Host?.Entity != null && !PlacedFromFile) Host.Align(Host.Entity, 5, 0, 100);
     }
 
@@ -85,6 +92,7 @@ public sealed class PvPRankingDialogController : UiController
         memberRows.Clear();
         MeRow = null;
         if (Host?.Entity == null || OwnCharacterId() is not long own) return;
+        if (Native != null) { ShowNative(own); return; }
         var context = Host.Child("m_context");
         for (int rank = 1; rank <= TopRanks; rank++)
         {
@@ -102,25 +110,12 @@ public sealed class PvPRankingDialogController : UiController
 
     /// <summary>FUN_1413430f0 (@0x1413430f0): rank, rankText ("-" unless HasRank; the online flag is not read), charName, score,
     /// and job only when the character's PC is in the field. False without a row.</summary>
-    Dictionary<string, object> Row(int rank, PvpRankingList.Row entry)
-    {
-        if (entry == null) return null;
-        var row = new Dictionary<string, object>
-        {
-            ["rank"] = rank,
-            ["rankText"] = entry.HasRank ? rank.ToString() : "-",
-            ["charName"] = ShownName(entry.Name),
-            ["score"] = entry.Score,
-        };
-        if (FieldPcSubJob(entry.CharacterId) is int job) row["job"] = job;
-        return row;
-    }
+    PvpRowView Row(int rank, PvpRankingList.Row entry) => entry == null ? null
+        : new(entry.HasRank ? rank.ToString() : "-", ShownName(entry.Name), FieldPcSubJob(entry.CharacterId)) { Place = rank, Score = entry.Score };
 
-    internal static (string, object)[] Pairs(IDictionary<string, object> row)
+    static (string, object)[] Pairs(PvpRowView r)
     {
-        var pairs = new (string, object)[row.Count];
-        int i = 0;
-        foreach (var kv in row) pairs[i++] = (kv.Key, kv.Value);
-        return pairs;
+        (string, object)[] row = [("rank", r.Place), ("rankText", r.Rank), ("charName", r.Name), ("score", r.Score)];
+        return r.Job is { } job ? [.. row, ("job", job)] : row;
     }
 }

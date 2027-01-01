@@ -174,6 +174,7 @@ public partial class PhoneWindows
     {
         if (OwnWindow.GoBack(GetTree().Root)) return;
         if (CloseMenu()) return;
+        if (ServerDataLayer.GoBack()) return;
         if (GetTree().CurrentScene is LauncherScene page && page.GoBack() || GetTree().CurrentScene is LoginScene login && login.GoBack()) return;
         if (As3View.FocusedInputField(out var view) != null)
         {

@@ -74,11 +74,19 @@ public partial class HudScene
             MapName = id => hudModel.Tables?.MapName(id) ?? "",
             SystemNotice = SystemNoticeText,
             OkBox = text => MessageBoxQueue.ShowWithCallback(text, 0, (_, _) => true),
-            YesNoBox = (text, answer) => MessageBoxQueue.ShowWithCallback(text, 1, (button, _) => { answer(button); return true; }),
         };
-        c.Open = () => OpenMovie(c, ref worldChampionMovie);
-        c.Unloaded += () => FreeMovie(ref worldChampionMovie);
+        c.Open = OpenWorldChampion;
+        c.Unloaded += () => { if (!formChanges) FreeMovie(ref worldChampionMovie); };
         return worldChampion = c;
+    }
+
+    /// <summary>OpenDialog: the window for the dialog object unless the guide refuses it.</summary>
+    void OpenWorldChampion()
+    {
+        if (GuideRefusesOpen(worldChampion.TypeName)) return;
+        FreeMovie(ref worldChampionMovie);
+        worldChampionMovie = NewWorldChampionView();
+        uiRoot.AddChild(worldChampionMovie);
     }
 
     /// <summary>OpenDialog: the movie loaded for the dialog object unless the guide refuses it.</summary>
@@ -100,10 +108,10 @@ public partial class HudScene
         if (prizeMoney == null)
         {
             var c = new PrizeMoneyDialogController();
-            c.Unloaded += () => FreeMovie(ref prizeMoneyMovie);
+            c.Unloaded += () => { if (!formChanges) FreeMovie(ref prizeMoneyMovie); };
             prizeMoney = c;
         }
-        if (PrizeMoneyDialog == null) OpenMovie(prizeMoney, ref prizeMoneyMovie);
+        OpenPrizeMoney();
         prizeMoney.SetPrizeMoney(s.Prize1, s.Prize2);
         if (Net.LiveSession.LiveCheck) GD.Print($"live: prize money {s.Prize1} {s.Prize2} open {PrizeMoneyDialog != null}");
         if (Net.LiveSession.Instance is { } live) OnUgcOxStageViews(live, s);

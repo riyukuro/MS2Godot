@@ -3,7 +3,7 @@ using Ms2.Ui.Hud;
 namespace Ms2.Ui.Launch;
 
 /// <summary>A part of the server window that can be pressed.</summary>
-public enum ServerSpot { None, Row, Bar, Add, Edit, Remove, Refresh, Single, Connect, Options, Quit, Close, Name, Address, Files, FilesSet, WebForget, Also, Yes, No }
+public enum ServerSpot { None, Row, Bar, Add, Edit, Remove, Refresh, Single, Connect, Options, Quit, Close, Name, Address, Files, FilesSet, WebForget, PackForget, Also, Yes, No }
 
 public readonly record struct ServerBox(double X, double Y, double W, double H)
 {
@@ -126,7 +126,7 @@ public sealed class ServerWindow : IDrawn
     public double ShownRowWidth => HasBar ? RowWidth - BarWidth - BarGap : RowWidth;
     public ServerBox RowBox(int shown) => new(RowX, ListY + shown * RowHeight, ShownRowWidth, RowHeight - RowGap);
 
-    public double AskHeight => List.HasFields ? FieldTop + (List.HasWeb ? 4 : 3) * FieldStep + ErrorHeight + AskFoot + 4 : 190;
+    public double AskHeight => List.HasFields ? FieldTop + List.Lines * FieldStep + ErrorHeight + AskFoot + 4 : 190;
     public ServerBox AskBox
     {
         get { double h = AskHeight; return new(Math.Round((Width - AskWidth) / 2), Math.Round((Height - h) / 2), AskWidth, h); }
@@ -150,7 +150,8 @@ public sealed class ServerWindow : IDrawn
             ServerSpot.Name or ServerSpot.Address => new(ask.X + FieldX, ask.Y + FieldTop + (part - ServerSpot.Name) * FieldStep, AskWidth - FieldX - 26, FieldHeight),
             ServerSpot.Files => new(ask.X + FieldX, ask.Y + FieldTop + 2 * FieldStep, AskWidth - FieldX - 26 - FilesSetWidth - FilesGap, FieldHeight),
             ServerSpot.FilesSet => new(ask.Right - 26 - FilesSetWidth, ask.Y + FieldTop + 2 * FieldStep + (FieldHeight - ButtonHeight) / 2, FilesSetWidth, ButtonHeight),
-            ServerSpot.WebForget => new(ask.Right - 26 - FilesSetWidth, ask.Y + FieldTop + 3 * FieldStep + (FieldHeight - ButtonHeight) / 2, FilesSetWidth, ButtonHeight),
+            ServerSpot.WebForget or ServerSpot.PackForget => new(ask.Right - 26 - FilesSetWidth,
+                ask.Y + FieldTop + (part == ServerSpot.WebForget ? 3 : List.Lines - 1) * FieldStep + (FieldHeight - ButtonHeight) / 2, FilesSetWidth, ButtonHeight),
             ServerSpot.Also => new(first, y, ButtonWidth, ButtonHeight),
             ServerSpot.Yes => new(yes, y, ButtonWidth, ButtonHeight),
             ServerSpot.No => new(yes + ButtonWidth + AskButtonGap, y, ButtonWidth, ButtonHeight),
@@ -164,17 +165,20 @@ public sealed class ServerWindow : IDrawn
         ServerSpot.Connect or ServerSpot.Edit or ServerSpot.Remove => List.Chosen >= 0,
         ServerSpot.Refresh => List.Count > 0 && List.Pending == 0,
         ServerSpot.WebForget => !List.WebGoes,
+        ServerSpot.PackForget => !List.PackGoes,
         _ => true,
     };
 
     static readonly ServerSpot[] Page = { ServerSpot.Row, ServerSpot.Connect, ServerSpot.Single, ServerSpot.Add, ServerSpot.Edit, ServerSpot.Remove, ServerSpot.Refresh, ServerSpot.Options, ServerSpot.Quit };
     static readonly ServerSpot[] FieldParts = { ServerSpot.Name, ServerSpot.Address, ServerSpot.Files, ServerSpot.FilesSet, ServerSpot.Yes, ServerSpot.No },
         WebParts = { ServerSpot.Name, ServerSpot.Address, ServerSpot.Files, ServerSpot.FilesSet, ServerSpot.WebForget, ServerSpot.Yes, ServerSpot.No },
+        PackParts = { ServerSpot.Name, ServerSpot.Address, ServerSpot.Files, ServerSpot.FilesSet, ServerSpot.PackForget, ServerSpot.Yes, ServerSpot.No },
+        BothParts = { ServerSpot.Name, ServerSpot.Address, ServerSpot.Files, ServerSpot.FilesSet, ServerSpot.WebForget, ServerSpot.PackForget, ServerSpot.Yes, ServerSpot.No },
         YesNo = { ServerSpot.Yes, ServerSpot.No }, Three = { ServerSpot.Also, ServerSpot.Yes, ServerSpot.No };
     /// <summary>The question has a third answer.</summary>
     public bool HasAlso => List.AlsoText.Length > 0;
     /// <summary>The parts that take a press now, in the order Tab goes through them.</summary>
-    public IReadOnlyList<ServerSpot> Parts => !Asking ? Page : List.HasWeb ? WebParts : List.HasFields ? FieldParts : HasAlso ? Three : YesNo;
+    public IReadOnlyList<ServerSpot> Parts => !Asking ? Page : List.HasFields ? (List.HasWeb, List.HasPack) switch { (true, true) => BothParts, (true, _) => WebParts, (_, true) => PackParts, _ => FieldParts } : HasAlso ? Three : YesNo;
 
     public (ServerSpot Part, int Row) At(double x, double y)
     {
@@ -343,6 +347,7 @@ public sealed class ServerWindow : IDrawn
             case ServerSpot.Files: List.ChooseFiles(); break;
             case ServerSpot.FilesSet: List.PressFiles(); break;
             case ServerSpot.WebForget: List.ForgetWeb(); break;
+            case ServerSpot.PackForget: List.ForgetPack(); break;
             case ServerSpot.Also: List.Also(); break;
             case ServerSpot.Yes: List.Yes(); break;
             case ServerSpot.No: List.No(); break;

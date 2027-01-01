@@ -508,10 +508,25 @@ public sealed partial class NativePictures
         finally { preparing = false; art.Assets.SymbolsRead(); }
     }
 
-    /// <summary>The atlas files the pictures made so far lie in.</summary>
+    // pages no picture tells of: those of images in texts, and of the whole images only the main thread can flatten (NeedsTexture)
+    readonly List<string> besides = new();
+
+    void ReadsAhead(string file)
+    {
+        if (!string.IsNullOrEmpty(file) && !besides.Contains(file)) besides.Add(file);
+    }
+
+    /// <summary>An image that stands in the window's texts (an IMG tag's name, <see cref="TextNode.BoxOf"/>): its page is read ahead
+    /// with those of the pictures, not by the main thread at the first text that shows it.</summary>
+    public void InText(string name)
+    {
+        if (art.Assets.ExportedImageRegion(movie, movie, name) is (var file, _)) ReadsAhead(file);
+    }
+
+    /// <summary>The atlas files the pictures made so far lie in, those of whole images, and those of the images in texts.</summary>
     public List<string> AtlasFiles()
     {
-        var files = new List<string>();
+        var files = new List<string>(besides);
         foreach (var p in AllPictures())
             foreach (var q in p.AllQuads())
                 if (!string.IsNullOrEmpty(q.File) && !files.Contains(q.File)) files.Add(q.File);
@@ -1287,7 +1302,7 @@ public sealed partial class NativePictures
                     (file, region) = told;
                     Owner.sizes.TryAdd(file, region.Size);
                 }
-                else if (Owner.preparing) { To.NeedsTexture = true; continue; }
+                else if (Owner.preparing) { To.NeedsTexture = true; Owner.ReadsAhead(scope.AtlasFile(id)); continue; }
                 else if (scope.Bitmap(id) is { } whole)
                 {
                     (tex, region) = whole;

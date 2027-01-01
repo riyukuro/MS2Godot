@@ -39,13 +39,17 @@ public sealed class ServerPack
 
     PackFile[] files = [];
     Asset[] assets = [];
+    /// <summary>The bytes of all its files, each counted once.</summary>
+    public long Size { get; private set; }
+
     readonly Action<string> log;
+    readonly string filesFolder;
     bool[] known;                       // the files whose hash this run has compared
 
     /// <summary>The row changes by the name of their table, as the changes write it (with a <c>*</c>, one entry for all languages).</summary>
     internal readonly Dictionary<string, List<RowChange>> Tables = new(StringComparer.OrdinalIgnoreCase);
 
-    ServerPack(string folder, Action<string> log) => (Folder, this.log) = (folder, log);
+    ServerPack(string folder, Action<string> log) => (Folder, filesFolder, this.log) = (folder, folder == null ? null : Path.Combine(folder, FilesFolder), log);
 
     /// <summary>Opens the pack in <paramref name="folder"/> and checks all of it. <paramref name="log"/> is told, on any thread, what of the
     /// pack does not fit the player's files.</summary>
@@ -56,14 +60,42 @@ public sealed class ServerPack
         var pack = new ServerPack(folder, log);
         try
         {
-            var list = ReadFile(Path.Combine(folder, ListName), ServerPackRules.MaxList, "the list");
-            pack.Hash = Convert.ToHexString(SHA256.HashData(list)).ToLowerInvariant();
-            pack.ReadList(list);
+            pack.ReadList(ReadFile(Path.Combine(folder, ListName), ServerPackRules.MaxList, "the list"));
             pack.ReadFiles(nifXml);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new ServerPackException("it can not be read: " + e.Message, e); }
         return pack;
     }
+
+    /// <summary>Reads a list alone and checks what can be checked without the files: which there are, where they go and how large they are.</summary>
+    /// <exception cref="ServerPackException">It breaks a rule.</exception>
+    public static ServerPack OfList(byte[] list)
+    {
+        if (list.Length > ServerPackRules.MaxList) throw new ServerPackException($"the list is larger than {ServerPackRules.MaxList} bytes");
+        var pack = new ServerPack(null, null);
+        pack.ReadList(list);
+        return pack;
+    }
+
+    /// <summary>Opens a pack of <see cref="ServerPackStore"/>. <paramref name="checkedBefore"/>: its files have passed the check once, so their
+    /// names and sizes are looked at only, and a file's hash when it is first read.</summary>
+    /// <param name="passed">Told the size of each file that the check is through with, on any thread.</param>
+    internal static ServerPack OpenKept(string root, string listPath, bool checkedBefore, Action<string> log, Func<string> nifXml, Action<string> damaged,
+        Action<int> passed = null, CancellationToken stop = default)
+    {
+        var pack = new ServerPack(root, log) { damaged = damaged, kept = true };
+        try
+        {
+            pack.ReadList(ReadFile(listPath, ServerPackRules.MaxList, "the list"));
+            if (!checkedBefore) pack.ReadFiles(nifXml, passed, stop);
+            else pack.LookAtFiles();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new ServerPackException("it can not be read: " + e.Message, e); }
+        return pack;
+    }
+
+    bool kept;                          // from a server, not from its author's folder: the player's log says nothing of what is in it
+    Action<string> damaged;             // told the hash of each file whose content is not that of the list, on any thread
 
     static byte[] ReadFile(string path, int most, string what)
     {
@@ -76,16 +108,17 @@ public sealed class ServerPack
 
     void ReadList(byte[] list)
     {
+        Hash = Convert.ToHexString(SHA256.HashData(list)).ToLowerInvariant();
         try
         {
             using var doc = JsonDocument.Parse(list.AsMemory(ServerPackRules.Mark(list)), new JsonDocumentOptions { MaxDepth = 8 });
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) throw new FormatException("it is no object");
             // the format and the abilities come first: what follows may look different in a later one
-            if (Whole(root, "format") is not 1 and var format) throw new ServerPackException($"it has format {format}, this client knows format 1");
+            if (Whole(root, "format") is not 1 and var format) throw new ServerPackException($"it has format {format}, this client knows format 1") { Newer = format > 1 };
             if (root.TryGetProperty("requires", out var requires))
                 foreach (var word in Of(requires, "requires", JsonValueKind.Array).EnumerateArray())
-                    if (!abilities.Contains(Of(word, "requires", JsonValueKind.String).GetString())) throw new ServerPackException($"it needs a client that knows \"{Shown(word.GetString())}\"");
+                    if (!abilities.Contains(Of(word, "requires", JsonValueKind.String).GetString())) throw new ServerPackException($"it needs a client that knows \"{Shown(word.GetString())}\"") { Newer = true };
             Id = Text(root, "id");
             if (Id.Length is 0 or > 64 || !Id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.')) throw new FormatException("\"id\" has letters, digits and - _ . only, 64 at most");
             Name = Text(root, "name");
@@ -114,6 +147,7 @@ public sealed class ServerPack
         files = new PackFile[count];
         known = new bool[count];
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var sizes = new Dictionary<string, long>(StringComparer.Ordinal);
         long all = 0, rows = 0;
         int n = 0;
         foreach (var f in list.EnumerateArray())
@@ -144,6 +178,8 @@ public sealed class ServerPack
             if (size is < 1 or > ServerPackRules.MaxFile) throw new ServerPackException($"{name ?? at}: a file of {size} bytes; at most {ServerPackRules.MaxFile}");
             if ((all += size) > ServerPackRules.MaxAll) throw new ServerPackException($"its files have more than {ServerPackRules.MaxAll} bytes");
             if (isRows && (rows += size) > ServerPackRules.MaxRowBytes) throw new ServerPackException($"its row changes have more than {ServerPackRules.MaxRowBytes} bytes");
+            if (sizes.TryAdd(hash, size)) Size += size;
+            else if (sizes[hash] != size) throw new ServerPackException($"{name ?? at}: the same file with two sizes");
             files[n++] = new(archive, name, (int)size, hash);
         }
     }
@@ -171,23 +207,32 @@ public sealed class ServerPack
     // files over this size are checked one after the other: what a check holds is a multiple of the file
     const int Large = 1 << 20;
 
-    void ReadFiles(Func<string> nifXml)
+    void ReadFiles(Func<string> nifXml, Action<int> passed = null, CancellationToken stop = default)
     {
         var models = files.Any(f => !f.Rows && ServerPackRules.IsModel(f.Name)) ? ModelFiles(nifXml) : null;
         var changes = new List<RowChange>();
         var small = new List<int>();
-        void Check(int i, byte[] b) => ServerPackRules.CheckContent(files[i].Name, b, models, files[i].Archive + "/" + files[i].Name);
+        void Check(int i, byte[] b)
+        {
+            ServerPackRules.CheckContent(files[i].Name, b, models, files[i].Archive + "/" + files[i].Name);
+            passed?.Invoke(b.Length);
+        }
         for (int i = 0; i < files.Length; i++)
         {
             if (!files[i].Rows && files[i].Size <= Large) { small.Add(i); continue; }
+            stop.ThrowIfCancellationRequested();
             var b = ReadChecked(i);
-            if (files[i].Rows) RowChange.Parse(files[i].ToString(), b, changes);
+            if (files[i].Rows)
+            {
+                RowChange.Parse(files[i].ToString(), b, changes);
+                passed?.Invoke(b.Length);
+            }
             else Check(i, b);
         }
         // of several faults the first one of the list is told, however the threads run
         ServerPackException fault = null;
         int first = int.MaxValue;
-        Parallel.For(0, small.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 4) }, (k, loop) =>
+        Parallel.For(0, small.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 4), CancellationToken = stop }, (k, loop) =>
         {
             try { Check(small[k], ReadChecked(small[k])); }
             catch (Exception e)
@@ -197,6 +242,22 @@ public sealed class ServerPack
             }
         });
         if (fault != null) throw fault;
+        Sort(changes);
+    }
+
+    void LookAtFiles()
+    {
+        var changes = new List<RowChange>();
+        for (int i = 0; i < files.Length; i++)
+        {
+            if (files[i].Rows) RowChange.Parse(files[i].ToString(), ReadChecked(i), changes);
+            else if (new FileInfo(PathOf(i)) is var f && (!f.Exists || f.Length != files[i].Size)) throw new ServerPackException($"{files[i]}: the file is missing or has another size");
+        }
+        Sort(changes);
+    }
+
+    void Sort(List<RowChange> changes)
+    {
         foreach (var c in changes)
         {
             if (!Tables.TryGetValue(c.File, out var of))
@@ -222,7 +283,7 @@ public sealed class ServerPack
         catch (InvalidDataException e) { throw new ServerPackException(e.Message, e); }
     }
 
-    string PathOf(int file) => Path.Combine(Folder, FilesFolder, files[file].Hash);
+    string PathOf(int file) => Path.Combine(filesFolder, files[file].Hash);
 
     /// <summary>The bytes of a file of the list, the caller's own array. Its hash is compared the first time.</summary>
     /// <exception cref="InvalidDataException">The file on the disk is not the one of the list.</exception>
@@ -233,7 +294,11 @@ public sealed class ServerPack
         if (b.Length != f.Size) throw new InvalidDataException($"{f}: {b.Length} bytes instead of {f.Size}");
         if (!Volatile.Read(ref known[file]))
         {
-            if (Convert.ToHexString(SHA256.HashData(b)).ToLowerInvariant() != f.Hash) throw new InvalidDataException($"{f}: its content is not that of the list");
+            if (Convert.ToHexString(SHA256.HashData(b)).ToLowerInvariant() != f.Hash)
+            {
+                damaged?.Invoke(f.Hash);
+                throw new InvalidDataException($"{f}: its content is not that of the list");
+            }
             Volatile.Write(ref known[file], true);
         }
         return b;
@@ -275,12 +340,16 @@ public sealed class ServerPack
     {
         if (log == null) return;
         int n = Interlocked.Increment(ref lines);
-        if (n <= MostLines) log(line);
+        if (kept)
+        {
+            if (n == 1) log("some of it does not fit these game files and is left out");
+        }
+        else if (n <= MostLines) log(line);
         else if (n == MostLines + 1) log("more of these are not written");
     }
 
     /// <summary>One line about a reader the pack broke; it is written after any number of the others.</summary>
-    internal void Failed(string line) => log?.Invoke(line);
+    internal void Failed(string what, string why) => log?.Invoke($"{what}{(kept ? "" : ": " + why)} (with the data pack \"{Name}\")");
 
     static bool Showable(string text) => !text.EnumerateRunes().Any(r => System.Text.Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.Format
         or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned);

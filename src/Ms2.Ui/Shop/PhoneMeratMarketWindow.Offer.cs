@@ -221,8 +221,8 @@ public sealed partial class PhoneMeratMarketWindow
 
         PhoneKit.Cell Price(string name, bool second)
         {
-            var (coin, text) = PhonePrice.Of(second ? r.SalePrice2 : r.SalePrice, Kit);
-            return new(name, Btn("buy") + "  " + text, () => View.PickBuy(r, second), why, coin, PhoneLook.Yellow, Key: BuyKey(r, second));
+            var (coin, text) = PhonePrice.Of(r.Free ? T(MarketRow.Receive) : second ? r.SalePrice2 : r.SalePrice, Kit);
+            return new(name, r.Free ? text : Btn("buy") + "  " + text, () => View.PickBuy(r, second), why, coin, PhoneLook.Yellow, Key: BuyKey(r, second));
         }
         static PhoneLine Before(string html) => new(PhoneLineKind.Small, PhoneMarkup.Paragraphs(html, PhoneKit.Quiet) is { Count: > 0 } lines ? lines[0] : []) { Struck = true };
     }

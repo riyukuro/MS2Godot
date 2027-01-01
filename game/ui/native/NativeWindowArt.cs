@@ -191,10 +191,12 @@ public sealed class NativeWindowArt
     List<string> firstDrawn;    // the pages the last open drew first: not those of a tab nobody looks at. A part that stays has all of them read
     bool drawn;
 
-    /// <summary>A window that draws with this is made. The pages a closed one let go are read ahead for it.</summary>
+    /// <summary>A window that draws with this is made. The pages a closed one let go are read ahead for it, also where that one closed
+    /// before it was drawn.</summary>
     internal void Opened()
     {
-        if (windows++ == 0 && (stays || EachDiffers || firstDrawn != null)) ReadAhead(firstDrawn ?? files);
+        // a notice and a window made long before it shows read theirs when they come on the screen
+        if (windows++ == 0 && (stays || firstDrawn != null || !whileShown && !late)) ReadAhead(firstDrawn ?? files);
         Shown();
     }
 

@@ -21,6 +21,8 @@ public sealed record ServerEntry(string Name, string Host, int Port)
     public bool WebLogin { get; init; }
     /// <summary>The https host that took them, null while that is not known.</summary>
     public string WebHost { get; init; }
+    /// <summary>What this client keeps of the server's data pack, null = nothing.</summary>
+    public KeptPack Data { get; init; }
     /// <summary>What the file says of it that this version does not know: written back as it was. Null = nothing.</summary>
     internal Dictionary<string, JsonElement> Unknown { get; init; }
     /// <summary>What the file says of the game and the last connection when this version cannot read that; written back as well.</summary>
@@ -31,6 +33,47 @@ public sealed record ServerEntry(string Name, string Host, int Port)
 
     /// <summary>The address as the list shows it and the store saves it.</summary>
     public string Address => Host + ":" + Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+}
+
+/// <summary>
+/// What a client keeps of one server's data pack (docs/server-data.md): what the player said about it and how it shows in the list. The
+/// files themselves are in the store (<see cref="Ms2.Formats.Pack.ServerPackStore"/>), under their hashes.
+/// </summary>
+/// <param name="List">The hash of the pack's list: the player said yes to it and all of it was loaded. Null: none.</param>
+/// <param name="Name">The name of the pack that is used, or else of the one in <paramref name="Loading"/>.</param>
+/// <param name="Size">The size of all of its files.</param>
+/// <param name="Refused">The optional pack the player said no to: asked again when the server has another one.</param>
+/// <param name="Loading">A pack that is not used but whose files stay: its download was begun and not finished, or the server offers none for now.</param>
+public sealed record KeptPack(string List = null, string Name = null, long Size = 0, string Refused = null, string Loading = null)
+{
+    public const int NameLength = 200;
+    static readonly string[] Names = ["list", "name", "size", "refused", "loading"];
+
+    /// <summary>From the file; null when it is not in a form this version knows, or says nothing.</summary>
+    internal static KeptPack Of(JsonElement given)
+    {
+        if (given.ValueKind != JsonValueKind.Object) return null;
+        string list = Hash("list"), refused = Hash("refused"), loading = Hash("loading");
+        if ((list ?? refused ?? loading) == null) return null;
+        string name = given.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : "";
+        bool files = (list ?? loading) != null;
+        return new KeptPack(list, !files ? null : name.Length > NameLength ? name[..NameLength] : name,
+            files && given.TryGetProperty("size", out var s) && s.ValueKind == JsonValueKind.Number && s.TryGetInt64(out long size) && size > 0 ? size : 0, refused, loading);
+
+        string Hash(string key) => given.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String && Ms2.Formats.Pack.ServerPackStore.IsHash(v.GetString()) ? v.GetString() : null;
+    }
+
+    internal JsonElement ToFile()
+    {
+        var file = new Dictionary<string, object>();
+        bool files = (List ?? Loading) != null;
+        object[] values = [List, files ? Name : null, files ? Size : null, Refused, Loading];
+        for (int i = 0; i < Names.Length; i++) if (values[i] != null) file[Names[i]] = values[i];
+        return JsonSerializer.SerializeToElement(file);
+    }
+
+    /// <summary>The packs this names, whose files stay.</summary>
+    internal IEnumerable<string> Packs => new[] { List, Loading }.Where(h => h != null);
 }
 
 /// <summary>Which game a login server runs: the Korean one or the global one. <see cref="Chinese"/> is said of game files only: no server
@@ -116,6 +159,7 @@ public sealed class ServerList
     {
         [JsonPropertyName("servers")] public List<JsonElement> Servers { get; set; }
         [JsonPropertyName(AloneName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? Alone { get; set; }
+        [JsonPropertyName(AloneDataName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? AloneData { get; set; }
         [JsonExtensionData] public Dictionary<string, JsonElement> Unknown { get; set; }
     }
 
@@ -124,6 +168,13 @@ public sealed class ServerList
     {
         [JsonPropertyName("address")] public string Address { get; set; }
         [JsonPropertyName(WebHostName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string WebHost { get; set; }
+    }
+
+    /// <summary>The data pack of a server that is not in the list.</summary>
+    public sealed class FileAloneData
+    {
+        [JsonPropertyName("address")] public string Address { get; set; }
+        [JsonPropertyName(DataName)] public JsonElement Data { get; set; }
     }
 
     public sealed class FileEntry
@@ -137,10 +188,11 @@ public sealed class ServerList
         [JsonPropertyName(AnyFilesName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? AnyFiles { get; set; }
         [JsonPropertyName(WebLoginName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? WebLogin { get; set; }
         [JsonPropertyName(WebHostName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? WebHost { get; set; }
+        [JsonPropertyName(DataName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? Data { get; set; }
         [JsonExtensionData] public Dictionary<string, JsonElement> Unknown { get; set; }
     }
 
-    const string FilesName = "files", AnyFilesName = "any_files", WebLoginName = "web_login", WebHostName = "web_host", AloneName = "web_logins";
+    const string FilesName = "files", AnyFilesName = "any_files", WebLoginName = "web_login", WebHostName = "web_host", AloneName = "web_logins", DataName = "data", AloneDataName = "data_alone";
 
     static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
@@ -151,6 +203,8 @@ public sealed class ServerList
     /// <summary>What <see cref="WebLoginOf"/> says of servers without an entry: the player came there by a launcher of the server's own.
     /// An entry that is made for one takes it over.</summary>
     Dictionary<(string Host, int Port), string> alone = new(), knownAlone = new();
+    /// <summary>The same for what is kept of their data packs.</summary>
+    Dictionary<(string Host, int Port), KeptPack> aloneData = new(), knownAloneData = new();
     static (string, int) Key(string host, int port) => ((host ?? "").ToLowerInvariant(), port);
 
     /// <summary>What the file holds beside the servers that this version does not know: a newer one's, written back.</summary>
@@ -180,7 +234,7 @@ public sealed class ServerList
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return list;
             list.knownText = File.ReadAllText(path);
             if (!list.Read(list.knownText)) list.damagedPath = path;
-            (list.known, list.knownAlone) = (new(list.entries), new(list.alone));
+            (list.known, list.knownAlone, list.knownAloneData) = (new(list.entries), new(list.alone), new(list.aloneData));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { list.unreadPath = path; }
         return list;
@@ -203,6 +257,15 @@ public sealed class ServerList
             }
             catch (Exception e) when (e is JsonException or NotSupportedException) { (unknown ??= new())[AloneName] = rows; }
         }
+        if (file.AloneData is { } packs)
+        {
+            try
+            {
+                foreach (var row in packs.Deserialize<List<FileAloneData>>() ?? new())
+                    if (row != null && ServerAddress.TryParse(row.Address, out var host, out int port, out _) && KeptPack.Of(row.Data) is { } pack) aloneData[Key(host, port)] = pack;
+            }
+            catch (Exception e) when (e is JsonException or NotSupportedException) { (unknown ??= new())[AloneDataName] = packs; }
+        }
         foreach (var given in file.Servers)
         {
             FileEntry row = null;
@@ -219,12 +282,14 @@ public sealed class ServerList
             if (row.AnyFiles is { ValueKind: not (JsonValueKind.True or JsonValueKind.False) } any) (row.Unknown ??= new())[AnyFilesName] = any;
             if (row.WebLogin is { ValueKind: not (JsonValueKind.True or JsonValueKind.False) } web) (row.Unknown ??= new())[WebLoginName] = web;
             if (row.WebHost is { ValueKind: not JsonValueKind.String } at) (row.Unknown ??= new())[WebHostName] = at;
+            var data = row.Data is { } kept ? KeptPack.Of(kept) : null;
+            if (data == null && row.Data is { } other) (row.Unknown ??= new())[DataName] = other;
             bool had = row.WebLogin is { ValueKind: JsonValueKind.True };
             entries.Add(new ServerEntry(name, host, port)
             {
                 Kind = KindOf(row.Game), GameText = row.Game, LastUsed = TimeOf(row.LastUsed), LastUsedText = row.LastUsed, Unknown = row.Unknown, Id = ids++,
                 Files = files, AnyFiles = row.AnyFiles is { ValueKind: JsonValueKind.True },
-                WebLogin = had, WebHost = had && row.WebHost is { ValueKind: JsonValueKind.String } h && h.GetString().Length > 0 ? h.GetString().ToLowerInvariant() : null,
+                WebLogin = had, WebHost = had && row.WebHost is { ValueKind: JsonValueKind.String } h && h.GetString().Length > 0 ? h.GetString().ToLowerInvariant() : null, Data = data,
             });
         }
         return true;
@@ -249,12 +314,13 @@ public sealed class ServerList
                 if (other.Read(now)) { Join(other); damagedPath = null; } else damagedPath = path;
             }
             var others = alone.Select(a => new FileAlone { Address = new ServerEntry("", a.Key.Host, a.Key.Port).Address, WebHost = a.Value.Length > 0 ? a.Value : null }).ToList();
-            var file = new FileFormat { Unknown = Without(unknown, AloneName, others.Count > 0), Alone = others.Count > 0 ? JsonSerializer.SerializeToElement(others) : null, Servers = entries.Select(e => JsonSerializer.SerializeToElement(RowOf(e))).Concat(unread).ToList() };
+            var packs = aloneData.Select(a => new FileAloneData { Address = new ServerEntry("", a.Key.Host, a.Key.Port).Address, Data = a.Value.ToFile() }).ToList();
+            var file = new FileFormat { Unknown = Without(Without(unknown, AloneName, others.Count > 0), AloneDataName, packs.Count > 0), AloneData = packs.Count > 0 ? JsonSerializer.SerializeToElement(packs) : null, Alone = others.Count > 0 ? JsonSerializer.SerializeToElement(others) : null, Servers = entries.Select(e => JsonSerializer.SerializeToElement(RowOf(e))).Concat(unread).ToList() };
             if (path == damagedPath && now != null) Ms2.Formats.Options.AtomicFile.KeepDamaged(path);
             string text = JsonSerializer.Serialize(file, WriteOptions);
             Ms2.Formats.Options.AtomicFile.Write(path, text);
             damagedPath = null;
-            (knownText, known, knownAlone) = (text, new(entries), new(alone));
+            (knownText, known, knownAlone, knownAloneData) = (text, new(entries), new(alone), new(aloneData));
             return true;
         }
         catch (Exception e)
@@ -267,9 +333,9 @@ public sealed class ServerList
 
     static FileEntry RowOf(ServerEntry e) => new()
     {
-        Name = e.Name, Address = e.Address, Game = GameOf(e.Kind) ?? e.GameText, Unknown = Without(Without(Without(Without(e.Unknown, FilesName, e.Files != null), AnyFilesName, e.AnyFiles), WebLoginName, e.WebLogin), WebHostName, e.WebHost != null),
+        Name = e.Name, Address = e.Address, Game = GameOf(e.Kind) ?? e.GameText, Unknown = Without(Without(Without(Without(Without(e.Unknown, FilesName, e.Files != null), AnyFilesName, e.AnyFiles), WebLoginName, e.WebLogin), WebHostName, e.WebHost != null), DataName, e.Data != null),
         Files = e.Files == null ? null : JsonSerializer.SerializeToElement(e.Files), AnyFiles = e.AnyFiles ? JsonSerializer.SerializeToElement(true) : null,
-        WebLogin = e.WebLogin ? JsonSerializer.SerializeToElement(true) : null, WebHost = e.WebHost == null ? null : JsonSerializer.SerializeToElement(e.WebHost),
+        WebLogin = e.WebLogin ? JsonSerializer.SerializeToElement(true) : null, WebHost = e.WebHost == null ? null : JsonSerializer.SerializeToElement(e.WebHost), Data = e.Data?.ToFile(),
         LastUsed = e.LastUsed?.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture) ?? e.LastUsedText,
     };
 
@@ -299,10 +365,11 @@ public sealed class ServerList
             if (at < 0) continue;       // removed here
             var mine = entries[at];
             bool web = (mine.WebLogin != was.WebLogin || mine.WebHost != was.WebHost) && SameServer(mine, was);
+            bool data = mine.Data != was.Data && SameServer(mine, was);
             bool changed = mine.Name != was.Name || !SameServer(mine, was), files = mine.Files != was.Files || mine.AnyFiles != was.AnyFiles;
             if (!same.TryGetValue(was.Id, out var their))
             {
-                if (!changed && !files && !web && mine.LastUsed == was.LastUsed) entries.RemoveAt(at);
+                if (!changed && !files && !web && !data && mine.LastUsed == was.LastUsed) entries.RemoveAt(at);
                 continue;
             }
             var joined = changed ? mine with { Unknown = their.Unknown } : their with { Id = mine.Id };
@@ -310,6 +377,7 @@ public sealed class ServerList
             // what was learned belongs to the address
             if (!changed && SameServer(mine, their) && mine.Kind != was.Kind) joined = joined with { Kind = mine.Kind };
             if (SameServer(mine, their)) joined = web ? joined with { WebLogin = mine.WebLogin, WebHost = mine.WebLogin ? mine.WebHost ?? their.WebHost : null } : joined with { WebLogin = their.WebLogin, WebHost = their.WebHost };
+            if (SameServer(mine, their)) joined = joined with { Data = data ? mine.Data : their.Data };
             if (SameServer(mine, their) && Later(mine.LastUsed, their.LastUsed) is { } used) joined = joined with { LastUsed = used };
             entries[at] = joined;
         }
@@ -319,6 +387,9 @@ public sealed class ServerList
         foreach (var mine in alone)
             if (!knownAlone.TryGetValue(mine.Key, out string was) || was != mine.Value) other.alone[mine.Key] = WebLoginMemory.Either(other.alone.GetValueOrDefault(mine.Key), mine.Value);
         alone = other.alone;
+        foreach (var was in knownAloneData) if (!aloneData.ContainsKey(was.Key)) other.aloneData.Remove(was.Key);
+        foreach (var mine in aloneData) if (knownAloneData.GetValueOrDefault(mine.Key) != mine.Value) other.aloneData[mine.Key] = mine.Value;
+        aloneData = other.aloneData;
     }
 
     static bool SameServer(ServerEntry a, ServerEntry b) => a.Port == b.Port && string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase);
@@ -381,6 +452,29 @@ public sealed class ServerList
         return news;
     }
 
+    /// <summary>What is kept of the data pack of the server at this address; null: nothing.</summary>
+    public KeptPack DataOf(string host, int port) => entries.Find(e => e.Data != null && At(e, host, port))?.Data ?? aloneData.GetValueOrDefault(Key(host, port));
+
+    /// <summary>Every entry at this address keeps this of its data pack, or the file does beside them when there is none; null: nothing any
+    /// more. False when it was so.</summary>
+    public bool KeepData(string host, int port, KeptPack data)
+    {
+        if (data is { List: null, Refused: null, Loading: null }) data = null;
+        if (DataOf(host, port) == data) return false;
+        bool listed = false;
+        for (int i = 0; i < entries.Count; i++)
+            if (At(entries[i], host, port)) (entries[i], listed) = (entries[i] with { Data = data }, true);
+        if (listed || data == null) aloneData.Remove(Key(host, port)); else aloneData[Key(host, port)] = data;
+        return true;
+    }
+
+    /// <summary>The packs any server of the file names, a newer client's rows too: the files of every other one may go.</summary>
+    public IReadOnlySet<string> Packs()
+    {
+        var rows = unread.Where(r => r.ValueKind == JsonValueKind.Object).Select(r => r.TryGetProperty(DataName, out var d) ? KeptPack.Of(d) : null);
+        return entries.Select(e => e.Data).Concat(aloneData.Values).Concat(rows).Where(d => d != null).SelectMany(d => d.Packs).ToHashSet(StringComparer.Ordinal);
+    }
+
     static bool At(ServerEntry e, string host, int port) => e.Port == port && string.Equals(e.Host, host, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Gives the entry its own folder of game files, null = the one of all servers.</summary>
@@ -404,7 +498,7 @@ public sealed class ServerList
     {
         if (!TryEntry(name, address, out var entry, out problem)) return false;
         entries.Add(Known(entry) with { Id = ids++ });
-        alone.Remove(Key(entry.Host, entry.Port));
+        Listed(entry);
         return true;
     }
 
@@ -417,12 +511,23 @@ public sealed class ServerList
         // another address is another server: what was learned of the old one goes
         var old = entries[index];
         entries[index] = SameServer(old, entry) ? old with { Name = entry.Name, Host = entry.Host } : Known(entry) with { Unknown = old.Unknown, Id = old.Id, Files = old.Files };
-        alone.Remove(Key(entry.Host, entry.Port));
+        Listed(entry);
         return true;
     }
 
-    /// <summary>With what is known of the web login at its address.</summary>
-    ServerEntry Known(ServerEntry entry) => WebLoginOf(entry.Host, entry.Port) is { } web ? entry with { WebLogin = true, WebHost = web.Length > 0 ? web : null } : entry;
+    /// <summary>With what is known of the web login and the data pack at its address.</summary>
+    ServerEntry Known(ServerEntry entry)
+    {
+        entry = entry with { Data = DataOf(entry.Host, entry.Port) };
+        return WebLoginOf(entry.Host, entry.Port) is { } web ? entry with { WebLogin = true, WebHost = web.Length > 0 ? web : null } : entry;
+    }
+
+    /// <summary>What the file held of this server beside the list goes: an entry has it now, or it was removed.</summary>
+    void Listed(ServerEntry entry)
+    {
+        alone.Remove(Key(entry.Host, entry.Port));
+        aloneData.Remove(Key(entry.Host, entry.Port));
+    }
 
     /// <summary>Drops the entry at <paramref name="index"/>; false when it is not there any more.</summary>
     public bool RemoveAt(int index)
@@ -430,7 +535,7 @@ public sealed class ServerList
         if (index < 0 || index >= entries.Count) return false;
         var gone = entries[index];
         entries.RemoveAt(index);
-        if (!entries.Exists(e => SameServer(e, gone))) alone.Remove(Key(gone.Host, gone.Port));
+        if (!entries.Exists(e => SameServer(e, gone))) Listed(gone);
         return true;
     }
 

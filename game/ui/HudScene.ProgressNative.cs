@@ -14,6 +14,9 @@ public partial class HudScene
     {
         /// <summary>The window's dialog, null while it is closed.</summary>
         public Func<MovieDialog> Shown;
+        /// <summary>Whether a window is one of this look's open ones, for a look with several at once; null: it has only <see cref="Shown"/>.</summary>
+        public Func<MovieDialog, bool> Also;
+        public bool Shows(MovieDialog m) => Also?.Invoke(m) ?? Shown() == m;
         public Func<bool> IsNative;
         /// <summary>The open window anew in the form that is chosen now, with what it showed.</summary>
         public Action Again;
@@ -49,7 +52,7 @@ public partial class HudScene
             {
                 GD.PushWarning($"{look.Movie}: the desktop's window opens, the UI packs lack a part of the phone's ({what})");
                 look.PhoneBroken = true;
-                if (look.Shown() == m && IsInsideTree()) ShowAnew(look);
+                if (look.Shows(m) && IsInsideTree()) ShowAnew(look);
             }) { Clips = clips?.Pictures });
             return m;
         }
@@ -61,7 +64,7 @@ public partial class HudScene
             m.View.ShowNative(canvas(art, m.View.ResolveImage, what =>
             {
                 RefuseBoardArt(look, what);
-                if (look.Shown() == m && IsInsideTree()) ShowAnew(look);
+                if (look.Shows(m) && IsInsideTree()) ShowAnew(look);
             }));
         return m;
     }
@@ -78,9 +81,9 @@ public partial class HudScene
         get
         {
             if (progressLooks.Count == 0) progressLooks.AddRange([AchieveLook(), DailyLook(), AdventureLook(), AbilityLook(), MasteryLook(), PackageLook(), GuideLook(), LearningLook(), DictionaryLook(), FishingLook(), PetSystemLook(), OtherPetLook(), LockLook(), InstrumentLook(), SystemShopLook(), WatchLook(), SurvivalWatchLook(), SurvivalLobbyLook(), SurvivalResultLook(), ArenaLook(), RankDuelLook(), DuelResultLook(),
-                VipLook(), OfferLook(), SalonsLook(), BeautyLook(), ClosetLook(), ServiceBillLook(), SceneExitLook(),
+                VipLook(), VipGoodsLook(), OfferLook(), SmartBillLook(), LimitedOfferLook(), SalonsLook(), BeautyLook(), ClosetLook(), ServiceBillLook(), SceneExitLook(),
                 EmoteLook(), CoupleEmoteLook(), EmoticonLook(), SymbolLook(), SuperChatLook(), ChatTabLook(), LootLook(), PresetLook(), PetUseLook(), SkillPreviewLook(), SkillSetLook(),
-                MeratMarketLook(), MarketBillLook(), CashShopLook(), PopupRewardLook(), RoomLook(), FinderLook(), BossRewardLook(), SearchLook(), SelectPickLook(), SettingPickLook(), AttendLook(), ClubLook(), AllianceLook(), HomeInfoLook(), HomeMenuLook(), BuildKeysLook(), HousingPointLook(), CubeBillLook(), PaletteLook(), TreasureMapLook(), JobChangeLook(), GambleLook(), ChangeJobLook(), CartoonLook(), .. ExtendedLooks()]);
+                MeratMarketLook(), MarketBillLook(), CashShopLook(), PopupRewardLook(), RoomLook(), FinderLook(), BossRewardLook(), SearchLook(), SelectPickLook(), SettingPickLook(), AttendLook(), ClubLook(), AllianceLook(), HomeInfoLook(), HomeMenuLook(), BuildKeysLook(), HousingPointLook(), CubeBillLook(), PaletteLook(), TreasureMapLook(), JobChangeLook(), GambleLook(), ChangeJobLook(), CartoonLook(), PvpRankingLook(), PvpResultLook(), TeamScoreLook(), TeamResultLook(), GuildResultLook(), GuildTeamLook(), WorldChampionLook(), .. ExtendedLooks()]);
             return progressLooks;
         }
     }
