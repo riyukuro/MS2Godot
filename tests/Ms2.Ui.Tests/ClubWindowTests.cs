@@ -18,7 +18,7 @@ public class ClubWindowTests
     const long Lead = 11, Mate = 12, Alone = 13;
     static readonly PhoneScreen[] Screens = { PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60), new(1280, 720, 320) };
 
-    sealed class Rig
+    internal sealed class Rig
     {
         public long Now = 1_798_470_000;
         public readonly ClubBook Book = new();

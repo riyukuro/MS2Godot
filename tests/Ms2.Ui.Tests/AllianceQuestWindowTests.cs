@@ -17,7 +17,7 @@ public class AllianceQuestWindowTests
     static readonly PhoneScreen[] Screens = { PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60), new(1280, 720, 320) };
     static readonly PerDataSet<WorldMapQuestRig> rigs = new();
 
-    sealed class Rig : IDisposable
+    internal sealed class Rig : IDisposable
     {
         public readonly WorldMapQuestRig R = WorldMapQuestRig.For(rigs, DataSets.Var);
         public readonly AllianceQuestDialogController C;

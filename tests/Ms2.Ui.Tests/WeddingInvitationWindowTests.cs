@@ -15,7 +15,7 @@ public class WeddingInvitationWindowTests
     const long Now = 1_798_470_000;
     static readonly PhoneScreen[] Screens = { PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60), new(1280, 720, 320) };
 
-    sealed class Rig
+    internal sealed class Rig
     {
         public readonly WeddingInvitationDialogController C;
         public readonly Hand Hand;
