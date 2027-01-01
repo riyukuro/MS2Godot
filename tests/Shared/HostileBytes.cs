@@ -16,6 +16,7 @@ public static class HostileBytes {
         long longest = 0, bytes = 0;
         for (int i = 0; i < messages; i++) {
             byte[] message = Next(real, random, most);
+            // alloc-window: the worst single message of very many, for a limit in kilobytes
             long before = GC.GetAllocatedBytesForCurrentThread(), start = Stopwatch.GetTimestamp();
             try {
                 read(message);
@@ -23,7 +24,7 @@ public static class HostileBytes {
                 throw new InvalidOperationException($"message {i} of seed {seed}: {Convert.ToHexString(message)}", ex);
             }
             long took = Stopwatch.GetTimestamp() - start;
-            bytes = Math.Max(bytes, GC.GetAllocatedBytesForCurrentThread() - before);
+            bytes = Math.Max(bytes, GC.GetAllocatedBytesForCurrentThread() - before);     // alloc-window: as above
             if (took > longest) {
                 // A pause of the machine is not the reader's: the same message counts with the better of two times.
                 start = Stopwatch.GetTimestamp();

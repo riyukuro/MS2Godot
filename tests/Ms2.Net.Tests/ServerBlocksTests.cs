@@ -160,6 +160,7 @@ public class ServerBlocksTests {
         byte[] Packet(int says) => Write(w => { w.WriteByte(1); w.WriteInt(1); w.WriteInt(1); w.WriteByte(0); w.WriteByte(1); w.WriteInt(says); w.WriteInt(packed.Length); w.WriteBytes(packed); });
         foreach (int says in new[] { 64 << 20, 100 }) {
             var packet = Packet(says);
+            // alloc-window: a size limit far above what the compiler takes, on one call
             long before = GC.GetAllocatedBytesForCurrentThread();
             Assert.That(Read<ServerBlockMessage.Show>(packet).Json, Is.Null);
             Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(packet.Length + (64 << 10)), $"says {says}");
