@@ -128,6 +128,9 @@
   <data name="$s_wedding_invitation_send" xml:space="preserve">
     <value>发送</value>
   </data>
+  <data name="$s_ms2godot_wedding_by_name" xml:space="preserve">
+    <value>按名字邀请</value>
+  </data>
   <data name="$s_wedding_hall_list_title" xml:space="preserve">
     <value>婚礼列表</value>
   </data>

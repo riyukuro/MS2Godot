@@ -339,6 +339,11 @@ sealed class WedCardCase : WeddingCase
 {
     public override string MovieField => "weddingInvitationMovie";
     public override string ControllerField => "weddingInvitation";
+    /// <summary>The first line of the card's words ends in a space in some texts: the client's text layout leaves it out of a centred
+    /// line's width, the movie player's plain label counts it.</summary>
+    public override Rect2? Unlike => new(34, 332, 392, 16);
+    // the global movie has its label over the names in Korean, ours is in the language of the texts
+    public override IEnumerable<Rect2> CutTexts => Model.Tables.Global ? [new(16, 60, 320, 28)] : [];
     protected override void Fill() { Stock.Book(Halls[0], 30, 4); Stock.People(14, 9); }
     public override void Open() { Meet(); D.Call("OpenWeddingInvitation"); }
     public override async Task Pictures()

@@ -7,7 +7,7 @@ public readonly record struct WeddingCardText(string Words, string Groom, string
 public sealed class WeddingInvitationView : WindowView
 {
     public const string Title = "$s_wedding_invitation_title", HallLabel = "$s_wedding_invitation_hall", DateLabel = "$s_wedding_invitation_date",
-        AddLabel = "$s_wedding_invitation_add", SendLabel = "$s_wedding_invitation_send";
+        AddLabel = "$s_wedding_invitation_add", NamesLabel = "$s_ms2godot_wedding_by_name", SendLabel = "$s_wedding_invitation_send";
 
     public Action Moved = static () => { };
     /// <summary>The list of people who may be picked opens, or closes again.</summary>

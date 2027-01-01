@@ -164,6 +164,10 @@ writes a new message.</value>
     <value>Send</value>
     <comment>Invitation window: button that sends the invitations. The button is narrow: keep it short.</comment>
   </data>
+  <data name="$s_ms2godot_wedding_by_name" xml:space="preserve">
+    <value>Invite by name</value>
+    <comment>Invitation window: over the names of those who get an invitation, beside the Add button.</comment>
+  </data>
   <data name="$s_wedding_hall_list_title" xml:space="preserve">
     <value>Weddings</value>
     <comment>List of the weddings the player may enter now: title.</comment>

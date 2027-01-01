@@ -130,6 +130,9 @@ en que uno de los dos no entra en el juego.</value>
   <data name="$s_wedding_invitation_send" xml:space="preserve">
     <value>Enviar</value>
   </data>
+  <data name="$s_ms2godot_wedding_by_name" xml:space="preserve">
+    <value>Invitar por nombre</value>
+  </data>
   <data name="$s_wedding_hall_list_title" xml:space="preserve">
     <value>Bodas</value>
   </data>

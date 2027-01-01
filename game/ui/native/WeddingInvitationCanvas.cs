@@ -47,6 +47,8 @@ public sealed partial class WeddingInvitationCanvas : PlacedCanvas
 
     /// <summary>The card's own paper, below what is written on it.</summary>
     static NativePicture Paper(NativePictures p) => p.Part(Card, "ground", static (n, _) => n == null, 0, Transform2D.Identity);
+    static bool Korean(string s) => Ms2.Formats.World.GameStrings.IsKorean(s);
+
     static PictureText Field(NativePictures p, int depth) => p.FieldAt(depth <= DateDepth ? Card : Dialog, depth, 0);
 
     protected override string BarOf(int list) => Scroll;
@@ -79,7 +81,8 @@ public sealed partial class WeddingInvitationCanvas : PlacedCanvas
                         HallNameDepth => assets.Str(WeddingInvitationView.HallLabel),
                         DateNameDepth => assets.Str(WeddingInvitationView.DateLabel),
                         TitleDepth => assets.Str(WeddingInvitationView.Title),
-                        _ => t.Initial,
+                        // the global client's movie has its label over the names in Korean only
+                        _ => Korean(t.Initial) && !Korean(assets.Str(WeddingInvitationView.Title)) ? assets.Str(WeddingInvitationView.NamesLabel) : t.Initial,
                     }, at, t.Rect.Size.X - 4);
                     break;
             }
