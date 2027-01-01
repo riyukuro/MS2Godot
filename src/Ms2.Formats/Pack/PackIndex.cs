@@ -209,7 +209,7 @@ public static class PackIndex
 
     /// <summary>The entries of the archive at <paramref name="m2d"/>, read from its .m2h (<see cref="ArchiveList"/>); by the package's
     /// reader when the list is not laid out as the client's are. None for an archive the client does not open. The package's reader opens
-    /// one data file, so a split archive's list that does not read is damaged: that throws.</summary>
+    /// one data file, so a split archive's list that does not read is damaged: that throws, as does a list that this reader cannot read either.</summary>
     public static Entry[] Load(string m2d)
     {
         // The package's reader sets the opening thread's culture to en-US; this open does the same, so the threads
@@ -220,9 +220,16 @@ public static class PackIndex
         Exception why = null;
         try { if (ArchiveList.Read(m2h) is { } list) return list; }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { why = e; }
-        if (IsSplit(m2h)) throw new InvalidDataException($"{Path.GetFileName(m2h)}: the archive's list does not read (a damaged or incomplete game data file)", why);
-        using var r = OpenReader(m2d, m2h);
-        return FromReader(r);
+        if (IsSplit(m2h)) throw Damaged(why);
+        try
+        {
+            using var r = OpenReader(m2d, m2h);
+            return FromReader(r);
+        }
+        // the package's reader fails on a damaged list in many ways, none of which names the file
+        catch (Exception e) when (e is not (IOException or UnauthorizedAccessException or InvalidDataException)) { throw Damaged(e); }
+
+        InvalidDataException Damaged(Exception e) => new($"{Path.GetFileName(m2h)}: the archive's list does not read (a damaged or incomplete game data file)", e);
     }
 
     /// <summary>The data files that an index (the bytes of a .m2h, decoded in place) names, and how long each must be at least: the end

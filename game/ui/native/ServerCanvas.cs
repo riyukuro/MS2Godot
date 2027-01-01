@@ -18,14 +18,17 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
     const float Pitch = 7;      // from one bar of the signal to the next
     static readonly StringName NodeName = "ServerCanvas";
     static readonly Color Dark = Hex(0x303030), Soft = Hex(0x6a6f76), Faint = Hex(0x8f959c), Gold = Hex(0xb87800), Shade = new(0, 0, 0, 0.5f), Ring = Hex(0xffd200), Ground = new(1, 1, 1, 0.5f), Behind = Hex(0x8d949c) with { A = 0.8f };
-    static readonly ServerSpot[] Buttons = { ServerSpot.Add, ServerSpot.Edit, ServerSpot.Remove, ServerSpot.Refresh, ServerSpot.Single, ServerSpot.Connect, ServerSpot.Options, ServerSpot.Quit, ServerSpot.Close };
+    static readonly ServerSpot[] Buttons = { ServerSpot.Add, ServerSpot.Edit, ServerSpot.Remove, ServerSpot.Refresh, ServerSpot.Single, ServerSpot.Connect, ServerSpot.Options, ServerSpot.Quit, ServerSpot.Close, ServerSpot.Discord, ServerSpot.Website };
 
     readonly ServerWindow win;
     readonly NativeWindowArt boxArt;
     readonly Part[] rows = new Part[ServerWindow.MostRows], buttons = new Part[Buttons.Length], fields = new Part[2], answers = new Part[3];
-    DrawLayer back, light, sweep, front, note, track, ring, shade, ask, askRing;
+    DrawLayer back, light, sweep, front, info, note, track, ring, shade, ask, askRing;
     Part up, down, thumb, files, filesSet, webForget, packForget;
-    bool boxClosed;
+    bool boxClosed, wide;
+    /// <summary>A server's picture by its hash, null while it is not there.</summary>
+    internal Func<string, Texture2D> PictureOf { get; set; } = static _ => null;
+    Texture2D shown;        // the layer draws it by its number only
 
     public ServerCanvas(ServerWindow win, UiAssets assets, NativeWindowArt art, NativeWindowArt boxArt, Action<string> missing)
         : base(Movie, null, win, assets, art, null, missing)
@@ -47,7 +50,7 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
     static readonly Vector2 TrackSize = At(ServerWindow.BarWidth, ServerWindow.ListHeight - 50);
     static NativePicture Lit(NativePictures p) => p.Part(Signal, "lit", static (n, _) => n == null, p.FrameOf(Signal, "comfort"), Transform2D.Identity, null, 5);
     static NativePicture Unlit(NativePictures p) => p.Part(Signal, "unlit", static (n, _) => n == null, 0, Transform2D.Identity, null, int.MinValue, 4);
-    static NativePicture PanelOf(NativePictures p) => p.Stretch(Panel, (float)ServerWindow.Panel.W, (float)ServerWindow.Panel.H);
+    static NativePicture PanelOf(NativePictures p, in ServerBox box) => p.Stretch(Panel, (float)box.W, (float)box.H);
     static string SymbolOf(ServerSpot b) => b switch
     {
         ServerSpot.Single => Wide, ServerSpot.Connect => Big, ServerSpot.Options or ServerSpot.Quit => Corner, ServerSpot.Close => Exit, _ => Small,
@@ -55,12 +58,12 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
 
     public static void Ask(NativePictures p)
     {
-        p.Stretch(Frame, (float)ServerWindow.Width, (float)ServerWindow.Height);
-        PanelOf(p);
+        foreach (double w in new[] { ServerWindow.Width, ServerWindow.WideWidth }) p.Stretch(Frame, (float)w, (float)ServerWindow.Height);
+        foreach (var box in new[] { ServerWindow.Panel, ServerWindow.WidePanel, ServerWindow.InfoPanel }) PanelOf(p, box);
         AskTitleLight(p);
         foreach (string s in new[] { Title, Icon, OptionIcon, QuitIcon }) p.Get(s);
         foreach (string s in new[] { Small, Wide, Big, Corner, Exit, Input, Up, Down, Thumb }) Rests(p, s);
-        Rests(p, Row, f => p.Fitted(Row, "m_bg", f, At(ServerWindow.RowWidth, (ServerWindow.ListHeight + ServerWindow.RowGap) / ServerWindow.MostRows - ServerWindow.RowGap)));
+        foreach (double w in new[] { ServerWindow.RowWidth, ServerWindow.WideList - 2 * ServerWindow.RowX }) Rests(p, Row, f => p.Fitted(Row, "m_bg", f, At(w, (ServerWindow.ListHeight + ServerWindow.RowGap) / ServerWindow.MostRows - ServerWindow.RowGap)));
         Only(p, Row, "textField"); Only(p, Signal, "textField");
         Lit(p); Unlit(p);
         p.Fitted(Bar, Track, 0, TrackSize);
@@ -98,6 +101,19 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
     void Put(DrawLayer l, PictureText t, string s, double x, double y, double w, double h, Color? color = null) =>
         DrawTextWithin(l, Over(t, x, y, w, h), s, Vector2.Zero, (float)w, color, true);
 
+    /// <summary>A line too long for its room gets smaller, but not under this part of its size: then it is cut and says so.</summary>
+    string Cut(PictureText t, string s, double w, double least = 0.75)
+    {
+        if (TextWidth(t, s) * least <= w) return s;
+        int fits = 0, over = s.Length;
+        while (over - fits > 1)
+        {
+            int half = (fits + over) / 2;
+            if (TextWidth(t, s[..half] + "…") * least <= w) fits = half; else over = half;
+        }
+        return s[..(fits > 0 && char.IsHighSurrogate(s[fits - 1]) ? fits - 1 : fits)] + "…";
+    }
+
     // ---- layers, from the back to the front
 
     protected override void Make()
@@ -106,6 +122,7 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         light = NewLayer();
         sweep = NewLayer(true);
         front = NewLayer();
+        info = NewLayer();
         for (int i = 0; i < rows.Length; i++) rows[i] = NewPart(Row, i, DrawRow);
         track = NewLayer();
         up = NewPart(Up, 0, p => DrawPicture(p.Layer, pics.Get(Up, p.Frame), At(win.Scroll.X, win.Scroll.Y)));
@@ -144,7 +161,7 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
     {
         win.Drawn();
         if (sized != win.TextScale) (sized, large, right) = (win.TextScale, null, null);
-        if (!Filled) DrawBack();
+        if (!Filled || wide != win.Wide) DrawBack();
         for (int i = 0; i < rows.Length; i++)
         {
             int row = win.Scroll.First + i;
@@ -154,7 +171,9 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         }
         DrawFront();
         DrawBar();
-        for (int i = 0; i < buttons.Length; i++) Show(buttons[i], StateOf(Buttons[i]));
+        DrawInfo();
+        for (int i = 0; i < buttons.Length; i++)
+            if (Buttons[i] is ServerSpot.Discord or ServerSpot.Website && !win.Shows(Buttons[i])) Hide(buttons[i]); else Show(buttons[i], StateOf(Buttons[i]));
         DrawRing(ring, !win.Asking);
         DrawAsk();
         if (Filled) return;
@@ -163,10 +182,13 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
 
     void DrawBack()
     {
+        wide = win.Wide;
+        back.Clear(); light.Clear(); sweep.Clear();
         // the client's frame is half clear, made for the game's fields behind it; over the login's bright pictures it gets a ground
-        RenderingServer.CanvasItemAddRect(back.Id, new Rect2(3, 3, (float)ServerWindow.Width - 6, (float)ServerWindow.Height - 6), Behind, false);
-        DrawPicture(back, pics.Stretch(Frame, (float)ServerWindow.Width, (float)ServerWindow.Height), Vector2.Zero);
-        DrawPicture(back, PanelOf(pics), At(ServerWindow.Panel.X, ServerWindow.Panel.Y));
+        RenderingServer.CanvasItemAddRect(back.Id, new Rect2(3, 3, (float)win.FullWidth - 6, (float)ServerWindow.Height - 6), Behind, false);
+        DrawPicture(back, pics.Stretch(Frame, (float)win.FullWidth, (float)ServerWindow.Height), Vector2.Zero);
+        DrawPicture(back, PanelOf(pics, win.ListPanel), At(win.ListPanel.X, win.ListPanel.Y));
+        if (wide) DrawPicture(back, PanelOf(pics, ServerWindow.InfoPanel), At(ServerWindow.InfoPanel.X, ServerWindow.InfoPanel.Y));
         DrawTitleLight(light, sweep);
     }
 
@@ -179,12 +201,13 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         Put(front, First(pics.Get(Title)), win.List.Text(LaunchText.Title), left, 0, win.BoxOf(ServerSpot.Close).X - left - 10, ServerWindow.TitleHeight);
         if (win.List.Count > 0)
         {
-            var (name, game, signal) = Columns(win.RowBox(0));
+            var (name, game, players, signal) = Columns(win.RowBox(0));
             Head(LaunchText.Name, name); Head(LaunchText.Game, game); Head(LaunchText.Signal, signal, true);
+            if (win.Wide) Head(LaunchText.Players, players);
         }
         else
         {
-            double middle = ServerWindow.ListY + ServerWindow.ListHeight / 2, w = ServerWindow.RowWidth - 40;
+            double middle = ServerWindow.ListY + ServerWindow.ListHeight / 2, w = win.FullRowWidth - 40;
             Put(front, Centred, win.List.Text(LaunchText.Empty), ServerWindow.RowX + 20, middle - 34, w, 30, Dark);
             Put(front, Centred, win.List.Text(LaunchText.EmptyHint), ServerWindow.RowX + 20, middle + 2, w, 30, Soft);
         }
@@ -193,10 +216,44 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
     }
 
     /// <summary>The columns of a row: from and to.</summary>
-    static ((double X, double W) Name, (double X, double W) Game, (double X, double W) Signal) Columns(ServerBox row)
+    ((double X, double W) Name, (double X, double W) Game, (double X, double W) Players, (double X, double W) Signal) Columns(ServerBox row)
     {
-        double end = row.Right - ServerWindow.RowEnd, signal = end - ServerWindow.SignalWidth, game = signal - 12 - ServerWindow.GameWidth, name = row.X + ServerWindow.NameX;
-        return ((name, game - 12 - name), (game, ServerWindow.GameWidth), (signal, ServerWindow.SignalWidth));
+        double end = row.Right - ServerWindow.RowEnd, signal = end - ServerWindow.SignalWidth, players = win.Wide ? signal - 12 - ServerWindow.PlayersWidth : signal,
+            game = players - 12 - ServerWindow.GameWidth, name = row.X + ServerWindow.NameX;
+        return ((name, game - 12 - name), (game, ServerWindow.GameWidth), (players, ServerWindow.PlayersWidth), (signal, ServerWindow.SignalWidth));
+    }
+
+    /// <summary>The panel beside the list: what the chosen server tells of itself. Its words are a stranger's and drawn as they are.</summary>
+    void DrawInfo()
+    {
+        info.Clear();
+        shown = null;
+        if (!win.Wide || win.List.Chosen < 0) return;
+        var (list, row, box) = (win.List, win.List.Chosen, ServerWindow.InfoPanel);
+        Put(info, Fine, list.Text(LaunchText.InfoFrom), box.X + ServerWindow.NameX + ServerWindow.ListEdge, ServerWindow.HeadY, box.W - 2 * ServerWindow.NameX, ServerWindow.HeadHeight, Soft);
+        double x = box.X + 20, w = box.W - 40;
+        if (list.InfoOf(row) is not { } said)
+        {
+            Paragraph(info, Over(Centred, x, box.Y + 20, w, box.H - 40), list.InfoMissing(row), Soft);
+            return;
+        }
+        double y = ServerWindow.PictureBox.Y;
+        if (said.Picture.Length > 0 && PictureOf(said.Picture) is { } picture)
+        {
+            var place = ServerWindow.PictureBox;
+            shown = picture;
+            var size = picture.GetSize();
+            size *= Math.Min((float)place.W / size.X, (float)place.H / size.Y);
+            RenderingServer.CanvasItemAddTextureRect(info.Id, new Rect2(At(place.X + place.W / 2 - size.X / 2, place.Y), size), picture.GetRid());
+            y += size.Y;
+        }
+        y += 8;
+        double line = 28 * win.TextScale, small = 20 * win.TextScale;
+        Put(info, Large, Cut(Large, list.NameOf(row), w), x, y, w, line, Dark);
+        y += line;
+        string players = list.PlayersLine(row);
+        if (players.Length > 0) { Put(info, Fine, players, x, y, w, small, Gold); y += small; }
+        if (said.Text.Length > 0) Paragraph(info, Over(Fine, x, y + 8, w, box.Bottom - 8 - y - 8), said.Text, Dark, true);
     }
 
     void Head(string key, (double X, double W) column, bool right = false)
@@ -209,20 +266,20 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
     /// <summary>Beside the small buttons, in two lines when it is long.</summary>
     void DrawNote(string s, double x)
     {
-        double w = ServerWindow.Width - ServerWindow.Side - x;
+        double w = win.ListWidth - ServerWindow.Side - x;
         bool informs = win.List.NoteInforms;   // the outline of the error letters fills small Chinese ones: only an error has it
         var t = Over(informs ? Centred : OfBox("m_errorMsg"), x, ServerWindow.ButtonY, w, ServerWindow.ButtonHeight);
         Paragraph(note, t, s, informs ? Dark : Hex(0xc03a2b));
     }
 
     /// <summary>A text broken into lines, in the middle of its field, made smaller when it is higher than that.</summary>
-    void Paragraph(DrawLayer l, PictureText t, string s, Color color)
+    void Paragraph(DrawLayer l, PictureText t, string s, Color color, bool top = false)
     {
         t = t with { Style = t.Style.Wrapped() };
         var block = LayOut(t, "<font color='#" + color.ToHtml(false) + "'>" + s.Replace("&", "&amp;").Replace("<", "&lt;") + "</font>", t.Rect.Size.X);
         float room = t.Rect.Size.Y;
         if (block.Height + 4 > room) { DrawLaid(l, t, block, Vector2.Zero, true); return; }
-        DrawText(l, t, block, new Rect2(t.Rect.Position + new Vector2(0, (room - 4 - block.Height) / 2), t.Rect.Size));
+        DrawText(l, t, block, new Rect2(t.Rect.Position + new Vector2(0, top ? 0 : (room - 4 - block.Height) / 2), t.Rect.Size));
     }
 
     void DrawRow(Part p)
@@ -236,7 +293,8 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         var state = list.StateOf(row);
         bool on = row == list.Chosen, off = state == ServerState.Down && !on;
         Color main = off ? Soft : Dark, sub = on ? Hex(0x5c4a10) : off ? Faint : Soft;
-        var (name, game, signal) = Columns(box);
+        var (name, game, players, signal) = Columns(box);
+        if (win.Wide) Put(l, Fine, list.PlayersText(row), players.X, box.Y, players.W, box.H, main);
         string mark = list.IsLast(row) ? list.Text(LaunchText.LastPlayed) : "";
         double markWidth = mark.Length == 0 ? 0 : Math.Min(TextWidth(Fine, mark) + 1, name.W * 0.45);
         double whole = TextWidth(Large, list.NameOf(row));
@@ -246,8 +304,8 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         double high = 28 * win.TextScale, low = 18 * win.TextScale;
         double top = box.Y + (box.H - high - low - 1) / 2, room = name.W;
         double address = Math.Min(room - (lower ? markWidth + 12 : 0), TextWidth(Fine, list.AddressOf(row)) + 1);
-        Put(l, Large, list.NameOf(row), name.X, top, room, high, main);
-        Put(l, Fine, list.AddressOf(row), name.X, top + high - 1, address, low, sub);
+        Put(l, Large, Cut(Large, list.NameOf(row), room), name.X, top, room, high, main);
+        Put(l, Fine, Cut(Fine, list.AddressOf(row), address, 1), name.X, top + high - 1, address, low, sub);
         if (markWidth > 0) Put(l, Fine, mark, name.X + (lower ? address : whole) + 12, lower ? top + high - 1 : top + 2, markWidth, lower ? low : high, on ? Hex(0x5c4a10) : Gold);
         // the server's own game files stand under its version, on the line of the address
         string files = list.FilesOf(row);
@@ -293,7 +351,8 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
             _ => win.List.Text(part switch
             {
                 ServerSpot.Add => LaunchText.Add, ServerSpot.Edit => LaunchText.Edit, ServerSpot.Remove => LaunchText.Remove, ServerSpot.Refresh => LaunchText.Refresh,
-                ServerSpot.Single => LaunchText.Single, ServerSpot.Connect => LaunchText.Connect, ServerSpot.Options => LaunchText.Options, _ => LaunchText.Quit,
+                ServerSpot.Single => LaunchText.Single, ServerSpot.Connect => LaunchText.Connect, ServerSpot.Options => LaunchText.Options,
+                ServerSpot.Discord => LaunchText.Discord, ServerSpot.Website => LaunchText.Website, _ => LaunchText.Quit,
             }),
         };
         if (part is ServerSpot.Options or ServerSpot.Quit)

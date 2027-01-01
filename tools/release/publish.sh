@@ -11,6 +11,8 @@
 # never published).
 # Beside the APK go the two scripts that copy a player's own game files onto the phone, copy-game-files.bat and .sh (package.py
 # copy-scripts takes them from tools/android). When they do not pass package-check.py the release goes out without them.
+# The two files with the tool for server data (package-tool.py) are published too, each when it is there and passes that script's check:
+# no release waits for them, and the signed text of sign-update.sh does not name them.
 # Nothing is published when a build of a newer commit is out already, and the run fails when GitHub does not say which are out.
 # It fails too when a release of another commit has the same number or a higher one: raise it in version.txt. A build that was never
 # published took no number.
@@ -37,10 +39,12 @@ sha=${SHA:?SHA (the full commit)}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 short=${sha:0:9}
 keep=5
-engine_tag=$(awk '$1 == "tag" { print $2 }' "$root/engine/release.txt")
-engine_ver=${engine_tag#engine-}; engine_ver=${engine_ver%-ms*}    # engine-4.8-stable-ms1 -> 4.8-stable
+engine_field() { awk -v f="$1" '$1 == f { print $2 }' "$root/engine/release.txt"; }
+engine_tag=$(engine_field tag) engine_page=$(engine_field repository)
+engine_ver=${engine_tag#engine-}; engine_ver=${engine_ver%-ms*}    # 4.8-stable-ms20 and engine-4.8-stable-ms1 -> 4.8-stable
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "publish.sh: SHA must be a full commit id: $sha" >&2; exit 2; }
-[[ "$engine_tag" =~ ^engine- ]] || { echo "publish.sh: engine/release.txt names no engine tag" >&2; exit 2; }
+[[ "$engine_tag" =~ ^(engine-)?[0-9.]+-stable-ms[0-9]+$ && "$engine_page" =~ ^https://github\.com/[^/]+/[^/]+$ ]] ||
+    { echo "publish.sh: engine/release.txt names no engine release" >&2; exit 2; }
 names() { python3 -IB "$root/tools/release/release_name.py" "$@"; }
 tag=$(names tag "$sha"); name=$(names files "$sha"); title=$(names title "$sha"); number=$(names number "$sha")
 stop() { echo "::error title=Client::$1 Nothing is published."; exit 1; }
@@ -156,6 +160,17 @@ if [ -n "$apk" ]; then
     fi
 fi
 archives+=("${scripts[@]}")
+tools=()
+for a in $(names tools "$sha"); do
+    if [ ! -f "$dist/$a" ]; then
+        echo "::warning title=Server data tool::$a is not there: this release goes out without it."
+    elif python3 -I "$root/tools/release/package-tool.py" check "$sha" "$dist/$a"; then
+        tools+=("$a")
+    else
+        echo "::error title=Server data tool::$a does not pass the check: this release goes out without it."
+    fi
+done
+archives+=("${tools[@]}")
 (cd "$dist" && sha256sum "${archives[@]}" > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
 gc_line() {
@@ -182,9 +197,16 @@ android_lines() {
     fi
 }
 
+tool_lines() {
+    [ "${#tools[@]}" -gt 0 ] || return 0
+    echo "**For owners of a server:** \`server-data-$name-...\` is a tool that makes and checks server data packs, for a command prompt. It needs no .NET, and players do not need it ([docs/server-data.md](https://github.com/$repo/blob/$sha/docs/server-data.md))."
+    echo
+}
+
 # The clients from before the Update button read ten releases at once and give up, without a word, when that is more than 256 KB. The
-# links of a client release take 13.5 KB there and an engine release 15 KB, so eight of the client's fit with this much text in each
-max_text=15000
+# links of a client release take 17 KB there and an engine release 15 KB. Seven of the client's fit with this much text in each: the $keep
+# that are kept, the one for the games from before the numbers, and the new one before an old one is deleted
+max_text=13500
 # how much of it a text takes, written as GitHub writes it
 in_json() { LC_ALL=C awk '{ n += length + 2 + gsub(/["\\]/, "&") } END { print n + 0 }'; }
 
@@ -200,9 +222,10 @@ notes=$dist/notes.md
     echo
     echo "KMS2 data plays on the [riyukuro/Maple2](https://github.com/riyukuro/Maple2) kms2525 fork, GMS2 data on upstream Maple2."
     echo
+    tool_lines
     gc_line
     echo
-    echo "Engine: Godot $engine_ver with our patches (release [$engine_tag](https://github.com/$repo/releases/tag/$engine_tag)). Check the downloads against SHA256SUMS.txt. Licences: LICENSE.txt and THIRD-PARTY-NOTICES.txt in the Linux and Windows archives."
+    echo "Engine: Godot $engine_ver with our patches (release [$engine_tag]($engine_page/releases/tag/$engine_tag)). Check the downloads against SHA256SUMS.txt. Licences: LICENSE.txt and THIRD-PARTY-NOTICES.txt in the Linux and Windows archives."
     echo
 } > "$notes"
 hidden=$(players_notes)

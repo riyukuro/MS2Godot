@@ -62,11 +62,13 @@ public static class WindowReader
 
     internal static InvalidDataException Bad(string what) => new("a server window with " + what);
 
-    // an object with a name twice says so only when it is first looked into: here, not later in the middle of a change
+    // an object with a name twice, and a text that is no UTF-8, say so only when they are first looked into: here, not later in the
+    // middle of a change
     static void Walk(JsonNode node)
     {
         if (node is JsonObject o) foreach (var (_, child) in o) Walk(child);
         else if (node is JsonArray a) foreach (var child in a) Walk(child);
+        else String(node);
     }
 
     /// <summary>What one window counts over all its parts.</summary>

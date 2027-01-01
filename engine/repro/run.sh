@@ -1,5 +1,5 @@
 #!/bin/bash
-# engine/repro/run.sh <godot binary> <txtrace|quit|matstress|handles|compositor|shaderfree|resize|quitpool|nandepth|arraylayers> <safe|separate> <runs> <out dir> [display]
+# engine/repro/run.sh <godot binary> <txtrace|quit|matstress|handles|compositor|shaderfree|resize|quitpool|nandepth|arraylayers|subwindow> <safe|separate> <runs> <out dir> [display]
 # Runs one repro project <runs> times on an X11 display (default $DISPLAY; Vulkan, Forward+), each run from a fresh
 # copy of the project in <out dir>, and prints one line per run plus a total:
 #   rc, glyph upload errors (_texture_2d_update / Required size for texture update), quit errors (finalize),
@@ -11,6 +11,7 @@
 # resize needs no GPU: VK_DRIVER_FILES=<lvp_icd.json> runs it on Mesa's software Vulkan, where the fault crashes the process
 # only. On an NVIDIA GPU it is a lost device (Xid 13), which other programs on that GPU can notice.
 # Mesa can hang in its own swap chain wait there (hang=1), on every engine; see docs/render-thread.md, bug 10.
+# subwindow was only run on that software Vulkan too; what it does to a real GPU is not known. A run that stands still is a hang=1.
 # handles is a C# project: it needs the .NET build of Godot and the dotnet SDK (it is built once per run, before Godot
 # starts), and its run line adds the count of wrong reads from its HANDLES line ("none" when it crashed first).
 # nandepth runs on an editor binary (a template takes no --path) and adds the count of sort errors, which does not change rc.
@@ -20,7 +21,7 @@
 set -u
 godot=$1 repro=$2 mode=$3 runs=$4 out=$5 disp=${6:-${DISPLAY:-}}
 here=$(cd "$(dirname "$0")" && pwd)
-case $repro in txtrace) secs=120 ;; quit) secs=60 ;; matstress) secs=180 ;; handles) secs=300 ;; compositor) secs=120 ;; shaderfree) secs=60 ;; resize) secs=60 ;; quitpool) secs=30 ;; nandepth) secs=120 ;; arraylayers) secs=60 ;; *) echo "unknown repro $repro" >&2; exit 2 ;; esac
+case $repro in txtrace) secs=120 ;; quit) secs=60 ;; matstress) secs=180 ;; handles) secs=300 ;; compositor) secs=120 ;; shaderfree) secs=60 ;; resize) secs=60 ;; quitpool) secs=30 ;; nandepth) secs=120 ;; arraylayers) secs=60 ;; subwindow) secs=60 ;; *) echo "unknown repro $repro" >&2; exit 2 ;; esac
 mkdir -p "$out"; out=$(cd "$out" && pwd)
 tot_bad=0 tot_glyph=0 tot_fin=0 tot_list=0 tot_hang=0 tot_val=0
 for i in $(seq 1 "$runs"); do

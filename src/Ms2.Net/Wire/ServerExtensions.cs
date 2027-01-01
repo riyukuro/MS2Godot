@@ -38,6 +38,9 @@ public enum ServerExtension {
     /// <summary>Announced restarts: the time and the reason before one, and after it the way back without a password (extension command
     /// ServerRestart, docs/planned-restarts.md).</summary>
     ServerRestart = 15,
+    /// <summary>What a server tells of itself in the server list before anybody logs in (extension command ServerInfo,
+    /// Ms2.Net.ServerInfoClient). Not in <see cref="ExtensionSet.Implemented"/>: only the list asks for it, on a connection of its own.</summary>
+    ServerInfo = 17,
 }
 
 /// <summary>A set of extension bits. Bits past 63 are dropped: none is defined, and a reader ignores bits it does not know.</summary>

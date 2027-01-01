@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 
 sys.dont_write_bytecode = True
@@ -74,24 +75,41 @@ def evaluate(text, context):
 class EngineWorkflow(unittest.TestCase):
     PUSH = {"github.event_name": "push", "github.ref": "refs/heads/main", "github.ref_type": "branch"}
     BY_HAND = {**PUSH, "github.event_name": "workflow_dispatch"}
-    RELEASE = {**BY_HAND, "inputs.release_tag": "engine-4.8-stable-ms19"}
-    TAG = {"github.event_name": "push", "github.ref": "refs/tags/engine-4.8-stable-ms19", "github.ref_type": "tag"}
 
     def stops(self, new, running):
         """Whether the start of one run stops the other."""
         c = block(workflow("engine.yml"), "concurrency")
         group, cancel = value(c, "group"), value(c, "cancel-in-progress")
+        new, running = {"github.run_id": "2", **new}, {"github.run_id": "1", **running}
         return evaluate(group, new) == evaluate(group, running) and bool(evaluate(cancel, new))
 
-    def test_nothing_stops_a_running_release(self):
-        for running in (self.RELEASE, self.TAG):
-            for new in (self.PUSH, self.BY_HAND, self.RELEASE, self.TAG):
-                with self.subTest(running=running, new=new):
-                    self.assertFalse(self.stops(new, running))
+    def test_nothing_stops_a_build_started_by_hand(self):
+        for new in (self.PUSH, self.BY_HAND):
+            self.assertFalse(self.stops(new, self.BY_HAND), new)
+        self.assertFalse(self.stops(self.BY_HAND, self.PUSH))
 
-    def test_a_release_does_not_stop_or_wait_for_a_build_of_main(self):
-        group = value(block(workflow("engine.yml"), "concurrency"), "group")
-        self.assertNotEqual(evaluate(group, self.RELEASE), evaluate(group, self.PUSH))
+    def test_it_releases_nothing(self):
+        """engine/publish.py does, with the maintainer's own login: a run has no right to write anywhere."""
+        text = workflow("engine.yml")
+        self.assertEqual("contents: read", block(text, "permissions").strip())
+        self.assertNotRegex(text, r"contents: write|gh release|tags:|release_tag")
+
+    def test_a_push_builds_when_something_the_build_reads_changed(self):
+        """And only then: the commit that names a new release in engine/release.txt must not start, or stop, a build."""
+        paths = set(re.findall(r'- "([^"]+)"', block(block(block(workflow("engine.yml"), "on"), "push", 2), "paths", 4)))
+        with open(os.path.join(REPO, "engine", "build.sh"), encoding="utf-8") as f:
+            code = "".join(line for line in f if not line.lstrip().startswith("#"))
+        read = {"engine/" + n for n in re.findall(r"\$\{?here\}?\"?/([\w./-]+)", code)}
+        self.assertLessEqual({"engine/source.txt", "engine/check-sharp.py"}, read)
+        self.assertEqual(set(), read - paths)
+        self.assertLessEqual({".github/workflows/engine.yml", "engine/build.sh"}, paths)
+        self.assertEqual([], [p for p in paths if not os.path.isfile(os.path.join(REPO, p))])
+        self.assertFalse({"engine/release.txt", "engine/fetch.sh", "engine/publish.py"} & paths)
+
+    def test_windows_gets_what_the_linux_editor_knows(self):
+        jobs = block(workflow("engine.yml"), "jobs")
+        glue = jobs[jobs.index("name: engine-glue"):]
+        self.assertIn("/glue/GodotSharp/extension_api.json\n", glue[:glue.index("retention-days")])
 
     def test_a_newer_push_stops_the_older_build(self):
         self.assertTrue(self.stops(self.PUSH, self.PUSH))
@@ -114,17 +132,17 @@ class EngineWorkflow(unittest.TestCase):
         self.assertRegex(fields["commit"], r"^[0-9a-f]{40}$")
         self.assertRegex(fields["start"], r"^[0-9a-f]{40}$")
 
-    def test_the_android_template_is_built_beside_linux_and_published_with_it(self):
+    def test_the_android_template_is_built_beside_linux_and_summed_with_it(self):
         jobs = block(workflow("engine.yml"), "jobs")
         android = block(jobs, "android", 2)
         self.assertNotRegex(android, r"(?m)^    (needs|if):")    # it waits for no job, and a push checks it like the others
         self.assertIn("PLATFORM=android engine/build.sh", android)
         self.assertNotIn("continue-on-error", android)
-        self.assertEqual("[linux, windows, android]", value(block(jobs, "release", 2), "needs"))
-        # the release takes every archive by these names, for SHA256SUMS.txt too
+        self.assertEqual("[linux, windows, android]", value(block(jobs, "sums", 2), "needs"))
+        # SHA256SUMS.txt takes every archive by these names, and engine/publish.py the files it names
         names = set(re.findall(r"dist/(godot-4\.8-stable-ms2-\S*android\S*)", android))
         self.assertLessEqual({"godot-4.8-stable-ms2-android-arm64.tar.xz", "godot-4.8-stable-ms2-symbols-android-arm64.tar.xz"}, names)
-        self.assertEqual(2, block(jobs, "release", 2).count("godot-4.8-stable-ms2-*.tar.xz"))
+        self.assertIn("sha256sum godot-4.8-stable-ms2-*.tar.xz godot-4.8-stable-ms2-*.zip > SHA256SUMS.txt", block(jobs, "sums", 2))
 
 
 class Shell(unittest.TestCase):
@@ -195,6 +213,26 @@ esac
         self.assertEqual(["actions: read", "contents: read"], rights(self.ci))
         self.assertEqual(["contents: write"], rights(self.release))
         self.assertEqual("contents: read", block(workflow("client.yml"), "permissions").strip())
+
+    def test_the_server_data_tool_holds_up_no_client(self):
+        steps = self.steps(block(block(workflow("client.yml"), "jobs"), "export", 2))
+        names = [value(s, "name") if s.startswith("name:") else s.split("\n")[0] for s in steps]
+        at = names.index("Server data tool")
+        self.assertEqual("Package check", names[at - 1])
+        self.assertTrue(names[at + 1].startswith("uses: actions/upload-artifact@"), names[at + 1])      # it takes dist/ with the tool in it
+        self.assertIn("continue-on-error: true", steps[at])
+        self.assertRegex(steps[at], r"timeout-minutes: [0-9]+\n")
+        script = textwrap.dedent(steps[at].split("run: |\n")[1]).replace("${{ matrix.platform }}", "linux")
+        with tempfile.TemporaryDirectory() as d:
+            for rc in (0, 1):
+                with open(os.path.join(d, "python"), "w", encoding="utf-8") as f:
+                    f.write(f"#!/bin/bash\necho \"$*\"\nexit {rc}\n")
+                os.chmod(os.path.join(d, "python"), 0o755)
+                r = subprocess.run(["bash", "-e", "-c", script], capture_output=True, text=True,
+                                   env={"PATH": d + os.pathsep + os.environ["PATH"], "SHA": self.SHA})
+                self.assertEqual(0, r.returncode, r.stderr)
+                self.assertIn(f"-I tools/release/package-tool.py make linux dist {self.SHA}\n", r.stdout)
+                self.assertEqual(rc == 1, "::warning" in r.stdout)
 
     def test_the_named_workflow_exists_and_runs_on_main(self):
         self.assertIn("branches: [main]", block(block(workflow("ci.yml"), "on"), "push", 2))

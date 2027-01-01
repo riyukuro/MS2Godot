@@ -27,6 +27,10 @@ static class BankStream
         return s != null;
     }
 
+    /// <summary>What <see cref="EngineNeeds"/> says when the two halves of the engine do not belong together; null when they do, and on
+    /// an engine from before the class.</summary>
+    public static string Fault { get; } = Available || !ClassDB.ClassExists(Class) ? null : $"its C# library (GodotSharp) is another build's and has no {Class}";
+
     static AudioStream Make()
     {
         using var made = ClassDB.Instantiate(Class);

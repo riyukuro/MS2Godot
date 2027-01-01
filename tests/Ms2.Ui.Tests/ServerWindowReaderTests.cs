@@ -226,6 +226,15 @@ public class ServerWindowReaderTests
     [TestCaseSource(nameof(Bad))]
     public void WhatThePageForbidsDoesNotRead(string json) => Assert.Throws<InvalidDataException>(() => Read(json));
 
+    /// <summary>A text that is no UTF-8, or half a character, is found when the body arrives, also in a field this client does not read.</summary>
+    [Test]
+    public void ABrokenTextDoesNotRead([Values] bool half)
+    {
+        byte[] broken = half ? "\\ud800"u8.ToArray() : [0x8B];
+        Assert.Throws<InvalidDataException>(() => WindowReader.Tree([.. "{\"title\":\"t\",\"later\":[{\"deep\":\"a"u8, .. broken, .. "\"}]}"u8]));
+        Assert.Throws<InvalidDataException>(() => WindowReader.Window(WindowReader.Tree([.. "{\"title\":\"a"u8, .. broken, .. "\"}"u8])));
+    }
+
     /// <summary>What a later page may add: a field is skipped, a part is left out, a needed part closes the window.</summary>
     /// <summary>Only what a player must see to know what a window or a press is needs something to see: a player's name in a table may be anything.</summary>
     [Test]

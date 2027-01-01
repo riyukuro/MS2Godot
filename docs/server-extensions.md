@@ -64,6 +64,7 @@ The fork has a switch (SERVER_EXTENSIONS=false) that leaves the hello at 19 byte
 | 12 | Server data packs (see [server-data.md](server-data.md), "The offer") | Server names its pack; client fetches it and lays it over the game's files | The player's own game files |
 | 13 | Windows a server describes ([server-windows.md](server-windows.md)) | Fork sends what the window holds and decides every press; client draws it | No such window, no menu entry |
 | 15 | Planned restarts ([planned-restarts.md](planned-restarts.md)) | Fork announces the restart and gives a note for the return; client counts down, waits and logs in with it | The shutdown and system notices |
+| 17 | Server info: what a server tells the server list, on login connections only ([server-info.md](server-info.md), bytes below) | Fork answers from its owner's file; client asks and shows it | The server list as without it |
 
 Extension commands (the byte after opcode 0x7E00) are given out the same way, one owner each:
 
@@ -82,6 +83,7 @@ Extension commands (the byte after opcode 0x7E00) are given out the same way, on
 | 11 | Server data packs (bit 12) |
 | 12 | Windows a server describes (bit 13) |
 | 14 | Planned restarts (bit 15) |
+| 16 | Server info (bit 17) |
 
 Bits 56 to 63 and commands 240 to 255 are for tries at home; no released client or server uses them. Another server's own feature gets its bit
 and command in these tables too, by pull request, so that no two servers use one number for different things.
@@ -180,6 +182,37 @@ one. With this bit the player asks for it, and a server can stop making accounts
   The client checks them first (`RegisterRules`), as a request counts as a try; the server's answer names the rule with its own
   limits, and those are shown.
 - A server without the bit gets nothing it did not get before.
+
+## Server info (bit 17)
+
+What a server tells the server list before anybody logs in: players online, a text, a picture, the addresses of its Discord and its
+website. What the owner writes, and what the client shows of it, is in [server-info.md](server-info.md).
+
+- Offer: a server offers bit 17 on login connections only, and only when it has something to tell (fork: `SERVER_INFO`). Without it the
+  hello is the same as before, byte for byte.
+- The list's first connection to a server, the one that measures the signal, reads the hello and sends nothing. When bit 17 was offered the
+  client opens a second connection, answers the hello with ResponseVersion and a block with bit 17 alone, asks, and closes.
+  The server may send its usual packets on it (RequestLogin among them); the client does not read them.
+- Client to server, extension command 16 and one byte, nothing behind it: `0` asks for the info, `1` for the picture. The server answers each
+  once per connection and ignores any other length or value.
+- Server to client, the info: command 16, `byte 0`, `u8 version` (1), `u16 count`, then `count` times `u8 field`, `u16 length`, `length` bytes:
+
+| Field | Value |
+|---|---|
+| 1 | Players online, i32 |
+| 2 | The most players, i32. Shown only together with field 1. |
+| 3 | The text, UTF-8 |
+| 4 | Address of the Discord, ASCII, of `discord.gg` or `discord.com` only |
+| 5 | Address of the website, ASCII |
+| 6 | The picture: its SHA-256 (32 bytes), then its size in bytes, i32 |
+
+- All of them may be left out, and a client skips a field it does not know by its length. A new field therefore needs no new version; the
+  version goes up only when this frame changes, and a client shows nothing of a version it does not know. New fields are given out like bits.
+- Server to client, the picture: command 16, `byte 1`, `i32 offset`, `u16 count`, `count` bytes, as often as it takes, in order and without a gap,
+  up to 16 KB each. The client asks for it only when it does not have a picture with this SHA-256 from this server yet, and drops it when size or SHA-256 differ.
+- The client waits 3 s for the info and 15 s for the picture, and reads at most the announced picture (512 KB) and 64 KB besides.
+- The fork answers 60 infos and 10 pictures a minute for one address and closes the connection past that. It takes the number of players
+  from its World server at most every 10 s, so asking costs it no more than that.
 
 ## Session resume (bit 5)
 

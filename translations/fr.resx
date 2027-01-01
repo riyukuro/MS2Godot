@@ -1477,6 +1477,34 @@ Essayer quand même de se connecter ?</value>
   <data name="$s_ms2godot_server_no_name" xml:space="preserve">
     <value>Saisis un nom.</value>
   </data>
+  <data name="$s_ms2godot_server_players" xml:space="preserve">
+    <value>Joueurs</value>
+  </data>
+  <data name="$s_ms2godot_server_players_online" xml:space="preserve">
+    <value>Joueurs en ligne : {0}</value>
+  </data>
+  <data name="$s_ms2godot_server_discord" xml:space="preserve">
+    <value>Discord</value>
+  </data>
+  <data name="$s_ms2godot_server_website" xml:space="preserve">
+    <value>Site web</value>
+  </data>
+  <data name="$s_ms2godot_server_open_link" xml:space="preserve">
+    <value>Ouvrir</value>
+  </data>
+  <data name="$s_ms2godot_server_info_from" xml:space="preserve">
+    <value>Du serveur</value>
+  </data>
+  <data name="$s_ms2godot_server_info_none" xml:space="preserve">
+    <value>Ce serveur ne donne aucune information sur lui-même.</value>
+  </data>
+  <data name="$s_ms2godot_server_info_hidden" xml:space="preserve">
+    <value>Masqué en mode streamer.</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_web" xml:space="preserve">
+    <value>« {0} » renvoie à cette adresse. L'ouvrir dans ton navigateur web ?
+{1}</value>
+  </data>
   <data name="$s_ms2godot_server_no_address" xml:space="preserve">
     <value>Saisis l'adresse sous la forme hôte:port.</value>
   </data>

@@ -1476,6 +1476,34 @@
   <data name="$s_ms2godot_server_no_name" xml:space="preserve">
     <value>名前を入れてください。</value>
   </data>
+  <data name="$s_ms2godot_server_players" xml:space="preserve">
+    <value>人数</value>
+  </data>
+  <data name="$s_ms2godot_server_players_online" xml:space="preserve">
+    <value>接続人数: {0}</value>
+  </data>
+  <data name="$s_ms2godot_server_discord" xml:space="preserve">
+    <value>Discord</value>
+  </data>
+  <data name="$s_ms2godot_server_website" xml:space="preserve">
+    <value>サイト</value>
+  </data>
+  <data name="$s_ms2godot_server_open_link" xml:space="preserve">
+    <value>開く</value>
+  </data>
+  <data name="$s_ms2godot_server_info_from" xml:space="preserve">
+    <value>サーバーより</value>
+  </data>
+  <data name="$s_ms2godot_server_info_none" xml:space="preserve">
+    <value>このサーバーの紹介はありません。</value>
+  </data>
+  <data name="$s_ms2godot_server_info_hidden" xml:space="preserve">
+    <value>配信者モード中は表示しません。</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_web" xml:space="preserve">
+    <value>「{0}」のリンク先です。ウェブブラウザーで開きますか？
+{1}</value>
+  </data>
   <data name="$s_ms2godot_server_no_address" xml:space="preserve">
     <value>アドレスを「ホスト:ポート」の形で入力してください。</value>
   </data>

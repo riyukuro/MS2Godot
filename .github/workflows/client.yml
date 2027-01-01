@@ -13,6 +13,9 @@
 # ship, and a failed check stops the release. The release has the number in tools/release/version.txt, which each push raises
 # (tools/release/release_name.py), is marked Latest, and only the newest 5 are kept (tools/release/publish.sh).
 #
+# Beside the archives go two with the tool for server data packs (tools/release/package-tool.py), one per platform. When one cannot be made
+# or fails its check, the release goes out without it.
+#
 # The Android app (docs/android.md) never holds up the other two: when its job or its signing fails, or while the engine release has
 # no Android template, Linux and Windows are published without it and the notes say so. Its export knows no secret and makes
 # an APK without a signature, which a run that does not publish leaves as an artifact. Only a run that publishes from main reaches
@@ -175,6 +178,14 @@ jobs:
         run: |
           python -I tools/release/package-check.py --platform ${{ matrix.platform }} --repo . "$RUNNER_TEMP/export"
           python -I tools/release/package-check.py --platform ${{ matrix.platform }} --package --repo . dist/MS2Godot-*
+      # the tool for server data packs, a program of its own beside the client: the client never waits for it
+      - name: Server data tool
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          if ! python -I tools/release/package-tool.py make ${{ matrix.platform }} dist "$SHA"; then
+            echo "::warning title=Server data tool::The tool for ${{ matrix.platform }} could not be made or failed its check: this build goes without it."
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02    # v4.6.2
         with:
           name: client-${{ matrix.platform }}

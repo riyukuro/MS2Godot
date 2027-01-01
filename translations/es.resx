@@ -1477,6 +1477,34 @@ Lleva un equipo más allá de su límite de encantamiento.</value>
   <data name="$s_ms2godot_server_no_name" xml:space="preserve">
     <value>Escribe un nombre.</value>
   </data>
+  <data name="$s_ms2godot_server_players" xml:space="preserve">
+    <value>Jugadores</value>
+  </data>
+  <data name="$s_ms2godot_server_players_online" xml:space="preserve">
+    <value>Jugadores en línea: {0}</value>
+  </data>
+  <data name="$s_ms2godot_server_discord" xml:space="preserve">
+    <value>Discord</value>
+  </data>
+  <data name="$s_ms2godot_server_website" xml:space="preserve">
+    <value>Sitio web</value>
+  </data>
+  <data name="$s_ms2godot_server_open_link" xml:space="preserve">
+    <value>Abrir</value>
+  </data>
+  <data name="$s_ms2godot_server_info_from" xml:space="preserve">
+    <value>Del servidor</value>
+  </data>
+  <data name="$s_ms2godot_server_info_none" xml:space="preserve">
+    <value>Este servidor no da información sobre sí mismo.</value>
+  </data>
+  <data name="$s_ms2godot_server_info_hidden" xml:space="preserve">
+    <value>Oculto en el modo streamer.</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_web" xml:space="preserve">
+    <value>«{0}» enlaza a esta dirección. ¿Abrirla en el navegador web?
+{1}</value>
+  </data>
   <data name="$s_ms2godot_server_no_address" xml:space="preserve">
     <value>Escribe la dirección como host:puerto.</value>
   </data>

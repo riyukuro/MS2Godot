@@ -1,23 +1,25 @@
 # Client test builds
 
-Test builds of the client for Linux, Windows and Android are GitHub releases with a number: "MS2Godot 0.827 (January 2, 2027)". They are made
+Test builds of the client for Linux, Windows and Android are GitHub releases with a number: "MS2Godot 0.828 (January 2, 2027)". They are made
 by `.github/workflows/client.yml`. The newest one is marked Latest, so
 [releases/latest](https://github.com/riyukuro/MS2Godot/releases/latest) always leads to it; the engine releases
-(`engine/release.txt`) never have the mark. Only the newest 5 are kept, and one more ("The number of a release", below).
+(`engine/release.txt`) are on the page of our fork of Godot, the older ones here without the mark. Only the newest 5 are kept, and one more ("The number of a release", below).
 
-Each release holds one archive per platform, two small scripts for the Android app, and `SHA256SUMS.txt`:
+Each release holds one archive per platform, two small scripts for the Android app, a tool for owners of a server, and `SHA256SUMS.txt`:
 
 - `MS2Godot-<number>-linux-x86_64.tar.xz`
 - `MS2Godot-<number>-windows-x86_64.zip`
 - `MS2Godot-<number>-android-arm64.apk`, when it could be made ([android.md](android.md); the notes say when there is none)
 - `copy-game-files.bat` and `copy-game-files.sh` beside the APK: they copy your own game files onto the phone over a USB cable
   ([android.md](android.md#put-it-on-the-phone-with-your-own-game-data))
+- `server-data-<number>-linux-x86_64.tar.xz` and `server-data-<number>-windows-x86_64.zip`, when they could be made: the tool that makes and
+  checks server data packs ([server-data.md](server-data.md#for-authors); "The server data tool", below). Nobody needs it to play
 
 The rest of this page is about Linux and Windows unless it names Android.
 
 ## The number of a release
 
-Each client release has the number of the one before it plus one: 0.826, 0.827, and 0.1000 after 0.999. A number that is
+Each client release has the number of the one before it plus one: 0.827, 0.828, and 0.1000 after 0.999. A number that is
 meant to stand out can be named by hand (1.0; then 1.1 and so on). The notes name the commit too. The game shows its number in the
 options (Backup & Support), in the update banner, in the log and in the bug report; a game that is no release says "source build" behind
 it. Numbers are for reading: which release is newer is decided by the time of its commit, which the signature covers ("The signature").
@@ -37,14 +39,15 @@ committed after their own client. A commit made with a wrong clock is refused; m
 is in one place, `tools/release/release_name.py`; `ReleaseName.cs` reads the same names for the game.
 
 **The way over for older games.** Games from before the numbers know only releases named `client-<commit>`, and pass over a tag such as
-`version-0.827`. So `version.txt` has a second line. With `tag client` a release still has the old form of tag and files, though its game knows its number;
+`version-0.828`. So `version.txt` has a second line. With `tag client` a release still has the old form of tag and files, though its game knows its number;
 with `tag version` it has the new one. The newest release with the old form is never deleted: an older game updates to that one first, and that
 one finds the rest. `publish.sh` makes no release of the new form before that one is there, knows the numbers and is signed.
 
-- The headings in `docs/whats-new.txt` stay dates while the line says `tag client`. An older game that finds another heading in a release's
-  notes offers the release, but has no "What's new" for it. `publish.sh` then leaves the notes out and warns.
+- The way over is 0.827, the release `client-370bd3f39`; the line says `tag version` since 0.828. Should a release with `tag client`
+  ever be needed again, the newest two headings in `docs/whats-new.txt` have to be dates for it. An older game that finds another heading in a release's notes offers the release, but has no
+  "What's new" for it. `publish.sh` then leaves the notes out and warns.
 - An older game reads the newest 100 releases of the page, the engine's among them. `publish.sh` warns when 80 stand before the kept one.
-- The tag has no `v` in front. An older game would take `v0.827` for a version, compare it with its own 1.0.0 and look no further.
+- The tag has no `v` in front. An older game would take `v0.828` for a version, compare it with its own 1.0.0 and look no further.
 
 The archives hold no game files. You need your own KMS2, GMS2 or CMS2 (Chinese) client. Put its `Data` folder beside the game's
 executable, or unpack the build into the client's own folder beside `Data`, and the game finds it: the setup screen of the first run
@@ -129,7 +132,8 @@ Before a build is published, list what has come in since the file was last chang
 git log --first-parent --format=%s "$(git log -1 --format=%H -- docs/whats-new.txt)..HEAD"
 ```
 
-Write the ones a player notices as short notes under a new version at the top of the file, in English and Korean. The form is
+Write the ones a player notices as short notes under a new version at the top of the file, in English and Korean. Its heading is the
+number the next push has in `tools/release/version.txt`, such as `[0.828]`; `release_name.py before-push` refuses a higher one. The form is
 described in the file; `python3 -c "print(ascii('...'))"` gives the Korean letters in the form it wants. `WhatsNewTests` fails when
 a line does not fit the form. Take old versions out at the end of the file when it gets long.
 
@@ -214,6 +218,9 @@ It needs `gh`, `openssl`, Python 3 and a checkout whose `origin` is the reposito
 `main`, `SHA256SUMS.txt` and the files agree, the packages name the same tag, repository and time, they pass
 `package-check.py` against the source of that commit, and the game's own public keys accept the result. Only `openssl` opens the private key. The script never replaces
 a signature, and neither does `publish.sh`, which leaves a release that is out alone and needs no signature itself.
+
+The server data tool is not in the signed text: no game fetches it. `sign-update.sh` checks its two files against `SHA256SUMS.txt`, lists them as
+not in the signed text, and signs a release without them just the same. Any other file it does not know stops the signing.
 
 What it does not do:
 
@@ -339,7 +346,7 @@ For Linux and Windows (for Android see below):
    `denoiser-setup/`, and on Linux `webview/` when built. `README.txt` names the web pages setup script only when
    `webview/` is in the archive. Last come the switch pack and the list of all files (above).
 5. `tools/release/package-check.py` checks the export folder and the archive (below). If the check fails, nothing
-   is published.
+   is published. Then the server data tool is made (below); the client does not wait for it.
 6. `tools/release/publish.sh <dist dir>` creates the release, marked Latest, and writes the notes, which list the commits
    since the previous client release. It deletes client releases older than the newest 5, with their tags, but not the newest `client-<commit>`. It never changes `engine-*` or `satori-*`
    releases. With `DRY_RUN=1` it writes the notes and prints the `gh` commands that would change anything.
@@ -389,7 +396,7 @@ symbols, no folder of a developer's machine named in our own code, Android 10 or
 release key's after it. A new permission or file goes on its list in the same commit.
 
 The engine workflow (`engine.yml`) builds the template in its own job. An engine release needs all three platforms; after a
-failed job, "Re-run failed jobs" builds only that one again.
+failed job, "Re-run failed jobs" builds only that one again. How it is released: [render-thread.md](render-thread.md#a-new-engine-release).
 
 ## The package check
 
@@ -423,3 +430,17 @@ compared with a real export's: 1186 entries each, no difference.
 
 To ship a new kind of file, add it to the allow-list in `package-check.py`, with a test in
 `tools/release/test_package_check.py`, in the same commit. CI runs those tests.
+
+## The server data tool
+
+`tools/release/package-tool.py make <linux|windows> <dist dir> <full commit>` publishes `tools/server-data` as one program that brings its own .NET,
+and packs it with a readme, the page [server-data.md](server-data.md), the two example packs, `nif.xml` and the licences. It needs the .NET 10 SDK
+and `external/nifxml`, and no engine. Either system can make both; only its own it also starts.
+
+`package-tool.py check <full commit> <archive>...` reads an archive, and the list of files inside the program too. Only the files above may be there,
+each the same as in the source of that commit. In the program are our own assemblies, those of `ASSEMBLIES` in the script with their licence, and
+.NET's: a new one fails the check until it is added there. None may hold a game file, a test hook, a private key or the name of a developer's folder.
+The version the program shows must be that of the commit.
+
+`publish.sh` runs the same check again. When one of the two files is missing or fails, the release goes out without it. Their tests are in
+`tools/release/test_package_tool.py`.

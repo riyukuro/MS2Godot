@@ -160,3 +160,15 @@ Godot's own later work keep their authors and are marked so.
 | | [e56291f36a](https://github.com/riyukuro/godot-ms2/commit/e56291f36a) | Render data: the compiler checks the initial values, not a unit case |
 | | [50ba866dbe](https://github.com/riyukuro/godot-ms2/commit/50ba866dbe) | RenderingDevice: a texture waits for every transfer worker its layers went to |
 | | [71223ff13e](https://github.com/riyukuro/godot-ms2/commit/71223ff13e) | RenderingDevice: a transfer worker hands its layout barriers over before its operations count as done |
+| | [b55b0ef3a6](https://github.com/riyukuro/godot-ms2/commit/b55b0ef3a6) | RenderingDevice: read the transfer worker index of a buffer or texture once |
+| | [4baa52dd4b](https://github.com/riyukuro/godot-ms2/commit/4baa52dd4b) | RenderingDevice: give the transfer worker back when its staging buffer can't be mapped |
+| | [de42f0a8fd](https://github.com/riyukuro/godot-ms2/commit/de42f0a8fd) | RenderingDevice: stop a transfer whose staging buffer can't be created |
+| | [b4efcb2f71](https://github.com/riyukuro/godot-ms2/commit/b4efcb2f71) | Sounds: a stream that plays MPEG layer I and II frames from their own bytes |
+| | [fd4c5aa52e](https://github.com/riyukuro/godot-ms2/commit/fd4c5aa52e) | MPEG frame sounds: no class in an engine without layers I and II |
+| | [1fb0c3f773](https://github.com/riyukuro/godot-ms2/commit/1fb0c3f773) | Fix oversized staging allocation for compressed textures (from Godot, by Ryan McClelland) |
+| | [5faa614b3b](https://github.com/riyukuro/godot-ms2/commit/5faa614b3b) | Visibility notifiers: ids may be handed out on any thread |
+| | [f64c7a0281](https://github.com/riyukuro/godot-ms2/commit/f64c7a0281) | Visibility notifiers: the same thread-safe ids in the OpenGL renderer |
+| | [9a128c3034](https://github.com/riyukuro/godot-ms2/commit/9a128c3034) | RenderingDeviceGraph: a buffer written in two frames in a row gets its barrier |
+| | [4a27478f8e](https://github.com/riyukuro/godot-ms2/commit/4a27478f8e) | Occluders: ids may be handed out on any thread |
+| | [36dd9234e0](https://github.com/riyukuro/godot-ms2/commit/36dd9234e0) | RenderingDeviceGraph: a texture written in two frames in a row gets its barrier |
+| | [9d3a91556c](https://github.com/riyukuro/godot-ms2/commit/9d3a91556c) | Android: the render thread replaces the screen when the surface changes |

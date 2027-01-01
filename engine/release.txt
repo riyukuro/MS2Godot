@@ -1,9 +1,12 @@
-# The engine release main builds and exports with: the GitHub release made by .github/workflows/engine.yml from
-# engine/build.sh, and the SHA-256 of each archive in it. engine/fetch.sh downloads and checks these; the client
-# workflow (.github/workflows/client.yml) exports with them. A new engine release changes these lines.
+# The engine release main builds and exports with: the page it is on, its tag, and the SHA-256 of each archive in it.
+# .github/workflows/engine.yml builds the archives with engine/build.sh, engine/publish.py makes the release of them.
+# engine/fetch.sh downloads and checks these; the client workflow (.github/workflows/client.yml) exports with them. A new engine
+# release changes these lines, in one commit, once it is public: engine/publish.py prints them. Releases up to
+# engine-4.8-stable-ms19 are on the page of MS2Godot, the newer ones on that of our fork of Godot.
 # The android line (the export template for the APK) is there from the first release that has one: without it the client workflow
 # makes no APK and says so.
-# Fields: tag <release tag> | <platform> <archive> <sha256>
+# Fields: repository <address> | tag <release tag> | <platform> <archive> <sha256>
+repository https://github.com/riyukuro/MS2Godot
 tag engine-4.8-stable-ms19
 linux godot-4.8-stable-ms2-linux-x86_64.tar.xz a92d50559e549f6701ca444a70993a2fb9bb04a44b8f6003c4051001d7380230
 windows godot-4.8-stable-ms2-windows-x86_64.zip c74590635c2e66b1acb9e735de5e574a5ed34985cef41e12cc74326d028c1b88

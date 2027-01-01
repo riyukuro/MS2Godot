@@ -473,6 +473,15 @@ $s_ms2godot_server_ask_quit	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_ask_down	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_streamer	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_no_name	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_players	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_players_online	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_discord	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_website	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_open_link	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_info_from	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_info_none	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_info_hidden	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_ask_web	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_no_address	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_one_colon	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_no_host	de es fr ja ko pt_BR zh_Hans

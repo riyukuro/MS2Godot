@@ -44,6 +44,7 @@ sealed partial class AuthorFolder
     {
         string path = Path.Combine(folder, Head);
         if (!File.Exists(path)) throw new ToolException($"{Head} is missing in {folder}");
+        if (FolderFiles.Fault(path, ServerPackRules.MaxList) is { } fault) throw new ToolException($"{Head}: {fault}");
         try
         {
             byte[] b = File.ReadAllBytes(path);
@@ -66,10 +67,13 @@ sealed partial class AuthorFolder
     {
         bool optional = head["needed"] is JsonValue v && v.TryGetValue(out bool needed) && !needed;
         var found = new List<(string Path, string Rel)>();
-        foreach (string path in Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }))
+        var outside = new Dictionary<string, string>();
+        string home = new DirectoryInfo(folder).ResolveLinkTarget(true)?.FullName ?? folder;
+        foreach (var (path, real) in FolderFiles.Below(folder))
         {
             string rel = Path.GetRelativePath(folder, path).Replace('\\', '/');
             if (rel.Split('/').Any(p => p.StartsWith('.')) || rel is Head or LeftOut) continue;
+            if (real != null && !Within(real, home)) outside[rel] = real;
             if (Under(rel, Server) || Under(rel, Rows + "/" + Server)) serverOnly.Add((path, rel));
             else found.Add((path, rel));
         }
@@ -97,8 +101,7 @@ sealed partial class AuthorFolder
             string fault = name == null ? null : ServerPackRules.PlaceFault(archive, name);
             if (fault == null && optional && (name == null || !ServerPackRules.MayBeOptional(archive, name))) fault = "it can only be in a pack that every player needs (\"needed\": true)";
             if (fault == null && name != null && !names.TryAdd(archive + ":" + name, rel)) fault = $"it has the same name as {names[archive + ":" + name]}";
-            long size = new FileInfo(path) is { LinkTarget: not null } link ? (link.ResolveLinkTarget(true) as FileInfo)?.Length ?? 0 : new FileInfo(path).Length;
-            if (fault == null && size is < 1 or > ServerPackRules.MaxFile) fault = $"a file of {size} bytes; at most {ServerPackRules.MaxFile}";
+            fault ??= FolderFiles.Fault(path, ServerPackRules.MaxFile);
             if (fault != null) { report.Error($"{rel}: {fault}"); continue; }
 
             byte[] b = File.ReadAllBytes(path);
@@ -114,6 +117,8 @@ sealed partial class AuthorFolder
             }
             catch (ServerPackException e) { report.Error(e.Message); }
         }
+        Say(report, report.Warning, files.Select(f => f.Shown).Concat(serverOnly.Select(f => f.Rel)).Where(outside.ContainsKey)
+            .Select(f => (f, $"it lies outside this folder, at {outside[f]}, and is taken from there", "lie outside this folder, behind a link, and are taken from there")).ToList());
     }
 
     void ReadRows(string rel, byte[] b, Report report)
@@ -139,9 +144,9 @@ sealed partial class AuthorFolder
         foreach (var f in files) CheckMap(f, plain, warnings);
         Say(report, report.Warning, warnings);
         Say(report, report.Error, errors);
-        Opened(report, report.Error, pack =>
+        Opened(report, line => report.Error(Placed(line)), pack =>
         {
-            if (pack.Fits(plain) is { } fault) { report.Error(then == null ? fault : fault + "; the data folder of a server's import is merged with --import"); return; }
+            if (pack.Fits(plain) is { } fault) { fault = $"{Head}: \"base\": {fault}"; report.Error(then == null ? fault : fault + "; the data folder of a server's import is merged with --import"); return; }
             CheckAssets(pack, plain, report.Error, report);
             var tables = CheckRows(pack, plain, report.Error, report);
             report.Note($"{Report.Count(changes.Count, "row change")} in {Report.Count(tables.Count == 0 ? 0 : pack.Tables.Count, "table")}");
@@ -152,6 +157,13 @@ sealed partial class AuthorFolder
             }
             else if (report.Errors.Count == 0) then(pack);
         });
+    }
+
+    /// <summary>A client's line about a change for a table that is not there, with the change's place in the folder.</summary>
+    string Placed(string line)
+    {
+        int i = line.EndsWith(PackLayer.NoTable, StringComparison.Ordinal) ? rows.FindIndex(r => line.StartsWith(r + ": ", StringComparison.Ordinal)) : -1;
+        return i < 0 ? line : $"{changes[i]}: {line}";
     }
 
     /// <summary>Opens the folder the way a client opens the built pack.</summary>
@@ -415,7 +427,14 @@ sealed partial class AuthorFolder
         File.Move(list + ".new", list, true);
     }
 
-    static readonly JsonWriterOptions written = new() { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    /// <summary>The same folder is the same list on every system: no line ends of the system's own.</summary>
+    static readonly JsonWriterOptions written = new()
+    {
+        Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+#if NET9_0_OR_GREATER
+        NewLine = "\n",
+#endif
+    };
 
     void WriteList(Stream to)
     {
