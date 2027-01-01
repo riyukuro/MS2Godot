@@ -303,7 +303,8 @@ question, so a server that offers another pack every time cannot keep a client r
 One set of rules (`ServerDataForm`) and two windows: `ServerDataWindow` on a desktop, `ServerDataPhoneWindow` on a phone. Check: `server_data_window` (no
 server; `--looks` measures every step in every language), and `server_list` for the lines of the edit window.
 
-- **No** to a needed pack: back to the login screen, from which the server list opens. It is asked again at the next try.
+- **No** to a needed pack: back to the login screen. It is asked again at the next try. Another server is picked the way it always is, in the server
+  list when the client starts.
 - **No** to an optional pack: the game goes on without it. Asked again when the pack changes, not before.
 - **Yes** also covers later changes of this server's pack up to 50 MB each. A larger one is asked about, with its size.
 
