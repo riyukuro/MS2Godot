@@ -461,6 +461,9 @@ public abstract class UiController
     /// <summary>The dialog's place in m_listLayers[m_e0]: 0 while it is not in the list; a larger one is nearer the tail.</summary>
     internal long LayerPlace { get; private set; }
 
+    /// <summary>The next place at the tail, for an entity of the layers that is no dialog (the talk window).</summary>
+    protected static long NextLayerPlace() => System.Threading.Interlocked.Increment(ref layerClock);
+
     /// <summary>UISwfEntityManager::AddToLayer (uiswfentitymanager.cpp:749), at the open (uidialog.cpp:582): appended to the
     /// tail only when it is not in the list already.</summary>
     internal void AddToLayer()

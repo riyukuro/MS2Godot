@@ -312,6 +312,43 @@ public class DialogDepthLayerTests
         Assert.That(fame.IsClosed, Is.False);
     }
 
+    /// <summary>Esc while an npc talks: the bill first, then the window opened in the talk, then the talk; a window from before the talk is not
+    /// asked before it (UISwfEntityManager::FUN_1422d1c20, the talk in layer 4 by uitalkcinematic.cpp:195). One clicked since counts as opened
+    /// since.</summary>
+    [Test]
+    [GameData]
+    public void EscDuringATalkGoesToTheWindowsOpenedSinceFirst()
+    {
+        Model();
+        var inv = new InventoryController { View = new Ms2.Net.Packets.InventoryView(new Ms2.Net.Packets.ItemBook { TabOf = _ => 0, BaseSlots = _ => 24 }) };
+        Load(inv);
+        var talk = new TalkCinematicController();
+        var fame = new FamePointBoardController { TableString = tables.StringTableText };
+        Load(fame);
+        var bill = new BillDialogController { Data = new BillData { Category = "", ShopKind = 3, Price = 5 } };
+        Load(bill);
+        UiController[] registry = { inv, fame, bill };
+
+        Assert.That(DialogGates.EscapeKeyBeforeTalk(registry, talk), Is.True);
+        Settle(registry);
+        Assert.That((bill.IsClosed, fame.IsClosed, inv.IsClosed), Is.EqualTo((true, false, false)), "the bill alone");
+        Assert.That(DialogGates.EscapeKeyBeforeTalk(registry, talk), Is.True);
+        Settle(registry);
+        Assert.That((fame.IsClosed, inv.IsClosed), Is.EqualTo((true, false)), "then the window of the talk");
+        Assert.That(DialogGates.EscapeKeyBeforeTalk(registry, talk), Is.False, "then the talk's own turn");
+        Assert.That(inv.IsClosed, Is.False);
+
+        inv.BringToFront();
+        Assert.That(DialogGates.EscapeKeyBeforeTalk(registry, talk), Is.True, "clicked since the talk began");
+
+        var board = new FamePointBoardController { TableString = tables.StringTableText };
+        Load(board);
+        UiController[] typing = { board };
+        Assert.That(board.KeysWhileTextFocused, Is.False);
+        Assert.That(DialogGates.EscapeKeyBeforeTalk(typing, talk, textFocused: true), Is.False, "text is typed: the board takes no keys then");
+        Assert.That(DialogGates.EscapeKeyBeforeTalk(typing, talk), Is.True);
+    }
+
     /// <summary>UIDialog::FUN_141924680 closes the player menu before the dialog opens: a menu left open would lie over the window and take
     /// its first Escape. The parts of the HUD that are always on come by themselves and leave it.</summary>
     [Test]

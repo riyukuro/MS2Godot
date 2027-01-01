@@ -856,6 +856,7 @@ public sealed partial class NpcTalk : Node
             // dialogs before OnLoadComplete's OpenPendingDialogs opens the queued one (:277-279), as the client does
             if (withoutNpc && !noNpcTalkOver) { noNpcTalkOver = true; live?.RaiseTalkOver(); }
         };
+        if (sameTalk) side.KeyPlace = keyPlace;
         // the page's voice (ShowPage :430, PlayVoiceAt at the talk npc) is TalkVoice's, which stops it as the talk moves on
         side.PlaySystemSound += Ms2.Ui.UiSound.PlayName;   // PlaySystemSound, through the UI sound player (and the live check's request log)
         side.CloseComplete += TeardownLater;
@@ -1521,8 +1522,12 @@ public sealed partial class NpcTalk : Node
         if (!IsViewShown) return;   // a hidden or covered talk window takes no key (the client's key walk skips it)
         var key = TalkKeyOf(k);
         if (key == null) return;
+        bool typing = Ms2.Ui.InputBlock.TextFieldFocused();
         var vp = GetViewport();   // taken before the dispatch, which can change the scene
-        side.Key(key.Value);
+        // the walk asks a bill and the windows opened since the talk began first; while a text field has the keys it passes the talk, which has no m_5c
+        bool first = key == TalkCinematicController.TalkKey.End && Ms2.Ui.Hud.DialogGates.EscapeKeyBeforeTalk(MovieDialog.Live, side, typing);
+        if (!first && typing) return;
+        if (!first) side.Key(key.Value);
         if (IsInstanceValid(vp)) vp.SetInputAsHandled();
     }
 

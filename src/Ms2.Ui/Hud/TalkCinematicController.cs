@@ -23,6 +23,9 @@ public sealed class TalkCinematicController : UiController
     protected override bool IsDialog => false;          // a UISwfEntity, not a UIDialog
     public override int LoadLayer => CommonDepth.Cinematic;   // LoadSwf(0x1c) (uitalkcinematic.cpp:194)
     public override string TypeName => "TalkCinematic"; // GetTypeName (:186)
+    /// <summary>Its place in the key walk's layer 4 (AddToLayer, :195), taken as it opens; a window laid out again for the same talk keeps it
+    /// (<see cref="DialogGates.EscapeKeyBeforeTalk"/>).</summary>
+    public long KeyPlace { get; set; } = NextLayerPlace();
 
     /// <summary>
     /// The model of a talk run in a field, where WorldService::GetLocalPlayer is the MyPC: the reward slots' item tooltips
