@@ -58,6 +58,8 @@
     <Compile Include="../Ms2.Formats.Tests/FormGuard.cs" Link="FormGuard.cs" />
     <Compile Include="../Ms2.Formats.Tests/SmallPack.cs" Link="SmallPack.cs" />
     <Compile Include="../Ms2.Formats.Tests/PackFolder.cs" Link="PackFolder.cs" />
+    <Compile Include="../Ms2.Net.Tests/FakeServer.cs" Link="FakeServer.cs" />
+    <Compile Include="../Ms2.Net.Tests/FakeInfoServer.cs" Link="FakeInfoServer.cs" />
     <Using Include="Ms2Godot.Tests" />
   </ItemGroup>
 </Project>

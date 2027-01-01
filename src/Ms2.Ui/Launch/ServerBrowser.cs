@@ -13,8 +13,6 @@ public enum ServerAsk
     Files,
     /// <summary>The server needs other game files, and the game cannot start itself again.</summary>
     Close,
-    /// <summary>A link from outside the game wants a server on the list.</summary>
-    Join,
     /// <summary>A server's own link is to open in the web browser.</summary>
     Web,
 }
@@ -54,6 +52,11 @@ public sealed class ServerBrowser
     public Func<bool> Streaming = () => false;
     public Func<DateTime> Now = () => DateTime.UtcNow;
     public Func<string, int, CancellationToken, Task<ServerAnswer>> Probe = ServerProbe.Ask;
+    /// <summary>What a server that says so tells of itself, as <see cref="ServerInfoReader.Read"/> gives it.</summary>
+    public Func<string, int, CancellationToken, IAsyncEnumerable<ServerInfo>> ReadInfo = (_, _, _) => Silent();
+#pragma warning disable CS1998      // nothing to wait for
+    static async IAsyncEnumerable<ServerInfo> Silent() { yield break; }
+#pragma warning restore CS1998
     /// <summary>A server answered, at this host and port: for what the login screen wants to know of it (<see cref="RegisterOffers"/>).</summary>
     public Action<string, int, ServerAnswer> Heard;
     /// <summary>What was known of the web login at this address goes (<see cref="WebLoginMemory.Forget"/>).</summary>
@@ -115,10 +118,11 @@ public sealed class ServerBrowser
         foreach (var e in list.Entries)
         {
             if (seen.TryGetValue(e.Id, out var s) && s.Address == e.Address) continue;
-            seen[e.Id] = new Seen(e.Address);
+            seen[e.Id] = new Seen(e.Address) { Info = e.Info };      // what it said last time, until it answers
             fresh.Add(e);
         }
         foreach (int id in seen.Keys.Where(id => list.Entries.All(e => e.Id != id)).ToList()) seen.Remove(id);
+        HasInfo = seen.Values.Any(v => v.Info != null);
         Order();
         int at = chosen is { } wanted ? Array.FindIndex(rows, r => list.Entries[r].Id == wanted) : -1;
         Chosen = at >= 0 ? at : Math.Min(Math.Max(Chosen, 0), Count - 1);
@@ -241,11 +245,52 @@ public sealed class ServerBrowser
             var row = list.Entries[i];
             if (!string.Equals(row.Address, e.Address, StringComparison.OrdinalIgnoreCase) || !seen.TryGetValue(row.Id, out s)) continue;
             (s.State, s.Ms) = (answer.Up ? ServerState.Up : ServerState.Down, answer.Ms);
-            if (answer.Up) s.Info = answer.Info;        // one that does not answer keeps what it said last
             learned |= list.Learn(i, answer.Kind);
         }
-        HasInfo = seen.Values.Any(v => v.Info != null);
         if (answer.WebLogin) learned |= list.LearnWebLogin(e.Host, e.Port);
+        if (answer.Up && !answer.Tells) Told(e, null);      // one that does not answer keeps what it said last
+        Settle();
+        if (answer.Tells) Inform(e);
+    }
+
+    /// <summary>What the server tells of itself comes after its signal, and its picture last: nothing on the page waits for them.</summary>
+    async void Inform(ServerEntry e)
+    {
+        await foreach (var info in ReadInfo(e.Host, e.Port, life.Token))
+        {
+            if (life.IsCancellationRequested) return;
+            Told(e, info);
+            Settle();
+        }
+    }
+
+    void Told(ServerEntry e, ServerInfo info)
+    {
+        for (int i = 0; i < list.Count; i++)
+        {
+            var row = list.Entries[i];
+            if (!string.Equals(row.Address, e.Address, StringComparison.OrdinalIgnoreCase) || !seen.TryGetValue(row.Id, out var s)) continue;
+            s.Info = info;
+            learned |= list.LearnInfo(i, info?.Lasting);
+        }
+        HasInfo = seen.Values.Any(v => v.Info != null);
+    }
+
+    /// <summary>A server's picture is there to be drawn.</summary>
+    public void PictureCame() => Tell();
+
+    /// <summary>The picture with this hash is not here or cannot be shown: its server stands without one, until it gives it again.</summary>
+    public void NoPicture(string hash)
+    {
+        foreach (var s in seen.Values)
+            if (s.Info?.Picture == hash) s.Info = (s.Info with { Picture = "", PictureWidth = 0, PictureHeight = 0 }).OrNull;
+        HasInfo = seen.Values.Any(v => v.Info != null);
+        Tell();
+    }
+
+    /// <summary>What was learned is written once no server is waited for.</summary>
+    void Settle()
+    {
         if (Pending == 0 && learned) { learned = false; Save(ChosenId, out _); }
         Tell();
     }
@@ -406,11 +451,10 @@ public sealed class ServerBrowser
         ServerAsk.Quit => Text(LaunchText.AskQuit),
         ServerAsk.Files => Filled(askedOf == ServerKind.Chinese ? LaunchText.AskChinese : At(Chosen).Kind == ServerKind.Global ? LaunchText.AskGlobal : LaunchText.AskKorean, NameOf(Chosen)),
         ServerAsk.Close => Filled(LaunchText.AskClose, NameOf(Chosen)),
-        ServerAsk.Join => string.Format(CultureInfo.InvariantCulture, Text(LaunchText.AskJoin), NameText, AddressText),
         ServerAsk.Web => string.Format(CultureInfo.InvariantCulture, Text(LaunchText.AskWeb), NameText, AddressText), _ => "",
     };
     public string YesText => Text(Question switch { ServerAsk.Add => LaunchText.Add, ServerAsk.Edit => LaunchText.Save, ServerAsk.Remove => LaunchText.Remove, ServerAsk.Down => LaunchText.Connect, ServerAsk.Files => LaunchText.Files,
-        ServerAsk.Close => LaunchText.Close, ServerAsk.Join => LaunchText.Add, ServerAsk.Web => LaunchText.OpenLink, _ => LaunchText.Quit });
+        ServerAsk.Close => LaunchText.Close, ServerAsk.Web => LaunchText.OpenLink, _ => LaunchText.Quit });
     public string NoText => Text(LaunchText.Cancel);
     /// <summary>A third answer, "" when there is none: to connect with the files as they are.</summary>
     public string AlsoText => Question == ServerAsk.Files ? Text(LaunchText.Connect) : "";
@@ -505,20 +549,6 @@ public sealed class ServerBrowser
 
     public void AskQuit() => Open(ServerAsk.Quit);
 
-    /// <summary>A link wants this server on the list. One that is there already is only chosen.</summary>
-    public void AskJoin(string name, string address)
-    {
-        for (int row = 0; row < Count; row++)
-        {
-            if (!string.Equals(At(row).Address, address, StringComparison.OrdinalIgnoreCase)) continue;
-            Choose(row);
-            Say(LaunchText.JoinKnown);
-            Tell();
-            return;
-        }
-        Open(ServerAsk.Join, name, address);
-    }
-
     /// <summary>The chosen server's page in the web browser: the whole address is shown first.</summary>
     public void AskDiscord() => AskWeb(static i => i.Discord);
     public void AskWebsite() => AskWeb(static i => i.Web);
@@ -562,10 +592,6 @@ public sealed class ServerBrowser
             case ServerAsk.Add:
                 if (!list.Add(NameText, AddressText, out problem)) { Wrong(problem); return; }
                 list.UseFiles(list.Count - 1, Files);
-                Kept(list.Entries[^1].Id);
-                break;
-            case ServerAsk.Join:
-                if (!list.Add(NameText, AddressText, out problem)) { No(); Say(problem); break; }
                 Kept(list.Entries[^1].Id);
                 break;
             case ServerAsk.Web:
@@ -630,7 +656,7 @@ public sealed class ServerBrowser
     /// <summary>Streamer mode went on or off.</summary>
     public void StreamingChanged()
     {
-        if (Streaming() && Question is ServerAsk.Edit or ServerAsk.Join or ServerAsk.Web) No();
+        if (Streaming() && Question is ServerAsk.Edit or ServerAsk.Web) No();
         Tell();
     }
 }

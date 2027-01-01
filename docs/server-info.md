@@ -1,0 +1,76 @@
+# What a server tells the server list
+
+The server list can show more of a server than its name and its signal: how many players are online, a text, a picture, and buttons for
+its Discord and its website. All of it comes from the server itself, and only from a server whose owner turned it on. Any other server
+looks in the list as it always did.
+
+- [For server owners](#for-server-owners)
+- [What the player sees](#what-the-player-sees)
+- [The limits](#the-limits)
+- [What the client does with it](#what-the-client-does-with-it)
+- [For other servers](#for-other-servers)
+
+## For server owners
+
+Write a JSON file, put the picture beside it, and name the file in the environment variable `SERVER_INFO` (in our fork: a line in `.env`).
+
+```json
+{
+  "text": "Friendly server for evenings after work. Dungeons every night at eight. Beginners are welcome!",
+  "picture": "banner.png",
+  "discord": "https://discord.gg/example",
+  "website": "https://example.org",
+  "most": 200
+}
+```
+
+| Name | Meaning |
+|---|---|
+| `text` | One line of plain text, shown as you wrote it |
+| `picture` | A PNG file, its path seen from the folder of the JSON file |
+| `discord` | The address behind the Discord button, as a rule an invite: `https://discord.gg/...` |
+| `website` | The address behind the Website button |
+| `players` | `false` keeps the number of players to yourself. Without it the number is shown. |
+| `most` | How many players your server is for, shown behind the number online: `37 / 200`. It is what you write here, no limit that the server holds. |
+
+Every name may be left out. Comments and a comma behind the last entry are fine.
+
+The login server reads file and picture once, at its start. A change needs a restart of the login server. A file with a mistake in it stops
+the start with one line that says what is wrong, so that you see it and not your players. Use an invite that does not expire.
+
+Everybody who can reach your login server can read all of this without an account.
+
+## What the player sees
+
+The number of players stands in the row of the server. Picture, text and buttons stand beside the list (on a phone, on the server's own
+page) under the heading "From the server", for the server that is chosen.
+
+A press on Discord or Website does not open anything yet. A question shows the whole address, and the web browser opens it after a yes.
+
+In streamer mode none of it is shown.
+
+## The limits
+
+| | Limit |
+|---|---|
+| Text | 160 characters, one line. No control characters, no invisible ones and none that change the writing direction; up to four accents on one letter. Markup has no meaning and is shown as it is written. |
+| Addresses | `https://` only, 200 characters, a site name with a dot, no user name or password in it. A name in another alphabet is written in its `xn--` form, so that the question cannot show a look-alike. |
+| Picture | PNG, 512 KB, 1024 x 512 pixels. It is fitted into a field twice as wide as high, never stretched: 560 x 280 fills it. |
+| Players | 0 to 99,999, and 1 to 99,999 for `most` |
+
+The client leaves out what is past a limit and shows the rest. It does not cut a text in the middle.
+
+## What the client does with it
+
+- It asks on a connection of its own, after the server said in the hello that it has something to tell. The question holds two bytes and
+  nothing about the player: no name, no account, no version of the game's files.
+- It asks a server at most once a minute, however often the list is refreshed. The list never waits for it.
+- It reads the picture's size from the file's header before anything unpacks it, and gives the decoder only the parts that make up the
+  picture. A picture that does not arrive whole, or that it cannot show, is not asked for again until the client is started anew.
+- It keeps the picture (`server_pictures` beside the list's file, under its SHA-256) and the words, so that they stand there at once the
+  next time. The number of players is not kept. A picture that no server of the list has any more is removed after a day.
+- A server that stops telling loses all of it at the next answer. A server that is down keeps its words and its picture.
+
+## For other servers
+
+This is extension bit 17 with command 16. The bytes are in [server-extensions.md](server-extensions.md#server-info-bit-17).

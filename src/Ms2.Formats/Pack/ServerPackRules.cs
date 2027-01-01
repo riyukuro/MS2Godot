@@ -250,7 +250,8 @@ public static class ServerPackRules
     /// <summary>A PNG of more than <see cref="FreePixels"/> bytes of pixels has at most this many for each byte of the file: 216 in the game's own.</summary>
     const int MaxPngGrowth = 256, FreePixels = 4 << 20;
 
-    static string PngFault(ReadOnlySpan<byte> b, int side)
+    /// <summary>Why a stranger's PNG is not given to a decoder, null for nothing: its header and the lengths of its parts are read, no pixels.</summary>
+    public static string PngFault(ReadOnlySpan<byte> b, int side)
     {
         if (!b.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "it is no PNG picture";
         bool data = false;

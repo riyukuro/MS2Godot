@@ -2030,17 +2030,6 @@ Try to connect all the same?</value>
     <value>Hidden in streamer mode.</value>
     <comment>Server page, in the place of the server's own description and picture while streamer mode is on.</comment>
   </data>
-  <data name="$s_ms2godot_server_ask_join" xml:space="preserve" weblate-flags="c-sharp-format">
-    <value>A link wants to add this server to your list:
-{0}
-{1}
-Only add servers you trust.</value>
-    <comment>Server page, question after a link from a website. {0} is the name the link gives, {1} the address (host:port).</comment>
-  </data>
-  <data name="$s_ms2godot_server_join_known" xml:space="preserve">
-    <value>This server is already in your list.</value>
-    <comment>Server page, note after a link from a website.</comment>
-  </data>
   <data name="$s_ms2godot_server_ask_web" xml:space="preserve" weblate-flags="c-sharp-format">
     <value>{0} links to this address. Open it in your web browser?
 {1}</value>

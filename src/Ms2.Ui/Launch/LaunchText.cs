@@ -40,7 +40,7 @@ public static class LaunchText
         PackNewer = P + "pack_newer", PackLarger = P + "pack_larger", PackNoSpace = P + "pack_no_space", PackDisk = P + "pack_disk",
         Restarting = P + "restarting", AskClose = P + "ask_close", NotStarted = P + "not_started",
         Players = P + "players", PlayersOnline = P + "players_online", Discord = P + "discord", Website = P + "website", OpenLink = P + "open_link",
-        InfoFrom = P + "info_from", InfoNone = P + "info_none", InfoHidden = P + "info_hidden", AskJoin = P + "ask_join", JoinKnown = P + "join_known", AskWeb = P + "ask_web";
+        InfoFrom = P + "info_from", InfoNone = P + "info_none", InfoHidden = P + "info_hidden", AskWeb = P + "ask_web";
 
     // the page that brings the game files onto a phone (PhoneFiles)
     const string F = "$s_ms2godot_files_";

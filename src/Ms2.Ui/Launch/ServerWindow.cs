@@ -154,7 +154,7 @@ public sealed class ServerWindow : IDrawn
 
     public double AskHeight => List.HasFields ? FieldTop + List.Lines * FieldStep + ErrorHeight + AskFoot + 4 : 190 + Math.Max(0, AskLines - 3) * 22;
     /// <summary>About how many lines the question has: one with a long address needs a higher box.</summary>
-    int AskLines => List.Question is not (ServerAsk.Join or ServerAsk.Web) ? 0 : List.QuestionText.Split('\n').Sum(static s => (s.Sum(static c => c >= 0x1100 ? 2 : 1) + AskLetters - 1) / AskLetters);
+    int AskLines => List.Question != ServerAsk.Web ? 0 : List.QuestionText.Split('\n').Sum(static s => (s.Sum(static c => c >= 0x1100 ? 2 : 1) + AskLetters - 1) / AskLetters);
     const int AskLetters = 44;
     public ServerBox AskBox
     {

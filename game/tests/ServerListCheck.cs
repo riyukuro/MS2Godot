@@ -53,7 +53,7 @@ public partial class ServerListCheck : Node
 
     static readonly string[] Names =
     {
-        "Maple Island", "Henesys Evenings", "Sunday Raids", "Mushroom Kingdom", "Ellinia Test Server", "Lith Harbor", "Perion Friends",
+        "Maple Island", "Henesys Evenings", "Sunday Raids", "Mushroom Kingdom", "Ellinia Test Server", "Sleepywood", "Perion Friends",
         "Kerning Night Shift", "Queenstown", "Tria Builders and Decorators Club", "Royale Practice", "Local copy",
     };
     /// <summary>--long: names as long as people write them, and our own texts at the length of the longest translations.</summary>
@@ -118,14 +118,20 @@ public partial class ServerListCheck : Node
         int i = host.StartsWith("192.0.2.", StringComparison.Ordinal) ? int.Parse(host.Split('.')[3]) - 10 : -1;
         if (i < 0) return Task.FromResult(new ServerAnswer(false, 0, ServerKind.Unknown));
         var a = Answers[i % Answers.Length];
-        return Task.FromResult(new ServerAnswer(a.Up, a.Ms, a.Game switch { "korean" => ServerKind.Korean, "global" => ServerKind.Global, _ => ServerKind.Unknown }, Info: infos && a.Up ? Infos[i % Infos.Length] : null));
+        return Task.FromResult(new ServerAnswer(a.Up, a.Ms, a.Game switch { "korean" => ServerKind.Korean, "global" => ServerKind.Global, _ => ServerKind.Unknown }, Tells: infos && a.Up && Infos[i % Infos.Length] != null));
     }
+
+#pragma warning disable CS1998      // nothing to wait for
+    static async IAsyncEnumerable<ServerInfo> Told(string host, int port, System.Threading.CancellationToken ct)
+    {
+        yield return Infos[(int.Parse(host.Split('.')[3]) - 10) % Infos.Length];
+    }
+#pragma warning restore CS1998
 
     // ---- what the servers tell of themselves
 
     static bool infos;
     static string Filled(string pattern, int n) => string.Concat(Enumerable.Repeat(pattern, n / pattern.Length + 1))[..n];
-    static readonly string LongHost = Filled("a-very-long-name-of-a-server.", 249) + "test";
     static readonly ServerInfo[] Infos =
     {
         new() { Players = 37, Most = 200, Text = "Friendly server for evenings after work. Dungeons every night at eight, housing contest every month. Beginners are welcome!",
@@ -134,7 +140,7 @@ public partial class ServerListCheck : Node
         new() { Players = 12345, Most = 99999, Text = Filled("The longest words an owner may write here fill the whole field. ", ServerInfo.TextLength), Discord = "https://discord.gg/" + Filled("longest", ServerInfo.LinkLength - 19),
             Web = "https://" + Filled("longest-address.example/", ServerInfo.LinkLength - 8), Picture = "square", PictureWidth = 512, PictureHeight = 512 },
         new() { Players = 0 },
-        new() { Players = 8, Text = "No picture, only a website.", Web = "https://lith.example" },
+        new() { Players = 8, Text = "No picture, only a website.", Web = "https://sleepywood.example" },
         new() { Players = 64, Most = 64, Text = "Full most evenings.", Discord = "https://discord.gg/example2", Picture = "strip", PictureWidth = 1024, PictureHeight = 256 },
         null,
     };
@@ -166,7 +172,6 @@ public partial class ServerListCheck : Node
             page.Servers.OpenWeb = a => done.Add("web " + a);
             await Frames(3);
         }
-        string longest = LongHost + ":65535", longName = Filled("Donaudampfschifffahrtsgesellschaft ", 40);
         foreach (bool measured in new[] { false, true })
         {
             await Informing(7);
@@ -191,22 +196,8 @@ public partial class ServerListCheck : Node
             s.AskWebsite();
             await Shot("open-link-longest");
             s.No();
-            int count = s.Count;
-            s.AskJoin("Maple Island Two", "play.maple-island.example:20001");
-            Check(s.Question == ServerAsk.Join && s.Count == count, "a join link asks first: " + s.Question);
-            await Shot("join");
-            s.No();
-            Check(s.Count == count, "a no adds nothing");
-            s.AskJoin(longName, longest);
-            await Shot("join-longest");
-            s.Yes();
-            Check(s.Count == count + 1 && s.AddressOf(s.Chosen) == longest, $"a yes adds it: {s.Count} servers, {s.Error}{s.Note}");
-            await Shot("joined");
-            s.AskJoin("Another name", "192.0.2.10:6553");
-            Check(s.Question == ServerAsk.None && s.Count == count + 1 && s.NameOf(s.Chosen) == Names[0], "a server that is there is only chosen");
-            await Shot("join-known");
         }
-        Check(done.Count == 0, "nothing was opened or joined: " + string.Join(", ", done));
+        Check(done.Count == 0, "nothing was opened: " + string.Join(", ", done));
         await Open(7);
         await Picture("info-list-of-many");
         infos = false;
@@ -252,15 +243,11 @@ public partial class ServerListCheck : Node
         double left = Seen(picture, OnScreen(new ServerBox(ServerWindow.InfoX + 4, ServerWindow.HeadY, ServerWindow.InfoWidth - 8, ServerWindow.HeadHeight)), 0, 50).Left;
         foreach (var (what, top, high) in new[] { ("name", 8, 28), ("players", 36, 20), ("words", 64, 14) })     // their first line: it begins with a stem, as the others do
             Near("info " + what + " from the head's line", Seen(picture, OnScreen(new ServerBox(place.X, place.Bottom + top, place.W, high)), 0, 50).Left - left);
-        foreach (bool join in new[] { true, false })
-        {
-            if (join) page.Servers.AskJoin("HHHH", "HHHH.HH:1"); else page.Servers.AskDiscord();
-            picture = await Picture("measured-info-" + (join ? "join" : "web"));
-            foreach (var spot in new[] { ServerSpot.Yes, ServerSpot.No }) Middle(picture, $"info {(join ? "join" : "web")} {spot}", OnScreen(win.BoxOf(spot)), 7);
-            var ask = OnScreen(win.AskBox);
-            Near("question's middle from the window's", ask.GetCenter().X - window.GetCenter().X);
-            page.Servers.No();
-        }
+        page.Servers.AskDiscord();
+        picture = await Picture("measured-info-web");
+        foreach (var spot in new[] { ServerSpot.Yes, ServerSpot.No }) Middle(picture, $"info web {spot}", OnScreen(win.BoxOf(spot)), 7);
+        Near("question's middle from the window's", OnScreen(win.AskBox).GetCenter().X - window.GetCenter().X);
+        page.Servers.No();
     }
 
     async Task Open(int servers, Func<string, string> text = null)
@@ -268,7 +255,7 @@ public partial class ServerListCheck : Node
         if (page != null) { page.QueueFree(); await Frames(2); }
         Write(servers, text?.Invoke(""));
         page = GD.Load<PackedScene>("res://ui/launcher.tscn").Instantiate<LauncherScene>();
-        page.Probe = Answer;
+        (page.Probe, page.ReadInfo) = (Answer, Told);
         await Frames(1);        // the root takes no child while the scenes start
         GetTree().Root.AddChild(page);
         GetTree().CurrentScene = page;      // the back button goes to the scene
