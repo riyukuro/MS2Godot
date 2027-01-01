@@ -5,5 +5,5 @@
 # Fields: repository <address> | tag <the fork's tag> | commit <its full hash> | start <the commit of Godot's own release>
 repository https://github.com/riyukuro/godot-ms2.git
 tag 4.8-stable-ms20
-commit 9a128c30342cff24b2ad910067bc1863bb265151
+commit 9d3a91556cb3b1caa61fadc085b46e21ba0007d4
 start 6b1d9928daae3867beddb1110a99468b4b09cf34
