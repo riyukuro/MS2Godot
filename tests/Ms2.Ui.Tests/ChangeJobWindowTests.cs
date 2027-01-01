@@ -158,6 +158,9 @@ public class ChangeJobWindowTests
                 hand.PartsFit($"{screen} {job} again");
                 var lines = hand.Page.Areas.First(a => a.Name == "skills").List;
                 Assert.That(lines.Content, Is.EqualTo(lines.Parts.Max(p => p.Box.Bottom)), "it ends with its last card");
+                foreach (var (a, b) in lines.Parts.Zip(lines.Parts.Skip(1)))
+                    if (a.Kind == PhoneKind.Text && b.Kind == PhoneKind.Text && a.Name.Split(' ')[0] == b.Name.Split(' ')[0])
+                        Assert.That(b.Box.Y - a.Box.Y, Is.EqualTo(Math.Max(hand.Page.M.S(60), hand.Page.M.Text(60))), $"{screen} {job}: the lines over a group stand as close as on any page");
                 if (lines.Content <= lines.View.H) { fitted.Add((screen, text)); continue; }
                 int gap = lines.Row - lines.Parts.First(p => p.Kind != PhoneKind.Text).Box.H;
                 Assert.That((lines.View.H + gap) % lines.Row, Is.Zero);

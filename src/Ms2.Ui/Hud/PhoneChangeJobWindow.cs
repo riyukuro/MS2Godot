@@ -87,8 +87,8 @@ public sealed class PhoneChangeJobWindow : PhoneProgressWindow
         int cards = groups.Sum(w => w.Rows), words = groups.Sum(w => w.Said.Count) * pitch;
         int row = Math.Min(Math.Max(least, M.S(168)), (content.H + g - words - apart) / Math.Max(1, cards) - g) + g;
         bool whole = row >= least + g;
-        if (!whole) row = Math.Max(least, pitch) + g;
-        int high = row - g, each = high / pitch, pic = Math.Min(high - 2 * M.S(12), M.S(140)), y = 0;
+        if (!whole) row = (least + g + pitch - 1) / pitch * pitch;       // whole lines to a row, so words over several rows stay as close as elsewhere
+        int high = row - g, each = Math.Max(1, row / pitch), pic = Math.Min(high - 2 * M.S(12), M.S(140)), y = 0;
         var list = page.List;
         list.Clear();
         list.Rim = M.Rim;
@@ -101,7 +101,7 @@ public sealed class PhoneChangeJobWindow : PhoneProgressWindow
             for (int i = 0; i < said.Count; i++)
             {
                 int up = said.Count - 1 - i;       // from the cards: as many lines to a row as it holds whole ones
-                list.Parts.Add(Kit.Line(name + " " + Id(i), said[i], M.Text(40), g, whole ? y - (up + 1) * pitch : y - up / each * row - g - (up % each + 1) * pitch, pitch));
+                list.Parts.Add(Kit.Line(name + " " + Id(i), said[i], M.Text(40), g, y - (up + 1) * pitch, whole ? pitch : pitch - g));
             }
             for (int n = 0; n < skills.Count; n++)
             {
