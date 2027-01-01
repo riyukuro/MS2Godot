@@ -11,6 +11,8 @@ sealed partial class PhonePageCanvas
     const double GambleLetters = 38;
 
     GambleArt gamble;
+    /// <summary>The film's frame that is on the screen (checks).</summary>
+    internal int GambleRan => gambleRan;
     DrawLayer gambleRoot;
     GambleView gambleView;
     IReadOnlyList<GambleResult> gambleShown;
@@ -52,6 +54,16 @@ sealed partial class PhonePageCanvas
             gamble.DrawResult();
         }
         else if (gambleRan == gambleView.Film.Ran) return;
+        gambleRan = gambleView.Film.Ran;
+        gamble.Step();
+    }
+
+    // the film runs on while nothing of the page changes
+    protected override bool Moves => base.Moves || gamble != null && gambleRan != gambleView.Film.Ran;
+    protected override void Move(double delta)
+    {
+        base.Move(delta);
+        if (gamble == null || gambleRan == gambleView.Film.Ran) return;
         gambleRan = gambleView.Film.Ran;
         gamble.Step();
     }

@@ -8,6 +8,7 @@ using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
 using Ms2.Ui.Phone;
 using Ms2Godot.Ui;
+using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Tests;
 
@@ -96,6 +97,7 @@ sealed class GambleCase : TableCase
                 {
                     await D.Seconds(tenth == 8 ? 0.8 : tenth == 16 ? 0.8 : 0.2);
                     await D.Look("opens" + tenth, measure: false);
+                    if (D.Canvas is PhonePageCanvas { Page: PhoneGambleWindow box } drawn) D.Check(box.View.Film.Ran - drawn.GambleRan is 0 or 1, $"the page shows the box's frame {box.View.Film.Ran} ({drawn.GambleRan})");
                 }
             await D.Seconds(4);
             UiSound.Requested = null;
