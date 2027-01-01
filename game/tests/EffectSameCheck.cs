@@ -117,6 +117,7 @@ public partial class EffectSameCheck : Node3D
         int files = 0, first = 0, again = 0, gave = 0, steps = 0, shots = 0, blank = 0, told = 0, worst = 0;
         try
         {
+            GlowPass.Wanted = true;   // as in a field with the glow pass: meshes with a glow mask have their twin
             var packs = PackSet.Shared(Settings.DataDir);
             var spec = ModelBuilder.SharedSpec(Settings.NifXml);
             var builder = new ModelBuilder(spec, packs);
@@ -224,7 +225,8 @@ public partial class EffectSameCheck : Node3D
         catch (Exception e) { fails.Add(e.ToString()); }
         GD.Print($"effect same: {files} files; {first} materials of second copies, {again} of them set up again; {steps} steps, {compared} materials compared, {moved} values on instances; {gave} given a picture; {failed} builds that fail; "
             + $"{shots} pictures compared, {blank} blank, {told} show other values, largest difference {worst}");
-        foreach (var f in fails.Take(20)) GD.PrintErr("effect same: FAIL " + f);
+        // by kind, one of each: a common failure hides no other
+        foreach (var kind in fails.GroupBy(static f => System.Text.RegularExpressions.Regex.Replace(f, @"^.*?\.nif|\d+", "")).Take(40)) GD.PrintErr($"effect same: FAIL {kind.Count()} x {kind.First()}");
         GD.Print(fails.Count == 0 ? "effect same: PASS" : $"effect same: FAIL ({fails.Count})");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
@@ -233,8 +235,6 @@ public partial class EffectSameCheck : Node3D
     /// materials to the copies in play and no node behind.</summary>
     void Fails(string name, EffectScene scene, ModelBuilder builder)
     {
-        static Dictionary<object, int> Users() => ((System.Collections.IDictionary)shares.GetValue(null)).Values.Cast<object>().ToDictionary(static d => d, static d => (int)d.GetType().GetField("Users").GetValue(d));
-        static int Orphans() => (int)Performance.GetMonitor(Performance.Monitor.ObjectOrphanNodeCount);
         if (shares == null) return;
         var last = scene.Meshes.FindLast(static m => !m.Master && m.Flips.Count == 0 && m.Morph == null && !m.Surface);
         if (last == null) return;
@@ -256,6 +256,9 @@ public partial class EffectSameCheck : Node3D
         }
     }
     int failed;
+
+    static Dictionary<object, int> Users() => ((System.Collections.IDictionary)shares.GetValue(null)).Values.Cast<object>().ToDictionary(static d => d, static d => (int)d.GetType().GetField("Users").GetValue(d));
+    static int Orphans() => (int)Performance.GetMonitor(Performance.Monitor.ObjectOrphanNodeCount);
 
     /// <summary>Two copies of the effect side by side in one world, one of them ahead in time, half faded from the second picture
     /// on, larger and turned: three pictures of them with materials of their own, with shared ones, and with shared ones and both at one time and as new.
