@@ -20,19 +20,23 @@ sealed class GambleStock(Ms2.Ui.GameTables tables, Action<object> sent)
     public GambleDialogController Window;
     public readonly List<Item> Items = [];
     readonly int[] ids = [.. Enumerable.Range(20000001, 4000).Where(i => tables.Items.Get(i) != null && !string.IsNullOrEmpty(tables.ItemName(i))).Take(3)];
+    /// <summary>The longest names of the data's food and hats, which have to find room in a row.</summary>
+    readonly int[] wordy = [.. Enumerable.Range(20000001, 4000).Concat(Enumerable.Range(11300002, 4000)).Where(i => tables.Items.Get(i) != null)
+        .OrderByDescending(i => tables.ItemName(i)?.Length ?? 0).Take(3)];
     long uid = 8800;
 
     public bool Has => ids.Length == 3 && tables.Items.Get(Mesos) != null;
 
     /// <summary>The client's packet order: the talk's rewards, then the answer that opens the box.</summary>
-    public void Give(int many, bool money = false)
+    public void Give(int many, bool money = false, bool words = false)
     {
         Items.Clear();
         for (int i = 0; i < many; i++)
         {
             bool coin = money && i == many - 1;
-            var item = Item.Create(tables.Items, coin ? Mesos : ids[i], coin ? 125000 : 1 + 4 * i);
+            var item = Item.Create(tables.Items, coin ? Mesos : (words ? wordy : ids)[i], 1 + i);
             item.Uid = ++uid;
+            item.Count = words ? coin ? uint.MaxValue : 9999u : coin ? 125000u : 1 + 4 * (uint)i;
             Items.Add(item);
         }
         Window.OnGamble(Ms2.Net.Packets.GambleMessage.Open);
@@ -99,6 +103,13 @@ sealed class GambleCase : TableCase
             D.Check(heard.Count == 1, "the box is heard once");
             await D.Look("gives" + many);
         }
+        if (D.WalksAlong) return;       // the movie's rows are not made for them
+        stock.Give(3, words: true);
+        await D.Seconds(4);
+        await D.Look("words");
+        stock.Give(3, money: true, words: true);
+        await D.Seconds(4);
+        await D.Look("words-money");
     }
 
     async Task Answers()
