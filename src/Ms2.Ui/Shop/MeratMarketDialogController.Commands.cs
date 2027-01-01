@@ -857,7 +857,7 @@ public sealed partial class MeratMarketDialogController
                 if (s == null) continue;
                 int stateId = Held.IsSettled(s, now) ? 0xa2f : 0xa30;
                 string sellerName = string.IsNullOrEmpty(s.Name) ? Common(0x573) : ShownName(s.Name);
-                var tm = Ms2.Net.MsTime.LocalTm(s.Value88);
+                var tm = Ms2.Net.MsTime.Parts(s.Value88);
                 string date = $"{tm.Year:0000}-{tm.Month:00}-{tm.Day:00}";
                 string line = Common(0xa2e, date, sellerName, s.Value78,
                     ShopController.FormatCurrencyPrice(Model.Tables, red, 3, s.Value90),

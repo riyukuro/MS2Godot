@@ -119,6 +119,42 @@ public partial class MessageBoxTests
         Assert.That(second.Answers, Is.EqualTo(new[] { (0, "really") }));
     }
 
+    /// <summary>A question a window asks takes no second press of the double click that brought it, also when the box was drawn before
+    /// and is ready at once; afterwards it answers.</summary>
+    [Test]
+    [GameData]
+    public void TheQuestionOfAWindowTakesNoSecondPressOfADoubleClick([Values("click", "enter")] string how, [Values] bool native)
+    {
+        var s = Drawn();
+        if (!native) s.Boxes.Native = null;
+        long now = 1000;
+        (s.Boxes.NowMs, s.Boxes.PlayerInputNow) = (() => now, () => true);
+        Ask(1, "before");
+        s.Run(0.6);
+        s.Boxes.ProcessKey("enter");
+        s.Run(0.6);
+        now += 5000;
+        var l = new Listener { OnAnswer = MessageBoxQueue.Next };
+        var question = new OneQuestion();
+        question.Ask(MessageBoxQueue.Create(1, "send?", l, "send"), MessageBoxQueue.Show);
+        Assert.That(s.Boxes.InputGuarded, Is.True);
+        now += 120;
+        Press();
+        Assert.That((l.Answers.Count, question.Open), Is.EqualTo((0, true)));
+        s.Run(0.6);
+        now += MessageBoxController.DefaultInputGraceMs;
+        Press();
+        Assert.That(l.Answers, Has.Count.EqualTo(1));
+
+        void Press()
+        {
+            if (how == "enter") s.Boxes.ProcessKey("enter");
+            else if (s.Boxes.InputGuarded) return;      // the host's mouse path asks this before it hands a press on
+            else if (native) s.Click(BoxItem.Button, 1);
+            else Click(s.Movie, "m_button1");
+        }
+    }
+
     /// <summary>An invite that opens over nothing takes no Enter that was typed for the chat; the box a click opened is ready at once.</summary>
     [Test]
     [GameData]

@@ -3,7 +3,7 @@ using Ms2.Ui.Hud;
 namespace Ms2.Ui.Launch;
 
 /// <summary>A part of the server window that can be pressed.</summary>
-public enum ServerSpot { None, Row, Bar, Add, Edit, Remove, Refresh, Single, Connect, Options, Quit, Close, Name, Address, Files, FilesSet, WebForget, Also, Yes, No }
+public enum ServerSpot { None, Row, Bar, Add, Edit, Remove, Refresh, Single, Connect, Options, Quit, Close, Name, Address, Files, FilesSet, WebForget, PackForget, Also, Yes, No, Discord, Website }
 
 public readonly record struct ServerBox(double X, double Y, double W, double H)
 {
@@ -22,7 +22,24 @@ public sealed class ServerWindow : IDrawn
     public const double Width = 760, Height = 606, TitleHeight = 50, Side = 20;
     public const double HeadY = 56, HeadHeight = 26, ListEdge = 5, ListY = 88, RowGap = 2, RowX = Side + ListEdge, RowWidth = Width - 2 * RowX, BarWidth = 24, BarGap = 4;
     /// <summary>The list's panel lies <see cref="ListEdge"/> around its rows.</summary>
-    public static ServerBox Panel => new(Side, ListY - ListEdge, Width - 2 * Side, ListHeight + 2 * ListEdge);
+    public static ServerBox Panel => PanelOf(Width);
+    static ServerBox PanelOf(double width) => new(Side, ListY - ListEdge, width - 2 * Side, ListHeight + 2 * ListEdge);
+
+    /// <summary>The window where a server tells something of itself: the list with one more column, and beside it a panel with the chosen
+    /// server's picture, words and links.</summary>
+    public const double WideList = 820, WideWidth = 1120, InfoWidth = WideWidth - WideList + Side - InfoGap - Side, InfoGap = 10, InfoX = WideWidth - Side - InfoWidth, PlayersWidth = 92;
+    public static ServerBox WidePanel => PanelOf(WideList);
+    public static ServerBox InfoPanel => new(InfoX, ListY - ListEdge, InfoWidth, ListHeight + 2 * ListEdge);
+    /// <summary>A server's picture is fitted into this box, twice as wide as high.</summary>
+    public static ServerBox PictureBox => new(InfoX + ListEdge, ListY, InfoWidth - 2 * ListEdge, (InfoWidth - 2 * ListEdge) / 2);
+    /// <summary>The window has the panel beside its list; see <see cref="Resized"/>.</summary>
+    public bool Wide { get; private set; }
+    public double FullWidth => Wide ? WideWidth : Width;
+    public double ListWidth => Wide ? WideList : Width;
+    public double FullRowWidth => ListWidth - 2 * RowX;
+    public ServerBox ListPanel => PanelOf(ListWidth);
+    /// <summary>The window became wider or narrower: the page puts it in the middle again.</summary>
+    public Action Resized;
     /// <summary>The rows that show at the texts' own size, and how high one is with its gap.</summary>
     public const int MostRows = 7;
     const double RowStep = 50;
@@ -42,7 +59,7 @@ public sealed class ServerWindow : IDrawn
     public ServerWindow(ServerBrowser list)
     {
         List = list;
-        Scroll.Place(Width - RowX - BarWidth, ListY, BarWidth, 25, ListHeight - 2 * 25);
+        PlaceBar();
         Scroll.Moved = Mark;
         list.Changed = Followed;
         list.Asked = Asked;
@@ -50,6 +67,8 @@ public sealed class ServerWindow : IDrawn
         if (Asking) Asked();        // the page took another look while it asked
         Followed();
     }
+
+    void PlaceBar() => Scroll.Place(ListWidth - RowX - BarWidth, ListY, BarWidth, 25, ListHeight - 2 * 25);
 
     // ---- what is drawn again
 
@@ -67,6 +86,13 @@ public sealed class ServerWindow : IDrawn
     int shownChosen = -1, shownCount = -1;
     void Followed()
     {
+        if (Wide != List.HasInfo)
+        {
+            Wide = List.HasInfo;
+            PlaceBar();
+            Resized?.Invoke();
+        }
+        if (Focus is ServerSpot.Discord or ServerSpot.Website && !Shows(Focus)) Focus = List.Count > 0 ? ServerSpot.Row : ServerSpot.Add;
         Scroll.SetRows(List.Count, ShownRows);
         if (List.Chosen != shownChosen || List.Count != shownCount)
         {
@@ -123,13 +149,16 @@ public sealed class ServerWindow : IDrawn
     /// <summary>The corner buttons stand one over the other where the window leaves no room for both.</summary>
     bool Stacked => Screen.X + CornerSide + 2 * CornerWidth + 2 * CornerGap > 0;
     public bool HasBar => Scroll.Last > 0;
-    public double ShownRowWidth => HasBar ? RowWidth - BarWidth - BarGap : RowWidth;
+    public double ShownRowWidth => HasBar ? FullRowWidth - BarWidth - BarGap : FullRowWidth;
     public ServerBox RowBox(int shown) => new(RowX, ListY + shown * RowHeight, ShownRowWidth, RowHeight - RowGap);
 
-    public double AskHeight => List.HasFields ? FieldTop + (List.HasWeb ? 4 : 3) * FieldStep + ErrorHeight + AskFoot + 4 : 190;
+    public double AskHeight => List.HasFields ? FieldTop + List.Lines * FieldStep + ErrorHeight + AskFoot + 4 : 190 + Math.Max(0, AskLines - 3) * 22;
+    /// <summary>About how many lines the question has: one with a long address needs a higher box.</summary>
+    int AskLines => List.Question != ServerAsk.Web ? 0 : List.QuestionText.Split('\n').Sum(static s => (s.Sum(static c => c >= 0x1100 ? 2 : 1) + AskLetters - 1) / AskLetters);
+    const int AskLetters = 44;
     public ServerBox AskBox
     {
-        get { double h = AskHeight; return new(Math.Round((Width - AskWidth) / 2), Math.Round((Height - h) / 2), AskWidth, h); }
+        get { double h = AskHeight; return new(Math.Round((FullWidth - AskWidth) / 2), Math.Round((Height - h) / 2), AskWidth, h); }
     }
 
     public ServerBox BoxOf(ServerSpot part)
@@ -141,16 +170,18 @@ public sealed class ServerWindow : IDrawn
         {
             ServerSpot.Add or ServerSpot.Edit or ServerSpot.Remove or ServerSpot.Refresh =>
                 new(Side + (part - ServerSpot.Add) * (ButtonWidth + ButtonGap), ButtonY, ButtonWidth, ButtonHeight),
-            ServerSpot.Connect => new(Width - Side - ConnectWidth, ConnectY, ConnectWidth, ConnectHeight),
+            ServerSpot.Connect => new(FullWidth - Side - ConnectWidth, ConnectY, ConnectWidth, ConnectHeight),
+            ServerSpot.Discord or ServerSpot.Website => new(LinkX(part), ButtonY, ButtonWidth, ButtonHeight),
             ServerSpot.Single => new(Side, ConnectY + (ConnectHeight - ButtonHeight) / 2, SingleWidth, ButtonHeight),
             ServerSpot.Quit => new(Screen.X + CornerSide, Screen.Bottom - CornerSide - CornerHeight, CornerWidth, CornerHeight),
             ServerSpot.Options => Stacked ? new(Screen.X + CornerSide, Screen.Bottom - CornerSide - 2 * CornerHeight - CornerGap, CornerWidth, CornerHeight)
                 : new(Screen.X + CornerSide + CornerWidth + CornerGap, Screen.Bottom - CornerSide - CornerHeight, CornerWidth, CornerHeight),
-            ServerSpot.Close => new(Width - 12 - 26, (TitleHeight - 27) / 2, 26, 27),
+            ServerSpot.Close => new(FullWidth - 12 - 26, (TitleHeight - 27) / 2, 26, 27),
             ServerSpot.Name or ServerSpot.Address => new(ask.X + FieldX, ask.Y + FieldTop + (part - ServerSpot.Name) * FieldStep, AskWidth - FieldX - 26, FieldHeight),
             ServerSpot.Files => new(ask.X + FieldX, ask.Y + FieldTop + 2 * FieldStep, AskWidth - FieldX - 26 - FilesSetWidth - FilesGap, FieldHeight),
             ServerSpot.FilesSet => new(ask.Right - 26 - FilesSetWidth, ask.Y + FieldTop + 2 * FieldStep + (FieldHeight - ButtonHeight) / 2, FilesSetWidth, ButtonHeight),
-            ServerSpot.WebForget => new(ask.Right - 26 - FilesSetWidth, ask.Y + FieldTop + 3 * FieldStep + (FieldHeight - ButtonHeight) / 2, FilesSetWidth, ButtonHeight),
+            ServerSpot.WebForget or ServerSpot.PackForget => new(ask.Right - 26 - FilesSetWidth,
+                ask.Y + FieldTop + (part == ServerSpot.WebForget ? 3 : List.Lines - 1) * FieldStep + (FieldHeight - ButtonHeight) / 2, FilesSetWidth, ButtonHeight),
             ServerSpot.Also => new(first, y, ButtonWidth, ButtonHeight),
             ServerSpot.Yes => new(yes, y, ButtonWidth, ButtonHeight),
             ServerSpot.No => new(yes + ButtonWidth + AskButtonGap, y, ButtonWidth, ButtonHeight),
@@ -159,22 +190,33 @@ public sealed class ServerWindow : IDrawn
         };
     }
 
+    /// <summary>The links begin at the panel's edge, as the buttons under the list do; a lone one takes the first place.</summary>
+    double LinkX(ServerSpot link) => InfoX + (link == ServerSpot.Website && Shows(ServerSpot.Discord) ? ButtonWidth + ButtonGap : 0);
+
+    /// <summary>The chosen server has this link.</summary>
+    public bool Shows(ServerSpot link) => Wide && List.Chosen >= 0 && List.InfoOf(List.Chosen) is { } info && (link == ServerSpot.Discord ? info.Discord : info.Web).Length > 0;
+
     public bool Enabled(ServerSpot part) => part switch
     {
         ServerSpot.Connect or ServerSpot.Edit or ServerSpot.Remove => List.Chosen >= 0,
         ServerSpot.Refresh => List.Count > 0 && List.Pending == 0,
         ServerSpot.WebForget => !List.WebGoes,
+        ServerSpot.PackForget => !List.PackGoes,
+        ServerSpot.Discord or ServerSpot.Website => Shows(part),
         _ => true,
     };
 
-    static readonly ServerSpot[] Page = { ServerSpot.Row, ServerSpot.Connect, ServerSpot.Single, ServerSpot.Add, ServerSpot.Edit, ServerSpot.Remove, ServerSpot.Refresh, ServerSpot.Options, ServerSpot.Quit };
+    static readonly ServerSpot[] Page = { ServerSpot.Row, ServerSpot.Connect, ServerSpot.Single, ServerSpot.Add, ServerSpot.Edit, ServerSpot.Remove, ServerSpot.Refresh, ServerSpot.Options, ServerSpot.Quit },
+        WidePage = { ServerSpot.Row, ServerSpot.Discord, ServerSpot.Website, ServerSpot.Connect, ServerSpot.Single, ServerSpot.Add, ServerSpot.Edit, ServerSpot.Remove, ServerSpot.Refresh, ServerSpot.Options, ServerSpot.Quit };
     static readonly ServerSpot[] FieldParts = { ServerSpot.Name, ServerSpot.Address, ServerSpot.Files, ServerSpot.FilesSet, ServerSpot.Yes, ServerSpot.No },
         WebParts = { ServerSpot.Name, ServerSpot.Address, ServerSpot.Files, ServerSpot.FilesSet, ServerSpot.WebForget, ServerSpot.Yes, ServerSpot.No },
+        PackParts = { ServerSpot.Name, ServerSpot.Address, ServerSpot.Files, ServerSpot.FilesSet, ServerSpot.PackForget, ServerSpot.Yes, ServerSpot.No },
+        BothParts = { ServerSpot.Name, ServerSpot.Address, ServerSpot.Files, ServerSpot.FilesSet, ServerSpot.WebForget, ServerSpot.PackForget, ServerSpot.Yes, ServerSpot.No },
         YesNo = { ServerSpot.Yes, ServerSpot.No }, Three = { ServerSpot.Also, ServerSpot.Yes, ServerSpot.No };
     /// <summary>The question has a third answer.</summary>
     public bool HasAlso => List.AlsoText.Length > 0;
     /// <summary>The parts that take a press now, in the order Tab goes through them.</summary>
-    public IReadOnlyList<ServerSpot> Parts => !Asking ? Page : List.HasWeb ? WebParts : List.HasFields ? FieldParts : HasAlso ? Three : YesNo;
+    public IReadOnlyList<ServerSpot> Parts => !Asking ? Wide ? WidePage : Page : List.HasFields ? (List.HasWeb, List.HasPack) switch { (true, true) => BothParts, (true, _) => WebParts, (_, true) => PackParts, _ => FieldParts } : HasAlso ? Three : YesNo;
 
     public (ServerSpot Part, int Row) At(double x, double y)
     {
@@ -248,7 +290,7 @@ public sealed class ServerWindow : IDrawn
 
     public bool Wheel(double x, double y, int notches)
     {
-        if (Asking || !HasBar || y < ListY || y >= ListY + ListHeight || x < Side || x >= Width - Side) return false;
+        if (Asking || !HasBar || y < ListY || y >= ListY + ListHeight || x < Side || x >= ListWidth - Side) return false;
         Scroll.Wheel(notches);
         MouseMove(x, y);
         return true;
@@ -338,11 +380,14 @@ public sealed class ServerWindow : IDrawn
             case ServerSpot.Refresh: List.Refresh(); break;
             case ServerSpot.Single: List.PlaySingle(); break;
             case ServerSpot.Connect: List.Connect(); break;
+            case ServerSpot.Discord: List.AskDiscord(); break;
+            case ServerSpot.Website: List.AskWebsite(); break;
             case ServerSpot.Options: List.OpenOptions(); break;
             case ServerSpot.Quit or ServerSpot.Close: List.AskQuit(); break;
             case ServerSpot.Files: List.ChooseFiles(); break;
             case ServerSpot.FilesSet: List.PressFiles(); break;
             case ServerSpot.WebForget: List.ForgetWeb(); break;
+            case ServerSpot.PackForget: List.ForgetPack(); break;
             case ServerSpot.Also: List.Also(); break;
             case ServerSpot.Yes: List.Yes(); break;
             case ServerSpot.No: List.No(); break;

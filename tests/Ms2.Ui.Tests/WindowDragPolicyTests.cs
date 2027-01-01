@@ -435,6 +435,66 @@ public class WindowDragPolicyTests
         Assert.That(bundle.MaximizeY, Is.EqualTo((float)clamped.Y).Within(0.01f), "Owner.MaximizeY saved post-clamp position");
     }
 
+    static AdPushEntityLimitedBundle Offer(int id) => new(id, new Ms2.Net.Packets.MeratProduct
+    {
+        Premium = new Ms2.Net.Packets.MeratPremiumProduct
+        {
+            Id = id, Type = 3, Name = "Test", Price = 100, SalePrice = 100, Currency = 1, EndDate = 4_000_000_000,
+        },
+    });
+
+    static UiHost OpenOffer(AdPushEntityLimitedBundle offer, MemoryFolder folder)
+    {
+        EnsureData();
+        var c = new AdPushLimitedDialogController();
+        c.SetOwner(offer);
+        var (rt, p) = src.Open(c.Movie, r => r.Budget = 20_000_000);
+        p.StageW = 1280; p.StageH = 720;
+        var h = new UiHost(p, c, new UiModel(tables)) { Folder = folder, ClientStageW = 1280, ClientStageH = 720 };
+        Assert.That(h.Load(), Is.True, string.Join("; ", rt.Errors));
+        for (int i = 0; i < 30; i++) p.Tick();
+        return h;
+    }
+
+    /// <summary>The offer's movie has its bar in m_maxComp and not in the dialog itself, and the player still moves it there
+    /// (UIAdPushLimitedDialog::vfunc_52 returns 1). The place is the offer's own: it opens there again, keeps its share of another stage,
+    /// and another offer opens where a new one does.</summary>
+    [Test]
+    [GameData]
+    public void TheMouseMovesTheMovieOfALimitedOfferAndThePlaceIsTheOffers()
+    {
+        var folder = new MemoryFolder();
+        var offer = Offer(1);
+        var h = OpenOffer(offer, folder);
+        var first = Pos(h);
+        Assert.That(h.Child("m_dragBar"), Is.Null, "the dialog itself has no bar");
+        Assert.That(h.Controller.IsDraggable, Is.True);
+        var bar = (AsDisplayObject)h.Child("m_dragBar", h.Child("m_maxComp"));
+        var b = bar.GetBounds(null);
+        double sx = b.X + b.W * 0.3, sy = b.Y + b.H / 2;
+        h.Player.MouseMove(sx, sy);
+        h.Player.MouseButton(true);
+        h.Player.MouseMove(sx + 50, sy + 40);
+        h.Player.Tick();
+        h.Player.MouseButton(false);
+        h.Player.Tick();
+        var left = Pos(h);
+        Assert.That(left.X, Is.EqualTo(first.X + 50).Within(1.0));
+        Assert.That(left.Y, Is.EqualTo(first.Y + 40).Within(1.0));
+        Assert.That((offer.MaximizeX, offer.MaximizeY), Is.EqualTo(((float)left.X, (float)left.Y)));
+        Assert.That(folder.Files, Is.Empty, "no settings file of its own");
+
+        var again = Pos(OpenOffer(offer, folder));   // the offer keeps floats
+        Assert.That(again.X, Is.EqualTo(left.X).Within(0.01), "the offer opens where it was left");
+        Assert.That(again.Y, Is.EqualTo(left.Y).Within(0.01), "the offer opens where it was left");
+        Assert.That(Pos(OpenOffer(Offer(2), folder)), Is.EqualTo(first), "another offer does not");
+
+        h.Controller.Resize(1280, 720, 1920, 1080);
+        var wide = Pos(h);
+        Assert.That(wide.X, Is.EqualTo(left.X * 1.5).Within(1.0));
+        Assert.That(wide.Y, Is.EqualTo(left.Y * 1.5).Within(1.0));
+    }
+
     /// <summary>A window a touch screen draws at a place of its own: its bar moves nothing in the movie and saves no place, and the
     /// bar works again when that ends.</summary>
     [Test]

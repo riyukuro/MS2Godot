@@ -200,6 +200,9 @@ public abstract class UiController
     /// <summary>m_78: the dialog was placed from its settings file (LoadTransform), for a subclass's own vfunc_43.</summary>
     protected bool PlacedFromFile => placedFromFile;
 
+    /// <summary>m_78 = 1, for a subclass whose place is kept elsewhere than in a settings file of its own.</summary>
+    protected void MarkPlaced() => placedFromFile = true;
+
     /// <summary>m_60 = 1 (UISwfEntity): the next layout re-aligns the dialog (<see cref="KeepsPlace"/> false) until
     /// <see cref="LayoutAndClear"/> clears it.</summary>
     protected void MarkRealign() => realign = true;
@@ -461,6 +464,9 @@ public abstract class UiController
     /// <summary>The dialog's place in m_listLayers[m_e0]: 0 while it is not in the list; a larger one is nearer the tail.</summary>
     internal long LayerPlace { get; private set; }
 
+    /// <summary>The next place at the tail, for an entity of the layers that is no dialog (the talk window).</summary>
+    protected static long NextLayerPlace() => System.Threading.Interlocked.Increment(ref layerClock);
+
     /// <summary>UISwfEntityManager::AddToLayer (uiswfentitymanager.cpp:749), at the open (uidialog.cpp:582): appended to the
     /// tail only when it is not in the list already.</summary>
     internal void AddToLayer()
@@ -542,10 +548,21 @@ public abstract class UiController
     /// <summary>A UIDialog: it opens, closes and keeps its place (public read of <see cref="IsDialog"/>).</summary>
     public bool IsDialogEntity => IsDialog;
 
+    /// <summary>An open window is about to be made anew in its other form (the movie's or the drawn one): what was picked, asked and
+    /// sent stays. It holds until the other form has loaded (<see cref="UiHost.Load"/>) and no longer: the form that goes raises no
+    /// <see cref="Unloaded"/>, and the next real close forgets everything as always.</summary>
+    public virtual void Keep() => Keeps = true;
+
+    /// <summary>The load that runs is a change of form (<see cref="Keep"/>), not an opening.</summary>
+    protected bool Keeps { get; private set; }
+
+    internal void EndKeep() => Keeps = false;
+
     /// <summary>Raises <see cref="Unloaded"/>; a close inside the load of a host that subscribes after it is held
     /// (<see cref="UiHost.HoldUnloadedInLoad"/>).</summary>
     void RaiseUnloaded()
     {
+        EndKeep();
         if (Host?.HoldUnloaded() != true) Unloaded?.Invoke();
     }
 
@@ -602,7 +619,7 @@ public abstract class UiController
     public virtual bool CoversStage => false;
 
     /// <summary>ASDisplayObject::SetPositionFloat (asdisplayobject.cpp:195) of m_30.</summary>
-    void SetPosition(float x, float y) { if (CoversStage) (x, y) = (0, 0); Host.Set(Host.Entity, "x", (double)x); Host.Set(Host.Entity, "y", (double)y); }
+    protected void SetPosition(float x, float y) { if (CoversStage) (x, y) = (0, 0); Host.Set(Host.Entity, "x", (double)x); Host.Set(Host.Entity, "y", (double)y); }
 
     /// <summary>The opening motion runs: the movie keeps its tween in a private slot, a window drawn natively in a public one.</summary>
     bool Opening => closeState == 0 && (!Rt.IsNullish(GetTweenSlot(Host.Entity, ref mainSlotCache, "m_openTween"))
@@ -748,6 +765,10 @@ public abstract class UiController
     /// an edge they stand at stays theirs, and a part that was never moved stands where it stands by itself, whatever stage its file
     /// is from.</summary>
     protected virtual bool KeepsGivenPlace => false;
+
+    /// <summary>Ours, for a window whose movie does not stand in the middle by itself: every close writes the place (vfunc_4), also of a window
+    /// nobody has dragged, and the one drawn natively would open where the movie rested. Only a place the player gave it counts.</summary>
+    protected virtual bool KeepsMovedPlace => false;
 
     /// <summary>Earlier versions let the player move the part and wrote its place without the mark that says so. Without this a file that
     /// has no mark is one of a part that could not be moved.</summary>
@@ -993,6 +1014,12 @@ public abstract class UiController
         if (HasDragBar && Host.Entity != null)
         {
             s.Get("transform", "editAlign", ref EditAlign);
+            if (EditAlign == 0 && KeepsMovedPlace)
+            {
+                placedFromFile = false;
+                LoadSettings(s);
+                return;
+            }
             FitTo(Host.ClientStageW, Host.ClientStageH);
             var (x, y, rateOver1) = DialogTransform.Read(s, Host.ClientStageW, Host.ClientStageH);
             if (rateOver1) realign = true;
@@ -1039,7 +1066,7 @@ public abstract class UiController
 
     /// <summary>UISwfEntity::vfunc_44 (uiswfentity.cpp:587): ASDisplayObject::vfunc_2 on m_30; returns its width, rounded
     /// up.</summary>
-    internal int AlignTo(int alignType, int dx, int dy)
+    internal virtual int AlignTo(int alignType, int dx, int dy)
     {
         Host.Align(Host.Entity, alignType, dx, dy);
         return (int)Math.Ceiling(Rt.ToNumber(Host.Get(Host.Entity, "width")));
@@ -1205,6 +1232,9 @@ public abstract class UiController
         return target.Parent?.GlobalToLocal(tx, ty) ?? (tx, ty);
     }
 
+    /// <summary>Ours: a click on a part that is dragged by all of it moves nothing.</summary>
+    protected virtual bool DragMovedNothing => PartHost != null && Host?.Entity != null && Position() == dragFrom;
+
     /// <summary>vfunc_77 (uidialog.cpp:794): a drag that ends marks the dialog moved (m_74) and saves the file.</summary>
     void StopDrag()
     {
@@ -1230,7 +1260,7 @@ public abstract class UiController
                 if (MathF.Abs(cx - x) > 1e-3f || MathF.Abs(cy - y) > 1e-3f) SetPosition(cx, cy);
             }
         }
-        if (PartHost != null && Host?.Entity != null && Position() == dragFrom) return;     // ours: a click on a part that is dragged by all of it moves nothing
+        if (DragMovedNothing) return;
         EditAlign = 1;
         if (KeepsGivenPlace && Host?.Entity != null) TakeGiven();
         SaveTransform();

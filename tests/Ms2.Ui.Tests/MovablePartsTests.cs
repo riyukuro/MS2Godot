@@ -118,6 +118,9 @@ public abstract partial class MovablePartsTests
         public string Read(string file) => files.GetValueOrDefault(file);
         public void Write(string file, string text) => files[file] = text;
 
+        /// <summary>An offer's window has its place on the offer, which the badges' dialog writes.</summary>
+        public readonly AdPushEntityLimitedBundle Offer = new(1, new() { Premium = new() { Id = 1, Type = 3, Name = "x", Price = 2, SalePrice = 1, Currency = 1, EndDate = 4_000_000_000 } });
+
         /// <summary>For the group chats' windows, which write files of their own.</summary>
         public readonly Lazy<string> Dir = new(() => Directory.CreateTempSubdirectory("ms2-moves-").FullName);
         public void Dispose() { if (Dir.IsValueCreated) Directory.Delete(Dir.Value, true); }
@@ -230,6 +233,8 @@ public abstract partial class MovablePartsTests
             : type == typeof(GroupMessengerController) ? new GroupMessengerController(new GroupMessengerBrowserController { SettingsDir = () => folder?.Dir.Value }, 1, 0, false)
             : (UiController)New(type);
         if (c is WriteMusicDialogController music) (music.Session = new WriteMusicSession { ShowBox = _ => { }, Notice = _ => { } }).Attach(new InstrumentManager());
+        // an offer's window is nothing without its offer
+        if (c is AdPushLimitedDialogController offer) offer.SetOwner((folder ??= new Folder()).Offer);
         with?.Invoke(c);
         var s = new Shown();
         Player p;
@@ -297,7 +302,12 @@ public abstract partial class MovablePartsTests
                 if (x0 + x >= FullW || y0 + y >= FullH || y0 + y < 0) continue;
                 s.Drag(x0 + x, y0 + y, 0, 0);
                 tried.Add((x, y));
-                if (s.Gone || s.C.IsClosed) close = tried.TakeLast(12).First(t => Closes(Open(row, true), x0 + t.X, y0 + t.Y));   // one of the last presses
+                if (s.Gone || s.C.IsClosed)
+                {
+                    // one of the last presses; on the very edge of the button it may miss at a place between two pixels, so a little inside where that closes too
+                    var c = tried.TakeLast(12).First(t => Closes(Open(row, true), x0 + t.X, y0 + t.Y));
+                    close = Closes(Open(row, true), x0 + c.X - 3, y0 + c.Y) ? (c.X - 1.5, c.Y) : c;
+                }
                 else if (s.At != (x0, y0)) s.PutAt((x0, y0));
             }
 
@@ -403,7 +413,8 @@ public abstract partial class MovablePartsTests
         || p.X > width - 44                                            // the close button and the frame's end, a few units apart
         || row.Controller == "RevivalDialog" && p.Y > 60            // its buttons stand by how many there are
         || row.Controller == "HousingPointDialog" && p.Y is > 83 and < 107      // the sign that explains stands after the title, as wide as it is drawn
-        || row.Controller == "CommunityQuery" && p.Y is > 90 and < 101;   // the name's box is a little higher in ours
+        || row.Controller == "CommunityQuery" && p.Y is > 90 and < 101   // the name's box is a little higher in ours
+        || row.Controller == "CartoonDialog" && p.X >= 1102 && p.Y is (>= 82 and < 130) or (>= 520 and < 568) or (>= 618 and < 666);   // in ours a button is a button in all its box, the movie's lets a few points between its drawn parts through
 
     [Test, GameData]
     public void AWindowMovesAsInItsMovie()

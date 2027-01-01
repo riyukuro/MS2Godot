@@ -49,9 +49,13 @@ public sealed class CallRecorder
         }
     }
 
+    readonly HashSet<Delegate> made = new(ReferenceEqualityComparer.Instance);
+
     Delegate Wrapped(Type type, string name, Delegate was, ICollection<string> done)
     {
         if (!typeof(Delegate).IsAssignableFrom(type) || type.GetMethod("Invoke") is not { } call) return null;
+        // a controller kept from opening to opening is listened to already
+        if (was != null && made.Contains(was)) return null;
         // what sends a packet says whether it went out
         bool sends = call.ReturnType == typeof(bool) && call.GetParameters().Any(p => typeof(IOutPacket).IsAssignableFrom(p.ParameterType));
         if (call.ReturnType != typeof(void) && !sends) return null;
@@ -61,7 +65,9 @@ public sealed class CallRecorder
             Expression.NewArrayInit(typeof(object), ps.Select(p => Expression.Convert(p, typeof(object)))));
         if (was != null && done.Contains(name)) note = Expression.Block(note, Expression.Invoke(Expression.Constant(was, type), ps));
         if (sends) note = Expression.Block(note, Expression.Constant(true));
-        return Expression.Lambda(type, note, ps).Compile();
+        var heard = Expression.Lambda(type, note, ps).Compile();
+        made.Add(heard);
+        return heard;
     }
 
     /// <summary>A value as it stands in the notes: the same words for the same value in both forms of a window.</summary>

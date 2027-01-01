@@ -158,6 +158,16 @@ public partial class MeratBuyWindowTests
     }
 
     [Test, GameData]
+    public void WhatCostsNothingIsReceived()
+    {
+        var r = new Rig(phone: true, goods => (goods[1].Price, goods[1].SalePrice) = (0, 0));
+        Assert.That(new[] { r.Row(0).Free, r.Row(1).Free }, Is.EqualTo(new[] { false, true }));
+        r.Market.Tap("offer " + r.Oid(1));
+        r.Market.Run(0.5);
+        AdPushLimitedWindowTests.PhoneSays(r.Market.Part("buy"));
+    }
+
+    [Test, GameData]
     public void APressBuysOnceForThePriceThatShows([Values] bool phone)
     {
         var r = new Rig(phone);

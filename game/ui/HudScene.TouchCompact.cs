@@ -119,6 +119,7 @@ public partial class HudScene
     void SyncTouchCompact()
     {
         SizeEventWidgets();
+        SizeAdPush();
         FoldTouchMovies();
         SyncTouchMap();
     }
@@ -139,6 +140,7 @@ public partial class HudScene
         FoldTouchMovie(upperHud, menu || noticeOver);
         FoldTouchMovie(notice, menu || !noticeOver && TouchAway(TouchHudPart.Notice));
         if (eventWidgets != null) foreach (var m in eventWidgets) FoldTouchMovie(m, menu);
+        FoldTouchMovie(adPushMovie, menu);
         // at home: the owner's words, the house's tools and its points stand where a PC has room; here that is over the quests and the chat.
         // The page for fingers has all of it
         bool house = menu || page;
@@ -349,7 +351,7 @@ public partial class HudScene
             float unit = touchFloor.Unit, gap = TouchHudPlaces.Gap * unit;
             float y = place switch
             {
-                0 => Mathf.Max(touchLayout.InsetTop + TouchHelpTop * unit, PhoneCardBox is { Size.X: > 0f } card ? card.End.Y + gap : fightBarsBox.Size.X > 0f ? fightBarsFoot + gap : 0f),
+                0 => Mathf.Max(touchLayout.InsetTop + TouchHelpTop * unit, PhoneCardsFoot is > 0f and var cards ? cards + gap : fightBarsBox.Size.X > 0f ? fightBarsFoot + gap : 0f),
                 1 => touchLayout.InsetTop + gap,
                 3 => LabConsoleBox.End.Y + gap,
                 _ => (touchPlaces.Width(TouchHudPart.CastBar) > 0f ? touchPlaces.Y(TouchHudPart.CastBar) : touchLayout.Height * .75f) - gap - size.Y,
@@ -409,7 +411,7 @@ public partial class HudScene
         return false;
     }
 
-    bool TouchHelpUnder(Rect2 r) => PhoneCardBox is { Size.X: > 0f } card && card.Intersects(r)
+    bool TouchHelpUnder(Rect2 r) => PhoneCardMeets(r)
         || fightBarsBox.Size.X > 0f && fightBarsBox.Intersects(r) || UnderMeter(TouchHudPart.Meter, r) || UnderMeter(TouchHudPart.OwnMeter, r)
         || PhoneFurnitureBox is { Size.X: > 0f } strip && strip.Intersects(r) || LabConsoleBox is { Size.X: > 0f } console && console.Intersects(r)
         || UnderTalks(r);

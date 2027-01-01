@@ -25,6 +25,8 @@ sealed class NoticeFilm
         public bool GoesOn;
         /// <summary>The clips that go round do so on the renderer's own clock, which costs nothing from frame to frame but starts at any of their frames.</summary>
         public bool Free;
+        /// <summary>So do those that come in later, if they come in out of nothing: nobody sees at which of their frames.</summary>
+        public bool FreeLate;
         /// <summary>Children the canvas draws itself (<see cref="Hole"/>).</summary>
         public string[] Holes = [];
         /// <summary>Children the canvas moves: <see cref="Hole"/> is then a layer around them.</summary>
@@ -354,7 +356,7 @@ sealed class NoticeFilm
         if (Stands(pics, path, rules)) return Kind.Clip;
         if (part.Pictures != null && (!Below(name, rules) || One(pics, path))) return Kind.Still;
         if (pics.IsText(path)) return Kind.Words;
-        if (rules.Free && (part.First == 0 || look >= 0) && Turns(rules, name, part, name) && pics.Timeline(path).Frames > 1 && (pics.IsBook(path) || Flat(pics, path))) return Kind.Spin;
+        if (rules.Free && (part.First == 0 || look >= 0 || rules.FreeLate && part.First < part.Frames.Length && part.Frames[part.First].Mul.A == 0) && Turns(rules, name, part, name) && pics.Timeline(path).Frames > 1 && (pics.IsBook(path) || Flat(pics, path))) return Kind.Spin;
         if (pics.IsBook(path)) return Kind.Book;
         // the shared lights are clips of their own movie; a mask cuts what the sweep shows
         if (pics.MovieOf(path) != pics.Movie || pics.HasMask(path) && (name.Length == 0 || !Below(name, rules))) return Kind.Lights;

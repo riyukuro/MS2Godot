@@ -508,10 +508,25 @@ public sealed partial class NativePictures
         finally { preparing = false; art.Assets.SymbolsRead(); }
     }
 
-    /// <summary>The atlas files the pictures made so far lie in.</summary>
+    // pages no picture tells of: those of images in texts, and of the whole images only the main thread can flatten (NeedsTexture)
+    readonly List<string> besides = new();
+
+    void ReadsAhead(string file)
+    {
+        if (!string.IsNullOrEmpty(file) && !besides.Contains(file)) besides.Add(file);
+    }
+
+    /// <summary>An image that stands in the window's texts (an IMG tag's name, <see cref="TextNode.BoxOf"/>): its page is read ahead
+    /// with those of the pictures, not by the main thread at the first text that shows it.</summary>
+    public void InText(string name)
+    {
+        if (art.Assets.ExportedImageRegion(movie, movie, name) is (var file, _)) ReadsAhead(file);
+    }
+
+    /// <summary>The atlas files the pictures made so far lie in, those of whole images, and those of the images in texts.</summary>
     public List<string> AtlasFiles()
     {
-        var files = new List<string>();
+        var files = new List<string>(besides);
         foreach (var p in AllPictures())
             foreach (var q in p.AllQuads())
                 if (!string.IsNullOrEmpty(q.File) && !files.Contains(q.File)) files.Add(q.File);
@@ -1060,11 +1075,18 @@ public sealed partial class NativePictures
         /// <summary><see cref="Nested"/>: the clips play on their own (<see cref="NativePicture.Loops"/>).</summary>
         public const int Plays = -1;
 
+        // the mask of a playing clip mostly stands still: one set of points for all its frames
+        LayoutSymbol lastMask;
+        Transform2D lastMaskAt;
+        Vector2[][] lastOutlines;
+
         // apart from the walk, whose every child would make the lambda's object
         Vector2[][] Outlines(LayoutSymbol shape, Transform2D at)
         {
+            if (lastMask == shape && lastMaskAt == at) return lastOutlines;
             if (!Owner.maskPieces.TryGetValue(shape, out var pieces)) Owner.maskPieces[shape] = pieces = MaskShape.Pieces(Array.ConvertAll(shape.Paths, static path => Points(path)));
-            return Array.ConvertAll(pieces, piece => Array.ConvertAll(piece, v => at * v));
+            (lastMask, lastMaskAt) = (shape, at);
+            return lastOutlines = Array.ConvertAll(pieces, piece => Array.ConvertAll(piece, v => at * v));
         }
 
         /// <summary>Takes a clip that plays as a loop of the picture; false when it is none. The clips inside a loop step with it.</summary>
@@ -1287,7 +1309,7 @@ public sealed partial class NativePictures
                     (file, region) = told;
                     Owner.sizes.TryAdd(file, region.Size);
                 }
-                else if (Owner.preparing) { To.NeedsTexture = true; continue; }
+                else if (Owner.preparing) { To.NeedsTexture = true; Owner.ReadsAhead(scope.AtlasFile(id)); continue; }
                 else if (scope.Bitmap(id) is { } whole)
                 {
                     (tex, region) = whole;

@@ -15,6 +15,7 @@ public class UnloadHookTests
         protected override string EntityMethod => "test";
         protected override bool TweenEnabled => false;
         public override void SaveTransform() { }   // no movie host in this test
+        public bool Kept => Keeps;
         protected internal override void OnUnload() => Order.Add("OnUnload");
     }
 
@@ -38,5 +39,15 @@ public class UnloadHookTests
         d.ResetUnload();
         d.RunUnload();
         Assert.That(d.Order, Is.EqualTo(new[] { "OnUnload", "OnUnload" }), "a reload runs it again");
+    }
+
+    [Test]
+    public void AWindowThatClosesBeforeItsOtherFormStandsKeepsNothing()
+    {
+        var d = new Dlg();
+        d.Keep();
+        Assert.That(d.Kept, Is.True);
+        d.Close();
+        Assert.That(d.Kept, Is.False);
     }
 }

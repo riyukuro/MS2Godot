@@ -14,7 +14,8 @@ sealed partial class ServerPhonePage : ServerPage
         public override void Release() { }
     }
 
-    sealed partial class Drawing(Host host, UiAssets assets, PhoneSet set, Action<string> missing) : PhoneCanvas(ServerCanvas.Movie, host, assets, set.Art, set.Ink, _ => null, missing);
+    sealed partial class Drawing(Host host, UiAssets assets, PhoneSet set, Func<string, Texture2D> pictureOf, Action<string> missing)
+        : PhoneCanvas(ServerCanvas.Movie, host, assets, set.Art, set.Ink, name => name.StartsWith(ServerPhoneWindow.PictureName, StringComparison.Ordinal) ? pictureOf(name[ServerPhoneWindow.PictureName.Length..]) : null, missing);
 
     readonly UiAssets assets;
     readonly PhoneSet set;
@@ -23,13 +24,13 @@ sealed partial class ServerPhonePage : ServerPage
     internal ServerFields Fields { get; }
     readonly Drawing canvas;
 
-    public ServerPhonePage(ServerBrowser servers, UiAssets assets, PhoneSet set, Action<string> missing) : base(servers)
+    public ServerPhonePage(ServerBrowser servers, UiAssets assets, PhoneSet set, Func<string, Texture2D> pictureOf, Action<string> missing) : base(servers)
     {
         (this.assets, this.set) = (assets, set);
         Name = "ServerPhonePage";
         MouseFilter = MouseFilterEnum.Stop;
         Window = new ServerPhoneWindow(servers, set.Kit());
-        canvas = new Drawing(new Host(Window), assets, set, missing) { Name = "ServerPhoneCanvas" };
+        canvas = new Drawing(new Host(Window), assets, set, pictureOf, missing) { Name = "ServerPhoneCanvas" };
         Fields = new ServerFields(this, servers, assets, Colors.White, PhoneArt.Rgb(PhoneKit.InField), _ => Window.Unfocus());
     }
 

@@ -55,6 +55,16 @@ public sealed class PvpRankingList
     /// <summary>FUN_141017fb0: the row at a rank, null past the list.</summary>
     public Row At(int rank) => rank >= 1 && rank <= rows.Count ? rows[rank - 1] : null;
 
+    /// <summary>The ranks whose row the last change moved or turned on- or offline, beside the changed character's own (First above Last for none):
+    /// somebody joins in the middle, or a leader left and goes to the end.</summary>
+    public (int First, int Last) Touched { get; private set; } = (1, 0);
+
+    void Touch(int first, int last)
+    {
+        var (a, b) = Touched;
+        Touched = a > b ? (first, last) : (Math.Min(a, first), Math.Max(b, last));
+    }
+
     /// <summary>Unk_PvpTimer::Clear (@0x141017e80): the rows and the ranks go.</summary>
     public void Clear()
     {
@@ -69,6 +79,7 @@ public sealed class PvpRankingList
     /// </summary>
     public (int From, int To) SetScore(long characterId, int score, int kill, int death, uint n1c)
     {
+        Touched = (1, 0);
         int from = RankOf(characterId);
         if (from != 0)
         {
@@ -76,7 +87,13 @@ public sealed class PvpRankingList
             row.Score = score; row.Kill = kill; row.Death = death; row.N1c = n1c;
         }
         else rows.Add(new Row { CharacterId = characterId, Name = FieldPcName(characterId) ?? UnknownName, Score = score, Kill = kill, Death = death, N1c = n1c });
-        foreach (var row in rows) row.Online = FieldPcName(row.CharacterId) != null;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            bool online = FieldPcName(rows[i].CharacterId) != null;
+            if (rows[i].Online == online) continue;
+            rows[i].Online = online;
+            Touch(i + 1, i + 1);
+        }
         Sort();
         return (from, RankOf(characterId));
     }
@@ -87,6 +104,7 @@ public sealed class PvpRankingList
     /// </summary>
     public (int From, int To) SetDamage(long characterId, ulong damage)
     {
+        Touched = (1, 0);
         int from = RankOf(characterId);
         if (from != 0) rows[from - 1].Damage = damage;
         else rows.Add(new Row { CharacterId = characterId, Name = FieldPcName(characterId) ?? UnknownName, Damage = damage });
@@ -129,6 +147,7 @@ public sealed class PvpRankingList
             int j = i - 1;
             while (j >= 0 && before(r, rows[j])) { rows[j + 1] = rows[j]; j--; }
             rows[j + 1] = r;
+            if (j + 1 < i) Touch(j + 2, i + 1);
         }
     }
 

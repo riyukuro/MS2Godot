@@ -37,6 +37,7 @@
     <Compile Include="../../game/tests/TriggerSweepRoutes.cs" Link="game/TriggerSweepRoutes.cs" />
     <Compile Include="../../game/tests/InstrumentStock.cs" Link="game/InstrumentStock.cs" />
     <Compile Include="../../game/tests/PlayStock.cs" Link="game/PlayStock.cs" />
+    <Compile Include="../../game/tests/PvpStock.cs" Link="game/PvpStock.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
     <PackageReference Include="NUnit" Version="3.14.0" />
     <PackageReference Include="NUnit3TestAdapter" Version="4.5.0" />
@@ -57,6 +58,8 @@
     <Compile Include="../Ms2.Formats.Tests/FormGuard.cs" Link="FormGuard.cs" />
     <Compile Include="../Ms2.Formats.Tests/SmallPack.cs" Link="SmallPack.cs" />
     <Compile Include="../Ms2.Formats.Tests/PackFolder.cs" Link="PackFolder.cs" />
+    <Compile Include="../Ms2.Net.Tests/FakeServer.cs" Link="FakeServer.cs" />
+    <Compile Include="../Ms2.Net.Tests/FakeInfoServer.cs" Link="FakeInfoServer.cs" />
     <Using Include="Ms2Godot.Tests" />
   </ItemGroup>
 </Project>

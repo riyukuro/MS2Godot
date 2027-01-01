@@ -16,7 +16,7 @@ public readonly record struct GuildBattlePc(long CharacterId, string Name, strin
 /// PCs' hp changes reach the slots (PC::vfunc_74, pc.cpp:1505); MyPC::StopObserving clears the observed name (mypc.cpp:3726);
 /// a downloaded guild mark reaches SetGuildMark (CUgcManager, ugcmanager_2.cpp:907). Tweens off; always on (SetFlag(0, 1), <see cref="AlwaysOn"/>).
 /// </summary>
-public sealed class PvPGuildTeamDialogController : UiController
+public sealed partial class PvPGuildTeamDialogController : UiController
 {
     public override string Movie => "uipvpguildteamdialog";
     public override string TypeName => Name;
@@ -48,6 +48,7 @@ public sealed class PvPGuildTeamDialogController : UiController
     /// <summary>The movie's entity is found by its class (PvPGuildTeamDialog or the movie's pvp_guild_team_dialog over it).</summary>
     public override AsObject FindEntity()
     {
+        if (Native != null) return Native.Open(Host);
         static AsDisplayObject Walk(AsDisplayObject o)
         {
             for (var k = o.Class; k != null; k = k.Super) if (k.LocalName == EntityClass) return o;
@@ -108,12 +109,12 @@ public sealed class PvPGuildTeamDialogController : UiController
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        component = FindChild("m_pvpGuildTeamComponent", null);
+        component = Native ?? FindChild("m_pvpGuildTeamComponent", null);
         if (component == null) return;
         for (int i = 0; i < 3; i++)
         {
-            leftPlayers[i] = FindChild("m_leftPlayer" + (i + 1), component);
-            rightPlayers[i] = FindChild("m_rightPlayer" + (i + 1), component);
+            leftPlayers[i] = Native != null ? Native.Fighters[i] : FindChild("m_leftPlayer" + (i + 1), component);
+            rightPlayers[i] = Native != null ? Native.Fighters[3 + i] : FindChild("m_rightPlayer" + (i + 1), component);
         }
         if (Guilds is { } g && g.A.GuildId != 0) ShowGuilds(g);
         if (PendingRound is { } r && r.Round != 0)
@@ -121,6 +122,8 @@ public sealed class PvPGuildTeamDialogController : UiController
             PendingRound = null;
             ShowRound(r);
         }
+        else if (keeps) ShowKept();
+        keeps = false;
     }
 
     /// <summary>vfunc_26 (the unload): the component, the six slots and the slot map dropped.</summary>
@@ -130,13 +133,17 @@ public sealed class PvPGuildTeamDialogController : UiController
         Array.Clear(leftPlayers);
         Array.Clear(rightPlayers);
         slots.Clear();
+        if (keeps) return;
+        shown = null;
+        Array.Clear(fighters);
     }
 
     /// <summary>vfunc_43: UIDialog's, then align (1, 0, 30).</summary>
     public override void Layout(double stageW, double stageH)
     {
         base.Layout(stageW, stageH);
-        if (Host?.Entity != null) Host.Align(Host.Entity, 1, 0, 0x1e);
+        if (Native is { CoversStage: true }) return;     // a phone's page lies on the whole screen
+        if (Host?.Entity != null) Host.Align(Host.Entity, 1, -(Native?.Left(stageW) ?? 0), 0x1e);
     }
 
     /// <summary>vfunc_67: UIDialog's close, then the local PC's StopObserving.</summary>
@@ -189,8 +196,10 @@ public sealed class PvPGuildTeamDialogController : UiController
     void ShowGuildNames(PvpGuildTeams g)
     {
         bool ownA = IsOwnGuildId(g.A.GuildId);
-        Host.SetChildText("m_leftGuildName", ShownGuild((ownA ? g.A : g.B).Name) ?? "");
-        Host.SetChildText("m_rightGuildName", ShownGuild((ownA ? g.B : g.A).Name) ?? "");
+        string left = ShownGuild((ownA ? g.A : g.B).Name) ?? "", right = ShownGuild((ownA ? g.B : g.A).Name) ?? "";
+        if (Native != null) { Native.ShowGuilds(left, right); return; }
+        Host.SetChildText("m_leftGuildName", left);
+        Host.SetChildText("m_rightGuildName", right);
     }
 
     bool IsOwnGuildId(long id) => id == OwnGuildId();
@@ -204,6 +213,7 @@ public sealed class PvPGuildTeamDialogController : UiController
         if (Guilds.A.GuildId != guildId && Guilds.B.GuildId != guildId) return;
         string url = MarkPath(guildId, mark);
         if (component == null) return;
+        if (Native != null) { Native.ShowMark(IsOwnGuildId(guildId), url); return; }
         Host.Invoke(component, IsOwnGuildId(guildId) ? "setLeftGuildMark" : "setRightGuildMark", url);
     }
 
@@ -239,21 +249,23 @@ public sealed class PvPGuildTeamDialogController : UiController
     public void ShowRound(TeamPvpRound r)
     {
         if (Host?.Entity == null) { PendingRound = r; return; }
-        Host.SetChildText("m_roundText", "ROUND " + r.Round);
+        shown = r;
+        ShowRoundText(r);
         EndTime = (uint)r.EndTime;
         ShowTime(EndTime);
         for (int i = 0; i < 3; i++)
         {
-            if (leftPlayers[i] != null) Host.Invoke(leftPlayers[i], "hideInfo");
-            if (rightPlayers[i] != null) Host.Invoke(rightPlayers[i], "hideInfo");
+            HideSlot(leftPlayers[i]);
+            HideSlot(rightPlayers[i]);
         }
         slots.Clear();
+        Array.Clear(fighters);
+        playing = false;
         if (EndTime != 0)
         {
             int left = 0, right = 0;
             long own = OwnCharacterId() ?? 0;
             var ids = r.CharacterIds ?? Array.Empty<long>();
-            bool playing = false;
             foreach (long id in ids) if (id != 0 && id == own) { playing = true; break; }
             foreach (long id in ids)
             {
@@ -261,19 +273,19 @@ public sealed class PvPGuildTeamDialogController : UiController
                 if (IsOwnGuildName(pc.GuildName))
                 {
                     if (left >= 3) continue;
-                    FillPlayerSlot(leftPlayers[left++], pc, playing);
+                    fighters[left] = pc;
+                    FillPlayerSlot(leftPlayers[left++], pc);
                 }
                 else
                 {
                     if (right >= 3) continue;
-                    FillPlayerSlot(rightPlayers[right++], pc, playing);
+                    fighters[3 + right] = pc;
+                    FillPlayerSlot(rightPlayers[right++], pc);
                 }
             }
         }
-        else if (component != null) { Host.Invoke(component, "clearTime"); shownOn = null; }
-        bool ownA = IsOwnGuildId(r.A.GuildId);
-        Host.SetChildText("m_leftGuildScore", (ownA ? r.A : r.B).Score.ToString());
-        Host.SetChildText("m_rightGuildScore", (ownA ? r.B : r.A).Score.ToString());
+        else ClearTime();
+        ShowScores(r);
     }
 
     /// <summary>FUN_14133b900: setTime with "0000" once the end tick passed, else the minutes and seconds left as "%02d%02d".</summary>
@@ -287,7 +299,8 @@ public sealed class PvPGuildTeamDialogController : UiController
         shownSeconds = sec;
         shownOn = component;
         string text = sec < 0 ? "0000" : (sec / 60).ToString("00") + (sec % 60).ToString("00");
-        Host.Invoke(component, "setTime", text);
+        if (Native != null) Native.ShowTime(text, sec <= BusySeconds);
+        else Host.Invoke(component, "setTime", text);
     }
 
     int shownSeconds = int.MinValue;
@@ -296,12 +309,13 @@ public sealed class PvPGuildTeamDialogController : UiController
     /// <summary>FillPlayerSlot: the slot kept for the character id; showCharInfo(name, sub job text, hp, max hp); its
     /// m_observeButton disabled while the local PC plays, else enabled and selected when its name is the observed one
     /// (case-insensitive).</summary>
-    void FillPlayerSlot(object slot, GuildBattlePc pc, bool playing)
+    void FillPlayerSlot(object slot, GuildBattlePc pc)
     {
         slots[(ulong)pc.CharacterId] = slot;
         if (slot == null) return;
         ShowFighter(slot, pc);
         bool observed = string.Equals(pc.Name ?? "", Observed, StringComparison.OrdinalIgnoreCase);
+        if (slot is PvpGuildFighter fighter) { Native.ShowCamera(fighter, !playing, observed); return; }
         if (FindChild("m_observeButton", slot) is not { } button) return;
         if (playing) Host.Set(button, "enabled", false);
         else
@@ -311,14 +325,20 @@ public sealed class PvPGuildTeamDialogController : UiController
         }
     }
 
-    void ShowFighter(object slot, GuildBattlePc pc) =>
-        Host.Invoke(slot, "showCharInfo", ShownName(pc.Name), pc.SubJob.ToString(), (double)pc.Hp, (double)pc.MaxHp);
+    void ShowFighter(object slot, GuildBattlePc pc)
+    {
+        if (slot is PvpGuildFighter fighter) Native.ShowFighter(fighter, ShownName(pc.Name), pc.SubJob, pc.Hp, pc.MaxHp);
+        else Host.Invoke(slot, "showCharInfo", ShownName(pc.Name), pc.SubJob.ToString(), (double)pc.Hp, (double)pc.MaxHp);
+    }
 
     /// <summary>FUN_14133afb0 (PC::vfunc_74 of a PC with a PvP point): the slot of that character's setHpBar(hp, max).</summary>
     public void SetHp(long characterId, long hp, long maxHp)
     {
         if (!slots.TryGetValue((ulong)characterId, out var slot) || slot == null) return;
-        Host?.Invoke(slot, "setHpBar", (double)hp, (double)maxHp);
+        for (int i = 0; i < fighters.Length; i++)
+            if (fighters[i] is { } f && f.CharacterId == characterId) fighters[i] = f with { Hp = hp, MaxHp = maxHp };
+        if (slot is PvpGuildFighter fighter) Native.ShowHp(fighter, hp, maxHp);
+        else Host?.Invoke(slot, "setHpBar", (double)hp, (double)maxHp);
     }
 
     /// <summary>ClearObservedPlayer (MyPC::StopObserving): no observed name, every observe button unselected.</summary>
@@ -380,6 +400,7 @@ public sealed class PvPGuildTeamDialogController : UiController
                 if (FieldPc((long)k) is { } pc && pc.Name == target) { targetId = (long)k; break; }
         foreach (var (id, slot) in slots)
         {
+            if (slot is PvpGuildFighter fighter) { Native.ShowCamera(fighter, fighter.CameraOn, targetId == (long)id); continue; }
             if (slot == null || FindChild("m_observeButton", slot) is not { } button) continue;
             Host.Set(button, "selected", targetId == (long)id);
         }

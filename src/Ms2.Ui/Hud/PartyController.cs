@@ -96,6 +96,7 @@ public sealed class PartyController : UiController
         base.OnLoadComplete();
         open = true;
         membersInitialized = false;
+        Part?.Remove();
         (Part, Frames) = (null, null);
         if (Drawn)
         {

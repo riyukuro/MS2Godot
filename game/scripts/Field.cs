@@ -602,7 +602,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         if (rtAo?.Pass != null) effects.Add(rtAo.Pass);   // before the opaque pass too: the ambient occlusion
         effects.Add(bloom);
         camera.Compositor = new Compositor { CompositorEffects = effects };
-        if (GlowPass.InFields) glow = GlowPass.Attach(this, camera);   // MS2_NOGLOW=1: the bloom without the glow share (before shots)
+        if (GlowPass.InFields) glow = GlowPass.Attach(this, camera, hdrOn);   // MS2_NOGLOW=1: the bloom without the glow share (before shots)
         bloom.Glow = glow;   // set once: the render callback reads it, and with HDR off ConvertOnly returns before the read
         outline = OutlinePass.Attach(this, camera);   // drawn only while an interact object is outlined
         bloom.Outline = outline;

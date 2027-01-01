@@ -15,7 +15,7 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Display check (res://tests/server_list.tscn; args after `--`: --size WxH, --touch (with --dpi N and --side N), --text N (text size in
-/// percent), --scale N (interface size in percent), --shot-dir DIR, --long for long names and texts, --only options for what lies over it) of the page before the login. The servers are made up
+/// percent), --scale N (interface size in percent), --shot-dir DIR, --long for long names and texts, --only options for what lies over it, --only info for what servers tell of themselves) of the page before the login. The servers are made up
 /// and nothing is contacted: the check gives the answers. Quits with 0 when every step holds, else 1.
 /// </summary>
 public partial class ServerListCheck : Node
@@ -53,7 +53,7 @@ public partial class ServerListCheck : Node
 
     static readonly string[] Names =
     {
-        "Maple Island", "Henesys Evenings", "Sunday Raids", "Mushroom Kingdom", "Ellinia Test Server", "Lith Harbor", "Perion Friends",
+        "Maple Island", "Henesys Evenings", "Sunday Raids", "Mushroom Kingdom", "Ellinia Test Server", "Sleepywood", "Perion Friends",
         "Kerning Night Shift", "Queenstown", "Tria Builders and Decorators Club", "Royale Practice", "Local copy",
     };
     /// <summary>--long: names as long as people write them, and our own texts at the length of the longest translations.</summary>
@@ -87,9 +87,27 @@ public partial class ServerListCheck : Node
             if (Answers[i % Answers.Length].Game is { } g) list.Learn(i, g == "korean" ? ServerKind.Korean : ServerKind.Global);
         }
         if (count > 4) list.UseFiles(4, OwnFolder);
+        if (Pack != null) list.KeepData("192.0.2.11", 6553, Pack);
         if (count > 1) list.Use(1, new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc));
         list.Save(ListPath, out _);
     }
+
+    /// <summary>What the second server's entry has of a data pack.</summary>
+    static KeptPack Pack;
+    static readonly KeptPack Kept = new(new string('a', 64), Long ? "Garden of the four winds and of all the islands that lie beyond them" : "Garden of the four winds", 734_003_200), Refused = new(Refused: new string('b', 64));
+
+    /// <summary>The edit dialog of the server with a data pack.</summary>
+    async Task OpenPack(KeptPack pack)
+    {
+        Pack = pack;
+        await Open(3);
+        Pack = null;
+        page.Servers.PackGone = () => done.Add("gone");
+        page.Servers.Choose(Enumerable.Range(0, 3).First(i => Row(i).EndsWith("192.0.2.11:6553", StringComparison.Ordinal)));
+        page.Servers.AskEdit();
+    }
+
+    static KeptPack PackOnDisk => ServerList.Load(ListPath).DataOf("192.0.2.11", 6553);
 
     /// <summary>A server's own game files; there is no such folder, the check answers for the disk.</summary>
     static readonly string OwnFolder = Long ? "/games/MapleStory 2 der globalen Server/Data" : "/games/GMS2/Data";
@@ -97,10 +115,139 @@ public partial class ServerListCheck : Node
 
     static Task<ServerAnswer> Answer(string host, int port, System.Threading.CancellationToken ct)
     {
-        int i = int.Parse(host.Split('.')[3]) - 10;
+        int i = host.StartsWith("192.0.2.", StringComparison.Ordinal) ? int.Parse(host.Split('.')[3]) - 10 : -1;
         if (i < 0) return Task.FromResult(new ServerAnswer(false, 0, ServerKind.Unknown));
         var a = Answers[i % Answers.Length];
-        return Task.FromResult(new ServerAnswer(a.Up, a.Ms, a.Game switch { "korean" => ServerKind.Korean, "global" => ServerKind.Global, _ => ServerKind.Unknown }));
+        return Task.FromResult(new ServerAnswer(a.Up, a.Ms, a.Game switch { "korean" => ServerKind.Korean, "global" => ServerKind.Global, _ => ServerKind.Unknown }, Tells: infos && a.Up && Infos[i % Infos.Length] != null));
+    }
+
+#pragma warning disable CS1998      // nothing to wait for
+    static async IAsyncEnumerable<ServerInfo> Told(string host, int port, string kept, System.Threading.CancellationToken ct)
+    {
+        yield return Infos[(int.Parse(host.Split('.')[3]) - 10) % Infos.Length];
+    }
+#pragma warning restore CS1998
+
+    // ---- what the servers tell of themselves
+
+    static bool infos;
+    static string Filled(string pattern, int n) => string.Concat(Enumerable.Repeat(pattern, n / pattern.Length + 1))[..n];
+    static readonly ServerInfo[] Infos =
+    {
+        new() { Players = 37, Most = 200, Text = "Friendly server for evenings after work. Dungeons every night at eight, housing contest every month. Beginners are welcome!",
+            Discord = "https://discord.gg/example", Web = "https://maple-island.example", Picture = "wide", PictureWidth = 1024, PictureHeight = 512 },
+        null, null,
+        new() { Players = 12345, Most = 99999, Text = Filled("The longest words an owner may write here fill the whole field. ", ServerInfo.TextLength), Discord = "https://discord.gg/" + Filled("longest", ServerInfo.LinkLength - 19),
+            Web = "https://" + Filled("longest-address.example/", ServerInfo.LinkLength - 8), Picture = "square", PictureWidth = 512, PictureHeight = 512 },
+        new() { Players = 0 },
+        new() { Players = 8, Text = "No picture, only a website.", Web = "https://sleepywood.example" },
+        new() { Players = 64, Most = 64, Text = "Full most evenings.", Discord = "https://discord.gg/example2", Picture = "strip", PictureWidth = 1024, PictureHeight = 256 },
+        null,
+    };
+
+    int RowOfServer(int i) => Enumerable.Range(0, page.Servers.Count).First(r => page.Servers.AddressOf(r) == $"192.0.2.{10 + i}:6553");
+
+    /// <summary>The list and the questions with servers that tell of themselves, and how their parts stand.</summary>
+    async Task Informed()
+    {
+        // pictures an owner would take: the game's own, cut out of the page's background
+        await Open(1);
+        page.Page.Visible = false;
+        var shot = await Picture("backdrop");
+        var made = new Dictionary<string, Texture2D>();
+        foreach (var i in Infos.Where(i => i?.Picture.Length > 0))
+        {
+            double k = Math.Min((double)shot.GetWidth() / i.PictureWidth, (double)shot.GetHeight() / i.PictureHeight);
+            var part = new Vector2I((int)(i.PictureWidth * k), (int)(i.PictureHeight * k));
+            var cut = shot.GetRegion(new Rect2I((shot.GetSize() - part) / 2, part));
+            cut.Resize(i.PictureWidth, i.PictureHeight, Image.Interpolation.Lanczos);
+            cut.GenerateMipmaps();
+            made[i.Picture] = ImageTexture.CreateFromImage(cut);
+        }
+        infos = true;
+        async Task Informing(int n, Func<string, string> text = null)
+        {
+            await Open(n, text);
+            page.PictureOf = made.GetValueOrDefault;
+            page.Servers.OpenWeb = a => done.Add("web " + a);
+            await Frames(3);
+        }
+        foreach (bool measured in new[] { false, true })
+        {
+            await Informing(7);
+            if (measured) page.GetNode<Control>("Behind").Visible = false;
+            async Task Shot(string name)
+            {
+                if (!measured) { await Picture("info-" + name); return; }
+                if (page.Page is not ServerPhonePage p) return;
+                using var picture = await Picture("measured-info-" + name);
+                var c = PhoneMeasure.Of(p.Window, p.Look.Ink, p.Look.Art, picture);
+                GD.Print($"server list info {name}: {c.Buttons} buttons, {c.Texts} texts, {c.Pictures} pictures, {c.Rows} rows, {c.Faults.Count} faults");
+                foreach (var f in c.Faults) Check(false, $"info {name}: {f}");
+            }
+            var s = page.Servers;
+            foreach (var (i, name) in new[] { (0, "full"), (1, "nothing"), (2, "offline"), (3, "longest"), (4, "players"), (5, "words"), (6, "strip") }) { s.Choose(RowOfServer(i)); await Shot(name); }
+            s.Choose(RowOfServer(0));
+            s.AskDiscord();
+            Check(s.Question == ServerAsk.Web, "a link asks first: " + s.Question);
+            await Shot("open-link");
+            s.No();
+            s.Choose(RowOfServer(3));
+            s.AskWebsite();
+            await Shot("open-link-longest");
+            s.No();
+        }
+        Check(done.Count == 0, "nothing was opened: " + string.Join(", ", done));
+        await Open(7);
+        await Picture("info-list-of-many");
+        infos = false;
+        await Open(3);
+        await Picture("info-none-of-them");
+        infos = true;
+        if (page.Page is ServerDesktopPage) await MeasureInfo(Informing);
+    }
+
+    async Task MeasureInfo(Func<int, Func<string, string>, Task> open)
+    {
+        await open(3, _ => "HHHH");
+        page.GetNode<Control>("Behind").Visible = false;
+        page.Page.Relayout();
+        var d = (ServerDesktopPage)page.Page;
+        page.Servers.Choose(RowOfServer(0));
+        var picture = await Picture("measured-info");
+        var win = d.Window;
+        Check(win.Wide, "the window has its second panel");
+        double unit = Math.Max(1, d.Unit);
+        void Near(string what, double off) { GD.Print($"server list info {what}: {off:+0.0;-0.0;0.0} px"); Check(Math.Abs(off) <= 1.5 * unit, $"{what} is {off:0.0} px off"); }
+        foreach (var spot in new[] { ServerSpot.Add, ServerSpot.Discord, ServerSpot.Website, ServerSpot.Connect }) Middle(picture, "info " + spot, OnScreen(win.BoxOf(spot)), spot == ServerSpot.Connect ? 24 : 7);
+        // both panels, the links and the large button from the window's ends; the links under their panel's edges
+        var window = OnScreen(new ServerBox(0, 0, win.FullWidth, 1));
+        foreach (var (what, box) in new[] { ("panels", win.ListPanel with { Y = ServerWindow.InfoPanel.Bottom - 30, H = 20 }), ("large button", win.BoxOf(ServerSpot.Connect)) })
+        {
+            var seen = Seen(picture, OnScreen(new ServerBox(6, box.Y + box.H / 2 - 2, win.FullWidth - 12, 4)), 0, 40);
+            if (what == "panels") Near("list panel from the left", seen.Left - window.Position.X - ServerWindow.Side * d.Unit);
+            Near(what + " from the right", window.End.X - seen.Right - ServerWindow.Side * d.Unit);
+        }
+        var (links, panel) = (Seen(picture, OnScreen(new ServerBox(ServerWindow.InfoX - 6, ServerWindow.ButtonY + 19, win.FullWidth - ServerWindow.InfoX, 4)), 0, 40), OnScreen(ServerWindow.InfoPanel));
+        // as far from their panel's edge as the buttons under the list are from the list's
+        var add = Seen(picture, OnScreen(new ServerBox(win.ListPanel.X - 6, ServerWindow.ButtonY + 19, 60, 4)), 0, 40);
+        Near("links from the panel's left, beside those under the list", links.Left - panel.Position.X - (add.Left - OnScreen(win.ListPanel).Position.X));
+        var players = OnScreen(win.RowBox(0) with { X = win.ListPanel.Right - ServerWindow.ListEdge - ServerWindow.RowEnd - ServerWindow.SignalWidth - 12 - ServerWindow.PlayersWidth, W = ServerWindow.PlayersWidth });
+        int full = RowOfServer(0);
+        Middle(picture, "players", players with { Position = players.Position + new Vector2(0, (float)(full * win.RowHeight * d.Unit)) }, 0, true, false);
+        Middle(picture, "info heads", OnScreen(new ServerBox(ServerWindow.RowX, ServerWindow.HeadY, win.FullRowWidth, ServerWindow.HeadHeight)), 0, true, false);
+        Middle(picture, "info head of the panel", OnScreen(new ServerBox(ServerWindow.InfoX + 4, ServerWindow.HeadY, ServerWindow.InfoWidth - 8, ServerWindow.HeadHeight)), 0, true, false);
+        var place = ServerWindow.PictureBox;
+        Near("picture's middle from the panel's", OnScreen(place).GetCenter().X - panel.GetCenter().X);
+        // the head, the name, the players and the words begin on one line
+        double left = Seen(picture, OnScreen(new ServerBox(ServerWindow.InfoX + 4, ServerWindow.HeadY, ServerWindow.InfoWidth - 8, ServerWindow.HeadHeight)), 0, 50).Left;
+        foreach (var (what, top, high) in new[] { ("name", 8, 28), ("players", 36, 20), ("words", 64, 14) })     // their first line: it begins with a stem, as the others do
+            Near("info " + what + " from the head's line", Seen(picture, OnScreen(new ServerBox(place.X, place.Bottom + top, place.W, high)), 0, 50).Left - left);
+        page.Servers.AskDiscord();
+        picture = await Picture("measured-info-web");
+        foreach (var spot in new[] { ServerSpot.Yes, ServerSpot.No }) Middle(picture, $"info web {spot}", OnScreen(win.BoxOf(spot)), 7);
+        Near("question's middle from the window's", OnScreen(win.AskBox).GetCenter().X - window.GetCenter().X);
+        page.Servers.No();
     }
 
     async Task Open(int servers, Func<string, string> text = null)
@@ -108,7 +255,7 @@ public partial class ServerListCheck : Node
         if (page != null) { page.QueueFree(); await Frames(2); }
         Write(servers, text?.Invoke(""));
         page = GD.Load<PackedScene>("res://ui/launcher.tscn").Instantiate<LauncherScene>();
-        page.Probe = Answer;
+        (page.Probe, page.ReadInfo) = (Answer, Told);
         await Frames(1);        // the root takes no child while the scenes start
         GetTree().Root.AddChild(page);
         GetTree().CurrentScene = page;      // the back button goes to the scene
@@ -153,6 +300,7 @@ public partial class ServerListCheck : Node
         await Open(over ? 3 : 0);
         GD.Print($"server list: window {ScreenMode.PixelSize(GetWindow())}, {page.Page.GetType().Name}");
         if (over) { await Over(); return; }
+        if (Arg("--only", null) == "info") { await Informed(); return; }
         await Picture("empty");
         await Open(3);
         if (page.Page is ServerPlainPage) { await Damaged(); return; }
@@ -176,6 +324,13 @@ public partial class ServerListCheck : Node
         await Picture("files-of-the-other-version");
         page.Servers.No();
         page.Servers.LoadedGame = () => ServerKind.Unknown;
+        await OpenPack(Kept);
+        await Picture("edit-pack");
+        page.Servers.ForgetPack();
+        await Picture("edit-pack-goes");
+        await OpenPack(Refused);
+        await Picture("edit-pack-refused");
+        await Open(3);
         done.Clear();
         page.Servers.AskRemove();
         await Picture("remove");
@@ -311,6 +466,28 @@ public partial class ServerListCheck : Node
             Check(s.Question == ServerAsk.Remove && s.Count == 4, "removing asks first");
             await Press(ServerSpot.Yes, "yes");
             Check(s.Count == 3 && ServerList.Load(ListPath).Count == 3, "removed");
+
+            // the data pack of a server: a no keeps it, a yes lets it go with its files, and after a no to the question it can be asked again
+            await OpenPack(Kept);
+            s = page.Servers;
+            done.Clear();
+            await Press(ServerSpot.PackForget, "pack forget");
+            Check(s.PackGoes && PackOnDisk == Kept && done.Count == 0, $"a data pack goes with the save, not before: {s.PackGoes}, {PackOnDisk}");
+            await Press(ServerSpot.No, "no");
+            Check(s.Question == ServerAsk.None && PackOnDisk == Kept && done.Count == 0, $"a no keeps the data pack: {s.Question}, {PackOnDisk}");
+            s.AskEdit();
+            Check(!s.PackGoes, "the dialog forgets what was not saved");
+            await Frames(3);
+            await Press(ServerSpot.PackForget, "pack forget");
+            await Press(ServerSpot.Yes, "yes");
+            Check(s.Question == ServerAsk.None && PackOnDisk == null && done.SequenceEqual(new[] { "gone" }), $"the data pack is gone: {s.Question}, {PackOnDisk}, {string.Join(", ", done)}");
+            await OpenPack(Refused);
+            s = page.Servers;
+            await Press(ServerSpot.PackForget, "pack forget");
+            await Press(ServerSpot.Yes, "yes");
+            Check(s.Question == ServerAsk.None && PackOnDisk == null, $"a refused pack is asked about again: {s.Question}, {PackOnDisk}");
+            await Open(3);
+            s = page.Servers;
 
             // the back button of a device: one step
             await Press(ServerSpot.Add, "add");
@@ -587,6 +764,17 @@ public partial class ServerListCheck : Node
         var row = win.BoxOf(ServerSpot.Files);
         Middle(picture, "files label", OnScreen(row with { X = win.AskBox.X + 12, W = row.X - win.AskBox.X - 16 }), 0, true, false);
         Middle(picture, "question's title", OnScreen(win.AskBox with { X = win.AskBox.X + 8, W = win.AskBox.W - 16, H = ServerWindow.AskTitle }), 6);
+        foreach (var (what, pack) in new[] { ("pack", Kept), ("refused pack", Refused) })
+        {
+            await OpenPack(pack);
+            win = ((ServerDesktopPage)page.Page).Window;
+            picture = await Picture("measured-" + what.Replace(' ', '-'));
+            var (button, line) = (win.BoxOf(ServerSpot.PackForget), win.BoxOf(ServerSpot.Files));
+            Middle(picture, what + " button", OnScreen(button), 6);
+            line = line with { Y = button.Y + button.H / 2 - line.H / 2 };
+            Middle(picture, what + " label", OnScreen(line with { X = win.AskBox.X + 12, W = line.X - win.AskBox.X - 16 }), 0, true, false);
+            Middle(picture, what + " line", OnScreen(line), 6, true, false);
+        }
     }
 
     /// <summary>The page for fingers is measured in each of its states, as the phone windows are.</summary>
@@ -614,6 +802,12 @@ public partial class ServerListCheck : Node
         await State("error");
         page.Servers.ChoseFiles(OwnFolder);
         await State("own-files");
+        await OpenPack(Kept);
+        await State("pack");
+        page.Servers.ForgetPack();
+        await State("pack-goes");
+        await OpenPack(Refused);
+        await State("pack-refused");
         page.Servers.No();
         page.Servers.LoadedGame = () => ServerKind.Global;
         page.Servers.Choose(1);

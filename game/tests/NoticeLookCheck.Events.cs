@@ -127,6 +127,85 @@ public partial class NoticeLookDriver
         Ms2.Ui.GameTables hudModelTables() => ((Ms2.Ui.UiModel)Get(hud, "hudModel")).Tables;
     }
 
+    /// <summary>The effect of a new job rank: every job's symbol, and one of them all the way.</summary>
+    async Task JobRank(string how, bool all)
+    {
+        var show = hud.GetType().GetMethod("ShowChangeJobEffect", Private);
+        var drop = hud.GetType().GetMethod("DropChangeJobEffect", Private);
+        ChangeJobEffectController C() => (ChangeJobEffectController)Get(hud, "changeJobEffect");
+        var part = new Part("job rank effect", "changeJobEffectMovie", "ShowChangeJobEffectForm", () => C()?.PartHost != null, () => C()?.Native?.Step(), () => drop.Invoke(hud, null), Late: true);
+        Action<int> Rank(int job) => Once(() =>
+        {
+            show.Invoke(hud, [job]);
+            C().TickMs = () => (uint)tick;
+            C().Native?.Step(false);      // it began by the other clock
+            Own(part);
+        });
+        hud.SetProcess(false);
+        await Case(part, "rank-301" + how, Rank(301), all ? [2, 6, 10, 14, 17, 18, 19, 20, 21, 22, 26, 30, 36, 42, 50, 60, 80, 100, 140, 170, 200, 210, 212, 220, 240, 260, 280, 290, 294, 296, 299] : [60, 200]);
+        if (all) foreach (int job in new[] { 101, 201, 401, 501, 601, 701, 801, 901, 1001 }) await Case(part, $"rank-{job}", Rank(job), 36, 200);
+        if (all && Asked("rank-flash"))
+        {
+            // the movie has its light sweep over the whole screen for a single frame while its sign goes: ours has no such frame
+            Ms2Godot.Ui.Native.ChangeJobEffectCanvas.ShowsFlash = true;       // it is the movie's: with it ours looks the same there
+            await Case(part, "rank-flash-movie", Rank(301), 210, 211, 212);
+            Ms2Godot.Ui.Native.ChangeJobEffectCanvas.ShowsFlash = false;
+            Fresh(part, false);
+            await Frames(1);
+            Rank(301)(0);
+            Step(part, 200);
+            int widest = int.MaxValue;
+            for (int f = 200; f < 225; f++)
+            {
+                using var seen = await Drawn(part);
+                int width = Ink(seen.GetData(), seen.GetWidth(), seen.GetHeight()).Size.X;
+                if (width > widest) Fail($"rank-flash: {width} pixels wide on frame {C().Native.Frame}, {widest} on the one before");
+                widest = width;
+                Step(part, 1);
+            }
+        }
+        if (all && Asked("rank-1101"))
+        {
+            // the movie does not find the last job's sign and shows the first job's
+            Fresh(part, false);
+            await Frames(1);
+            Rank(1101)(0);
+            Step(part, 36);
+            using (var seen = await Drawn(part))
+                if (Arg("--out") is { } dir) seen.SavePng($"{dir}/rank-1101.png");
+            var canvas = DialogOf(part).FindChildren("*", "Node2D", true, false).OfType<Ms2Godot.Ui.Native.ChangeJobEffectCanvas>().FirstOrDefault();
+            if (canvas == null) Fail("rank-1101: the effect is not drawn by the new window");
+            else if (canvas.WithoutSign is { } clips) Fail($"rank-1101: the job's own sign is not shown by {clips}");
+        }
+        hud.SetProcess(true);
+        if (all && Asked("rank-pages")) await RankPages(part, C);
+    }
+
+    /// <summary>The effect's pages are large and go with each one that ends: the next one lets them be read beside the game first, and
+    /// no frame reads one or waits for one.</summary>
+    async Task RankPages(Part part, Func<ChangeJobEffectController> shown)
+    {
+        var ask = hud.GetType().GetMethod("AskChangeJobEffect", Private);
+        for (int turn = 0; turn < 4; turn++)       // the first one follows another job's, whose symbol stands on another page
+        {
+            Fresh(part, false);
+            await Frames(4);
+            GC.Collect();           // the last one's pages are gone
+            GC.WaitForPendingFinalizers();
+            await Frames(4);
+            var (read, waited) = (UiAssets.AtlasMainReads, UiAssets.AtlasWaits);
+            ask.Invoke(hud, [101]);
+            int frames = 0;
+            for (; shown() == null && frames < 600; frames++) await Frames(1);
+            await Frames(3);        // drawn
+            if (shown()?.Native is not { Frame: >= 0 }) Fail($"rank-pages: no effect after {frames} frames");
+            (read, waited) = (UiAssets.AtlasMainReads - read, UiAssets.AtlasWaits - waited);
+            GD.Print($"rank-pages {turn}: shown after {frames} frames; frames that read a page: {read}, that waited for one: {waited}");
+            if (read + waited > 0) Fail($"rank-pages {turn}: {read} pages read by a frame, {waited} waited for");
+        }
+        Fresh(part, false);
+    }
+
     /// <summary>What introduces a round and shows its result.</summary>
     async Task Introduced(string how, bool all)
     {

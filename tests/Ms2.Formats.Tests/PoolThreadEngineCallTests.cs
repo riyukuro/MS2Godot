@@ -106,6 +106,9 @@ public class PoolThreadEngineCallTests
         new("scripts/DeviceTextures.cs", "Task.Run(WriteLinks)", null,
             "Fit, the row of a texture found by its content: TextureLinks.Write is Ms2.Formats (its lock and a file, no engine), " +
             "the folder's path is made with the question what the device can show; the warning goes through EngineCalls"),
+        new("scripts/ServerDataFiles.cs", "all.Clean(() => ServerList.Load(list)", null,
+            "the loaded data packs no server of the player's list names, deleted beside the game: ServerPackStore.Clean (Ms2.Formats) and the " +
+            "list's file (Ms2.Ui), no engine; the paths are made before it starts, and the warning goes through EngineCalls"),
         new("scripts/SetupScreen.cs", "UiCode.Build(data, servers, progress)", null,
             "the setup build: UiGenerator, crossgen2, src tables; the folders are read on the main thread first (UiCode.RootPath, " +
             "UiCode.ServerFolders, " +
@@ -508,11 +511,20 @@ public class PoolThreadEngineCallTests
             "a login picture let go while it is still read: takes its files back out of the readers' queue under that queue's lock (no engine call)"),
         new("tests/LoginPictureCheck.cs", "Task.Run(() => NativePictures.FilmOf(assets, name))", null,
             "a check that measures how long a login picture's film takes to read, off the main thread as the game reads it (LoginPicture)"),
+        new("ui/LauncherScene.cs", "Task.Run(() => DecodePicture(store, hash))", null,
+            "a server's picture for the server list: the kept file's read and its header check (ServerPictureStore, no engine), then the " +
+            "Image decoded and its smaller sizes made between EngineCalls.Enter and Leave, so the quit waits for it and none starts " +
+            "after; the page makes the texture on the main thread and lets the Image go, also when the page has left"),
+        new("ui/LauncherScene.cs", "store.Clean(read.Pictures())", null,
+            "the pictures no server of the list has any more: the list file read and the picture files deleted (Ms2.Ui, System.IO " +
+            "only); the list's path and the picture store are taken on the main thread before"),
         new("ui/LauncherScene.cs", "Task.Run(CompileBackdrop)", null,
             "code compiled ahead of its first run (CodeAhead: RuntimeHelpers.PrepareMethod only, which calls none of it and runs no " +
             "static initialiser)"),
         new("ui/LauncherScene.cs", "Task.Run(phone ? CompilePhone : CompileDesktop)", null,
             "code compiled ahead of its first run, as CompileBackdrop"),
+        new("ui/HudScene.PvpNative.cs", "Task.Run(phone ? CompileBattlePages : CompileBattlePanels)", null,
+            "the battles' windows, which come up by themselves in the middle of a fight, compiled ahead of the first open, as CompileBackdrop"),
         new("ui/PhoneUi.cs", "Task.Run(CompileShop)", null,
             "the npc shop's phone page and the parts all phone windows share, compiled ahead of the first open, as CompileBackdrop"),
         new("ui/native/NativeWindowArt.cs", "Task.Run(() => new NativeWindowArt(assets, movie, ask))", null,

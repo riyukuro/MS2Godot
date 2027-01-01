@@ -18,7 +18,7 @@ public class AttendGiftWindowTests
     const int Potion = 20000004;
     static readonly PhoneScreen[] Screens = { PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60), new(1280, 720, 320) };
 
-    sealed class Rig
+    internal sealed class Rig
     {
         public long Now = Start + Day / 2;
         public readonly AttendEvents Events = new();

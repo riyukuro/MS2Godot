@@ -594,6 +594,17 @@ public partial class FrontEndPadLayer : Node
             return;
         }
 
+        // 2b. The question about a server's own data, over the login screen.
+        if (ServerDataLayer.IsOpen)
+        {
+            if (s.NavX < 0) SendKey(Key.Left); else if (s.NavX > 0) SendKey(Key.Right);
+            if (s.NavY < 0) SendKey(Key.Up); else if (s.NavY > 0) SendKey(Key.Down);
+            if (s.Confirm) SendKey(Key.Enter);
+            else if (s.Cancel) SendKey(Key.Escape);
+            else if (s.TabNext) SendKey(Key.Tab);
+            return;
+        }
+
         // 3. Scene-specific front-end navigation.
         switch (scene)
         {

@@ -130,6 +130,9 @@ em que um de vocês não entra no jogo.</value>
   <data name="$s_wedding_invitation_send" xml:space="preserve">
     <value>Enviar</value>
   </data>
+  <data name="$s_ms2godot_wedding_by_name" xml:space="preserve">
+    <value>Convidar pelo nome</value>
+  </data>
   <data name="$s_wedding_hall_list_title" xml:space="preserve">
     <value>Casamentos</value>
   </data>
@@ -215,6 +218,204 @@ Mural de Casamentos</value>
   <data name="$s_weddinghall_reservation_confirm_tooltip" xml:space="preserve">
     <value>* Só quem reservou o salão pode alterar ou cancelar a reserva, e não nas últimas horas antes do casamento.
 * O seu par precisa concordar com o cancelamento.</value>
+  </data>
+  <data name="s_wedding_dialog_anniversary" xml:space="preserve">
+    <value>Dia do casamento: {0}</value>
+  </data>
+  <data name="s_wedding_dialog_counter" xml:space="preserve">
+    <value>Dia {0} juntos</value>
+  </data>
+  <data name="s_wedding_dialog_couple_message_confirm" xml:space="preserve">
+    <value>Salvar esta mensagem? Você pode mudá-la quando quiser, mas só a primeira aumenta a afinidade.</value>
+  </data>
+  <data name="s_wedding_dialog_couple_name" xml:space="preserve">
+    <value>{0} e {1}, casados</value>
+  </data>
+  <data name="s_wedding_dialog_exp_1" xml:space="preserve">
+    <value>[+{0}] {1} dias de casados</value>
+  </data>
+  <data name="s_wedding_dialog_exp_2" xml:space="preserve">
+    <value>[+{0}] Mensagem do noivo</value>
+  </data>
+  <data name="s_wedding_dialog_exp_3" xml:space="preserve">
+    <value>[+{0}] Mensagem da noiva</value>
+  </data>
+  <data name="s_wedding_dialog_exp_4" xml:space="preserve">
+    <value>[+{0}] O noivo entrou no jogo</value>
+  </data>
+  <data name="s_wedding_dialog_exp_5" xml:space="preserve">
+    <value>[+{0}] A noiva entrou no jogo</value>
+  </data>
+  <data name="s_wedding_dialog_exp_6" xml:space="preserve">
+    <value>[{0}] O noivo não apareceu</value>
+  </data>
+  <data name="s_wedding_dialog_exp_7" xml:space="preserve">
+    <value>[{0}] A noiva não apareceu</value>
+  </data>
+  <data name="s_wedding_dialog_exp_8" xml:space="preserve">
+    <value>[+{0}] Dia do casamento</value>
+  </data>
+  <data name="s_wedding_dialog_exp_9" xml:space="preserve">
+    <value>[+{0}] Amuleto usado pelo noivo</value>
+  </data>
+  <data name="s_wedding_dialog_exp_10" xml:space="preserve">
+    <value>[+{0}] Amuleto usado pela noiva</value>
+  </data>
+  <data name="s_wedding_dialog_exp_11" xml:space="preserve">
+    <value>[+{0}] Missão concluída pelo noivo</value>
+  </data>
+  <data name="s_wedding_dialog_exp_12" xml:space="preserve">
+    <value>[+{0}] Missão concluída pela noiva</value>
+  </data>
+  <data name="s_wedding_dialog_page_message" xml:space="preserve">
+    <value>Mensagens</value>
+  </data>
+  <data name="s_wedding_dialog_page_mission" xml:space="preserve">
+    <value>Missões</value>
+  </data>
+  <data name="s_wedding_dialog_page_skill" xml:space="preserve">
+    <value>Habilidades</value>
+  </data>
+  <data name="s_wedding_dialog_page_skill_exist" xml:space="preserve">
+    <value>Você já tem.</value>
+  </data>
+  <data name="s_wedding_dialog_page_wedding_exp_tooltip" xml:space="preserve">
+    <value>Afinidade +{0}</value>
+  </data>
+  <data name="s_wedding_dialog_wedding_exp" xml:space="preserve">
+    <value>Afinidade {0}/{1}</value>
+  </data>
+  <data name="s_wedding_dialog_wedding_grade" xml:space="preserve">
+    <value>Grau {0}</value>
+  </data>
+  <data name="s_wedding_divorce_confirm" xml:space="preserve">
+    <value>{0} quer o divórcio. Se você aceitar, o casamento termina na hora e não custa nada. Quer ir falar com o advogado agora?</value>
+  </data>
+  <data name="s_wedding_divorce_mutual_msgbox" xml:space="preserve">
+    <value>{0} quer o divórcio. Você concorda? Tudo o que o casamento trouxe a vocês será perdido.</value>
+  </data>
+  <data name="s_wedding_divorce_warn" xml:space="preserve">
+    <value>Vocês continuam casados até {0}. {1} não recebe de volta o dinheiro do divórcio.</value>
+  </data>
+  <data name="s_wedding_enter_nickname" xml:space="preserve">
+    <value>Você quer se casar com &lt;FONT color='#FFD200'&gt;{0}&lt;/FONT&gt;?
+Se sim, marque a caixa e digite o nome.</value>
+  </data>
+  <data name="s_wedding_enter_nickname_confirm_checkbox" xml:space="preserve">
+    <value>Sim, aceito.</value>
+  </data>
+  <data name="s_wedding_enter_nickname_confirm_final" xml:space="preserve">
+    <value>Casar com {0} agora? Nos primeiros 30 dias não há como se divorciar.</value>
+  </data>
+  <data name="s_wedding_enter_nickname_error" xml:space="preserve">
+    <value>Esse não é o nome certo. Digite de novo.</value>
+  </data>
+  <data name="s_wedding_guest_counter" xml:space="preserve">
+    <value>Escolhidos: {0} / {1}</value>
+  </data>
+  <data name="s_wedding_guest_tab_friend" xml:space="preserve">
+    <value>Amigos</value>
+  </data>
+  <data name="s_wedding_guest_tab_guild" xml:space="preserve">
+    <value>Guilda</value>
+  </data>
+  <data name="s_wedding_guest_tab_stranger" xml:space="preserve">
+    <value>Por nome</value>
+  </data>
+  <data name="s_wedding_guest_user" xml:space="preserve">
+    <value>Nv. {0} {1}</value>
+  </data>
+  <data name="s_wedding_hall_list_name" xml:space="preserve">
+    <value>{0} ♥ {1}</value>
+  </data>
+  <data name="s_wedding_hall_reservation_paclkage_err" xml:space="preserve">
+    <value>Este organizador não tem salão para a sua mudança. Fale com outro ou veja de novo a hora do seu casamento.</value>
+  </data>
+  <data name="s_wedding_hall_reservation_select_hall" xml:space="preserve">
+    <value>Escolha primeiro um salão.</value>
+  </data>
+  <data name="s_wedding_hall_reservation_select_time" xml:space="preserve">
+    <value>Escolha primeiro um horário.</value>
+  </data>
+  <data name="s_wedding_invitation_error_max_user" xml:space="preserve">
+    <value>Você não pode convidar tanta gente de uma vez.</value>
+  </data>
+  <data name="s_wedding_invitation_error_user" xml:space="preserve">
+    <value>Este personagem não pode ser convidado.</value>
+  </data>
+  <data name="s_wedding_invitation_message" xml:space="preserve">
+    <value>Vamos nos casar!
+Venha comemorar com a gente.</value>
+  </data>
+  <data name="s_wedding_invitation_ok" xml:space="preserve">
+    <value>Seus convites estão a caminho.</value>
+  </data>
+  <data name="s_wedding_invitation_send" xml:space="preserve">
+    <value>Convidar {0} pessoas por {1} mesos?</value>
+  </data>
+  <data name="s_wedding_reservation_cancel" xml:space="preserve">
+    <value>Desmarcar</value>
+  </data>
+  <data name="s_wedding_reservation_cancel_end" xml:space="preserve">
+    <value>Manter</value>
+  </data>
+  <data name="s_wedding_reservation_cancel_page" xml:space="preserve">
+    <value>Desmarcar o casamento</value>
+  </data>
+  <data name="s_wedding_reservation_change_end" xml:space="preserve">
+    <value>Deixar assim</value>
+  </data>
+  <data name="s_wedding_reservation_change_page" xml:space="preserve">
+    <value>Mudar a reserva</value>
+  </data>
+  <data name="s_wedding_reservation_change_request_messagebox" xml:space="preserve">
+    <value>Mudar a reserva para isto?
+{0} ♥ {1}
+Salão: {2}
+Hora: {3}</value>
+  </data>
+  <data name="s_wedding_reservation_change_start" xml:space="preserve">
+    <value>Mudar</value>
+  </data>
+  <data name="s_wedding_reservation_confirm_page" xml:space="preserve">
+    <value>Conferir e reservar</value>
+  </data>
+  <data name="s_wedding_reservation_coupon_checkbox" xml:space="preserve">
+    <value>Usar um cupom de reserva</value>
+  </data>
+  <data name="s_wedding_reservation_coupon_warn" xml:space="preserve">
+    <value>Um cupom paga a reserva inteira.
+Ele precisa ser da mesma classe do salão.</value>
+  </data>
+  <data name="s_wedding_reservation_next" xml:space="preserve">
+    <value>Avançar</value>
+  </data>
+  <data name="s_wedding_reservation_prev" xml:space="preserve">
+    <value>Voltar</value>
+  </data>
+  <data name="s_wedding_reservation_request_messagebox" xml:space="preserve">
+    <value>Reservar este casamento?
+{0} ♥ {1}
+Salão: {2}
+Hora: {3}</value>
+  </data>
+  <data name="s_wedding_reservation_reservation" xml:space="preserve">
+    <value>Reservar</value>
+  </data>
+  <data name="s_wedding_reservation_schedule_page" xml:space="preserve">
+    <value>Dia e convidados</value>
+  </data>
+  <data name="s_wedding_reservation_select_page" xml:space="preserve">
+    <value>Escolher o salão</value>
+  </data>
+  <data name="s_wedding_reservation_hall_bill_category_grade_1" xml:space="preserve">
+    <value>Casamento íntimo</value>
+  </data>
+  <data name="s_wedding_reservation_hall_bill_category_grade_2" xml:space="preserve">
+    <value>Casamento festivo</value>
+  </data>
+  <data name="s_wedding_reservation_hall_bill_category_grade_3" xml:space="preserve">
+    <value>Casamento grandioso</value>
   </data>
   <data name="$s_ugc_image_title_wedding_profile" xml:space="preserve">
     <value>Foto do casal</value>
@@ -1276,6 +1477,34 @@ Tentar conectar mesmo assim?</value>
   <data name="$s_ms2godot_server_no_name" xml:space="preserve">
     <value>Digite um nome.</value>
   </data>
+  <data name="$s_ms2godot_server_players" xml:space="preserve">
+    <value>Jogadores</value>
+  </data>
+  <data name="$s_ms2godot_server_players_online" xml:space="preserve">
+    <value>Jogadores online: {0}</value>
+  </data>
+  <data name="$s_ms2godot_server_discord" xml:space="preserve">
+    <value>Discord</value>
+  </data>
+  <data name="$s_ms2godot_server_website" xml:space="preserve">
+    <value>Site</value>
+  </data>
+  <data name="$s_ms2godot_server_open_link" xml:space="preserve">
+    <value>Abrir</value>
+  </data>
+  <data name="$s_ms2godot_server_info_from" xml:space="preserve">
+    <value>Do servidor</value>
+  </data>
+  <data name="$s_ms2godot_server_info_none" xml:space="preserve">
+    <value>Este servidor não dá informações sobre si.</value>
+  </data>
+  <data name="$s_ms2godot_server_info_hidden" xml:space="preserve">
+    <value>Oculto no modo streamer.</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_web" xml:space="preserve">
+    <value>"{0}" aponta para este endereço. Abrir no navegador?
+{1}</value>
+  </data>
   <data name="$s_ms2godot_server_no_address" xml:space="preserve">
     <value>Digite o endereço como host:porta.</value>
   </data>
@@ -1378,6 +1607,84 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   </data>
   <data name="$s_ms2godot_server_web_goes" xml:space="preserve">
     <value>Esquecido ao salvar</value>
+  </data>
+  <data name="$s_ms2godot_server_pack" xml:space="preserve">
+    <value>Dados do servidor</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_goes" xml:space="preserve">
+    <value>Excluídos ao salvar</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_refused" xml:space="preserve">
+    <value>Você recusou</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_asks" xml:space="preserve">
+    <value>Vamos perguntar de novo</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_ask_again" xml:space="preserve">
+    <value>Perguntar de novo</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_needed" xml:space="preserve">
+    <value>"{0}" usa seus próprios dados de jogo. Você precisa deles para jogar lá.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_offered" xml:space="preserve">
+    <value>"{0}" oferece seus próprios dados de jogo. Você também pode jogar lá sem eles.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_changed" xml:space="preserve">
+    <value>Os dados de jogo de "{0}" mudaram.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_size" xml:space="preserve">
+    <value>Tamanho do download: {0}</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_what" xml:space="preserve">
+    <value>Eles mudam textos, imagens, itens e mapas só neste servidor. Seus próprios arquivos do jogo ficam como estão.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_mobile" xml:space="preserve">
+    <value>Você está usando dados móveis. Baixar {0} mesmo assim?</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_load" xml:space="preserve">
+    <value>Baixar</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_without" xml:space="preserve">
+    <value>Jogar sem eles</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_try" xml:space="preserve">
+    <value>Tentar de novo</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_looking" xml:space="preserve">
+    <value>Verificando o que é preciso baixar...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_loading" xml:space="preserve">
+    <value>Baixando os dados do servidor...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_testing" xml:space="preserve">
+    <value>Verificando os dados do servidor...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_stays" xml:space="preserve">
+    <value>Se você parar, o próximo download continua de onde parou.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_bad_address" xml:space="preserve">
+    <value>O endereço dos dados do servidor não é permitido. Só o dono do servidor pode mudar isso.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_unreachable" xml:space="preserve">
+    <value>Não foi possível acessar os dados do servidor. Verifique sua conexão.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_moved" xml:space="preserve">
+    <value>Os dados não correspondem ao que o servidor anunciou. Talvez tenham acabado de mudar.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_broken" xml:space="preserve">
+    <value>Os dados do servidor não funcionam com seus arquivos do jogo.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_newer" xml:space="preserve">
+    <value>Os dados do servidor precisam de uma versão mais nova deste cliente. Atualize-o primeiro.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_larger" xml:space="preserve">
+    <value>Os dados são maiores do que o servidor informou. Nada mais foi baixado.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_no_space" xml:space="preserve">
+    <value>Não há espaço livre suficiente. São necessários {0}.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_disk" xml:space="preserve">
+    <value>Não foi possível salvar os dados do servidor neste dispositivo.</value>
   </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve">
     <value>Criar conta</value>

@@ -164,6 +164,10 @@ writes a new message.</value>
     <value>Send</value>
     <comment>Invitation window: button that sends the invitations. The button is narrow: keep it short.</comment>
   </data>
+  <data name="$s_ms2godot_wedding_by_name" xml:space="preserve">
+    <value>Invite by name</value>
+    <comment>Invitation window: over the names of those who get an invitation, beside the Add button.</comment>
+  </data>
   <data name="$s_wedding_hall_list_title" xml:space="preserve">
     <value>Weddings</value>
     <comment>List of the weddings the player may enter now: title.</comment>
@@ -325,6 +329,267 @@ on the Wedding Board</value>
   <data name="$s_weddinghall_time_11" xml:space="preserve">
     <value>11:00</value>
     <comment>Booking: an hour in the column before noon and in the one after noon.</comment>
+  </data>
+  <data name="s_wedding_dialog_anniversary" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Wedding day: {0}</value>
+    <comment>Couple window: the wedding day. {0} is the date.</comment>
+  </data>
+  <data name="s_wedding_dialog_counter" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Day {0} together</value>
+    <comment>Couple window: how long the couple is married. {0} is the number of days.</comment>
+  </data>
+  <data name="s_wedding_dialog_couple_message_confirm" xml:space="preserve">
+    <value>Save this message? You can change it again whenever you like, but only the first one adds affection.</value>
+    <comment>Couple window: asked before a changed message is saved.</comment>
+  </data>
+  <data name="s_wedding_dialog_couple_name" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} and {1}, married</value>
+    <comment>Couple window, heading. {0} and {1} are the names of the two.</comment>
+  </data>
+  <data name="s_wedding_dialog_exp_1" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>[+{0}] Married for {1} days</value>
+    <comment>History of the affection, one line: {0} is the affection gained, {1} the number of days married.</comment>
+  </data>
+  <data name="s_wedding_dialog_exp_2" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>[+{0}] Message from the groom</value>
+    <comment>History of the affection, one line. {0} is the affection for a message the groom wrote.</comment>
+  </data>
+  <data name="s_wedding_dialog_exp_3" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>[+{0}] Message from the bride</value>
+    <comment>History of the affection, one line. {0} is the affection for a message the bride wrote.</comment>
+  </data>
+  <data name="s_wedding_dialog_exp_4" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>[+{0}] The groom came online</value>
+    <comment>History of the affection, one line. {0} is the affection for a day on which the groom played.</comment>
+  </data>
+  <data name="s_wedding_dialog_exp_5" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>[+{0}] The bride came online</value>
+    <comment>History of the affection, one line. {0} is the affection for a day on which the bride played.</comment>
+  </data>
+  <data name="s_wedding_dialog_exp_6" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>[{0}] The groom stayed away</value>
+    <comment>History of the affection, one line. {0} is the affection lost (the number has its minus sign) for a day on which the groom did not play.</comment>
+  </data>
+  <data name="s_wedding_dialog_exp_7" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>[{0}] The bride stayed away</value>
+    <comment>History of the affection, one line. {0} is the affection lost (the number has its minus sign) for a day on which the bride did not play.</comment>
+  </data>
+  <data name="s_wedding_dialog_exp_8" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>[+{0}] Wedding day</value>
+    <comment>History of the affection, one line. {0} is the affection for the wedding itself.</comment>
+  </data>
+  <data name="s_wedding_dialog_exp_9" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>[+{0}] Charm used by the groom</value>
+    <comment>History of the affection, one line. {0} is the affection for a charm (an item) the groom used.</comment>
+  </data>
+  <data name="s_wedding_dialog_exp_10" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>[+{0}] Charm used by the bride</value>
+    <comment>History of the affection, one line. {0} is the affection for a charm (an item) the bride used.</comment>
+  </data>
+  <data name="s_wedding_dialog_exp_11" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>[+{0}] Mission done by the groom</value>
+    <comment>History of the affection, one line. {0} is the affection for a mission the groom finished.</comment>
+  </data>
+  <data name="s_wedding_dialog_exp_12" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>[+{0}] Mission done by the bride</value>
+    <comment>History of the affection, one line. {0} is the affection for a mission the bride finished.</comment>
+  </data>
+  <data name="s_wedding_dialog_page_message" xml:space="preserve">
+    <value>Messages</value>
+    <comment>Couple window, name of a page: the messages of the two.</comment>
+  </data>
+  <data name="s_wedding_dialog_page_mission" xml:space="preserve">
+    <value>Missions</value>
+    <comment>Couple window, name of a page: tasks for the two.</comment>
+  </data>
+  <data name="s_wedding_dialog_page_skill" xml:space="preserve">
+    <value>Skills</value>
+    <comment>Couple window, name of a page: the skills of the two.</comment>
+  </data>
+  <data name="s_wedding_dialog_page_skill_exist" xml:space="preserve">
+    <value>You already have it.</value>
+    <comment>Couple window, page of the skills: shown at a skill the player already has.</comment>
+  </data>
+  <data name="s_wedding_dialog_page_wedding_exp_tooltip" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Affection +{0}</value>
+    <comment>Couple window, tooltip of a mission's reward. {0} is the affection it gives.</comment>
+  </data>
+  <data name="s_wedding_dialog_wedding_exp" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Affection {0}/{1}</value>
+    <comment>Couple window, beside the bar: {0} is the affection now, {1} what the next grade needs.</comment>
+  </data>
+  <data name="s_wedding_dialog_wedding_grade" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Grade {0}</value>
+    <comment>Couple window: the grade of the marriage. {0} is its number.</comment>
+  </data>
+  <data name="s_wedding_divorce_confirm" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} wants a divorce. If you agree, the marriage ends at once and costs you nothing. Do you want to visit the lawyer now?</value>
+    <comment>Asked of the one whose partner wants a divorce. {0} is the partner's name.</comment>
+  </data>
+  <data name="s_wedding_divorce_mutual_msgbox" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} wants a divorce. Do you agree? Everything the two of you have from the marriage is lost with it.</value>
+    <comment>At the lawyer, asked of the one whose partner wants a divorce. {0} is the partner's name.</comment>
+  </data>
+  <data name="s_wedding_divorce_warn" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>You stay married until {0}. {1} does not get the money for the divorce back.</value>
+    <comment>Shown when a divorce was not agreed to. {0} is a date, {1} the name of the one who asked for the divorce and paid.</comment>
+  </data>
+  <data name="s_wedding_enter_nickname" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Do you take &lt;FONT color='#FFD200'&gt;{0}&lt;/FONT&gt; as your partner?
+If so, tick the box and type the name of your partner.</value>
+    <comment>Asked in the wedding hall, over a box to tick and a field for the partner's name. {0} is the partner's name.</comment>
+  </data>
+  <data name="s_wedding_enter_nickname_confirm_checkbox" xml:space="preserve">
+    <value>Yes, I do.</value>
+    <comment>The box to tick in that question.</comment>
+  </data>
+  <data name="s_wedding_enter_nickname_confirm_final" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Marry {0} now? For the first 30 days there is no way to divorce.</value>
+    <comment>The last question before the wedding. {0} is the partner's name.</comment>
+  </data>
+  <data name="s_wedding_enter_nickname_error" xml:space="preserve">
+    <value>That is not the name of your partner. Please type it again.</value>
+    <comment>Shown when the typed name is not the partner's.</comment>
+  </data>
+  <data name="s_wedding_guest_counter" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Picked: {0} / {1}</value>
+    <comment>Guest list of a wedding. {0} is how many are picked, {1} how many can be.</comment>
+  </data>
+  <data name="s_wedding_guest_tab_friend" xml:space="preserve">
+    <value>Friends</value>
+    <comment>Guest list of a wedding, tab.</comment>
+  </data>
+  <data name="s_wedding_guest_tab_guild" xml:space="preserve">
+    <value>Guild</value>
+    <comment>Guest list of a wedding, tab.</comment>
+  </data>
+  <data name="s_wedding_guest_tab_stranger" xml:space="preserve">
+    <value>By name</value>
+    <comment>Guest list of a wedding, tab: type a name.</comment>
+  </data>
+  <data name="s_wedding_guest_user" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Lv. {0} {1}</value>
+    <comment>Guest list of a wedding, under a name. {0} is the level, {1} the job.</comment>
+  </data>
+  <data name="s_wedding_hall_list_name" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} ♥ {1}</value>
+    <comment>List of weddings: the names of the couple.</comment>
+  </data>
+  <data name="s_wedding_hall_reservation_paclkage_err" xml:space="preserve">
+    <value>This planner has no hall to change your booking to. Ask another planner, or look up the time of your wedding again.</value>
+    <comment>Shown when the planner has not the kind of hall that was booked.</comment>
+  </data>
+  <data name="s_wedding_hall_reservation_select_hall" xml:space="preserve">
+    <value>Pick a hall first.</value>
+    <comment>Booking a wedding hall: shown when no hall is picked.</comment>
+  </data>
+  <data name="s_wedding_hall_reservation_select_time" xml:space="preserve">
+    <value>Pick an hour first.</value>
+    <comment>Booking a wedding hall: shown when no hour is picked.</comment>
+  </data>
+  <data name="s_wedding_invitation_error_max_user" xml:space="preserve">
+    <value>That is more guests than you can invite in one go.</value>
+    <comment>Invitations to a wedding: too many guests picked.</comment>
+  </data>
+  <data name="s_wedding_invitation_error_user" xml:space="preserve">
+    <value>This character cannot be a wedding guest.</value>
+    <comment>Invitations to a wedding: this character cannot be a guest.</comment>
+  </data>
+  <data name="s_wedding_invitation_message" xml:space="preserve">
+    <value>We are getting married!
+Come and celebrate with us.</value>
+    <comment>The words on the invitation card.</comment>
+  </data>
+  <data name="s_wedding_invitation_ok" xml:space="preserve">
+    <value>Your invitations are on their way.</value>
+    <comment>Shown when the invitations to the wedding went out.</comment>
+  </data>
+  <data name="s_wedding_invitation_send" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Invite {0} guests for {1} mesos?</value>
+    <comment>Asked before the invitations go out. {0} is the number of guests, {1} the price in mesos.</comment>
+  </data>
+  <data name="s_wedding_reservation_cancel" xml:space="preserve">
+    <value>Call it off</value>
+    <comment>Booking of a wedding hall, button: call the wedding off.</comment>
+  </data>
+  <data name="s_wedding_reservation_cancel_end" xml:space="preserve">
+    <value>Keep it</value>
+    <comment>The button beside it: leave the booking as it is.</comment>
+  </data>
+  <data name="s_wedding_reservation_cancel_page" xml:space="preserve">
+    <value>Call off the wedding</value>
+    <comment>Booking of a wedding hall, heading of the page that calls the wedding off.</comment>
+  </data>
+  <data name="s_wedding_reservation_change_end" xml:space="preserve">
+    <value>Leave it</value>
+    <comment>Booking of a wedding hall, button: leave the booking as it is.</comment>
+  </data>
+  <data name="s_wedding_reservation_change_page" xml:space="preserve">
+    <value>Change your booking</value>
+    <comment>Booking of a wedding hall, heading of the page that changes the booking.</comment>
+  </data>
+  <data name="s_wedding_reservation_change_request_messagebox" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Change the booking to this?
+{0} ♥ {1}
+Hall: {2}
+Time: {3}</value>
+    <comment>Asked before a changed booking goes out. {0} is the groom, {1} the bride, {2} the hall and {3} the time.</comment>
+  </data>
+  <data name="s_wedding_reservation_change_start" xml:space="preserve">
+    <value>Change it</value>
+    <comment>Booking of a wedding hall, button: start to change the booking.</comment>
+  </data>
+  <data name="s_wedding_reservation_confirm_page" xml:space="preserve">
+    <value>Check and book</value>
+    <comment>Booking of a wedding hall, name of the third step: look it over.</comment>
+  </data>
+  <data name="s_wedding_reservation_coupon_checkbox" xml:space="preserve">
+    <value>Use a free booking coupon</value>
+    <comment>In the bill of the booking: pay with a coupon.</comment>
+  </data>
+  <data name="s_wedding_reservation_coupon_warn" xml:space="preserve">
+    <value>A coupon pays for the whole booking.
+It has to be for the same class as the hall.</value>
+    <comment>Tooltip of that box.</comment>
+  </data>
+  <data name="s_wedding_reservation_next" xml:space="preserve">
+    <value>Next</value>
+    <comment>Booking of a wedding hall, button: to the next step.</comment>
+  </data>
+  <data name="s_wedding_reservation_prev" xml:space="preserve">
+    <value>Back</value>
+    <comment>Booking of a wedding hall, button: one step back.</comment>
+  </data>
+  <data name="s_wedding_reservation_request_messagebox" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Book this wedding?
+{0} ♥ {1}
+Hall: {2}
+Time: {3}</value>
+    <comment>Asked before a booking goes out. {0} is the groom, {1} the bride, {2} the hall and {3} the time.</comment>
+  </data>
+  <data name="s_wedding_reservation_reservation" xml:space="preserve">
+    <value>Book</value>
+    <comment>Booking of a wedding hall, last button.</comment>
+  </data>
+  <data name="s_wedding_reservation_schedule_page" xml:space="preserve">
+    <value>Day and guests</value>
+    <comment>Booking of a wedding hall, name of the second step: the day, the hour and who may come.</comment>
+  </data>
+  <data name="s_wedding_reservation_select_page" xml:space="preserve">
+    <value>Pick a hall</value>
+    <comment>Booking of a wedding hall, name of the first step.</comment>
+  </data>
+  <data name="s_wedding_reservation_hall_bill_category_grade_1" xml:space="preserve">
+    <value>Cozy wedding</value>
+    <comment>The bill of a booked wedding hall: the kind of wedding, the smallest.</comment>
+  </data>
+  <data name="s_wedding_reservation_hall_bill_category_grade_2" xml:space="preserve">
+    <value>Festive wedding</value>
+    <comment>The bill of a booked wedding hall: the kind of wedding, the middle one.</comment>
+  </data>
+  <data name="s_wedding_reservation_hall_bill_category_grade_3" xml:space="preserve">
+    <value>Grand wedding</value>
+    <comment>The bill of a booked wedding hall: the kind of wedding, the biggest.</comment>
   </data>
   <data name="$s_ugc_image_title_wedding_profile" xml:space="preserve">
     <value>Couple Picture</value>
@@ -1733,6 +1998,43 @@ Try to connect all the same?</value>
     <value>Enter a name.</value>
     <comment>Server page, error in the dialog: the name is empty.</comment>
   </data>
+  <data name="$s_ms2godot_server_players" xml:space="preserve">
+    <value>Players</value>
+    <comment>Server page, head of a column: how many play there right now.</comment>
+  </data>
+  <data name="$s_ms2godot_server_players_online" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Players online: {0}</value>
+    <comment>Server page, a line about the chosen server. {0} is a number, or two with a slash: 37 / 200.</comment>
+  </data>
+  <data name="$s_ms2godot_server_discord" xml:space="preserve">
+    <value>Discord</value>
+    <comment>Server page, button: opens the server's Discord in the web browser.</comment>
+  </data>
+  <data name="$s_ms2godot_server_website" xml:space="preserve">
+    <value>Website</value>
+    <comment>Server page, button: opens the server's website in the web browser.</comment>
+  </data>
+  <data name="$s_ms2godot_server_open_link" xml:space="preserve">
+    <value>Open</value>
+    <comment>Server page, answer to the question whether to open a web address.</comment>
+  </data>
+  <data name="$s_ms2godot_server_info_from" xml:space="preserve">
+    <value>From the server</value>
+    <comment>Server page, over the picture and the words a server's owner wrote: they are not ours.</comment>
+  </data>
+  <data name="$s_ms2godot_server_info_none" xml:space="preserve">
+    <value>This server gives no information about itself.</value>
+    <comment>Server page, in the place of the server's own description.</comment>
+  </data>
+  <data name="$s_ms2godot_server_info_hidden" xml:space="preserve">
+    <value>Hidden in streamer mode.</value>
+    <comment>Server page, in the place of the server's own description and picture while streamer mode is on.</comment>
+  </data>
+  <data name="$s_ms2godot_server_ask_web" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} links to this address. Open it in your web browser?
+{1}</value>
+    <comment>Server page, question before a web page of a server opens. {0} is the server's name, {1} the whole address.</comment>
+  </data>
   <data name="$s_ms2godot_server_no_address" xml:space="preserve">
     <value>Enter the address as host:port.</value>
     <comment>Server page, error in the dialog: the address is empty.</comment>
@@ -1877,6 +2179,110 @@ Close it and start it again: it then goes on to "{0}".</value>
   <data name="$s_ms2godot_server_web_goes" xml:space="preserve" weblate-flags="max-length:34">
     <value>Forgotten once saved</value>
     <comment>Server page: value of that line after a press on the button Forget. It is forgotten when the dialog is saved.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Server Data</value>
+    <comment>Server page: the line of the edit window, and the title of the question, for the game data a server brings itself: changed texts, pictures, items, maps. The server's own, not the player's game files.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_goes" xml:space="preserve" weblate-flags="max-length:34">
+    <value>Deleted once saved</value>
+    <comment>Server page, edit window: the downloaded server data is deleted when the player presses Save.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_refused" xml:space="preserve" weblate-flags="max-length:34">
+    <value>You said no to it</value>
+    <comment>Server page, edit window: the player did not want the server's own data and plays without it. The button beside it is "Ask Again".</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_asks" xml:space="preserve" weblate-flags="max-length:34">
+    <value>You will be asked again</value>
+    <comment>Server page, edit window: after a press on "Ask Again". The game asks about the server's data at the next login.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_ask_again" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Ask Again</value>
+    <comment>Button, server page, edit window: the question about the server's data is to come again.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_needed" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>"{0}" uses its own game data. You need it to play there.</value>
+    <comment>Question before the login. {0} is the name of the server. The server lets nobody in without its own data.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_offered" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>"{0}" offers its own game data. You can also play there without it.</value>
+    <comment>Question before the login. {0} is the name of the server. The player may also play there without its data.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_changed" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The game data of "{0}" has changed.</value>
+    <comment>Question before the login. {0} is the name of the server. The player has its data already, and a new version of it is large.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_size" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Download size: {0}</value>
+    <comment>Line in the question about a server's data. {0} is a size with its unit, such as 12 MB.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_what" xml:space="preserve">
+    <value>It changes texts, pictures, items and maps on this server only. Your own game files stay as they are.</value>
+    <comment>In the question about a server's data: what it does. It can hold texts, pictures, items, monsters and maps, no programs.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_mobile" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>You are on mobile data. Download {0} anyway?</value>
+    <comment>Second question on a phone without Wi-Fi. {0} is a size with its unit, such as 12 MB.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_load" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Download</value>
+    <comment>Button: downloads the server's data, then the game starts again.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_without" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Play Without It</value>
+    <comment>Button: plays on the server without its own data.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_try" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Try Again</value>
+    <comment>Button after a download that failed.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_looking" xml:space="preserve">
+    <value>Looking up what to download...</value>
+    <comment>While the game asks which files the server's data has.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_loading" xml:space="preserve">
+    <value>Downloading the server data...</value>
+    <comment>Over the progress bar while the server's data is downloaded.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_testing" xml:space="preserve">
+    <value>Checking the server data...</value>
+    <comment>After the download, while the game checks every file of the server's data.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_stays" xml:space="preserve">
+    <value>If you stop, the next download goes on from there.</value>
+    <comment>Under a download that runs or was stopped.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_bad_address" xml:space="preserve">
+    <value>The address of the server data is not allowed. Only the server's owner can change that.</value>
+    <comment>The download failed: the address of the server's data is one the game does not go to, for the player's safety.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_unreachable" xml:space="preserve">
+    <value>The server data could not be reached. Check your connection.</value>
+    <comment>The download failed: no connection, or no answer for a long time.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_moved" xml:space="preserve">
+    <value>The server data does not match what the server announced. It may just have been changed.</value>
+    <comment>The download failed: the files are not those the server named, most likely because its owner just changed them.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_broken" xml:space="preserve">
+    <value>The server data cannot be used with your game files.</value>
+    <comment>The download came, but the game cannot use it: a file of it is wrong or does not fit the player's game files.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_newer" xml:space="preserve">
+    <value>The server data needs a newer version of this client. Update it first.</value>
+    <comment>The server's data was made for a later version of this game client.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_larger" xml:space="preserve">
+    <value>The server data is larger than the server said. Nothing more was downloaded.</value>
+    <comment>The download was not started: it is larger than the size the server told the player.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_no_space" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>There is not enough free space. {0} must be free.</value>
+    <comment>The disk is too full for the download. {0} is a size with its unit, such as 2.4 GB.</comment>
+  </data>
+  <data name="$s_ms2godot_server_pack_disk" xml:space="preserve">
+    <value>The server data could not be saved on this device.</value>
+    <comment>The download failed: a file could not be written or read on the player's disk.</comment>
   </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve" weblate-flags="max-length:24">
     <value>Create Account</value>

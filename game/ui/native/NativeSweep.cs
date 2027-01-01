@@ -52,6 +52,9 @@ public sealed class NativeSweep
     {
         /// <summary>The corners of the other shape's triangles, for who asked for them: letters have thousands.</summary>
         public Vector2[] Shape { get; internal set; }
+        /// <summary>The order of those corners for the renderer, made once.</summary>
+        internal int[] Order => order ??= InOrder(Shape.Length);
+        int[] order;
     }
 
     const float NoArea = 0.01f;
@@ -65,9 +68,31 @@ public sealed class NativeSweep
     public static void FillStencil(DrawLayer layer, Vector2[] stencil)
     {
         RenderingServer.CanvasItemSetCanvasGroupMode(layer.Id, RenderingServer.CanvasGroupMode.ClipOnly);
-        var all = new int[stencil.Length];
+        RenderingServer.CanvasItemAddTriangleArray(layer.Id, InOrder(stencil.Length), stencil, white);
+    }
+
+    /// <summary>The same with a mask that stands still, in <paramref name="count"/> places at once: the triangles are the art's own, which
+    /// every place only moves.</summary>
+    public static void FillStencil(DrawLayer layer, Cover mask, int count, Func<int, Vector2> at)
+    {
+        RenderingServer.CanvasItemSetCanvasGroupMode(layer.Id, RenderingServer.CanvasGroupMode.ClipOnly);
+        var xf = mask.Frames is [var first, ..] ? first : Transform2D.Identity;
+        for (int i = 0; i < count; i++)
+        {
+            RenderingServer.CanvasItemAddSetTransform(layer.Id, new Transform2D(xf.X, xf.Y, xf.Origin + at(i)));
+            if (mask.Shape == null) RenderingServer.CanvasItemAddRect(layer.Id, mask.Box, Colors.White);
+            else RenderingServer.CanvasItemAddTriangleArray(layer.Id, mask.Order, mask.Shape, white);
+        }
+        RenderingServer.CanvasItemAddSetTransform(layer.Id, Transform2D.Identity);
+    }
+
+    static readonly Color[] white = [Colors.White];
+
+    static int[] InOrder(int count)
+    {
+        var all = new int[count];
         for (int i = 0; i < all.Length; i++) all[i] = i;
-        RenderingServer.CanvasItemAddTriangleArray(layer.Id, all, stencil, new[] { Colors.White });
+        return all;
     }
 
     static readonly StringName CurveName = "curve", CountName = "count";

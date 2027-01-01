@@ -100,7 +100,7 @@ public partial class TreasureMapTalkEndDriver : Node
             : new[] { new EquipItem { Id = mapId, Uid = MapUid, InventorySlot = 0, Amount = 1, Rarity = 1 } }));
         bool Listed(List<long> maps) => mapId == 0 ? maps.Count == 0 : maps.Contains(MapUid);
 
-        talk = new NpcTalk(null, new List<FieldNpcs.Placed>(), null, null, session);
+        talk = new NpcTalk(Ms2.Formats.Pack.PackSet.Shared(Settings.DataDir), new List<FieldNpcs.Placed>(), null, null, session);
         AddChild(talk);
         npc = new FieldNpcs.Placed { Row = new NpcRow { Id = 11000327 }, Root = new Node3D(), ObjectId = 50000171 };
         session.TalkOver += () => overs++;
@@ -147,6 +147,13 @@ public partial class TreasureMapTalkEndDriver : Node
         if (started || GetTree().CurrentScene is not HudScene h || !Field.LoadComplete) return;
         if (++wait < 30) return;
         hud = h; started = true;
-        _ = Run();
+        _ = Told();
+    }
+
+    /// <summary>A check that threw says so at once, not that its time ran out.</summary>
+    async Task Told()
+    {
+        try { await Run(); }
+        catch (System.Exception e) { Finish(false, e.ToString()); }
     }
 }

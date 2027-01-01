@@ -60,7 +60,7 @@ public sealed partial class ServiceBillCanvas : PlacedCanvas
     /// <summary>A field has so much room around its text.</summary>
     const double Rim = 4;
     double DetailHigh(int row) => BlockOf(Named(pics.Get(NamedRow), "detail"), view.Rows[row].Detail).Height + Rim;
-    double SumHigh() => new[] { (SumField, view.Sum), (NamesField, view.SumNames), (TotalField, view.OfCafe ? assets.Str(CafeTotal) : "") }.Max(t => t.Item2.Length == 0 ? 0 : LayOut(Words(t.Item1), t.Item2).Height) + Rim;
+    double SumHigh() => new[] { (SumField, view.Sum), (NamesField, view.SumNames), (TotalField, assets.Str(view.OfCafe ? CafeTotal : ServiceBillView.TotalLabel)) }.Max(t => t.Item2.Length == 0 ? 0 : LayOut(Words(t.Item1), t.Item2).Height) + Rim;
     /// <summary>How wide the amounts are, without the dotted line between them.</summary>
     float AmountsWide(PictureText t) => view.Sum.Split('\n').Where(static line => !line.Contains("dotline", StringComparison.Ordinal)).Max(line => LayOut(t, line).Width);
 
@@ -125,7 +125,13 @@ public sealed partial class ServiceBillCanvas : PlacedCanvas
         float Price(NativePicture of, Vector2 at, string price, double high)
         {
             var t = Named(of, "price");
-            if (high > 0) t = Beside(t, 0, high);
+            if (high > 0)
+            {
+                // a coin in the line sets its text lower: the text is what stands level
+                t = Beside(t, 0, high);
+                var line = LayOut(t, price);
+                if (line.Count > 0) t = t with { Rect = new Rect2(t.Rect.Position - new Vector2(0, line.Lines[0].Baseline), t.Rect.Size) };
+            }
             DrawRich(l, t, price, at, shrinks: true);
             return at.X + t.Rect.End.X - 2 - Math.Min(t.Rect.Size.X - 4, LayOut(t, price).Width);
         }

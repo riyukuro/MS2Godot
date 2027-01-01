@@ -301,11 +301,12 @@ public sealed class PhoneArt
     static bool Signs(string symbol) => symbol.StartsWith("export_common_icon_", StringComparison.Ordinal) || symbol == "export_icon_guild_fund";
 
     /// <summary>A sprite of the client: "movie#symbol", "movie#symbol@frame" or "movie#symbol@state" (a button's state at rest), the symbol by its class, or a
-    /// child of it as "class/child"
+    /// child of it as "class/child" or, without a name, "class/@depth,frame"
     /// (the classes are the same in every data set, the sprites' numbers are not).</summary>
-    Pixels Sprite(string name, bool all = false, bool still = false, bool top = false)
+    internal Pixels Sprite(string name, bool all = false, bool still = false, bool top = false)
     {
         int at = name.IndexOf('#'), end = name.IndexOf('@');
+        if (end > 0 && name[end - 1] == '/') end = name.IndexOf('@', end + 1);      // a part without a name: NativeArt.Standing
         string movie = name[..at], symbol = end < 0 ? name[(at + 1)..] : name[(at + 1)..end];
         string when = end < 0 ? "" : name[(end + 1)..];
         bool state = when.Length > 0 && !char.IsAsciiDigit(when[0]);

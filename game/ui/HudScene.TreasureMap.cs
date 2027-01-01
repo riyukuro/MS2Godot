@@ -22,7 +22,6 @@ public partial class HudScene
     {
         var live = Ms2Godot.Net.LiveSession.Instance;
         if (live == null) { GD.Print("treasure map: needs the live session"); return; }
-        CloseTreasureMapMovie();
         var c = new ItemTreasureMapDialogController
         {
             LowerCutGlobalY = () => Ms2Godot.World.NpcTalk.Current?.LowerCutGlobalY ?? -1,
@@ -37,13 +36,21 @@ public partial class HudScene
             CommonNotice = id => SystemNoticeText(MessageBoxData.Common(id)),
         };
         c.SetFree(argument);
-        c.Unloaded += CloseTreasureMapMovie;
-        treasureMap = c;
         Action<ItemScriptTreasureMap> answer = m => c.OnItemScript(m);
+        ShowTreasureMap(c);
+        if (treasureMapMovie == null) return;
         treasureMapAnswer = answer;
         live.ItemScriptTreasureMapped += answer;
-        treasureMapMovie = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         GD.Print($"treasure map: free {c.Free} load={treasureMapMovie.Loaded}");
+    }
+
+    /// <summary>Its window, for a controller that is ready.</summary>
+    void ShowTreasureMap(ItemTreasureMapDialogController c)
+    {
+        CloseTreasureMapMovie();
+        c.Unloaded += CloseTreasureMapMovie;
+        treasureMap = c;
+        treasureMapMovie = NewTreasureMapView();
         uiRoot.AddChild(treasureMapMovie);
     }
 

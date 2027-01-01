@@ -32,7 +32,15 @@ public static class LaunchText
         FilesChecking = P + "files_checking", FilesOf = P + "files_of", FilesNone = P + "files_none", FilesBeside = P + "files_beside", FilesInstead = P + "files_instead", FilesGone = P + "files_gone", FilesNoXml = P + "files_no_xml",
         FilesNoModel = P + "files_no_model", FilesPart = P + "files_part", FilesUnread = P + "files_unread", FilesChinese = P + "files_chinese", AskGlobal = P + "ask_global", AskKorean = P + "ask_korean", AskChinese = P + "ask_chinese",
         Web = P + "web", WebKnown = P + "web_known", WebForget = P + "web_forget", WebGoes = P + "web_goes",
-        Restarting = P + "restarting", AskClose = P + "ask_close", NotStarted = P + "not_started";
+        Pack = P + "pack", PackGoes = P + "pack_goes", PackRefused = P + "pack_refused", PackAsks = P + "pack_asks", PackAskAgain = P + "pack_ask_again",
+        PackNeeded = P + "pack_needed", PackOffered = P + "pack_offered", PackChanged = P + "pack_changed", PackSize = P + "pack_size", PackWhat = P + "pack_what",
+        PackMobile = P + "pack_mobile", PackLoad = P + "pack_load", PackWithout = P + "pack_without", PackTry = P + "pack_try",
+        PackLooking = P + "pack_looking", PackLoading = P + "pack_loading", PackTesting = P + "pack_testing", PackStays = P + "pack_stays",
+        PackBadAddress = P + "pack_bad_address", PackUnreachable = P + "pack_unreachable", PackMoved = P + "pack_moved", PackBroken = P + "pack_broken",
+        PackNewer = P + "pack_newer", PackLarger = P + "pack_larger", PackNoSpace = P + "pack_no_space", PackDisk = P + "pack_disk",
+        Restarting = P + "restarting", AskClose = P + "ask_close", NotStarted = P + "not_started",
+        Players = P + "players", PlayersOnline = P + "players_online", Discord = P + "discord", Website = P + "website", OpenLink = P + "open_link",
+        InfoFrom = P + "info_from", InfoNone = P + "info_none", InfoHidden = P + "info_hidden", AskWeb = P + "ask_web";
 
     // the page that brings the game files onto a phone (PhoneFiles)
     const string F = "$s_ms2godot_files_";

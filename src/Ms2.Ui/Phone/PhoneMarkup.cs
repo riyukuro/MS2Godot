@@ -12,6 +12,10 @@ public static class PhoneMarkup
     /// <summary>One line as the text has it.</summary>
     readonly record struct Raw(bool SetIn, bool Dot, bool Goes, string Icon, List<PhoneRun> Runs);
 
+    /// <summary>What a text is read into, and what walks over it: for compiling their code ahead.</summary>
+    public static Type ReadType => typeof(List<Raw>);
+    public static Type ReadWalkType => typeof(List<Raw>.Enumerator);
+
     /// <summary>The lines of a text that has headings: a line that is not set in and has rows below it is one, and a line set in as far
     /// as its rows is a small one.</summary>
     public static List<PhoneLine> Titled(string html, uint color)

@@ -401,3 +401,81 @@ held_limit_break	motion	body	.*	A faint light that beats in both windows, at the
 held_transfer	motion	body	.*	A faint light that beats in both windows, at the limit of what the comparison sees.
 held_system_menu	state	place	.*	The movie counts entries it hides as its height, so it opens above the middle. The native window opens in the middle.
 held_black_market	change	field 1	release|out	The text cursor blinks in the field that has the keys.
+job_change	picture	the rest<=180	.*	The native window shows the sign of the job it is about, does not break the words of the diagram, and sets the stars behind the difficulty's word. The movie shows the beginner's sign for every job.
+job_change	picture	skill \d+<=125	.*	The movie cuts the words under a skill off at the right, and breaks a long name into two lines that lie over them. The native window writes both whole, a long name smaller.
+job_change	change	skill \d+	server job \d+|over .*|out|click .*	When another job comes, the skill under the resting mouse goes dark in the movie until the mouse moves. In the native window it stays lit until the mouse leaves it.
+change_job	state	place	.*	The movie covers the whole stage and moves nothing. The native window is as large as the band that is drawn.
+change_job	time	window<=500	open|reopen|server job \d+	Both come in alike for 0.75 s. A square of the two buttons changes in seven or eight of the pictures taken meanwhile, by where these fall, and from eight on it counts as one that never rests.
+cartoon	state	place	.*	The movie counts parts it hides as its size and stands to the right, on a small screen with its buttons outside. The native window stands in the middle by what is seen.
+treasure	tooltip	movie|native	server gives	The answer draws the list anew, and the movie explains the map under the resting mouse once more. The native window explains it with the next move.
+treasure	state	tooltip	server gives	The answer draws the list anew, and the movie explains the map under the resting mouse once more. The native window explains it with the next move.
+treasure	picture	shown 0<=100	server gives	The light of the stamp, taken at another moment: the movie's step lasts longer by the tooltip that comes again.
+treasure	state	cursor	press item \d+	The movie's hand closes over an item as if it could be dragged out. Nothing can be dragged out of this window, and its pointer stays the hand.
+offer_bill	time	window	open|reopen	A price has to be seen before it can be paid: OK comes on a moment after the window.
+offer_bill	picture|change	ok \d+	click ok 0|out|server no	OK is off until the server's answer, so that it is asked for once. The movie's button stays on.
+offer_bill	picture|change	the rest<=50	click ok 0|out|server no	The same button's edge, one square further.
+offer_bill	picture	the rest<=80	.*	The movie cuts the long name of the traded item. The native window writes it whole and smaller.
+club_shop	sound	button_click .* times, the native window [1-9].*	.*(buy|next|prev|first) \d+.*	The movie asks for the click of the button and of the card under it. One press is one sound in the native window.
+club_shop	picture|change	(next|prev) \d+	click (next|prev|first) \d+|out	The button keeps its light while the mouse stays on it. The movie makes its buttons anew with each page and the light is gone.
+club_shop	picture	buy 2	.*	A price of seven digits: the movie loses the coin beside it. The native window writes the price smaller, with its coin.
+club_shop	picture	the rest<=120	.*	The movie cuts a long name. The native window writes it whole and smaller. The light that wanders over the cards is in another phase.
+club_shop	change	buy \d+<=14	.*	The light that wanders over the cards, in another phase.
+club_shop	change	effect \d+<=32	.*	The light that beats on the benefit's picture, in another phase.
+club_shop	motion	the rest|buy \d+	.*	The lights that wander over the cards and on the items, in another phase.
+club_shop	time	window	.*	The window never stands still: lights wander over its cards.
+club_shop	picture|change	buy \d+<=50	.*	the engine sets a short price between two pixels where the movie sets it on one
+club_shop	picture	track \d+	.*	The native bar counts the lines of the text as they are drawn, so its thumb is a few pixels shorter than the movie's.
+club_shop	change	(track|up) \d+	over any track \d+|click any buy \d+	The mouse stands on the end of the movie's longer thumb and beside the shorter native one.
+limited_offer	sound	button_click .* times, the native window [1-9].*	(click|press) buy \d+	The movie asks for the click of the button and of the card under it. One press is one sound in the native window.
+limited_offer	sound	button_click.*	click @446,312	Nothing can be bought there any more: the native window does not answer the press with the sound of a button.
+limited_offer	change	the rest	server (sold|both|over)	The same frame of the board, which the native window draws on whole pixels: the dark ground covers one line more of the ten counted there.
+pvp_guild_team	picture|change	camera \d+	click camera 4|out|server two	The camera under a resting mouse stays lit when the window changes it. The movie's is plain after the click, until the mouse comes back.
+pvp_guild_result	picture	the rest<=60	.*	The movie leaves its placeholder word "text" before the rating; the native window names the rating there.
+pvp_ranking	change	the rest<=30	click results|out	After the rows have turned the movie's names stand one pixel low for a moment. The native window has them in their place at once.
+world_champion	tooltip|state	movie|native|tooltip	over item .*|over any item .*	The items of the reward explain themselves in the native window. The movie shows them without a word.
+wedding_halls	sound	button_click .* times, the native window 1.	(click|press) enter \d	The movie's button hands its press on to its row, which clicks once more. One press is one sound in the native window.
+wedding_halls	picture|change	enter \d+|the rest	click enter \d|server refuses	The buttons rest grey until the server has answered. The movie's stay yellow and ask again with each click.
+wedding	picture	picture 0	.*	The movie breaks the button's words and shows the first line only. The native window writes them whole, a little smaller.
+wedding	sound|state	dialog_close|open	key Escape	Escape ends the writing first and closes the window the next time. The movie closes at once and the words are lost.
+wedding	picture|change	write 0	key Enter|out	The pencil rests grey until the server has answered the last note.
+wedding	picture|change	write 0|the rest	server noted	The note the server has saved is shown at once. The movie goes on showing the typed one until it is opened again.
+wedding	change	the rest<=60	reopen	The note the server has saved is shown at once. The movie goes on showing the typed one until it is opened again.
+wedding	picture|change	divorce 0	server asks|reopen	The button that answers the partner is there at once. The movie shows it after the next opening.
+wedding	picture|change	the rest<=140	server asks|reopen	The button that answers the partner is there at once. The movie shows it after the next opening.
+wedding	picture|change	the rest<=230	server married|reopen	The button that answers the partner goes at once when the divorce is off. The movie shows it until the next opening.
+wedding	picture|change	take \d	click any take \d|out|server rewarded	The check rests grey until the server has answered. The movie's asks again with each click.
+wedding	picture|change	the rest<=60	click any take \d|out	The check rests grey until the server has answered. The movie's asks again with each click.
+wedding_card	picture|change	send 0	key Enter|out|server refuses	The button rests grey until the server has answered. The movie's stays yellow and asks again with each click.
+wedding_card	state|cursor	cursor	click send 0|release	The hand stays while the mouse rests on the button. The movie puts the arrow back when the question comes.
+wedding_card	picture	the rest<=50	.*	The movie keeps one line in the language it was made in. The native window writes it in the player's.
+wedding_guests	sound	button_click .* times, the native window 1.	(click|press) (any )?pick \d+	The movie's check box hands its press on to its row, which clicks once more. One press is one sound in the native window.
+wedding_guests	picture|change	pick \d+|all 0|the rest	click (any )?(pick \d+|all 0)|out|over .*|press .*	The box stays lit while the mouse rests on it. In the movie its light goes out with the click.
+wedding_guests	state|picture|change	guests|pick \d+|the rest	click (any )?(all 0|pick \d+)|out	Select All takes the whole list. The movie takes the rows that are on the screen only.
+wedding_guests	picture|change	find 0|the rest	click (any )?find 0|server (finds|unknown|refuses)|out	The button rests grey until the server has answered. The movie's asks again with each click.
+wedding_guests	picture	the rest	click tab 1|click track 0|release|over any pick \d+|wheel any pick \d+ .*|over .*|out|press .*	A name too long for its row is written smaller and whole. The movie cuts its end off.
+wedding_guests	motion|time	name 0|the rest|window	click name 0|type .*	A field that is written in has a steady frame. In the movie it pulses.
+wedding_guests	sound	button_click	out	The movie's tab clicks once more when a held press leaves it. One press is one sound in the native window.
+wedding_guests	sound|state	dialog_close|open	key Escape	Escape ends the writing first and closes the window the next time. The movie closes at once and the words are lost.
+wedding_booking	picture	tab [012]	.*	The words on the tab stand whole and in their full size. The movie writes them tiny in two lines.
+wedding_booking	picture	hall [01]	.*	The hall's name stands whole, a long one in two lines. The movie cuts its end off.
+wedding_booking	picture|change	(right|left) 0<=62	click (any )?(right|left) 0|out|over .*|press .*|wheel .*|server refuses	The button stays lit while the mouse rests on it. In the movie its light goes out with the click.
+wedding_booking_change	picture	tab [012]	.*	The words on the tab stand whole and in their full size. The movie writes them tiny in two lines.
+wedding_booking_change	picture	hall [01]	.*	The hall's name stands whole, a long one in two lines. The movie cuts its end off.
+wedding_booking_change	picture|change	(right|left) 0<=62	click (any )?(right|left) 0|out|over .*|press .*|wheel .*|server refuses	The button stays lit while the mouse rests on it. In the movie its light goes out with the click.
+wedding_booking_change	picture	left 0<=62	open|reopen|over .*|out|pull .*	The button's words stand whole in two lines. The movie cuts the second line off.
+wedding_booking_cancel	picture	right 0<=56	.*	The button's words stand whole in two lines. The movie cuts the second line off.
+wedding_booking_change	picture	who may come	.*	The line about the notice board stands whole, written smaller. The movie cuts its name and its end off.
+wedding_booking_cancel	picture	who may come	.*	The line about the notice board stands whole, written smaller. The movie cuts its name and its end off.
+wedding_booking_cancel	time	window	open|reopen	The button that books, changes or cancels rests grey for a moment when it appears: a second quick press spends nothing. The movie's can be pressed at once.
+wedding_booking	picture|change	public [01]<=69	click (any )?public [01]|out	The button stays lit while the mouse rests on it. In the movie its light goes out with the click.
+wedding_booking	picture|change	the rest<=41	click (any )?public [01]|out	The button stays lit while the mouse rests on it. In the movie its light goes out with the click.
+wedding_booking	change	(right|left) 0<=62	click (any )?(hall|hour|later|earlier|tab|public) \d+	The button stays lit while the mouse rests on it. In the movie its light goes out with the click.
+wedding_booking_change	picture|change	public [01]<=69	click (any )?public [01]|out	The button stays lit while the mouse rests on it. In the movie its light goes out with the click.
+wedding_booking_change	picture|change	the rest<=41	click (any )?public [01]|out	The button stays lit while the mouse rests on it. In the movie its light goes out with the click.
+wedding_booking_change	change	(right|left) 0<=62	click (any )?(hall|hour|later|earlier|tab|public) \d+	The button stays lit while the mouse rests on it. In the movie its light goes out with the click.
+wedding_booking	picture	about the hall|who may come	.*	The line about the hall and its name on the plate stand whole. The movie cuts their ends off.
+wedding_booking_change	picture	about the hall	.*	The line about the hall and its name on the plate stand whole. The movie cuts their ends off.
+wedding_booking	picture	hour \d+<=64	click (any )?later 0|click (any )?earlier 0|out	The picked hour stays marked when its day shows again. The movie forgets to draw the mark there.
+wedding_booking	picture	the rest<=54	click (any )?later 0|click (any )?earlier 0|out	The picked hour stays marked when its day shows again. The movie forgets to draw the mark there.
+wedding_booking_change	picture	left 0<=62	click (any )?(tab 0|hall \d+|public \d|later 0|earlier 0)|release	The button's words stand whole in two lines. The movie cuts the second line off.
+wedding_booking_change	picture|change	right 0	click right 0|out	The button that books, changes or cancels rests grey for a moment when it appears: a second quick press spends nothing. The movie's can be pressed at once.
