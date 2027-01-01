@@ -9,7 +9,7 @@ namespace Ms2.Ui.Launch;
 /// <summary>What a server answered: whether it took the connection, after how many milliseconds, which game it runs,
 /// whether it makes accounts for players who ask (server extension Register), whether it takes passwords over https (WebLogin), and
 /// whether it has game data of its own (ServerData).</summary>
-public readonly record struct ServerAnswer(bool Up, int Ms = 0, ServerKind Kind = ServerKind.Unknown, bool Registers = false, bool WebLogin = false, bool Data = false);
+public readonly record struct ServerAnswer(bool Up, int Ms = 0, ServerKind Kind = ServerKind.Unknown, bool Registers = false, bool WebLogin = false, bool Data = false, ServerInfo Info = null);
 
 /// <summary>
 /// Asks a login server whether it is there: one TCP connection, on which nothing is sent. The server speaks first

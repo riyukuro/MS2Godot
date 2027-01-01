@@ -41,6 +41,8 @@ public partial class LauncherScene : Control, ILanguageScene
 
     /// <summary>Asks a server whether it answers; a check puts its own answers here before the scene enters the tree.</summary>
     internal Func<string, int, CancellationToken, Task<ServerAnswer>> Probe = ServerProbe.Ask;
+    /// <summary>A server's picture by the hash its answer names, null for none.</summary>
+    internal Func<string, Texture2D> PictureOf = static _ => null;
 
     // ---- what is read before the page comes
 
@@ -122,6 +124,7 @@ public partial class LauncherScene : Control, ILanguageScene
             Streaming = () => Settings.StreamerMode, Probe = Probe, Heard = RegisterOffers.Note, Forgotten = WebLoginMemory.Forget,
             Connecting = (host, port) => Connect?.Invoke(host, port),
             SinglePlayer = () => SinglePlayer?.Invoke(),
+            OpenWeb = WebBrowser.OpenExternal,
             Quitting = () => GetTree().Quit(0),
             LoadedFiles = () => Settings.DataDir, CommonFiles = () => Settings.CommonDataDir, LoadedGame = LoadedGame, PickFiles = PickFiles,
             Restart = (server, folder) => RunFiles.Restart(GetTree(), server, folder), EndFor = (server, folder) => RunFiles.End(GetTree(), server, folder),
@@ -198,11 +201,11 @@ public partial class LauncherScene : Control, ILanguageScene
         // the first page takes the answer it was prepared for: asking the display again waits for the picture being shown (25 ms)
         bool phone = made ? PhoneUi.Chosen(window) : art.Phone;
         made = true;
-        if (phone && PhoneUi.For(assets, window, ServerPhoneWindow.Width) is { } set) return new ServerPhonePage(servers, assets, set, Missing);
+        if (phone && PhoneUi.For(assets, window, ServerPhoneWindow.Width) is { } set) return new ServerPhonePage(servers, assets, set, k => PictureOf(k), Missing);
         var main = NativeWindowArt.Finish(art.Window, assets, ServerCanvas.Movie, ServerCanvas.Ask);
         var boxes = NativeWindowArt.Finish(art.Boxes, assets, ServerCanvas.BoxMovie, ServerCanvas.AskBoxes);
         if ((main.Pictures.Broken ?? boxes.Pictures.Broken) is { } what) throw new System.IO.FileNotFoundException(what);
-        return new ServerDesktopPage(servers, assets, main, boxes, Missing);
+        return new ServerDesktopPage(servers, assets, main, boxes, k => PictureOf(k), Missing);
     }
 
     /// <summary>A picture turned out to be missing when it was drawn.</summary>

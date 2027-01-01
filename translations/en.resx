@@ -1998,6 +1998,54 @@ Try to connect all the same?</value>
     <value>Enter a name.</value>
     <comment>Server page, error in the dialog: the name is empty.</comment>
   </data>
+  <data name="$s_ms2godot_server_players" xml:space="preserve">
+    <value>Players</value>
+    <comment>Server page, head of a column: how many play there right now.</comment>
+  </data>
+  <data name="$s_ms2godot_server_players_online" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Players online: {0}</value>
+    <comment>Server page, a line about the chosen server. {0} is a number, or two with a slash: 37 / 200.</comment>
+  </data>
+  <data name="$s_ms2godot_server_discord" xml:space="preserve">
+    <value>Discord</value>
+    <comment>Server page, button: opens the server's Discord in the web browser.</comment>
+  </data>
+  <data name="$s_ms2godot_server_website" xml:space="preserve">
+    <value>Website</value>
+    <comment>Server page, button: opens the server's website in the web browser.</comment>
+  </data>
+  <data name="$s_ms2godot_server_open_link" xml:space="preserve">
+    <value>Open</value>
+    <comment>Server page, answer to the question whether to open a web address.</comment>
+  </data>
+  <data name="$s_ms2godot_server_info_from" xml:space="preserve">
+    <value>From the server</value>
+    <comment>Server page, over the picture and the words a server's owner wrote: they are not ours.</comment>
+  </data>
+  <data name="$s_ms2godot_server_info_none" xml:space="preserve">
+    <value>This server gives no information about itself.</value>
+    <comment>Server page, in the place of the server's own description.</comment>
+  </data>
+  <data name="$s_ms2godot_server_info_hidden" xml:space="preserve">
+    <value>Hidden in streamer mode.</value>
+    <comment>Server page, in the place of the server's own description and picture while streamer mode is on.</comment>
+  </data>
+  <data name="$s_ms2godot_server_ask_join" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>A link wants to add this server to your list:
+{0}
+{1}
+Only add servers you trust.</value>
+    <comment>Server page, question after a link from a website. {0} is the name the link gives, {1} the address (host:port).</comment>
+  </data>
+  <data name="$s_ms2godot_server_join_known" xml:space="preserve">
+    <value>This server is already in your list.</value>
+    <comment>Server page, note after a link from a website.</comment>
+  </data>
+  <data name="$s_ms2godot_server_ask_web" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} links to this address. Open it in your web browser?
+{1}</value>
+    <comment>Server page, question before a web page of a server opens. {0} is the server's name, {1} the whole address.</comment>
+  </data>
   <data name="$s_ms2godot_server_no_address" xml:space="preserve">
     <value>Enter the address as host:port.</value>
     <comment>Server page, error in the dialog: the address is empty.</comment>

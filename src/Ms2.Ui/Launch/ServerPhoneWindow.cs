@@ -115,7 +115,7 @@ public sealed class ServerPhoneWindow : PhoneWindow
         Put(p, Servers.NameOf(row), size, main, left, upper, room);
         string under = Servers.AddressOf(row);
         double after = Put(p, under, sub, second, left, lower, room);
-        foreach (string more in new[] { kind, Servers.FilesOf(row) })
+        foreach (string more in new[] { kind, Servers.PlayersLine(row), Servers.FilesOf(row) })
             if (more.Length > 0 && room - after - 3 * M.Gap > M.S(120)) after += Put(p, more, sub, second, left + (int)after + 3 * M.Gap, lower, room - after - 3 * M.Gap) + 3 * M.Gap;
         if (Servers.IsLast(row) && room - after - 3 * M.Gap > M.S(120))
             Put(p, T(LaunchText.LastPlayed), sub, PhoneKit.Gold, left + (int)after + 3 * M.Gap, lower, room - after - 3 * M.Gap);
@@ -143,6 +143,10 @@ public sealed class ServerPhoneWindow : PhoneWindow
         return Kit.Width(lines[0], z);
     }
 
+    /// <summary>The name of a server's picture for the page that draws: this and its hash. With a slash: a name without one is the phone's own art.</summary>
+    public const string PictureName = "server picture/";
+    const double PictureHeight = 300, LeastPicture = 120;
+
     void BuildSide()
     {
         var content = ContentOf(side);
@@ -150,9 +154,12 @@ public sealed class ServerPhoneWindow : PhoneWindow
         var foot = FootOf(side);
         bool any = Servers.Chosen >= 0;
         side.Parts.Add(Kit.Button("connect", foot, T(LaunchText.Connect), Servers.Connect, PhoneLook.Yellow, any ? null : T(LaunchText.Choose), M.S(56)));
-        var single = new PhoneRect(foot.X, foot.Y - g - b, foot.W, b);
+        // where servers tell something of themselves the two share a row: their picture and words need the room
+        bool wide = Servers.HasInfo;
+        int half = (foot.W - g) / 2;
+        var single = new PhoneRect(foot.X, foot.Y - g - b, wide ? half : foot.W, b);
         side.Parts.Add(Kit.Button("single", single, T(LaunchText.Single), Servers.PlaySingle, size: M.Big));
-        var options = new PhoneRect(foot.X, single.Y - g - b, foot.W, b);
+        var options = wide ? new PhoneRect(foot.Right - half, single.Y, half, b) : new PhoneRect(foot.X, single.Y - g - b, foot.W, b);
         side.Parts.Add(Kit.Button("options", options, T(LaunchText.Options), Servers.OpenOptions, size: M.Big));
         int y = content.Y + g, x = content.X + g, w = content.W - 2 * g, bottom = options.Y - g;
         void Line(string name, string s, int size, uint color)
@@ -168,14 +175,46 @@ public sealed class ServerPhoneWindow : PhoneWindow
         }
         if (!any) return;
         int row = Servers.Chosen;
+        var info = Servers.InfoOf(row);
+        if (info != null && (info.Discord.Length > 0 || info.Web.Length > 0))
+        {
+            var left = new PhoneRect(foot.X, options.Y - g - b, half, b);
+            if (info.Discord.Length > 0) side.Parts.Add(Kit.Button("discord", left, T(LaunchText.Discord), Servers.AskDiscord, size: M.Big));
+            if (info.Web.Length > 0) side.Parts.Add(Kit.Button("website", left with { X = foot.Right - half }, T(LaunchText.Website), Servers.AskWebsite, size: M.Big));
+            bottom = left.Y - g;
+        }
+        int High(string s, int size) => s.Length == 0 ? 0 : Kit.Wrap(new[] { new PhoneRun(s, 0) }, size, w).Count * (PhoneKit.LinePitch(size) + M.S(8));
+        if (info is { Picture.Length: > 0, PictureWidth: > 0, PictureHeight: > 0 })
+        {
+            // fitted into the room its words leave, never stretched
+            int words = High(Servers.NameOf(row), M.Text(60)) + High(Servers.PlayersLine(row), M.Text(44)) + 2 * g + High(T(LaunchText.InfoFrom), M.Text(36)) + High(info.Text, M.Text(40));
+            double k = Math.Min((double)w / info.PictureWidth, (double)Math.Clamp(bottom - y - words - g, M.S(LeastPicture), M.S(PictureHeight)) / info.PictureHeight);
+            int pw = (int)Math.Round(info.PictureWidth * k), ph = (int)Math.Round(info.PictureHeight * k);
+            var at = new PhoneRect(x + (w - pw) / 2, y, pw, ph);
+            var picture = new PhonePart { Name = "picture", Box = at };
+            picture.Icons.Add(new PhoneIcon(PictureName + info.Picture, at));
+            side.Parts.Add(picture);
+            y += ph + g;
+        }
         Line("chosen name", Servers.NameOf(row), M.Text(60), PhoneKit.White);
         y += g;
-        Line("game", Servers.KindText(row), M.Text(44), PhoneKit.OnCell);
-        Line("chosen address", Servers.AddressOf(row), M.Text(44), PhoneKit.Quiet);
-        Line("files", Servers.FilesOf(row), M.Text(44), PhoneKit.Quiet);
-        var state = Servers.StateOf(row);
-        string ms = Servers.MsText(row), said = Servers.StateText(row);
-        Line("state", ms.Length > 0 ? said + "  " + ms : said, M.Text(44), state == ServerState.Up ? PhoneKit.Good : state == ServerState.Down ? PhoneKit.Bad : PhoneKit.Quiet);
+        if (info == null)       // its row says the same: where the server has words of its own they get the room
+        {
+            Line("game", Servers.KindText(row), M.Text(44), PhoneKit.OnCell);
+            Line("chosen address", Servers.AddressOf(row), M.Text(44), PhoneKit.Quiet);
+            Line("files", Servers.FilesOf(row), M.Text(44), PhoneKit.Quiet);
+            var state = Servers.StateOf(row);
+            string ms = Servers.MsText(row), said = Servers.StateText(row);
+            Line("state", ms.Length > 0 ? said + "  " + ms : said, M.Text(44), state == ServerState.Up ? PhoneKit.Good : state == ServerState.Down ? PhoneKit.Bad : PhoneKit.Quiet);
+        }
+        Line("players", Servers.PlayersLine(row), M.Text(44), PhoneKit.Gold);
+        if (Servers.HasInfo && (info != null || Servers.InfoMissing(row) != Servers.StateText(row)))      // the state stands above already
+        {
+            y += g;
+            string words = info?.Text ?? Servers.InfoMissing(row);
+            if (words.Length > 0 && info != null) Line("info from", T(LaunchText.InfoFrom), M.Text(36), PhoneKit.Quiet);
+            Line("info", words, M.Text(40), info == null ? PhoneKit.Quiet : PhoneKit.OnCell);
+        }
         if (Servers.Note.Length > 0) { y += g; Line("note", Servers.Note, M.Text(40), Servers.NoteInforms ? PhoneKit.Quiet : PhoneKit.Bad); }
     }
 
