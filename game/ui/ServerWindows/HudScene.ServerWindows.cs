@@ -46,9 +46,8 @@ public partial class HudScene
         if (what == ServerWindowSay.NeedsNewerClient) SystemNoticeText(assets.Str("$s_ms2godot_server_window_newer"));
     }
 
-    /// <summary>A trade, a purchase, a scene or the loading picture is on the screen: no server window comes over it by itself.</summary>
-    bool ServerWindowsCovered() => TradeOpen || BlackMarketOpen || CashShopOpen || ShopOpen || SystemShopDialogOpen || VipGoodsShopOpen || PaybackOpen
-        || MarketBillOpen || meratMarket is { IsClosed: false } || MovieLayerHost.Layers.InCutScene || Net.LiveSession.Instance?.Movie?.IsPlaying == true
+    /// <summary>The game asks something, or a scene or the loading picture is on the screen: no server window comes over it by itself.</summary>
+    bool ServerWindowsCovered() => GameAsksNow() || MovieLayerHost.Layers.InCutScene || Net.LiveSession.Instance?.Movie?.IsPlaying == true
         || CutSceneVideoShown || Ms2.Ui.FieldMoveCover.Up;
 
     /// <summary>The player talks, fights or has a page over a phone's whole screen: a notice waits, for its line would go unseen.</summary>

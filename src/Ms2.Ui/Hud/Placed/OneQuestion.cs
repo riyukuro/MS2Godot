@@ -16,6 +16,9 @@ public sealed class OneQuestion
         }
     }
 
+    /// <summary>It is this box.</summary>
+    public bool Is(MessageBoxData question) => question != null && box == question;
+
     public void Ask(MessageBoxData question, Action<MessageBoxData> show)
     {
         box = question;

@@ -124,6 +124,9 @@ public sealed class ServerWindowDialogController : UiController
     /// <summary>Whether the box of a question is still there (tests).</summary>
     public Func<MessageBoxData, bool> QuestionStands { set => question.Stands = value; }
 
+    /// <summary>The box is this window's own question.</summary>
+    public bool Asks(MessageBoxData box) => question.Is(box);
+
     void Question(HeldWindow held)
     {
         if (asked != held.Question)
