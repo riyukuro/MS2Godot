@@ -291,6 +291,19 @@ public partial class ProgressDriver : Node
         return most;
     }
 
+    /// <summary>Halfway between the first and the last row of a part of the window that has dark letters, as a share of its height; below 0 without any.</summary>
+    public async Task<float> LettersMiddle(double x, double y, double right, double bottom)
+    {
+        Vector2I from = (Vector2I)At(x, y).Round(), to = (Vector2I)At(right, bottom).Floor();
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        using var image = GetViewport().GetTexture().GetImage();
+        int first = -1, last = -1;
+        for (int py = from.Y; py < to.Y; py++)
+            for (int px = from.X; px < to.X; px++)
+                if (image.GetPixel(px, py).V < 0.6f) { if (first < 0) first = py; last = py; break; }
+        return first < 0 ? -1 : ((first + last + 1) / 2f - from.Y) / (to.Y - from.Y);
+    }
+
     /// <summary>The mouse goes to a place of the window.</summary>
     public async Task<bool> Over(int part, int index = 0)
     {

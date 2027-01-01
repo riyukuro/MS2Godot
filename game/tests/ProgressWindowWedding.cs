@@ -562,6 +562,13 @@ sealed class WedBookingCase : WeddingCase
     async Task Steps(Func<WeddingBookingSpot, int, int, Task> press)
     {
         await D.Look("open");
+        if (D.Canvas is Ui.Native.WeddingBookingCanvas)
+        {
+            const double Over = 16;
+            float middle = await D.LettersMiddle(WeddingBookingWindow.PageX + 325, WeddingBookingWindow.GiftY - Over, WeddingBookingWindow.GiftX - 4, WeddingBookingWindow.GiftY + WeddingBookingWindow.GiftSize + Over);
+            GD.Print(FormattableString.Invariant($"   the gifts' label: {middle:0.00} of the way down its row"));
+            D.Check(middle is > 0.4f and < 0.62f, $"the gifts' label stands beside the gifts ({middle:0.00} of the way down their row)");
+        }
         int second = C.Native.Halls[1].Id;
         await press(WeddingBookingSpot.Hall, 1, 1);
         D.Check(C.Hall == second && C.Native.Hall.Id == second, "a press picks the second hall");

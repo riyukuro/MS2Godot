@@ -152,7 +152,14 @@ public sealed partial class WeddingBookingCanvas : PlacedCanvas
         var pack = page + (pics.PlaceOf(HallPage, "m_package") ?? At(317, 409));
         DrawPicture(back, pics.Part(Pack, "ground", unnamed, 0, Transform2D.Identity), pack);
         Line(front, TextAt(pics, Pack, 1), assets.Str(WeddingBookingView.PriceLabel), pack);
-        DrawFitted(front, TextAt(pics, Pack, 2), assets.Str(WeddingBookingView.GiftLabel), pack);
+        var gifts = TextAt(pics, Pack, 2);
+        if (LargeText && gifts != null)
+        {
+            // the field is two lines high: a label that large letters make too wide for it stays beside the gifts, not halfway down the field
+            gifts = gifts with { Rect = new Rect2(gifts.Rect.Position.X, (float)WeddingBookingWindow.GiftY - pack.Y, gifts.Rect.Size.X, (float)WeddingBookingWindow.GiftSize) };
+            DrawTextWithin(front, gifts, assets.Str(WeddingBookingView.GiftLabel), pack, gifts.Rect.Size.X - 4, middle: true);
+        }
+        else DrawFitted(front, gifts, assets.Str(WeddingBookingView.GiftLabel), pack);
         if (view.Hall is not { } hall) return;
         Line(front, Named(Only(pics, HallPage, "m_name"), "m_name"), hall.Name, page);
         DrawRich(front, Named(Only(pics, HallPage, "m_desc"), "m_desc"), hall.Text, page, shrinks: true);
