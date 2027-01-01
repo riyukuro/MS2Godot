@@ -212,6 +212,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
     /// <summary>What a dialog's symbol shows by itself: its pieces without a name, and the ground some give one.</summary>
     protected static NativePicture Frame(NativePictures p, string dialog) => p.Part(dialog, "frame", static (n, _) => n is null or "m_bg", 0, Transform2D.Identity);
 
+    /// <summary>The coins the game's own texts name.</summary>
+    protected const string MesoCoin = "export_common_icon_meso", MeratCoin = "export_common_icon_merat";
     /// <summary>The coins of a price's text (<see cref="NativePictures.InText"/>).</summary>
     protected static void AskCoins(NativePictures p) { foreach (string coin in Ms2.Ui.Shop.MeratMarketRows.PriceCoins) p.InText(coin); }
 

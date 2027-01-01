@@ -127,6 +127,8 @@ public abstract class ProgressCase
     public virtual bool OwnMiddle => false;
     /// <summary>What a frame of an opening after the first may allocate on the game's thread (KB).</summary>
     public virtual long MostOfAnOpening => ProgressDriver.MostOfAFrame;
+    /// <summary>The sheets of pictures that only what it shows can tell of: the first opening reads them when it draws.</summary>
+    public virtual int SheetsOfItsData => 0;
     /// <summary>Boxes of the window with one line of text on an even ground, which has to stand as high as the movie's.</summary>
     public virtual IEnumerable<Rect2> SameHeight(string step) => [];
     /// <summary>The window's box reaches over the edge of the screen, as the original's does: what it shows is inside.</summary>
@@ -677,6 +679,7 @@ public partial class ProgressDriver : Node
         for (int i = 0; i < Openings; i++)
         {
             await Seconds(0.3);
+            (int read, int unasked) = (UiAssets.AtlasMainReads, UiAssets.AtlasMainUnnamed);
             long bytes = GC.GetAllocatedBytesForCurrentThread();
             var w = Stopwatch.StartNew();
             it.Open();
@@ -686,6 +689,8 @@ public partial class ProgressDriver : Node
             times.Add(FormattableString.Invariant($"{open:0.0} ms {made} KB then {next.Ms:0.0} ms {next.KB} KB"));
             long most = i == 0 ? MostOfAFrame : it.MostOfAnOpening;
             Check(Original || made <= most && next.KB <= most, $"opening {i + 1} allocates {made} KB and {next.KB} KB in one frame");
+            if (UiAssets.AtlasMainReads > read) GD.Print($"   opening {i + 1}: the game's thread read {UiAssets.AtlasMainReads - read} sheets of pictures itself, the last {UiAssets.AtlasMainLast}");
+            Check(Original || UiAssets.AtlasMainUnnamed - unasked <= (i == 0 ? it.SheetsOfItsData : 0), $"opening {i + 1}: {UiAssets.AtlasMainUnnamed - unasked} sheets of pictures were not asked for ahead, the last {UiAssets.AtlasMainUnnamedLast}");
             Controller.CloseAtOnce();
             await Seconds(0.2);
             if (i == 2) held = await Held();

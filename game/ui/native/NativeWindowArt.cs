@@ -115,10 +115,11 @@ public sealed class NativeWindowArt
     int windows;                // the open ones: a window opened again is made before the one it replaces is freed
     List<string> firstDrawn;    // the pages the last open drew first: not those of a tab nobody looks at
 
-    /// <summary>A window that draws with this is made. The pages a closed one let go are read ahead for it.</summary>
+    /// <summary>A window that draws with this is made. The pages a closed one let go are read ahead for it, also where that one closed
+    /// before it was drawn.</summary>
     internal void Opened()
     {
-        if (windows++ == 0 && firstDrawn != null) reads ??= assets.ReadAtlases(firstDrawn, movie);
+        if (windows++ == 0) reads ??= assets.ReadAtlases(firstDrawn ?? files, movie);
     }
 
     /// <summary>The window is drawn for the first time.</summary>
