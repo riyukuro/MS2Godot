@@ -72,7 +72,7 @@ public partial class ServerWindowTests
         }
         // once for the mouse that came over it, and for each press
         if (!phone) Assert.That(tips, Has.Count.EqualTo(9).And.All.Contains("From the server: Our server").And.All.Contains(Never));
-        Assert.That(aligns, Has.All.EqualTo(9), "above the sign: the hand of the mouse hangs below it");
+        Assert.That(aligns, Has.All.AnyOf(1, 2), "above the sign, or below it at the top of the screen");
         Assert.That(r.Sent, Is.Empty);
         if (!phone) Assert.That(r.Try("l/a", "go"), Is.EqualTo(1), "the eight were none of the five a second");
         Assert.That(r.View.SignWords, Is.EqualTo("From the server: Our server\n" + Never));

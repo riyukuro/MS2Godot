@@ -46,7 +46,12 @@ public sealed class ServerWindowHost : PlacedWindowHost
         if (text != null || why != null) Text(at, text != null && why != null ? text + "\n" + why : text ?? why);
     }
 
-    // above the sign (ALIGN_BOTTOM): the hand of the mouse hangs below it and would cover the first words
-    void Sign(in Place at, int wait = 300) => TextTooltip(Window.View.SignWords, at.X, at.Y, at.Width, at.Height, 9, onDelay: wait);
+    /// <summary>How the tooltip movie is asked to place the sign's words: above it and centred, because the hand of the mouse hangs below it and
+    /// would cover the first words. Below it where the sign is so near the top of the screen (<paramref name="top"/>) that they would lie over it.</summary>
+    internal static int SignAlign(double top) => top < TwoLines ? 2 : 1;
+    const double TwoLines = 70;
+
+    void Sign(in Place at, int wait = 300)
+        => TextTooltip(Window.View.SignWords, at.X, at.Y, at.Width, at.Height, SignAlign(Entity.LocalToGlobal(at.X, at.Y).Item2), onDelay: wait);
     void Text(in Place at, string text) => TextTooltip(text, at.X, at.Y, at.Width, at.Height, 0);
 }
