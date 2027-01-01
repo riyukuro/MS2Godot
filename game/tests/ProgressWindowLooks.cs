@@ -643,6 +643,8 @@ sealed class LimitedOfferCase : TableCase
                 x -= Ms2.Ui.Shop.MeratMarketWindow.SecondPrice;
                 var red = await D.Ink(x, top, x + 181, top + 52, static c => c.S > 0.5f && c.H is < 0.04f or > 0.95f);
                 D.Check(blue.Size.X >= 12 && red.Size.X >= 12, $"long{board}: the coins of the prices are {blue.Size.X:0.0} and {red.Size.X:0.0} wide");
+                var name = await D.Ink(150, 70, 535, 190, static c => c.V < 0.2f);
+                D.Check(name.Size.X >= 300, $"long{board}: the name stands {name.Size.X:0.0} wide in a column of small letters");
             }
         product = null;
     }

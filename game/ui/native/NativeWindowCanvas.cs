@@ -675,6 +675,12 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         return block.WholeLines((t.Rect.Size.Y / t.Scale.Y - 4) / size) < block.Count;
     }
 
+    /// <summary>Letters lower than this, in units of the stage, are less than ten pixels on a screen of 720 lines.</summary>
+    protected const float LeastLetter = 15;
+
+    /// <summary>Whether a field that makes this text smaller until it fits ends with letters nobody can read.</summary>
+    protected bool TooSmall(PictureText t, string html) => LaidOut(t, html, true, false).Size * StyleOf(t).Size * t.Scale.Y < LeastLetter;
+
     /// <summary>A line through each line of a text that <see cref="DrawRich"/> draws halfway down its field, from the left.</summary>
     protected void DrawStrikes(DrawLayer l, PictureText t, string html, Func<double, NativePicture> strike)
     {

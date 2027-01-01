@@ -48,11 +48,16 @@ public sealed partial class AdPushLimitedCanvas : PlacedCanvas
         if (view.Row is not { } r) return;
         string board = Board + r.Ground;
         if (r.Banner) GroundIcon(new Rect2(CardAt, At(MeratMarketWindow.CardWidth, MeratMarketWindow.CardHeight)), r.Ground);
-        else DrawPicture(back, r.Ground.Length > 0 && pics.Has(board) ? pics.Get(board) : pics.Get(Ground), CardAt);
+        else DrawPicture(back, r.Ground.Length > 0 && pics.Has(board) ? pics.Get(board) : Bare(pics), CardAt);
         // the original's dark ground of the prices is seen around their buttons too
         DrawPicture(front, Only(pics, Card, GoneGround), CardAt);
         if (r.TwoPrices && !r.Gone) DrawPicture(front, Only(pics, Card, GoneGround), CardAt - At(MeratMarketWindow.SecondPrice, 0));
-        if (r.Name.Length > 0) DrawRich(front, Named(Only(pics, Words, ItemName), ItemName), r.Name, CardAt, shrinks: true);
+        if (r.Name.Length > 0)
+        {
+            var name = Named(Only(pics, Words, ItemName), ItemName);
+            // the movie makes a name smaller as the column it broke into, however narrow that is
+            DrawRich(front, name, r.Name, CardAt, shrinks: true, freely: TooSmall(name, r.Name));
+        }
         if (r.Desc.Length > 0) DrawRich(front, Named(Only(pics, Words, About), About), r.Desc, CardAt, shrinks: true);
         if (r.Remain.Length > 0)
         {
