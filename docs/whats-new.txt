@@ -1,8 +1,13 @@
 # What the players read in the "What's new" window after an update. The window shows the versions the player has not seen yet;
 # the options (Backup & Support) open it with all of them. How to add one: docs/client-builds.md, "The What's new window".
 #
-# Newest version first. A version begins with its date, a second one of the same day has a number behind it: [2026-12-24.2]
+# Newest version first. A version begins with its number, the one in tools/release/version.txt: [0.828]. Those from before the numbers have
+# their date, a second one of the same day with a number behind it: [2026-12-24.2]
 # Every note has its English line and, right below, its Korean one (letters as \uXXXX). Other languages show the English one.
+
+[0.828]
+en: The game's versions have numbers now. The options show yours: Backup & Support.
+ko: \uC774\uC81C \uAC8C\uC784 \uBC84\uC804\uC5D0 \uBC88\uD638\uAC00 \uC788\uC2B5\uB2C8\uB2E4. \uB0B4 \uBC84\uC804\uC740 \uC635\uC158\uC758 \uBC31\uC5C5 \uBC0F \uC9C0\uC6D0\uC5D0\uC11C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4.
 
 [2027-01-05.3]
 en: Building at home: Ctrl+Z takes your last change back, Ctrl+Y does it again. Two buttons in the furnishing window do the same. It never buys anything.
