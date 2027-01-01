@@ -241,6 +241,14 @@ public partial class ScreenEffectsCheck : Node
         quad.Position = inView;
         pass.SetActive(true);
         await Shown("switched on with an object in view");
+
+        // one that starts off, as in a field with HDR off, makes neither buffer; switched on it is as any other
+        pass.SetActive(false);
+        pass = bloom.Glow = GlowPass.Attach(vp, camera, active: false);
+        await Frames(3);
+        if (Drawn() || pass.IsProcessing() || pass.Size.X > 8 || pass.Watcher.Size.X > 8) fails.Add($"glow target that starts off: drawn {Drawn()}, runs {pass.IsProcessing()}, holds {pass.Size} and {pass.Watcher.Size}");
+        pass.SetActive(true);
+        await Shown("that started off, switched on with an object in view");
         bloom.Release();
         vp.QueueFree();
     }
