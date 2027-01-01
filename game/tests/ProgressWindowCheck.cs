@@ -89,6 +89,8 @@ public abstract class ProgressCase
     public virtual Action<double> Roll => null;
     /// <summary>What the PC window covers, where it takes the mouse nowhere and so names no size.</summary>
     public virtual Vector2? Covers => null;
+    /// <summary>The part of the screen a phone's page has when it is not the whole of it.</summary>
+    public virtual Rect2? Card => null;
     /// <summary>Where what it draws begins, for a window that also draws outside itself.</summary>
     public virtual Vector2 CoversFrom => Vector2.Zero;
     /// <summary>The place of the PC window that looks unlike the movie on purpose, if there is one.</summary>
@@ -544,6 +546,8 @@ public partial class ProgressDriver : Node
             await Look(name);
             var resized = last; last = null;
             var before = await Later(3);
+            // a phone's page is opened anew at another size and asks for its list again, once
+            if (ProgressWindowCheck.Phone && Sent.FindIndex(it.AsksWhenMade) is >= 0 and int asked) Sent.RemoveAt(asked);
             Nothing(name);
             Controller.CloseAtOnce();
             it.OpenAgain();
@@ -589,7 +593,7 @@ public partial class ProgressDriver : Node
         // letters whose raster size lies on the edge of two stand a part of a pixel apart after another way to the same size
         // (up to 5 in a square); a picture kept from the old size or a pixel's shift gives 19 and more
         const double Differs = 8;
-        Rect2I all = Window is { } w ? new Rect2I((Vector2I)At(0, 0), (Vector2I)(At(Covered.X, Covered.Y) - At(0, 0))) : new Rect2I(Page.Window.X, Page.Window.Y, Page.Window.W, Page.Window.H);
+        Rect2I all = Window is { } w ? new Rect2I((Vector2I)At(0, 0), (Vector2I)(At(Covered.X, Covered.Y) - At(0, 0))) : it.Card is { } card ? new Rect2I((Vector2I)card.Position, (Vector2I)card.Size) : new Rect2I(Page.Window.X, Page.Window.Y, Page.Window.W, Page.Window.H);
         var behind = Window == null ? [] : it.Behind.Select(r => new Rect2(At(r.Position.X, r.Position.Y), At(r.End.X, r.End.Y) - At(r.Position.X, r.Position.Y))).ToList();
         int other = 0, moving = 0, squares = 0;
         string first = "";
@@ -604,6 +608,7 @@ public partial class ProgressDriver : Node
                 if (other++ == 0) first = $"{x - all.Position.X}, {y - all.Position.Y}";
             }
         GD.Print($"   {step}, resized and opened anew: {other} of {squares} squares differ, {moving} move");
+        Check(squares > 0, $"{step}: nothing of the window is compared");
         Check(other == 0, $"{step}: a resized window looks otherwise than one opened at this size, {other} squares, the first at {first}");
 
         static double Off(Image a, Image b, Rect2I part)

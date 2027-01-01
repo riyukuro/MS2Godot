@@ -80,6 +80,7 @@ sealed class OfferCase : TableCase
     public override string MovieField => "smartRecommendNotifyMovie";
     public override string ControllerField => "smartRecommendNotify";
     public override bool OverEdge => true;     // the frame ends past the right edge, behind the figure
+    public override Rect2? Card => D.Page is PhoneOfferWindow { Offer.Box: var b } ? new Rect2(b.X, b.Y, b.W, b.H) : null;
     public override void Prepare() { }
     SmartRecommendItem offer = Offer;
     public override void Open() => D.Hud.OpenSmartRecommendNotifyItem(offer with { ItemId = Model.Tables.Vip.BenefitItems[0].ItemId });
