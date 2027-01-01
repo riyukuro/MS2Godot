@@ -170,7 +170,7 @@ public sealed class PhoneWeddingBookingWindow : PhoneProgressWindow
         // the film stays, the words and the gifts below it move
         int y = c.Y + M.S(72), bottom = FootTop - g - price, room = bottom - y;
         var l = about.List;
-        int down = Kit.Paragraph(l.Parts, "words", [new PhoneRun(PhoneMarkup.Text(hall.Text), PhoneKit.White)], M.Text(38), g, 0, c.W - 2 * g) + g;
+        int down = Kit.Written(l.Parts, "words", hall.Text, PhoneKit.White, M.Text(38), g, 0, c.W - 2 * g) + g;
         if (hall.Gifts.Count > 0)
         {
             down = Kit.Paragraph(l.Parts, "gifts", [new PhoneRun(PhoneMarkup.Text(T(WeddingBookingView.GiftLabel)), Soft)], M.Text(36), g, down, c.W - 2 * g) + g / 2;
@@ -221,7 +221,7 @@ public sealed class PhoneWeddingBookingWindow : PhoneProgressWindow
     {
         var l = about.List;
         l.View = new PhoneRect(c.X, y, c.W, FootTop - M.Gap - y);
-        l.Content = Kit.Paragraph(l.Parts, "note", [new PhoneRun(PhoneMarkup.Text(T(key)), Soft)], M.Text(38), M.Gap, 0, l.View.W - 2 * M.Gap);
+        l.Content = Kit.Written(l.Parts, "note", T(key), Soft, M.Text(38), M.Gap, 0, l.View.W - 2 * M.Gap);
         (l.Row, l.Rim) = (0, M.Rim);
     }
 
@@ -233,7 +233,7 @@ public sealed class PhoneWeddingBookingWindow : PhoneProgressWindow
         int y = Line(l, "hall", WeddingBookingView.HallLine, s.Hall, 0);
         y = Line(l, "date", WeddingBookingView.DateLine, s.Date, y);
         y = Line(l, "guests", WeddingBookingView.PublicLine, T(s.Public ? WeddingBookingView.PublicValue : WeddingBookingView.PrivateValue), y) + g;
-        y = Kit.Paragraph(l.Parts, "note", [new PhoneRun(PhoneMarkup.Text(T(WeddingBookingView.SummaryTip)), Soft)], M.Text(36), g, y, l.View.W - 2 * g);
+        y = Kit.Written(l.Parts, "note", T(WeddingBookingView.SummaryTip), Soft, M.Text(36), g, y, l.View.W - 2 * g);
         (l.Content, l.Row, l.Rim) = (y, 0, M.Rim);
         PriceLine(about.Parts, WeddingBookingView.PriceLine, s.Price, new PhoneRect(c.X, bottom, c.W, price));
     }

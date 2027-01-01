@@ -287,6 +287,17 @@ public class WeddingInvitationWindowTests
     }
 
     [GameData, Test]
+    public void ThePageKeepsTheLinesOfTheInvitation()
+    {
+        var r = new Rig(true);
+        string[] written = PhoneMarkup.Lines(r.V.Card.Words).Split('\n');
+        Assert.That(written, Has.Length.EqualTo(2), "the text of the data has a break");
+        var lines = ((PhoneWeddingInvitationWindow)r.Hand.Page).CardArea.List.Parts.Where(p => p.Name.StartsWith("words ")).Select(p => string.Concat(p.Texts.Select(t => t.Text)).Trim()).ToList();
+        foreach (string line in written)
+            Assert.That(lines.Any(l => l.StartsWith(line.Trim().Split(' ')[0])), Is.True, $"\"{line}\" starts none of: {string.Join(" | ", lines)}");
+    }
+
+    [GameData, Test]
     public void ThePageFitsEveryPhone([ValueSource(nameof(Screens))] PhoneScreen screen, [Values(1, 1.5)] double text)
     {
         var r = new Rig(true, screen: screen, text: text);

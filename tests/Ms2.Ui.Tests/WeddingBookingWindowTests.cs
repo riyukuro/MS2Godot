@@ -393,6 +393,31 @@ public class WeddingBookingWindowTests
         new Rig(true, mode: 2, booked: 2, screen: screen, text: text).Hand.PartsFit("calling off");
     }
 
+    /// <summary>Every written line of a text starts a line of the page.</summary>
+    static void KeepsItsLines(PhoneArea area, string part, string html)
+    {
+        string[] written = PhoneMarkup.Lines(html).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var lines = area.List.Parts.Where(p => p.Name.StartsWith(part + " ")).Select(p => string.Concat(p.Texts.Select(t => t.Text)).Trim()).ToList();
+        foreach (string line in written)
+        {
+            string start = line.Trim().Split(' ')[0];
+            Assert.That(lines.Any(l => l.StartsWith(start)), Is.True, $"\"{start}\" starts none of: {string.Join(" | ", lines)}");
+        }
+    }
+
+    [GameData, Test]
+    public void ThePageKeepsTheLinesOfItsTexts()
+    {
+        var r = new Rig(true, words: "s_wedding_hall_field_desc_tria");
+        var about = ((PhoneWeddingBookingWindow)r.Hand.Page).About;
+        KeepsItsLines(about, "words", r.V.Hall.Text);
+        r.Press(WeddingBookingSpot.Right);
+        r.Press(WeddingBookingSpot.Later);
+        r.Press(WeddingBookingSpot.Hour, 10);
+        r.Press(WeddingBookingSpot.Right);
+        KeepsItsLines(about, "note", r.Hand.Page.Translate(WeddingBookingView.SummaryTip));
+    }
+
     [GameData, Test]
     public void TheGiftsStandWholeUnderTheWords([ValueSource(nameof(Screens))] PhoneScreen screen, [Values(1, 1.25, 1.5)] double text)
     {

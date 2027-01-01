@@ -53,7 +53,7 @@ public sealed class PhoneWeddingInvitationWindow : PhoneProgressWindow
         var t = View.Card;
         int wide = l.View.W - 2 * g, y = g;
         y = Kit.Paragraph(l.Parts, "couple", [new PhoneRun(PhoneMarkup.Text(t.Groom), PhoneKit.Gold), new PhoneRun(PhoneMarkup.Text("  ♥  "), Heart), new PhoneRun(PhoneMarkup.Text(t.Bride), PhoneKit.Gold)], M.Text(50), g, y, wide) + g;
-        y = Kit.Paragraph(l.Parts, "words", [new PhoneRun(PhoneMarkup.Text(t.Words), PhoneKit.White)], M.Text(42), g, y, wide) + 2 * g;
+        y = Kit.Written(l.Parts, "words", t.Words, PhoneKit.White, M.Text(42), g, y, wide) + 2 * g;
         y = Line(l, "hall", T(WeddingInvitationView.HallLabel), t.Hall, y, wide);
         y = Line(l, "date", T(WeddingInvitationView.DateLabel), t.Date, y, wide);
         l.Content = y;
