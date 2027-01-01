@@ -540,7 +540,7 @@ public enum SlotDisableReason : byte
 /// SkillSlot (skillslot.cpp): a quick slot's skill id, item id and item uid (the key table's Unk_SsQuickEntry), read the way
 /// SkillSlot::vfunc_8 (:793) builds the slot object.
 /// </summary>
-public sealed record SkillSlotState(SlotWorld W, uint SkillId, int ItemId, long ItemUid)
+public readonly record struct SkillSlotState(SlotWorld W, uint SkillId, int ItemId, long ItemUid)
 {
     SkillData Skill(uint id) => W.Tables.GetSkillData(id);
 

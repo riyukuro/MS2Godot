@@ -7968,14 +7968,15 @@ public partial class HudScene : Node, IUiStageHost
     /// The live events that change what the quick slots show. The client queues a gray refresh on a bag item added or
     /// removed (UIMainPlayerInfo::vfunc_21 / vfunc_22, uimainplayerinfo.cpp:839), after UpdateSlotForItem rebinds the item's
     /// slot (:1357); here a bag change queues the gray state and item count of every slot. The skill book (the own
-    /// FieldAddUser's, which arrives after the HUD is built, or a Job packet) and a key table packet rebind every slot; a key
-    /// table mode 0 / 7 first reloads the slots' own entries from the page (OnShortkeyPageNotify).
+    /// FieldAddUser's, which arrives after the HUD is built, or a Job packet) and a key table packet can change any slot: all are
+    /// read again once at the end of the frame, and the changed ones told; a key table mode 0 / 7 first reloads the slots' own
+    /// entries from the page (OnShortkeyPageNotify).
     /// </summary>
     void WatchQuickSlotState()
     {
         var live = Ms2Godot.Net.LiveSession.Instance;
         if (live == null) return;
-        Action<int> onBook = _ => { slotRefreshWorld = null; playerInfo.RebindSlots(); };
+        Action<int> onBook = _ => { slotRefreshWorld = null; playerInfo.QueueWholeRefresh(); };
         Action<long> onBag = _ => playerInfo.QueueSlotRefresh(Ms2.Ui.Hud.MainPlayerInfoController.RefreshGray | Ms2.Ui.Hud.MainPlayerInfoController.RefreshItemCount);
         // CKeyTable::OnKeyTable (keytable.cpp:285-375): mode 0 loads bindings + quick-slot pages; mode 7 updates pages.
         // Only mode 0 / 7's SetQuickSlotPage posts NotifyShortkeyPage, for a page in range (keytable.cpp:2547): the slots reload
@@ -7988,8 +7989,8 @@ public partial class HudScene : Node, IUiStageHost
             hudModel.Keys.Locked = live.KeyTable.Locked;
             // the scene's pad check follows each mode 0 as at the build (a late table with the other kind's untouched pad rows)
             if (mode == 0) hudModel.Keys.ApplyInScene(live.KeyTable, PadDefaultsKind(), ScenePadKind());
-            if (mode == 0 || mode == 7) playerInfo.OnKeyTable();
-            playerInfo.RebindSlots();
+            if (mode == 0 || mode == 7) playerInfo.TakeKeyTable();
+            playerInfo.QueueWholeRefresh();
             cooldownFeedbackTracker?.OnQuickSlotsChanged();
             if (mode == 9) OpenAskedKeySettingSelect();
         };
