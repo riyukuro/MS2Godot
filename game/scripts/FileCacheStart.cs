@@ -20,17 +20,27 @@ static class FileCacheStart
 {
     static string dataDir;
     static int reading;
-    static volatile bool loads;
+    static volatile bool loads, slowDrive;
 
     /// <summary>Whether a read runs. For the checks.</summary>
     internal static bool Reading => Volatile.Read(ref reading) != 0;
+
+    /// <summary>The player turned the reading ahead off.</summary>
+    static bool Off => System.Environment.GetEnvironmentVariable("MS2_FILE_CACHE") == "0";
+
+    /// <summary>The bytes that files may be read ahead for now, their data not kept (<see cref="FileCacheWarmer.Room"/>); 0 when it is
+    /// turned off. For the readers of parts of files too. Main thread.</summary>
+    internal static long Room => Off ? 0 : FileCacheWarmer.Room(UiCode.AvailableMemory());
+
+    /// <summary>The last read found the drive slow or busy.</summary>
+    internal static bool SlowDrive => slowDrive;
 
     /// <summary>Once, when the setup step has ended (every layout file is there): the run keeps its data folder from here on. Main thread;
     /// the reading is a thread's of its own, which makes no engine call but its log line.</summary>
     public static void Begin(string dir)
     {
         if (dataDir != null || string.IsNullOrEmpty(dir)) return;
-        if (System.Environment.GetEnvironmentVariable("MS2_FILE_CACHE") == "0") { GD.Print("file cache: nothing is read ahead (MS2_FILE_CACHE=0)"); return; }
+        if (Off) { GD.Print("file cache: nothing is read ahead (MS2_FILE_CACHE=0)"); return; }
         dataDir = dir;
         Start();
     }
@@ -50,13 +60,14 @@ static class FileCacheStart
         try
         {
             string dir = dataDir;
-            long room = FileCacheWarmer.Room(UiCode.AvailableMemory());
+            long room = Room;
+            var pace = new FileCacheWarmer.Pace();
             // the priority is the processor's, and the system's to follow (Linux does not); the drive is spared by the reader itself
             new Thread(() =>
             {
-                try { EngineCalls.Print("file cache: " + FileCacheWarmer.Run(Groups(dir), room, new(Stop: static () => EngineCalls.Closed, Hold: static () => loads && !Field.LoadComplete))); }
+                try { EngineCalls.Print("file cache: " + FileCacheWarmer.Run(Groups(dir), room, new(Stop: static () => EngineCalls.Closed, Hold: static () => loads && !Field.LoadComplete), pace)); }
                 catch (Exception e) { EngineCalls.Warn("file cache: " + e.Message); }
-                finally { Volatile.Write(ref reading, 0); }
+                finally { slowDrive = pace.Slow; Volatile.Write(ref reading, 0); }
             }) { IsBackground = true, Priority = ThreadPriority.Lowest, Name = "file cache" }.Start();
         }
         catch (Exception e)     // no thread to be had: play reads its files itself

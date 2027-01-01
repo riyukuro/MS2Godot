@@ -1,3 +1,4 @@
+using Ms2.Formats.Cache;
 using Ms2.Formats.Text;
 using System.Globalization;
 using System.Text;
@@ -395,6 +396,27 @@ public sealed partial class ReservedWords
         AddGameStringTables(packs, languages);
         BuildPlurals(languages);
         ResolveTables();
+        PackTables();
+    }
+
+    /// <summary>The tables as they are read from now on: tens of thousands of names stay for the session and the quest texts ask for some
+    /// dozens of them. Tables that are one (the plurals of a language without them) stay one.</summary>
+    void PackTables()
+    {
+        var made = new Dictionary<Dictionary<long, string>, PackedTexts>(ReferenceEqualityComparer.Instance);
+        foreach (var (table, d) in tables)
+        {
+            if (!made.TryGetValue(d, out var texts))
+            {
+                long[] ids = new long[d.Count];
+                string[] names = new string[d.Count];
+                int n = 0;
+                foreach (var (id, name) in d) if (id == (uint)id) (ids[n], names[n++]) = (id, name);
+                made[d] = texts = new(ids.AsSpan(0, n), names.AsSpan(0, n));
+            }
+            packed[table] = texts;
+        }
+        tables.Clear();
     }
 
     /// <summary>
@@ -465,7 +487,8 @@ public sealed partial class ReservedWords
     /// <summary>GetQuestName for the $quest word (Rw_Quest); empty when unset.</summary>
     public Func<int, string> QuestName;
 
-    readonly Dictionary<int, Dictionary<long, string>> tables = new();
+    readonly Dictionary<int, Dictionary<long, string>> tables = new();         // while they are read
+    readonly Dictionary<int, PackedTexts> packed = new();                // the read ones
 
     /// <summary>
     /// One string file (LoadNames, FUN_141814310 @0x141814310): every available key's name by id that has text (an empty row is not
@@ -515,10 +538,12 @@ public sealed partial class ReservedWords
     public void ShareTables(ReservedWords from)
     {
         foreach (var (table, d) in from.tables) tables[table] = d;
+        foreach (var (table, texts) in from.packed) packed[table] = texts;
     }
 
     /// <summary>CStringTable::FUN_141811980: the text, empty when the table or id has none.</summary>
-    public string Get(int table, long id) => tables.TryGetValue(table, out var d) && d.TryGetValue((uint)id, out var s) ? s : "";
+    public string Get(int table, long id) =>
+        tables.TryGetValue(table, out var d) && d.TryGetValue((uint)id, out var s) ? s : packed.GetValueOrDefault(table)?.Get((uint)id) ?? "";
 
     /// <summary>
     /// FUN_1416fc320 over the object words: each "$name:arg$" whose name is a known word is replaced and the scan goes on

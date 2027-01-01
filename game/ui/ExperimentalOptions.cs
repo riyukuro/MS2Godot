@@ -514,6 +514,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
     /// <summary>The headphone row's note when the output is surround: the engine applies the cues to stereo only.</summary>
     public static string SpatialAudioStereoOnlyNote => OwnWords.Of("Works with stereo output (headphones).");
 
+    public string Version => UpdateCheckHost.Version;
+
     public string Lock(string key)
     {
         if (IsAccessibilityKey(key))

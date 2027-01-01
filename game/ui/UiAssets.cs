@@ -1179,10 +1179,19 @@ public sealed class UiAssets
         {
             if (!pendingReads.TryGetValue(Packs, out var pending) || pending.Count == 0) return false;
             foreach (var f in files)
-                if (pending.TryGetValue(f, out var r) && (r.State == 1 || r.State == 0 && Readable(r.Owner))) return true;
+                if (pending.TryGetValue(f, out var r) && Comes(r)) return true;
             return false;
         }
     }
+
+    /// <summary>The same for one atlas.</summary>
+    internal bool ComesByItself(string file)
+    {
+        lock (readGate) return pendingReads.TryGetValue(Packs, out var pending) && pending.TryGetValue(file, out var r) && Comes(r);
+    }
+
+    // under readGate
+    static bool Comes(AtlasRead r) => r.State == 1 || r.State == 0 && Readable(r.Owner);
 
     // under readGate
     static void Forget(PackSet packs, AtlasRead r)

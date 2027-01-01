@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The signed text of a release, MS2Godot-update.txt, which the game asks for before it downloads an update (SignedUpdate.cs reads it).
-tools/release/sign-update.sh makes it:
+tools/release/sign-update.sh makes it (the names of releases and their files: release_name.py):
 
     python3 -I tools/release/update_text.py write <release dir> <owner/name> <tag> <commit> <commit time> <work dir>
     python3 -I tools/release/update_text.py keys <UpdateKeys.cs> <work dir>
@@ -26,13 +26,14 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import update_pack  # noqa: E402
+from release_name import archives, fits  # noqa: E402
 
 NAME = "MS2Godot-update.txt"
 HEAD = "MS2Godot update 1"
 SUMS = "SHA256SUMS.txt"
 MOST = 16 << 10
 COPY_SCRIPTS = ("copy-game-files.bat", "copy-game-files.sh")
-FORM = re.compile(re.escape(HEAD) + r"\nrepository ([\w.-]+/[\w.-]+)\ntag (client-([0-9a-f]{7,40}))\ncommit ([0-9a-f]{40})\ntime ([1-9][0-9]{0,17})\n"
+FORM = re.compile(re.escape(HEAD) + r"\nrepository ([\w.-]+/[\w.-]+)\ntag ([\w.-]+)\ncommit ([0-9a-f]{40})\ntime ([1-9][0-9]{0,17})\n"
                   r"((?:file [0-9a-f]{64} [1-9][0-9]{0,17} [^/ \n]+\n)+)", re.ASCII)
 
 
@@ -40,17 +41,11 @@ class Wrong(Exception):
     pass
 
 
-def archives(tag):
-    """What an update can be made of: platform -> name. The APK is not in every release."""
-    short = tag.removeprefix("client-")
-    return {"linux": f"MS2Godot-{short}-linux-x86_64.tar.xz", "windows": f"MS2Godot-{short}-windows-x86_64.zip", "android": f"MS2Godot-{short}-android-arm64.apk"}
-
-
 def body(repository, tag, commit, time, files):
     """files: (name, size, sha256)."""
     text = f"{HEAD}\nrepository {repository}\ntag {tag}\ncommit {commit}\ntime {time}\n" + "".join(f"file {sha} {size} {name}\n" for name, size, sha in files)
     m = FORM.fullmatch(text)
-    if not m or not commit.startswith(m[3]):
+    if not m or not fits(tag, commit):
         raise Wrong("this is no release the game could read")
     return text
 
@@ -153,9 +148,9 @@ def check(data, repository, tag, public):
                                   capture_output=True).returncode == 0 for key in public):
             raise Wrong("the text is not signed by a key of the game")
     form = FORM.fullmatch(data[:cut].decode("ascii", "replace"))
-    if not form or not form[4].startswith(form[3]) or form[1].lower() != repository.lower() or form[2] != tag:
+    if not form or not fits(form[2], form[3]) or form[1].lower() != repository.lower() or form[2] != tag:
         raise Wrong("the text is of another form, repository or release")
-    rows = [line.split(" ") for line in form[6].splitlines()]
+    rows = [line.split(" ") for line in form[5].splitlines()]
     if len({r[3] for r in rows}) != len(rows):
         raise Wrong("the text names a file twice")
     return {r[3]: (int(r[2]), r[1]) for r in rows}

@@ -91,12 +91,15 @@ public sealed partial class GameTables
     /// <summary>The system mail a string update brought, null without one.</summary>
     public MailTexts.SystemMail UpdatedMail(int id) => updated?.Mails.GetValueOrDefault(id);
 
-    /// <summary>The rows of an additional effect with the updated levels over the files'.</summary>
-    SortedDictionary<ushort, Dictionary<string, string>> WithUpdatedLevels(uint id, SortedDictionary<ushort, Dictionary<string, string>> file)
+    /// <summary>The updated row an additional effect's level reads, that of the highest level not above it, and its level; -1 without one.
+    /// It stands over the files' row of the same level.</summary>
+    int UpdatedLevel(uint id, ushort level, out Dictionary<string, string> row)
     {
-        if (updated is not { } u || !u.Levels.TryGetValue(id, out var levels)) return file;
-        var all = file == null ? new SortedDictionary<ushort, Dictionary<string, string>>() : new(file);
-        foreach (var (lv, row) in levels) all[lv] = row;
-        return all;
+        int found = -1;
+        row = null;
+        if (updated is { } u && u.Levels.TryGetValue(id, out var levels))
+            foreach (var (lv, r) in levels)
+                if (lv <= level && lv > found) (found, row) = (lv, r);
+        return found;
     }
 }

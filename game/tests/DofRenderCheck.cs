@@ -120,8 +120,8 @@ void fragment() {
                     sum += MathF.Abs(img.GetPixel(x, y).R - img.GetPixel(x + 1, y).R);
             float contrast = sum / n;
             // the 7 of every effect; the depth of field's 3 and the 4 or 3 that touch the picture, 1 more to put the bloom
-            // before them on display colours; on display colours the bloom's own 3, or the outline's one without the bloom
-            int passes = bloom.CompiledPasses, want = 7 + (c.Dof ? c.Display ? c.Bloom ? 7 : 6 : 7 : 0) + (c.Display ? c.Bloom ? 3 : 1 : 0);
+            // before them on display colours; on display colours the bloom's own 3, or the outline's one without the bloom, in a view that has an outline
+            int passes = bloom.CompiledPasses, want = 7 + (c.Dof ? c.Display ? c.Bloom ? 7 : 6 : 7 : 0) + (c.Display ? c.Bloom ? 3 : c.Outline ? 1 : 0 : 0);
             GD.Print($"dof render {c.Name}: column contrast {contrast:0.000}, passes {passes}");
             if (bloom.Failed) fails.Add($"{c.Name}: the effect failed");
             if (bloom.OnDisplayColours != c.Display) fails.Add($"{c.Name}: display colours {bloom.OnDisplayColours}");

@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 using Godot;
 using Ms2.Formats.Model;
 using Ms2.Formats.Nif;
 using Ms2.Formats.Pack;
+using LoadTrace = Ms2.Formats.Cache.LoadTrace;
 
 namespace Ms2Godot;
 
@@ -496,7 +498,7 @@ public sealed partial class ModelBuilder
         // BuildMesh's field form (instanceColor) made from the model's own arrays: reading a built mesh's surface back
         // would wait on the render thread
         var arrays = MeshArrays(m, out ulong format, skin: m.Skinned, instanceColor: true);
-        arrays[(int)Mesh.ArrayType.Color] = new Color[m.Positions.Length / 3];
+        arrays[(int)Mesh.ArrayType.Color] = new Color[m.VertexCount];
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, (Mesh.ArrayFormat)format);
         mesh.SurfaceSetMaterial(0, BuildMaterial(m, true));
@@ -767,9 +769,9 @@ public sealed partial class ModelBuilder
     /// <param name="material">false: no material of its own (an effect's mesh: every draw of it has its MaterialOverride)</param>
     public ArrayMesh BuildMesh(ModelMesh m, bool skin = true, bool instanceColor = false, bool uv2 = false, bool vertexColor = false, MorphAnim effectMorph = null, Color? fieldColor = null, bool shared = false, bool material = true)
     {
-        // the character form of a mesh the engine read itself is made there, with no array of it here
-        var mesh = instanceColor || vertexColor || effectMorph != null ? null
-            : NativeMeshes.Take(m, skin, uv2, shared);
+        // the character and effect forms of a mesh the engine read itself are made there, with no array of it here
+        var mesh = instanceColor || effectMorph != null ? null
+            : NativeMeshes.Take(m, skin, uv2, shared, vertexColor);
         if (mesh == null)
         {
             var arrays = MeshArrays(m, out ulong format, skin, instanceColor, uv2, vertexColor, effectMorph, fieldColor);
@@ -788,7 +790,7 @@ public sealed partial class ModelBuilder
         if (instanceColor && m.Billboard >= 0) mesh.CustomAabb = BillboardAabb(m);
         else if (m.Billboard >= 0 && !m.Skinned && effectMorph == null && ownUv2 && !vertexColor) mesh.CustomAabb = BillboardAabb(m);   // a drop's icon and orb planes: turned about their billboard node
         else if (instanceColor && m.Morph != null) mesh.CustomAabb = MorphAabb(m);
-        else if (effectMorph != null) mesh.CustomAabb = MorphAabb(effectMorph.Base ?? m.Positions, effectMorph);
+        else if (effectMorph != null) mesh.CustomAabb = MorphAabb(m, effectMorph);
         if (skin && !instanceColor && ownUv2 && !vertexColor && effectMorph == null) Sources.AddOrUpdate(mesh, m);
         if (instanceColor && effectMorph == null) FaceSources.AddOrUpdate(mesh, m);   // field meshes: their model stays in the field's cache
         if (instanceColor) m.DropCopies();   // the engine's mesh has them now
@@ -910,81 +912,78 @@ public sealed partial class ModelBuilder
     /// them).</summary>
     public static Godot.Collections.Array MeshArrays(ModelMesh m, out ulong format, bool skin = true, bool instanceColor = false, bool uv2 = false, bool vertexColor = false, MorphAnim effectMorph = null, Color? fieldColor = null)
     {
-        var positions = effectMorph?.Base ?? m.Positions;
-        int nv = positions.Length / 3;
+        var morph = instanceColor ? m.Morph : effectMorph;
+        using var targets = morph != null ? morph.Read() : default;
+        using var positions = m.ReadFloats(MeshArray.Position);
+        var at = effectMorph != null && targets.Base.Length > 0 ? targets.Base : positions.Values;
+        int nv = at.Length / 3;
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
-        var pos = new Vector3[nv];
-        for (int i = 0; i < nv; i++) pos[i] = new Vector3(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]);
-        arrays[(int)Mesh.ArrayType.Vertex] = pos;
-        if (m.Normals != null)
-        {
-            var n = new Vector3[nv];
-            for (int i = 0; i < nv; i++) n[i] = new Vector3(m.Normals[i * 3], m.Normals[i * 3 + 1], m.Normals[i * 3 + 2]);
-            arrays[(int)Mesh.ArrayType.Normal] = n;
-        }
+        Put(arrays, Mesh.ArrayType.Vertex, As<Vector3>(at));
+        using var normals = m.ReadFloats(MeshArray.Normal);
+        var normal = As<Vector3>(normals.Values);
+        if (m.HasNormals) Put(arrays, Mesh.ArrayType.Normal, normal);
         if (!instanceColor || m.TakesCharacterLight())
         {
             // character_lit and field_lit's CHARACTER form read TANGENT/BINORMAL, so every surface they draw needs a tangent array (Godot warns otherwise).
             // Godot keeps the tangent and a handedness sign; it rebuilds the binormal as cross(normal, tangent) * sign.
             // Meshes without the NIF's tangent frame get a placeholder frame; their normal map and hair term stay off
             // (SetCharacterLight gates both on m.HasTangents).
-            var t = new float[nv * 4];
+            using var tangents = m.ReadFloats(MeshArray.Tangent);
+            using var binormals = m.ReadFloats(MeshArray.Binormal);
+            var tangent = As<Vector3>(tangents.Values);
+            var binormal = As<Vector3>(binormals.Values);
+            var room = System.Buffers.ArrayPool<float>.Shared.Rent(nv * 4);
+            var t = room.AsSpan(0, nv * 4);
             for (int i = 0; i < nv; i++)
             {
                 Vector3 tt;
                 float w = 1f;
-                if (m.Tangents != null)
+                if (tangent.Length > 0)
                 {
-                    tt = new Vector3(m.Tangents[i * 3], m.Tangents[i * 3 + 1], m.Tangents[i * 3 + 2]);
-                    if (m.Normals != null && m.Binormals != null)
-                    {
-                        var nn = new Vector3(m.Normals[i * 3], m.Normals[i * 3 + 1], m.Normals[i * 3 + 2]);
-                        var bb = new Vector3(m.Binormals[i * 3], m.Binormals[i * 3 + 1], m.Binormals[i * 3 + 2]);
-                        w = nn.Cross(tt).Dot(bb) < 0 ? -1f : 1f;
-                    }
+                    tt = tangent[i];
+                    if (normal.Length > 0 && binormal.Length > 0) w = normal[i].Cross(tt).Dot(binormal[i]) < 0 ? -1f : 1f;
                 }
                 else
                 {
-                    var nn = m.Normals != null ? new Vector3(m.Normals[i * 3], m.Normals[i * 3 + 1], m.Normals[i * 3 + 2]) : Vector3.Up;
+                    var nn = normal.Length > 0 ? normal[i] : Vector3.Up;
                     tt = nn.Cross(Mathf.Abs(nn.Y) < 0.9f ? Vector3.Up : Vector3.Right).Normalized();
                 }
                 t[i * 4] = tt.X; t[i * 4 + 1] = tt.Y; t[i * 4 + 2] = tt.Z; t[i * 4 + 3] = w;
             }
-            arrays[(int)Mesh.ArrayType.Tangent] = t;
+            Put<float>(arrays, Mesh.ArrayType.Tangent, t);
+            System.Buffers.ArrayPool<float>.Shared.Return(room);
         }
-        if (m.Uvs != null)
+        if (m.HasUvs)
         {
-            var uv = new Vector2[nv];
-            for (int i = 0; i < nv; i++) uv[i] = new Vector2(m.Uvs[i * 2], m.Uvs[i * 2 + 1]);
-            arrays[(int)Mesh.ArrayType.TexUV] = uv;
+            using var uv = m.ReadFloats(MeshArray.Uv0);
+            Put(arrays, Mesh.ArrayType.TexUV, As<Vector2>(uv.Values));
         }
         if (m.Skinned && skin)
         {
+            using var weights = m.ReadFloats(MeshArray.Weights);
             arrays[(int)Mesh.ArrayType.Bones] = JointMap(m)?.Compact ?? m.Joints;   // the indices of SkinOf's binds
-            arrays[(int)Mesh.ArrayType.Weights] = m.Weights;
+            Put(arrays, Mesh.ArrayType.Weights, weights.Values);
         }
         format = 0;
-        if ((instanceColor || uv2) && m.Uvs1 != null)
+        if ((instanceColor || uv2) && m.HasUvs1)
         {
-            var u2 = new Vector2[nv];
-            for (int i = 0; i < nv; i++) u2[i] = new Vector2(m.Uvs1[i * 2], m.Uvs1[i * 2 + 1]);
-            arrays[(int)Mesh.ArrayType.TexUV2] = u2;
+            using var uv = m.ReadFloats(MeshArray.Uv1);
+            Put(arrays, Mesh.ArrayType.TexUV2, As<Vector2>(uv.Values));
         }
         // character meshes carry COLOR where their vertex colours stand in for a colour term or the opacity (CharacterMaterial)
-        if ((vertexColor || m.VertexColors.Any) && !instanceColor && m.Colors != null)
+        if ((vertexColor || m.VertexColors.Any || instanceColor) && m.HasColors)
         {
-            var c = new Color[nv];
-            for (int i = 0; i < nv; i++) c[i] = new Color(m.Colors[i * 4], m.Colors[i * 4 + 1], m.Colors[i * 4 + 2], m.Colors[i * 4 + 3]);
-            arrays[(int)Mesh.ArrayType.Color] = c;
+            using var colors = m.ReadFloats(MeshArray.Color);
+            // field meshes: second uv set as UV2, vertex colours as CUSTOM0 so that COLOR stays the instance colour
+            if (instanceColor) Put(arrays, Mesh.ArrayType.Custom0, colors.Values);
+            else Put(arrays, Mesh.ArrayType.Color, As<Color>(colors.Values));
         }
         if (instanceColor)
         {
-            // field meshes: second uv set as UV2, vertex colours as CUSTOM0 so that COLOR stays the instance colour
             // and a keyed morph's targets 1-3 as offsets in CUSTOM1-3 (field_morph)
-            if (m.Colors != null) arrays[(int)Mesh.ArrayType.Custom0] = m.Colors;
             if (m.Morph != null)
-                for (int t = 0; t < m.Morph.Deltas.Length; t++) arrays[(int)Mesh.ArrayType.Custom1 + t] = m.Morph.Deltas[t];
+                for (int t = 0; t < m.Morph.Count; t++) Put(arrays, Mesh.ArrayType.Custom1 + t, targets[t]);
             else if (GlowHighUvs(m) is { } gu) arrays[(int)Mesh.ArrayType.Custom1] = gu;
             format |= FieldCustomFormat(m);
             if (fieldColor is { } fc)
@@ -995,16 +994,34 @@ public sealed partial class ModelBuilder
             }
         }
         else if (effectMorph != null)
-            for (int t = 0; t < effectMorph.Deltas.Length && t < EffectMorphTargets; t++)
+            for (int t = 0; t < effectMorph.Count && t < EffectMorphTargets; t++)
             {
-                arrays[(int)Mesh.ArrayType.Custom0 + t] = effectMorph.Deltas[t];
+                Put(arrays, Mesh.ArrayType.Custom0 + t, targets[t]);
                 format |= (ulong)Mesh.ArrayCustomFormat.RgbFloat << CustomShift[t];
             }
         // file triangles are counter-clockwise (as in the glTF export); Godot's front faces are clockwise
-        var idx = (int[])m.Indices.Clone();
+        using var index = m.ReadInts(MeshArray.Index);
+        var turned = System.Buffers.ArrayPool<int>.Shared.Rent(index.Values.Length);
+        var idx = turned.AsSpan(0, index.Values.Length);
+        index.Values.CopyTo(idx);
         for (int i = 0; i + 2 < idx.Length; i += 3) (idx[i + 1], idx[i + 2]) = (idx[i + 2], idx[i + 1]);
-        arrays[(int)Mesh.ArrayType.Index] = idx;
+        using (var v = Variant.CreateFrom(idx)) arrays[(int)Mesh.ArrayType.Index] = v;
+        System.Buffers.ArrayPool<int>.Shared.Return(turned);
         return arrays;
+    }
+
+    // the floats of a mesh's array as the vectors they are
+    static ReadOnlySpan<T> As<T>(ReadOnlySpan<float> of) where T : unmanaged => MemoryMarshal.Cast<float, T>(of);
+
+    // the engine's own array straight from the values: Variant.CreateFrom takes a Span and only copies out of it
+    static void Put<T>(Godot.Collections.Array arrays, Mesh.ArrayType part, ReadOnlySpan<T> of) where T : unmanaged
+    {
+        var all = MemoryMarshal.CreateSpan(ref MemoryMarshal.GetReference(of), of.Length);
+        using var v = typeof(T) == typeof(Vector3) ? Variant.CreateFrom(MemoryMarshal.Cast<T, Vector3>(all))
+            : typeof(T) == typeof(Vector2) ? Variant.CreateFrom(MemoryMarshal.Cast<T, Vector2>(all))
+            : typeof(T) == typeof(Color) ? Variant.CreateFrom(MemoryMarshal.Cast<T, Color>(all))
+            : Variant.CreateFrom(MemoryMarshal.Cast<T, float>(all));
+        arrays[(int)part] = v;
     }
 
     /// <summary>The offset targets an effect mesh's morph can carry: one per custom array (CUSTOM0-3).</summary>
@@ -1041,7 +1058,7 @@ public sealed partial class ModelBuilder
         ulong format = 0;
         if (m.HasColors) format |= (ulong)Mesh.ArrayCustomFormat.RgbaFloat << CustomShift[0];
         if (m.Morph != null)
-            for (int t = 0; t < m.Morph.Deltas.Length; t++) format |= (ulong)Mesh.ArrayCustomFormat.RgbFloat << CustomShift[t + 1];
+            for (int t = 0; t < m.Morph.Count; t++) format |= (ulong)Mesh.ArrayCustomFormat.RgbFloat << CustomShift[t + 1];
         else if (GlowHighUvs(m) != null) format |= (ulong)Mesh.ArrayCustomFormat.RgFloat << CustomShift[1];
         return format;
     }
@@ -1110,17 +1127,31 @@ public sealed partial class ModelBuilder
     }
 
     /// <summary>A morphing mesh's bounds in its own space: each vertex moved by every target over its weight range.</summary>
-    static Aabb MorphAabb(ModelMesh m) => MorphAabb(m.Positions, m.Morph);
+    static Aabb MorphAabb(ModelMesh m) => MorphAabb(m, m.Morph);
+
+    /// <summary>The same for the morph <paramref name="a"/>, its target 0 where the mesh's positions are not it.</summary>
+    static Aabb MorphAabb(ModelMesh m, MorphAnim a)
+    {
+        using var p = m.ReadFloats(MeshArray.Position);
+        using var t = a.Read();
+        return MorphAabb(t.Base.Length > 0 ? t.Base : p.Values, a, t);
+    }
 
     /// <summary>The same for target 0 at <paramref name="positions"/> and the morph <paramref name="a"/>.</summary>
-    internal static Aabb MorphAabb(float[] positions, MorphAnim a)
+    internal static Aabb MorphAabb(ReadOnlySpan<float> positions, MorphAnim a)
+    {
+        using var t = a.Read();
+        return MorphAabb(positions, a, t);
+    }
+
+    static Aabb MorphAabb(ReadOnlySpan<float> positions, MorphAnim a, in MorphRead targets)
     {
         var w = MorphRanges(a);
         var lo = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
         var hi = -lo;
         for (int i = 0; i + 2 < positions.Length; i += 3)
         {
-            var (vl, vh) = MorphBox(positions, a, w, i);
+            var (vl, vh) = MorphBox(positions, targets, w, i);
             if (!float.IsFinite(vl.X + vl.Y + vl.Z + vh.X + vh.Y + vh.Z)) continue;   // a NaN target vertex draws nothing
             lo = lo.Min(vl);
             hi = hi.Max(vh);
@@ -1130,21 +1161,20 @@ public sealed partial class ModelBuilder
 
     static (float lo, float hi)[] MorphRanges(MorphAnim a)
     {
-        var w = new (float lo, float hi)[a.Deltas.Length];
+        var w = new (float lo, float hi)[a.Count];
         for (int t = 0; t < w.Length; t++) w[t] = MorphRange(a, t);
         return w;
     }
 
     /// <summary>The box one vertex (at Positions[i]) moves in: its rest position plus every target's offset over that
     /// target's weight range w.</summary>
-    static (Vector3 lo, Vector3 hi) MorphBox(ModelMesh m, (float lo, float hi)[] w, int i) => MorphBox(m.Positions, m.Morph, w, i);
-
-    static (Vector3 lo, Vector3 hi) MorphBox(float[] positions, MorphAnim a, (float lo, float hi)[] w, int i)
+    static (Vector3 lo, Vector3 hi) MorphBox(ReadOnlySpan<float> positions, in MorphRead targets, (float lo, float hi)[] w, int i)
     {
         Vector3 vl = new(positions[i], positions[i + 1], positions[i + 2]), vh = vl;
         for (int t = 0; t < w.Length; t++)
         {
-            var d = new Vector3(a.Deltas[t][i], a.Deltas[t][i + 1], a.Deltas[t][i + 2]);
+            var of = targets[t];
+            var d = new Vector3(of[i], of[i + 1], of[i + 2]);
             Vector3 p = d * w[t].lo, q = d * w[t].hi;
             vl += p.Min(q);
             vh += p.Max(q);
@@ -1159,7 +1189,7 @@ public sealed partial class ModelBuilder
         var keys = Vector3I.Zero;
         var kv = new Vector4[96];
         var fixedW = Vector3.Zero;
-        for (int t = 0; t < a.Deltas.Length; t++)
+        for (int t = 0; t < a.Count; t++)
         {
             fixedW[t] = a.Static[t];
             if (a.Weights[t] is not { } k) continue;
@@ -1167,7 +1197,7 @@ public sealed partial class ModelBuilder
             for (int j = 0; j < k.Times.Length; j++)
                 kv[32 * t + j] = new Vector4(k.Times[j], k.Values[j], k.InTans?[j] ?? 0f, k.OutTans?[j] ?? 0f);
         }
-        sm.SetShaderParameter(ShaderParam.MorphCount, a.Deltas.Length);
+        sm.SetShaderParameter(ShaderParam.MorphCount, a.Count);
         sm.SetShaderParameter(ShaderParam.MorphTime, new Vector4(a.Start, a.Stop, a.Frequency, a.Phase));
         sm.SetShaderParameter(ShaderParam.MorphClamp, a.Clamp);
         sm.SetShaderParameter(ShaderParam.MorphStatic, fixedW);
@@ -1181,22 +1211,25 @@ public sealed partial class ModelBuilder
     {
         var x = ToGodot(m.InBillboard);
         float r = 0;
+        using var at = m.ReadFloats(MeshArray.Position);
+        var positions = at.Values;
         if (m.Morph != null)
         {
             // a morphed billboard turns its morphed vertices (field_lit morphs, then turns): the radius takes every corner
             // of each vertex's morph box, which holds the vertex at any target weights
             var w = MorphRanges(m.Morph);
-            for (int i = 0; i + 2 < m.Positions.Length; i += 3)
+            using var targets = m.Morph.Read();
+            for (int i = 0; i + 2 < positions.Length; i += 3)
             {
-                var (vl, vh) = MorphBox(m, w, i);
+                var (vl, vh) = MorphBox(positions, targets, w, i);
                 if (!float.IsFinite(vl.X + vl.Y + vl.Z + vh.X + vh.Y + vh.Z)) continue;
                 for (int k = 0; k < 8; k++)
                     r = Mathf.Max(r, (x * new Vector3((k & 1) != 0 ? vh.X : vl.X, (k & 2) != 0 ? vh.Y : vl.Y, (k & 4) != 0 ? vh.Z : vl.Z)).Length());
             }
         }
         else
-            for (int i = 0; i + 2 < m.Positions.Length; i += 3)
-                r = Mathf.Max(r, (x * new Vector3(m.Positions[i], m.Positions[i + 1], m.Positions[i + 2])).Length());
+            for (int i = 0; i + 2 < positions.Length; i += 3)
+                r = Mathf.Max(r, (x * new Vector3(positions[i], positions[i + 1], positions[i + 2])).Length());
         var inv = x.AffineInverse();
         var c = inv.Origin;
         float e = r * inv.Basis.Scale.X;
@@ -1238,6 +1271,7 @@ public sealed partial class ModelBuilder
         if (child) mi.AddChild(g);
         else mi.GetParent().AddChild(g);
         if (skin != null) { g.Skin = skin; g.Skeleton = child ? "../.." : ".."; }
+        GlowPass.Stir();
         return g;
     }
 
@@ -3026,7 +3060,7 @@ public sealed partial class ModelBuilder
             if (DecodeOffThread(archive, entry) is { } img) list.Add(img); else break;
         Texture2DArray Make()
         {
-            var arr = list.Count == frames.Count ? ArrayOf(list) : null;
+            var arr = list.Count == frames.Count ? InTurn(list, static list => ArrayOf(list)) : null;
             for (int i = 0; i < list.Count; i++)
                 if (arr != null) list[i].Dispose(); else left.Add((frames[i].Key, list[i]));
             return arr;
@@ -3294,26 +3328,73 @@ public sealed partial class ModelBuilder
     internal Image DecodeQuiet(string fileName) =>
         FindQuiet(fileName) is { Entry: not null } at ? DecodeOffThread(at.Archive, at.Entry) : null;
 
+    /// <summary>A texture entry's pixels before the engine has them: the kept texture a device without BC formats shows
+    /// (<see cref="DeviceTextures.Find"/>), or the entry's own bytes. Got off the gate, made an image under it.</summary>
+    readonly struct Pixels : IDisposable
+    {
+        readonly Ms2.Formats.Cache.TextureStore.Loan? kept;
+        readonly DeviceTextures.Origin origin;
+        readonly byte[] bytes;
+        readonly int length;
+        readonly bool rented, half;
+
+        public Pixels(PackSet packs, string archive, string entry, bool half)
+        {
+            this.half = half;
+            kept = DeviceTextures.Find(packs, archive, entry, half, out origin);
+            if (kept == null) bytes = packs.ReadRented(archive, entry, out length, out rented);
+        }
+
+        public Image Make(string entry) => kept is { } k ? DeviceTextures.Make(k) : Decode(bytes.AsSpan(0, length), entry, half, origin);
+
+        public void Dispose()
+        {
+            kept?.Dispose();
+            if (rented) PackSet.Return(bytes);
+        }
+    }
+
     /// <summary>A texture entry's pixels decoded on a worker, as <see cref="Dds"/> decodes them: the read off the gate, the
     /// Image built under <see cref="EngineCalls.Gate"/> while the quit has not closed it (null then, or when it fails).
     /// <paramref name="texture"/>: the pixels are drawn as a texture of their own (not a flipbook's frame); with
     /// <see cref="NativeMeshes.On"/> the worker then makes that texture too and <see cref="Dds"/> finds it made.</summary>
     internal Image DecodeOffThread(string archive, string entry, bool texture = false)
     {
-        var bytes = packs.ReadRented(archive, entry, out int length, out bool rented);
+        using var pixels = new Pixels(packs, archive, entry, Halves(archive, entry));
+        if (!NativeMeshes.On) { lock (EngineCalls.Gate) return EngineCalls.Closed ? null : pixels.Make(entry); }
+        if (!EngineCalls.Enter()) return null;
         try
         {
-            if (!NativeMeshes.On) { lock (EngineCalls.Gate) return EngineCalls.Closed ? null : Decode(bytes.AsSpan(0, length), archive, entry); }
-            if (!EngineCalls.Enter()) return null;
-            try
-            {
-                var img = Decode(bytes.AsSpan(0, length), archive, entry);
-                if (img != null && texture) uploaded.AddOrUpdate(img, ImageTexture.CreateFromImage(img));
-                return img;
-            }
-            finally { EngineCalls.Leave(); }
+            var img = pixels.Make(entry);
+            if (img != null && texture)
+                using (LoadTrace.In("upload", entry, LoadTrace.On ? img.GetDataSize() : 0))
+                    uploaded.AddOrUpdate(img, InTurn(img, static img => ImageTexture.CreateFromImage(img)));
+            return img;
         }
-        finally { if (rented) PackSet.Return(bytes); }
+        finally { EngineCalls.Leave(); }
+    }
+
+    /// <summary>Held by the worker that hands a texture or a mesh to the renderer (<see cref="InTurn"/>).</summary>
+    static readonly object uploadTurn = new();
+    static int uploading;
+    /// <summary>The most workers seen handing something to the renderer at the same time, and a call inside each hand-over (checks).</summary>
+    internal static int UploadsAtOnce;
+    internal static Action Uploading;
+
+    /// <summary>A worker's hand-over of a texture or a mesh to the renderer, one worker at a time. The renderer gives each thread that uploads
+    /// while others do a staging buffer of its own and never lets it go; one more of them in play makes the driver allocate a
+    /// block of memory, and a frame's submit waits for the driver's lock as long (15 ms on an RTX 3060). The decode before it
+    /// stays side by side. The main thread never waits for a turn.</summary>
+    internal static T InTurn<TIn, T>(TIn from, Func<TIn, T> make)
+    {
+        if (EngineCalls.OnMainThread) return make(from);
+        lock (uploadTurn)
+        {
+            int now = System.Threading.Interlocked.Increment(ref uploading);
+            if (now > UploadsAtOnce) UploadsAtOnce = now;
+            try { Uploading?.Invoke(); return make(from); }
+            finally { System.Threading.Interlocked.Decrement(ref uploading); }
+        }
     }
 
     /// <summary>The textures workers made of the pixels they decoded (<see cref="DecodeOffThread"/>), for as long as the pixels wait.</summary>
@@ -3323,26 +3404,29 @@ public sealed partial class ModelBuilder
     static ImageTexture TextureOf(Image img)
     {
         using (img)
+        using (LoadTrace.In("upload", null, LoadTrace.On ? img.GetDataSize() : 0))
             return uploaded.TryGetValue(img, out var made) && uploaded.Remove(img) ? made : ImageTexture.CreateFromImage(img);
     }
 
-    Image Decode(string archive, string entry)
+    Image Decode(string archive, string entry) => DecodeEntry(packs, archive, entry, Halves(archive, entry));
+
+    internal static Image DecodeEntry(PackSet packs, string archive, string entry, bool half)
     {
-        var bytes = packs.ReadRented(archive, entry, out int length, out bool rented);
-        try { return Decode(bytes.AsSpan(0, length), archive, entry); }
-        finally { if (rented) PackSet.Return(bytes); }
+        using var pixels = new Pixels(packs, archive, entry, half);
+        return pixels.Make(entry);
     }
 
     /// <summary>The texture file's pixels; the bytes are a read buffer the caller drops after (the DDS header fix is made in it).</summary>
-    Image Decode(Span<byte> bytes, string archive, string entry)
+    static Image Decode(Span<byte> bytes, string entry, bool half, in DeviceTextures.Origin origin)
     {
-        if (Halves(archive, entry)) bytes = TextureDetail.Halve(bytes);
+        int whole = bytes.Length;
+        if (half) bytes = TextureDetail.Halve(bytes);
         var img = new Image();
         // a header Godot's reader refuses yet the client's takes (an unflagged linear size: textures/effect/none002.dds)
         // goes over with that field cleared (PackedBytes.LoadTexture)
         // an image that loads empty comes back as FileCorrupt (PackedBytes.LoadTexture): null here, so no empty image reaches
         // ImageTexture.CreateFromImage
-        var err = PackedBytes.LoadTexture(img, bytes);
+        var err = PackedBytes.LoadTexture(img, bytes, origin, whole - bytes.Length);
         if (err == Error.Ok) return img;
         bool first;
         lock (warnedTextures) first = warnedTextures.Add(entry);

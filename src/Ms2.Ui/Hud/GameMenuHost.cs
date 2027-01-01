@@ -253,8 +253,17 @@ public sealed class GameMenuHost : NativeWindowHost, INativeGameMenu
     (double Left, double Bottom, double Scale)? ListPlace(GameMenuEntry e)
     {
         foreach (var c in carriers)
-            if (c.Entry == e) return c.List is var (middle, bottom, scale) ? (middle - GameMenuWindow.ListWidth / 2 * scale, bottom, scale) : null;
+            if (c.Entry == e) return c.List is var (middle, bottom, scale) ? (middle - GameMenuWindow.ListWidth / 2 * scale, bottom, scale) : LowList(e);
         return null;
+    }
+
+    /// <summary>The place over its button of a list that is higher than the stage above it (a server brings rows of its own): as much
+    /// smaller as it takes for its first row to be seen. Null for a list with room, which is each of the game's own.</summary>
+    (double Left, double Bottom, double Scale)? LowList(GameMenuEntry e)
+    {
+        if (Entity?.Matrix is not { D: > 0 } m) return null;
+        double bottom = e.Y - GameMenuWindow.ListGap, scale = (m.Ty / m.D + bottom) / GameMenuWindow.ListHeight(e.Rows.Count);
+        return scale is > 0 and < 1 ? (e.X + GameMenuWindow.ListMiddle * e.Scale - GameMenuWindow.ListWidth / 2 * scale, bottom, scale) : null;
     }
 
     /// <summary>The movie's answer for a row: its place in the open list, less the way from an entry to its button, and its width. None for a closed list.</summary>

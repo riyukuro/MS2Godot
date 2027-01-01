@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Makes the release archive of one client export.
 
-    python3 tools/release/package.py <linux|windows|android> <export dir> <out dir> <short sha>
+    python3 tools/release/package.py <linux|windows|android> <export dir> <out dir> <commit>
     python3 tools/release/package.py copy-scripts <out dir>
 
-The archive is <out dir>/MS2Godot-<short sha>-<platform>-x86_64.tar.xz (Linux, keeps the executable bits) or .zip
+<commit> is the full commit that is checked out: the archive then has the name its release needs (tools/release/release_name.py).
+Another word makes a trial package of that name: "abc123456", or a number, "0.900".
+The archive is <out dir>/MS2Godot-<number or short commit>-<platform>-x86_64.tar.xz (Linux, keeps the executable bits) or .zip
 (Windows). It holds a single folder of the same name: the export (tools/release/export.sh), LICENSE.txt,
 THIRD-PARTY-NOTICES.txt, README.txt (which names the GC: Satori, or stock when MS2_GC=stock; and webview/ only when
 it is in the package), and nifxml/
@@ -16,7 +18,7 @@ renderer, its CEF pin and setup-webview.sh, which fetches CEF on the player's ma
 pages. No CEF file goes in. Every package holds the two files of the game's update of itself (tools/release/update_pack.py): the
 switch pack and MS2Godot-files.txt, the list of all its files. The list names the repository only when MS2_RELEASE_REPOSITORY
 does (owner/name; set by the release job alone, .github/workflows/client.yml): only such a package looks for a new version by
-itself and can install one. For Android the result is <out dir>/MS2Godot-<short sha>-android-arm64-unsigned.apk: the export's APK
+itself and can install one. For Android the result is <out dir>/MS2Godot-<short commit>-android-arm64-unsigned.apk: the export's APK
 with LICENSE.txt and THIRD-PARTY-NOTICES.txt in its assets/licences/ folder and a list of these two in assets/, for tools/release/sign-apk.sh. Prints the archive path. tools/release/package-check.py checks the result.
 copy-scripts puts tools/android/copy-game-files.bat and .sh into <out dir>, for the release that carries the APK: a player
 copies the game files with them and needs nothing else of this repository. Each gets the line ends of its system.
@@ -24,6 +26,7 @@ copies the game files with them and needs nothing else of this repository. Each 
 import hashlib
 import io
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -44,7 +47,9 @@ checked against a pinned SHA-256) into the game's user folder. It needs a system
 namespaces (Chromium's sandbox); the pages never run without the sandbox. webview/setup-webview.sh --uninstall removes
 it again."""
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.dont_write_bytecode = True
 sys.path.insert(0, HERE)
+import release_name  # noqa: E402
 import update_pack  # noqa: E402
 REPO = os.path.dirname(os.path.dirname(HERE))
 # denoiser-setup/: engine/denoiser files, same relative layout so build.sh runs unchanged. The list is the allow-list of
@@ -64,6 +69,13 @@ def release_repository():
     return os.environ.get("MS2_RELEASE_REPOSITORY") or None
 
 
+def release_tag(sha):
+    """The tag of the release the package is of, or of a trial package's name."""
+    if re.fullmatch("[0-9a-f]{40}", sha):
+        return release_name.tag_at(sha, REPO)
+    return ("version-" if release_name.is_number(sha) else "client-") + sha
+
+
 def commit_time(sha):
     """When the commit was made, None for a name git does not know (a trial package)."""
     r = subprocess.run(["git", "-C", REPO, "show", "-s", "--format=%ct", sha + "^{commit}"], capture_output=True, text=True)
@@ -77,7 +89,7 @@ def listed(sha, files, texts, programs):
         with open(full, "rb") as f:
             rows.append((rel, os.path.getsize(full), hashlib.file_digest(f, "sha256").hexdigest(), rel in programs))
     rows += [(k, len(v), hashlib.sha256(v).hexdigest(), False) for k, v in texts.items()]
-    return update_pack.list_text(f"client-{sha}", rows, release_repository(), commit_time(sha)).encode("ascii")
+    return update_pack.list_text(release_tag(sha), rows, release_repository(), commit_time(sha)).encode("ascii")
 
 
 def android(export, out, sha):
@@ -86,7 +98,7 @@ def android(export, out, sha):
         print(f"package.py: {export}: no MS2Godot.apk", file=sys.stderr)
         return 1
     os.makedirs(out, exist_ok=True)
-    path = os.path.join(out, f"MS2Godot-{sha}-android-arm64-unsigned.apk")
+    path = os.path.join(out, f"MS2Godot-{sha[:9]}-android-arm64-unsigned.apk")
     shutil.copyfile(apk, path)
     # added behind the export's files, which keep their places (the libraries are aligned)
     with zipfile.ZipFile(path, "a", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
@@ -122,13 +134,13 @@ def main():
     platform, export, out, sha = sys.argv[1:]
     if platform == "android":
         return android(export, out, sha)
-    name = f"MS2Godot-{sha}-{platform}-x86_64"
+    name = f"MS2Godot-{release_tag(sha).split("-", 1)[1]}-{platform}-x86_64"
     exe = "MS2Godot.exe" if platform == "windows" else "MS2Godot.x86_64"
     if not os.path.isfile(os.path.join(export, exe)):
         print(f"package.py: {export}: no {exe}", file=sys.stderr)
         return 1
     with open(os.path.join(HERE, "package-readme.txt"), encoding="utf-8") as f:
-        readme = f.read().replace("@SHA@", sha).replace("@PLATFORM@", platform.capitalize()).replace("@EXE@", exe)
+        readme = f.read().replace("@NAME@", release_name.number_at(sha, REPO) if len(sha) == 40 else sha).replace("@SHA@", sha).replace("@PLATFORM@", platform.capitalize()).replace("@EXE@", exe)
     readme = readme.replace("@GC@", GC_STOCK if os.environ.get("MS2_GC") == "stock" else GC_SATORI)
     host = os.environ.get("MS2_WEBHOST", "") if platform == "linux" else ""
     readme = readme.replace("@WEBVIEW@", WEB_PAGES_SETUP if host else WEB_PAGES)

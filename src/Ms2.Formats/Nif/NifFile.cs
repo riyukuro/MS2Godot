@@ -25,6 +25,7 @@ public sealed class NifFile
 
     public static NifFile Load(NifSpec spec, byte[] b)
     {
+        using var step = Cache.LoadTrace.In("nif parse", null, b.Length);
         var n = new NifFile { Raw = b };
         int nl = Array.IndexOf(b, (byte)'\n');
         n.HeaderLine = Latin1.GetString(b, 0, nl);

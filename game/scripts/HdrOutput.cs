@@ -26,7 +26,9 @@ namespace Ms2Godot;
 /// - 3D shaders that clamp ALBEDO to [0, 1] (<c>character_lit.gdshader</c>, <c>EffectInstance</c>, <c>FieldRain</c>,
 ///   <c>line_lit.gdshaderinc</c>, <c>field_lit.gdshader</c> alpha_boost) reach HDR only via bloom or additive blending;
 /// - <see cref="Ui.CharacterListScene"/> portrait capture SubViewport (<c>UseHdr2D = false</c>) and
-///   <see cref="Ms2Bloom.GammaOut"/> UI preview views stay strictly SDR at paper white.
+///   <see cref="Ms2Bloom.GammaOut"/> UI preview views stay strictly SDR at paper white;
+/// - on the Mobile renderer map meshes and the screen effects end at paper white. The game takes that renderer on phones only,
+///   and the engine's Android window reports no HDR output.
 /// </summary>
 public static class HdrOutput
 {

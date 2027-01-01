@@ -408,14 +408,14 @@ public sealed partial class LevelUpGuideController : UiController
     ItemInfoSlot RewardOf(QuestData q, string name)
     {
         if (!Model.HasLocalPlayer) return null;
-        if (!Fitting(Model.Tables.Items, q, Pc.JobGroup, true, out var reward) || reward == null || Item.Create(Model.Tables.Items, reward.ItemId, reward.Rank) is not { } made) return null;     // FUN_14052b130
+        if (!Fitting(Model.Tables.Items, q, Pc.JobGroup, true, out var fits) || fits is not { } reward || Item.Create(Model.Tables.Items, reward.ItemId, reward.Rank) is not { } made) return null;     // FUN_14052b130
         made.SetCountClamped(reward.Count);
         return new ItemInfoSlot(name, made, 0, 0x415, 0x800);
     }
 
     /// <summary>The last of a quest's choice rewards that fits the job, null for none. They are asked from the end: each stands in another item
     /// file. False when the answer needs a file that is not read yet and <paramref name="read"/> forbids to read it.</summary>
-    static bool Fitting(ItemDataTable items, QuestData q, int job, bool read, out QuestRewardItem reward)
+    static bool Fitting(ItemDataTable items, QuestData q, int job, bool read, out QuestRewardItem? reward)
     {
         reward = null;
         if (q.GuideType is not (1 or 2)) return true;

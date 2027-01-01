@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Ms2.Formats.Update;
 
 namespace Ms2.Formats.Options;
 
@@ -44,10 +45,6 @@ public static class UpdateCheck
 
     static readonly Regex RepoSlugRegex = new(
         @"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
-
-    static readonly Regex ClientTagRegex = new(
-        @"^client-([0-9a-fA-F]{7,40})$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     /// <summary>Extracts <c>owner/repo</c> from the project README's Releases URL; returns null if not found or invalid.</summary>
@@ -168,14 +165,8 @@ public static class UpdateCheck
         return to < 0 || to - from > MostNotes ? "" : body[from..to];
     }
 
-    /// <summary>Excludes infrastructure tags (<c>engine-*</c>, <c>satori-*</c>) so only client builds/releases trigger notices.</summary>
-    public static bool IsClientReleaseTag(string tag)
-    {
-        if (string.IsNullOrWhiteSpace(tag)) return false;
-        if (tag.StartsWith("engine-", StringComparison.OrdinalIgnoreCase)) return false;
-        if (tag.StartsWith("satori-", StringComparison.OrdinalIgnoreCase)) return false;
-        return ClientTagRegex.IsMatch(tag) || TryParseSemver(tag, out _);
-    }
+    /// <summary>Only the client's releases trigger notices, not those of the engine and the runtime (<c>engine-*</c>, <c>satori-*</c>).</summary>
+    public static bool IsClientReleaseTag(string tag) => ReleaseName.IsClient(tag);
 
     /// <summary>Accepts only <c>https://github.com/&lt;owner&gt;/&lt;repo&gt;/releases/...</c> URLs.</summary>
     public static bool IsSafeReleaseUrl(string url, string repoSlug = null)
@@ -225,43 +216,32 @@ public static class UpdateCheck
     }
 
     /// <summary>
-    /// Compares <paramref name="release"/> against the running build's informational version (<c>1.0.0+&lt;sha&gt;</c>)
-    /// and commit unix timestamp. Supports both <c>client-&lt;sha&gt;</c> releases and semver tags (<c>vX.Y.Z</c>).
+    /// Compares <paramref name="release"/> against the running build's informational version (<c>0.826+&lt;sha&gt;</c>)
+    /// and commit unix timestamp, for a release named by its commit and one named by its number (<see cref="ReleaseName"/>).
     /// </summary>
     public static bool IsNewer(UpdateNotice release, string informationalVersion, long buildCommitUnix = 0, string repoSlug = null)
     {
         if (string.IsNullOrWhiteSpace(release.Tag) || !IsSafeReleaseUrl(release.Url, repoSlug)) return false;
 
-        SplitInformationalVersion(informationalVersion, out string currentVerStr, out string currentSha);
-
-        // 1) client-<sha> release tag (published by tools/release/publish.sh)
-        var clientMatch = ClientTagRegex.Match(release.Tag);
-        if (clientMatch.Success)
+        if (!ReleaseName.IsClient(release.Tag)) return false;
+        SplitInformationalVersion(informationalVersion, out string own, out string currentSha);
+        string number = ReleaseName.NumberOf(release.Tag);
+        if (number == null && SameCommitPrefix(currentSha, ReleaseName.CommitOf(release.Tag))) return false;
+        // A lower number is not newer, whenever its commit was made. A build between two releases has the number of the one before it or of
+        // the one after it, so the same number says nothing and the times decide. "1.0.0" is what a build without a number has.
+        int step = number != null && ReleaseName.IsNumber(own) && own != ReleaseName.None ? ReleaseName.Compare(number, own) : 0;
+        if (step < 0) return false;
+        if (buildCommitUnix > 0 && release.CommitUnix > 0) return release.CommitUnix > buildCommitUnix;
+        if (buildCommitUnix > 0
+            && DateTimeOffset.TryParse(release.PublishedAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var relTime))
         {
-            string relSha = clientMatch.Groups[1].Value;
-            if (!string.IsNullOrEmpty(currentSha) && SameCommitPrefix(currentSha, relSha))
-                return false;
-            if (buildCommitUnix > 0 && release.CommitUnix > 0) return release.CommitUnix > buildCommitUnix;
-            if (buildCommitUnix > 0
-                && DateTimeOffset.TryParse(release.PublishedAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var relTime))
-            {
-                return relTime.ToUnixTimeSeconds() > buildCommitUnix + CommitTimestampSlackSeconds;
-            }
-            // Without commit timestamp (e.g. archive build or test fixture without buildCommitUnix), a different commit tag is newer.
-            return !string.IsNullOrEmpty(relSha);
+            return relTime.ToUnixTimeSeconds() > buildCommitUnix + CommitTimestampSlackSeconds;
         }
-
-        // 2) Semantic / dotted version tag (e.g. v1.2.0 or 1.2.0-rc1)
-        if (TryParseSemver(release.Tag, out var relVer))
-        {
-            if (!TryParseSemver(currentVerStr, out var curVer)) return true;
-            return relVer > curVer;
-        }
-
-        return false;
+        // Without commit timestamp (e.g. archive build or test fixture without buildCommitUnix), another commit or a higher number is newer.
+        return number == null || step > 0 || own == ReleaseName.None || !ReleaseName.IsNumber(own);
     }
 
-    /// <summary>Splits <c>"1.0.0+abcdef123456-dirty"</c> into version <c>"1.0.0"</c> and clean commit prefix <c>"abcdef123456"</c>.</summary>
+    /// <summary>Splits <c>"0.826+abcdef123456-dirty"</c> into version <c>"0.826"</c> and clean commit prefix <c>"abcdef123456"</c>.</summary>
     public static void SplitInformationalVersion(string info, out string version, out string commit)
     {
         version = "";
@@ -284,18 +264,6 @@ public static class UpdateCheck
         if (a.Length < 7 || b.Length < 7) return false;
         int n = Math.Min(a.Length, b.Length);
         return string.Compare(a, 0, b, 0, n, StringComparison.OrdinalIgnoreCase) == 0;
-    }
-
-    public static bool TryParseSemver(string tag, out Version version)
-    {
-        version = null;
-        if (string.IsNullOrWhiteSpace(tag)) return false;
-        string s = tag.Trim();
-        if (s.StartsWith("v", StringComparison.OrdinalIgnoreCase)) s = s[1..];
-        int dash = s.IndexOfAny(new[] { '-', '+' });
-        if (dash >= 0) s = s[..dash];
-        if (!s.Contains('.')) return false;
-        return Version.TryParse(s, out version);
     }
 
     /// <summary>Loads the cached daily update check from <paramref name="path"/>; returns null if missing or corrupt.</summary>

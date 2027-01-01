@@ -302,6 +302,11 @@ public partial class LiveSession
         // NpcTalk._Input; the palette's place key no longer runs under the talk (GitHub issue #165)
         if (World.NpcTalk.Current?.Open == true && TalkCinematicController.TakesKeyBeforePalette(true,
                 Movement.MoveInput.ActionPressed(Ms2.Ui.KeyTable.InteractAction, k), World.NpcTalk.TalkKeyOf(k))) return false;
+        if (BuildStepKey(k) is var step and not 0)
+        {
+            if (step > 0) BuildUndo(); else BuildRedo();
+            return true;
+        }
         return CubeEditKey(k);
     }
 
@@ -345,9 +350,10 @@ public partial class LiveSession
     /// or its build notice.</summary>
     public CubeCraftState.EditStop CubeRotate()
     {
+        if (BuildStepsHold()) return CubeCraftState.EditStop.Turning;
         var stop = CubeCraft.Rotate(Me.Dead, out var send);
         GD.Print(send != null ? $"live: RequestCube rotate cell 0x{send.CellKey:x}" : $"live: cube rotate stopped: {stop}");
-        if (send != null) Send(send);
+        if (send != null) SendBuild(send);
         int notice = CubeCraftState.RotateNoticeOf(stop);
         if (notice != 0) ShowBuildNotice(notice);
         return stop;
@@ -357,6 +363,7 @@ public partial class LiveSession
     /// box (ShowMessageBox type 1, tag "remove"), else the remove at once.</summary>
     public CubeCraftState.EditStop CubeRemoveKey()
     {
+        if (BuildStepsHold()) return CubeCraftState.EditStop.Turning;
         var stop = CubeCraft.RemoveKey(Me.Dead, GameOptions.FeatureEnabled, out var confirm, out var send, out long dollReturn);
         if (stop == CubeCraftState.EditStop.Confirm)
         {
@@ -376,6 +383,7 @@ public partial class LiveSession
     /// with feature 0xd4 on (<see cref="CubeCraftState.RemoveAnswerDollReturn"/>), then FUN_1410abb40.</summary>
     public CubeCraftState.EditStop CubeRemove()
     {
+        if (BuildStepsHold()) return CubeCraftState.EditStop.Turning;
         long dollReturn = CubeCraft.RemoveAnswerDollReturn(GameOptions.FeatureEnabled);
         if (dollReturn != 0) ReturnFittingDollItems(dollReturn);
         var stop = CubeCraft.Remove(Me.Dead, out var send);
@@ -385,7 +393,7 @@ public partial class LiveSession
     CubeCraftState.EditStop SendRemove(CubeCraftState.EditStop stop, Ms2.Net.Packets.CubeRemoveRequest send)
     {
         GD.Print(send != null ? $"live: RequestCube remove cell 0x{send.CellKey:x}" : $"live: cube remove stopped: {stop}");
-        if (send != null) Send(send);
+        if (send != null) SendBuild(send);
         int notice = CubeCraftState.RemoveNoticeOf(stop);
         if (notice != 0) ShowBuildNotice(notice);
         return stop;

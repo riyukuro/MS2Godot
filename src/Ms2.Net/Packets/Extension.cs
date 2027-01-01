@@ -23,6 +23,8 @@ public enum ExtensionCommand : byte {
     Compressed = 9,
     /// <summary>Extension bit Register: the https address for it, the client's request and the answer (<see cref="RegisterRequest"/>).</summary>
     Register = 10,
+    /// <summary>Extension bit ServerWindows: windows the server describes, and the player's presses in them (<see cref="ServerWindowMessage"/>).</summary>
+    ServerWindows = 12,
 }
 
 /// <summary>

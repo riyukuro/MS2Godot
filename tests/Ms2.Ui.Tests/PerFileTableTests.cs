@@ -123,6 +123,29 @@ public class PerFileTableTests
         Assert.That(Row(@"lookAtMyPCWhenTalking=""2"">").LookAtMyPcWhenTalking, Is.True);
     }
 
+    /// <summary>The index holds places in the pack's list and no names: every one it gives is the name the list has for that number, the last
+    /// file of a number winning, and the order is the list's.</summary>
+    [Test]
+    [GameData]
+    public void TheFileIndexGivesTheNamesOfTheList()
+    {
+        var packs = Packs();
+        int files = 0;
+        foreach (var folder in new[] { "map/", "npc/", "quest/", "itempreset/" })
+        {
+            var want = new Dictionary<long, string>();
+            foreach (var name in packs.List("Xml"))
+                if (name.StartsWith(folder, StringComparison.Ordinal) && name.EndsWith(".xml", StringComparison.Ordinal) && PerFileTable.IdOf(name) is long id) want[id] = name;
+            var index = PerFileTable.Entries(packs, folder);
+            Assert.That(index, Is.EqualTo(want), folder);
+            Assert.That(index.Keys, Is.EqualTo(want.Keys), folder);
+            Assert.That(want.All(kv => index.TryGetValue(kv.Key, out var name) && name == kv.Value), folder);
+            Assert.That(index.ContainsKey(-1) || index.ContainsKey(long.MaxValue), Is.False);
+            files += index.Count;
+        }
+        TestContext.Out.WriteLine($"{files} files");
+    }
+
     [Test]
     [GameData]
     public void TheNpcTableHasRowsInEitherLayout()

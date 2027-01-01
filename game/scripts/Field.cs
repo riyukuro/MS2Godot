@@ -5,6 +5,7 @@ using Ms2.Formats.Model;
 using Ms2.Formats.Nif;
 using Ms2.Formats.Pack;
 using Ms2.Formats.World;
+using LoadTrace = Ms2.Formats.Cache.LoadTrace;
 
 namespace Ms2Godot;
 
@@ -311,6 +312,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
             _ = UiCode.RootPath;
             var loadTask = System.Threading.Tasks.Task.Run(() =>
             {
+                using var step = LoadTrace.In("read map");
                 var f = new FlatLibrary(packs);
                 var m = FieldMap.Load(packs, f, fieldName);
                 return (AssetIndex.For(packs), f, m);   // last: a session's first field reads the catalog beside this (the prefetch above)
@@ -463,14 +465,17 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         LoadStep.Set($"{LoadName}: camera and sounds");
         Restore();
         abandon = null;
-        contents.FinishStart(map, fieldName, player, offlineContents);
+        using (LoadTrace.In("finish start")) contents.FinishStart(map, fieldName, player, offlineContents);
         fb.DropPrep();   // the prepped pixels the field's effects and props did not take either
         dropPrep = null;
-        BindFieldObjects(fb, map, assets, flats, contents, builder);
+        using (LoadTrace.In("bind objects")) BindFieldObjects(fb, map, assets, flats, contents, builder);
         SetUpFieldCamera(fd, map, builder, hdrOn);
-        OnFieldBuilt(builder, map, fieldName);
-        Built?.Invoke(this, builder);
-        StartFieldAudio(map, data, fieldName);
+        using (LoadTrace.In("field built"))
+        {
+            OnFieldBuilt(builder, map, fieldName);
+            Built?.Invoke(this, builder);
+        }
+        using (LoadTrace.In("field audio")) StartFieldAudio(map, data, fieldName);
         // the own PC's idle bore effects, listed for the own preload before the own sounds are queued
         await ListOwnBodyEffects();
         BuildOwnBoreClips();
@@ -995,6 +1000,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
     async System.Threading.Tasks.Task NextFrame()
     {
         HideLayers();
+        using var step = LoadTrace.In("frame");
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         // the awaiter belongs to the tree, not to the field: a field freed meanwhile (its scene changed) stops its load here
         if (!IsInstanceValid(this) || !IsInsideTree()) throw new OperationCanceledException();

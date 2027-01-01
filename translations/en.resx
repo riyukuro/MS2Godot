@@ -894,9 +894,9 @@ Push a piece of equipment past its enchant cap.</value>
     <value>Done</value>
     <comment>Start screen, status line: this step is ready.</comment>
   </data>
-  <data name="$s_ms2godot_setup_graphics" xml:space="preserve" weblate-flags="max-length:96">
-    <value>Preparing the graphics for this device (once)...</value>
-    <comment>Cover over the first map after an install, first line. The seconds so far are added behind it.</comment>
+  <data name="$s_ms2godot_setup_prepare" xml:space="preserve" weblate-flags="max-length:96">
+    <value>Preparing the graphics (at the first start and after some updates)...</value>
+    <comment>Cover over the first map, first line: at the first start, and again after an update of the game that changes how things are drawn or of the graphics driver. The seconds so far are added behind it.</comment>
   </data>
   <data name="$s_ms2godot_setup_opening" xml:space="preserve" weblate-flags="max-length:96">
     <value>Opening the game's windows</value>
@@ -3627,7 +3627,7 @@ Close it and start it again: it then goes on to "{0}".</value>
     <comment>Options, page Performance: name of an option with a list of choices, on phones only. What it does: picks how the graphics chip draws the game.</comment>
   </data>
   <data name="$s_ms2godot_opt_how_the_phones_graphics_chip_draws" xml:space="preserve">
-    <value>How the phone's graphics chip draws the game. Mobile is for phones that show errors or close with Forward+. It has no glow and no other screen effects.</value>
+    <value>How the phone's graphics chip draws the game. Mobile is for phones that show errors or close with Forward+.</value>
     <comment>Options, page Performance: hover text of "Renderer". Mobile and Forward+ are names of the choices.</comment>
   </data>
   <data name="$s_ms2godot_opt_default_auto_forward_wherever_it_works" xml:space="preserve">
@@ -4217,6 +4217,54 @@ Close it and start it again: it then goes on to "{0}".</value>
   <data name="$s_ms2godot_opt_default_off_off_the_originals_straight" xml:space="preserve">
     <value>Default: Off. Off = the original's straight line.</value>
     <comment>Options, page Sound: last line of the hover text of "Softer low volume steps". The original = the game as its makers released it; there every step of the slider adds the same amount.</comment>
+  </data>
+  <data name="$s_ms2godot_say_build_again_gone" xml:space="preserve">
+    <value>Skipped: the piece is no longer in your furnishing storage, and undo and redo never buy one.</value>
+    <comment>A short line while building at home. Undo and redo place only pieces the player still has.</comment>
+  </data>
+  <data name="$s_ms2godot_say_build_again_paid" xml:space="preserve">
+    <value>Skipped: doing this again would be paid from the home's budget.</value>
+    <comment>A short line while helping to build in another home, where new pieces are paid from its budget.</comment>
+  </data>
+  <data name="$s_ms2godot_say_build_bought" xml:space="preserve">
+    <value>The bought piece is now in your furnishing storage. The money does not come back.</value>
+    <comment>A short line after the player takes back the placing of a piece that was bought by placing it.</comment>
+  </data>
+  <data name="$s_ms2godot_say_build_final" xml:space="preserve">
+    <value>This change is final: the furnishing keeps contents or settings that would be lost.</value>
+    <comment>A short line after the player removes or replaces a furnishing with its own contents or settings: undo does not cover it.</comment>
+  </data>
+  <data name="$s_ms2godot_say_build_no_answer" xml:space="preserve">
+    <value>The server did not answer. The list of building steps starts over.</value>
+    <comment>A short line while building at home: undo and redo have nothing to go back to any more.</comment>
+  </data>
+  <data name="$s_ms2godot_say_build_other_now" xml:space="preserve">
+    <value>Skipped: this spot looks different by now.</value>
+    <comment>A short line when undo or redo leaves a step out because somebody has changed that spot since.</comment>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_key" xml:space="preserve">
+    <value>Redo (building)</value>
+    <comment>Name of the key in the key settings.</comment>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_none" xml:space="preserve">
+    <value>There is no undone building step to do again.</value>
+    <comment>Said when the redo button is tapped while it is grey.</comment>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_tip" xml:space="preserve">
+    <value>Do the building step again</value>
+    <comment>What the redo button of the furnishing window does; its key may stand behind it.</comment>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_key" xml:space="preserve">
+    <value>Undo (building)</value>
+    <comment>Name of the key in the key settings.</comment>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_none" xml:space="preserve">
+    <value>There is no building step to undo.</value>
+    <comment>Said when the undo button is tapped while it is grey.</comment>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_tip" xml:space="preserve">
+    <value>Undo the last building step</value>
+    <comment>What the undo button of the furnishing window does; its key may stand behind it.</comment>
   </data>
   <data name="$s_ms2godot_say_check_the_trade_before_you_confirm" xml:space="preserve">
     <value>Check the trade before you confirm.</value>
@@ -6019,5 +6067,42 @@ It can be returned for 7 days while they have not taken it out.</value>
   <data name="$s_ms2godot_meter_empty" xml:space="preserve">
     <value>Nothing counted yet.</value>
     <comment>The same window: stands in the place of the lines while nothing was counted for this member.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_from" xml:space="preserve">
+    <value>From the server</value>
+    <comment>A window whose contents the server the player is on describes: the client's own line under the title, which the server cannot change, so that nobody takes the window for one of the game's.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_password" xml:space="preserve">
+    <value>Never enter a password or PIN here.</value>
+    <comment>The same window: a warning of the client's under a field for a number.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_part" xml:space="preserve">
+    <value>A newer client is needed to see this part.</value>
+    <comment>The same window: stands in the place of a part this client does not know yet.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_newer" xml:space="preserve">
+    <value>The server sent a window that needs a newer client.</value>
+    <comment>A message in the chat: the server sent a window this client cannot show at all.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_refused" xml:space="preserve">
+    <value>The server did not accept this.</value>
+    <comment>The same window: a press of a button was refused and the server gave no reason.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_cost" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Price: {0}</value>
+    <comment>The question before a button is pressed: what it costs. {0} is the price with its currency.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_cost_times" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Amount: {0}, {1} each
+Total: {2}</value>
+    <comment>The same question when an amount is chosen. {0} is the amount, {1} the price of one with its currency, {2} the price of all with its currency.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_merets" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} merets</value>
+    <comment>A price in merets, the currency of the cash shop. {0} is the number.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_items" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>{0} x {1}</value>
+    <comment>A price in items. {0} is the item's name, {1} how many.</comment>
   </data>
 </root>

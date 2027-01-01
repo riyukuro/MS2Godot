@@ -4,20 +4,26 @@ namespace Ms2.Formats.Pack;
 
 /// <summary>
 /// The entries of one open archive by name, ignoring case: the file names (the part after the last '/') and the folders, each folder once,
-/// in blocks of UTF-8, the header fields in one array, and two chained hash tables, for the whole names and for the file names alone (the
-/// first entry of each: a file name comes up to 2000 times in an archive). The archives a session opens hold some 200k names; as strings in
-/// a dictionary and a set they were 35 MB on the heap for the whole session, here they are half of that. A lookup allocates nothing.
+/// in blocks of UTF-8, the header fields that differ from entry to entry in one array, and two chained hash tables, for the whole names
+/// and for the file names alone (the first entry of each: a file name comes up to 2000 times in an archive). The archives a session opens
+/// hold some 200k names; as strings in a dictionary and a set they were 35 MB on the heap for the whole session, here they are less than
+/// half of that. A lookup allocates nothing.
 /// </summary>
 sealed class NameTable
 {
     readonly Texts files, folders;
     readonly int[] folder;                  // each entry's place in the folders
-    readonly PackIndex.Head[] heads;
+    readonly Row[] rows;
+    PackIndex.Head[] kinds;                 // the version, part and flag the entries have: an archive has a handful of them
+    uint[] offsetHigh;                      // the offsets' upper halves, null when there are none (an archive under 4 GB)
+    int[] ordinal;                          // null when each entry's is its row
     readonly int[] first, next;             // the rows by whole name, 1-based, 0 = none
     readonly int[] fileFirst, fileNext;     // the first row of each file name
     readonly WeakReference<string[]> names = new(null);
 
-    public int Count => heads.Length;
+    public int Count => rows.Length;
+
+    readonly record struct Row(uint Offset, uint Encoded, uint Compressed, uint Size, int Kind);
 
     /// <summary>The table of <paramref name="entries"/>, <paramref name="part"/> being each one's part file (null: none). A name that comes
     /// twice, ignoring case, keeps its first place and spelling and takes the later header.</summary>
@@ -40,7 +46,7 @@ sealed class NameTable
         folders = new Texts(known.Count, folderBytes);
         foreach (var (name, f) in known) folders.Put(f, name);         // in the order they were added
         files = new Texts(entries.Length, fileBytes);
-        heads = new PackIndex.Head[entries.Length];
+        rows = new Row[entries.Length];
         next = new int[entries.Length];
         fileNext = new int[entries.Length];
         first = new int[Math.Max(entries.Length, 1)];
@@ -54,8 +60,8 @@ sealed class NameTable
             hash = Hash(hash, e.Name.AsSpan(cut));
             ref int link = ref first[Place(hash)];
             while (link != 0 && !Is(link - 1, e.Name, cut)) link = ref next[link - 1];
-            if (link != 0) { heads[link - 1] = head; continue; }
-            heads[n] = head;
+            if (link != 0) { this[link - 1] = head; continue; }
+            this[n] = head;
             folder[n] = folder[i];
             files.Put(n, e.Name.AsSpan(cut));
             link = ++n;
@@ -64,11 +70,16 @@ sealed class NameTable
             if (file == 0) file = n;
         }
         if (n == entries.Length) return;
-        Array.Resize(ref heads, n);
+        Array.Resize(ref rows, n);
+        if (offsetHigh != null) Array.Resize(ref offsetHigh, n);
+        if (ordinal != null) Array.Resize(ref ordinal, n);
         Array.Resize(ref folder, n);
         Array.Resize(ref next, n);
         Array.Resize(ref fileNext, n);
     }
+
+    /// <summary>What a header shares with others: the rest of it is zero.</summary>
+    static PackIndex.Head Kind(in PackIndex.Head h) => new() { Version = h.Version, Part = h.Part, BufferFlag = h.BufferFlag };
 
     /// <summary>The row of the entry named <paramref name="name"/> ('/' separators), -1 when there is none.</summary>
     public int Find(ReadOnlySpan<char> name)
@@ -88,9 +99,42 @@ sealed class NameTable
         return -1;
     }
 
-    public ref PackIndex.Head this[int row] => ref heads[row];
-
-    public ReadOnlySpan<PackIndex.Head> Heads => heads;
+    public PackIndex.Head this[int row]
+    {
+        get
+        {
+            var p = rows[row];
+            return kinds[p.Kind] with
+            {
+                Offset = p.Offset | (offsetHigh == null ? 0 : (ulong)offsetHigh[row] << 32),
+                EncodedFileSize = p.Encoded, CompressedFileSize = p.Compressed, FileSize = p.Size,
+                Ordinal = ordinal == null ? row : ordinal[row],
+            };
+        }
+        set
+        {
+            var kind = Kind(value);
+            int k = 0, have = kinds?.Length ?? 0;
+            while (k < have && !(kinds[k].Version == kind.Version && kinds[k].Part == kind.Part && kinds[k].BufferFlag == kind.BufferFlag)) k++;
+            if (k == have)
+            {
+                var more = new PackIndex.Head[have + 1];
+                kinds?.CopyTo(more, 0);
+                more[k] = kind;
+                kinds = more;
+            }
+            rows[row] = new Row((uint)value.Offset, value.EncodedFileSize, (uint)value.CompressedFileSize, (uint)value.FileSize, k);
+            uint high = (uint)(value.Offset >> 32);
+            if (high != 0) offsetHigh ??= new uint[rows.Length];
+            if (offsetHigh != null) offsetHigh[row] = high;
+            if (value.Ordinal != row && ordinal == null)
+            {
+                ordinal = new int[rows.Length];
+                for (int i = 0; i < ordinal.Length; i++) ordinal[i] = i;
+            }
+            if (ordinal != null) ordinal[row] = value.Ordinal;
+        }
+    }
 
     public string Name(int row)
     {

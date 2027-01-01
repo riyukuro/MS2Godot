@@ -30,7 +30,7 @@ public class QuestSoundsTests
     static QuestData Goal(int type, long goal, string accept = "", string complete = "")
     {
         var d = new QuestData { Type = type, AcceptSound = accept, CompleteSound = complete };
-        d.Conditions.Add(new QuestCondition { Goal = goal });
+        d.Conditions = [new QuestCondition { Goal = goal }];
         return d;
     }
 
