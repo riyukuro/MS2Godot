@@ -32,13 +32,13 @@ public class WeddingBookingWindowTests
         public WeddingBookingView V => C.Native;
         public bool Phone => Hand.Page != null;
 
-        public Rig(bool phone, int mode = 0, int booked = 0, bool near = true, PhoneScreen? screen = null, double text = 1, int halls = 3)
+        public Rig(bool phone, int mode = 0, int booked = 0, bool near = true, PhoneScreen? screen = null, double text = 1, int halls = 3, string words = "")
         {
             Manager.OnPacket(new WeddingPacket(0) { Proxy = new WeddingProxyState(0, 1, Now - 3600, Now + 86400, new WeddingPartner(Own, 2, "Rosewhisper", true), new WeddingPartner(Partner, 4, "Thornfield", true), 0, "", "", "", "", Array.Empty<WeddingLogEntry>()) });
             if (booked != 0) Book(booked);
             C = new WeddingHallReservationDialogController
             {
-                Manager = Manager, Halls = WeddingHallTable.Of(Enumerable.Range(1, halls).Select(i => (1, i, H(2000000 + i * 2, Math.Min(i, 3), 100 * i))).ToArray()),
+                Manager = Manager, Halls = WeddingHallTable.Of(Enumerable.Range(1, halls).Select(i => (1, i, H(2000000 + i * 2, Math.Min(i, 3), 100 * i, words))).ToArray()),
                 Table = new WeddingTable(), Now = () => Now, CharacterId = () => Own, InField = id => id == Own || near && id == Partner,
                 HallName = id => "Hall " + id, Send = p => Sent.Add((WeddingAction)p), Notice = Notices.Add, ShowError = Errors.Add, EndTalk = () => Ended++,
                 HasCoupon = _ => false, ShowBill = Bills.Add, CloseBill = () => BillsBack++, Package = 1, Mode = mode,
@@ -50,9 +50,9 @@ public class WeddingBookingWindowTests
         /// <summary>The server tells of the couple's booking.</summary>
         public void Book(int hall) => Manager.OnPacket(new WeddingPacket(0x16) { Ticket = new WeddingHallTicket(9, 1, hall, Now + 30 * 3600, true, 2, Own, "Rosewhisper", "Thornfield", default, 0) });
 
-        static WeddingHallTable.Hall H(int field, int grade, int merat) => new(field, field + 1, merat)
+        static WeddingHallTable.Hall H(int field, int grade, int merat, string words) => new(field, field + 1, merat)
         {
-            Grade = grade, VideoPath = "", Desc = "", Illust = "", Rewards = [new(20000028, 1, 5), new(20000029, 1, 1)],
+            Grade = grade, VideoPath = "", Desc = words, Illust = "", Rewards = [new(20000028, 1, 5), new(20000029, 1, 1)],
         };
 
         public void Press(WeddingBookingSpot part, int i = 0)
@@ -391,6 +391,17 @@ public class WeddingBookingWindowTests
         r.Hand.PartsFit("the booking");
         new Rig(true, mode: 1, booked: 2, screen: screen, text: text).Hand.PartsFit("a change");
         new Rig(true, mode: 2, booked: 2, screen: screen, text: text).Hand.PartsFit("calling off");
+    }
+
+    [GameData, Test]
+    public void TheGiftsStandWholeUnderTheWords([ValueSource(nameof(Screens))] PhoneScreen screen, [Values(1, 1.25, 1.5)] double text)
+    {
+        var r = new Rig(true, screen: screen, text: text, words: "s_wedding_hall_field_desc_tria");
+        var about = ((PhoneWeddingBookingWindow)r.Hand.Page).About;
+        var view = about.List.View;
+        var gifts = about.List.Parts.Where(p => p.Name.StartsWith("gift ")).ToList();
+        Assert.That(gifts, Has.Count.EqualTo(2));
+        foreach (var p in gifts) Assert.That(view.Has(p.Box.Moved(view.X, view.Y)), Is.True, $"{p.Name} {p.Box} in a list {view.H} high");
     }
 
     [GameData, Test]

@@ -168,22 +168,24 @@ public sealed class PhoneWeddingBookingWindow : PhoneProgressWindow
             about.Parts.Add(Kit.Text("class", PhoneMarkup.Text(T(WeddingBookingView.Grades[hall.Grade - 1])), M.S(42), PhoneKit.White, c.Right - g, c.Y + M.S(30), PhoneAlign.Right, c.W / 3 - g));
 
         // the film stays, the words and the gifts below it move
-        int y = c.Y + M.S(72), bottom = FootTop - g - price;
-        int tall = Math.Min(c.W * 9 / 16, Math.Max((bottom - y) / 2, bottom - y - slot - M.S(220))), wide = tall * 16 / 9;
-        film = new PhoneRect(c.X + (c.W - wide) / 2, y, wide, tall);
-        about.Parts.Add(new PhonePart { Name = "movie", Kind = PhoneKind.Picture, Look = PhoneLook.Field, Box = film });
-
+        int y = c.Y + M.S(72), bottom = FootTop - g - price, room = bottom - y;
         var l = about.List;
-        l.View = new PhoneRect(c.X, film.Bottom + g, c.W, bottom - film.Bottom - g);
-        int down = Kit.Paragraph(l.Parts, "words", [new PhoneRun(PhoneMarkup.Text(hall.Text), PhoneKit.White)], M.Text(38), g, 0, l.View.W - 2 * g) + g;
+        int down = Kit.Paragraph(l.Parts, "words", [new PhoneRun(PhoneMarkup.Text(hall.Text), PhoneKit.White)], M.Text(38), g, 0, c.W - 2 * g) + g;
         if (hall.Gifts.Count > 0)
         {
-            down = Kit.Paragraph(l.Parts, "gifts", [new PhoneRun(PhoneMarkup.Text(T(WeddingBookingView.GiftLabel)), Soft)], M.Text(36), g, down, l.View.W - 2 * g) + g / 2;
-            int columns = Math.Max(1, (l.View.W - g) / (slot + g));
+            down = Kit.Paragraph(l.Parts, "gifts", [new PhoneRun(PhoneMarkup.Text(T(WeddingBookingView.GiftLabel)), Soft)], M.Text(36), g, down, c.W - 2 * g) + g / 2;
+            int columns = Math.Max(1, (c.W - g) / (slot + g));
             for (int i = 0; i < hall.Gifts.Count; i++)
                 l.Parts.Add(ItemAt("gift " + Id(i), new PhoneRect(g + i % columns * (slot + g), down + i / columns * (slot + g), slot, slot), hall.Gifts[i], about, "gifts"));
             down += (hall.Gifts.Count + columns - 1) / columns * (slot + g);
         }
+        // larger letters take a little of the film's height where that shows the gifts whole
+        int tall = Math.Min(c.W * 9 / 16, Math.Max(room / 2, room - slot - M.S(220))), left = room - g - down;
+        if (left < tall && left >= room / 3) tall = left;
+        int wide = tall * 16 / 9;
+        film = new PhoneRect(c.X + (c.W - wide) / 2, y, wide, tall);
+        about.Parts.Add(new PhonePart { Name = "movie", Kind = PhoneKind.Picture, Look = PhoneLook.Field, Box = film });
+        l.View = new PhoneRect(c.X, film.Bottom + g, c.W, bottom - film.Bottom - g);
         (l.Content, l.Row, l.Rim) = (down, slot + g, M.Rim);
 
         PriceLine(about.Parts, WeddingBookingView.PriceLabel, hall.Price, new PhoneRect(c.X, bottom, c.W, price));
