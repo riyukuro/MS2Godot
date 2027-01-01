@@ -141,6 +141,10 @@ public partial class WeddingTalkLayerDriver : Node
             await InTalk("the hall reservation", "weddingResvMovie", talkCanvas, Reserve);
             await HallMovie();
             await Shot("talk-reservation");
+            session.RaiseTalkDialogOpen("WeddingHallReservationDialog", "reservationChange");
+            await Frames(5);
+            Check(Movie("weddingResvMovie")?.Host.Controller is WeddingHallReservationDialogController { Mode: WeddingHallReservationDialogController.ModeReservation },
+                "the talk's other action leaves the open reservation what it is");
             await Bill(talkCanvas);
             Movie("weddingResvMovie")?.Host.Controller.Close();
             await Until(() => Movie("weddingResvMovie") == null, 120);

@@ -28,9 +28,9 @@ public partial class HudScene
     {
         if (Wedding() is not { } world) return false;
         if (!WeddingHallReservationDialogController.TryPrepare(WeddingHallsOf(world), world.TalkNpc(), argument, out int package, out int mode)) return false;
+        // for the next opening: an open dialog keeps its own, a booking whose mode turned under it would send a change, which asks for no bill
         weddingResvPackage = package;
         weddingResvMode = mode;
-        if (WeddingResvOpen) { weddingResv.Package = package; weddingResv.Mode = mode; }
         return true;
     }
 
