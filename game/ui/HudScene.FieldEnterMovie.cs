@@ -32,6 +32,7 @@ public partial class HudScene
             shutdown.ShowHeld();        // those of the login, now that the loading screen no longer covers the line
             shutdown.FieldLoaded();     // just before PlayCurrentCutScene (worldservice_1.cpp:6933)
         }
+        EnterRestart();
         var movie = Ms2Godot.Net.LiveSession.Instance?.Movie ?? OfflineCutSceneMovie;
         int field = Ms2Godot.Net.LiveSession.Instance?.FieldId ?? xblockFieldId;
         int from = World.Travel.LoadingMap;

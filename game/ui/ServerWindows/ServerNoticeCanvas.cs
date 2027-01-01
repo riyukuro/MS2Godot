@@ -4,7 +4,7 @@ using Ms2.Ui.ServerWindows;
 
 namespace Ms2Godot.Ui.Native;
 
-/// <summary>Draws <see cref="NativeServerNotice"/>: the ticker's panel, the client's own line that a server sent it, the title of the window, and a cross.</summary>
+/// <summary>Draws <see cref="NativeServerNotice"/>: the ticker's panel, the client's own words, the server's text under them, and a cross.</summary>
 public sealed partial class ServerNoticeCanvas : NativeWindowCanvas
 {
     public const string Movie = ServerNoticeController.MovieName;
@@ -65,11 +65,11 @@ public sealed partial class ServerNoticeCanvas : NativeWindowCanvas
         if (part.Lit == ServerNoticeSpot.Line) RenderingServer.CanvasItemAddRect(light.Id, new Rect2(3, 3, (float)leave.X - 3, (float)panel.H - 6), under, false);
 
         // the two lines stand in the middle of the panel together, whatever the size of the letters
-        float above = High(small), below = High(field), top = ((float)panel.H - above - below) / 2;
-        Row(from, small, part.From, top + above / 2);
+        float above = part.From.Length > 0 ? High(small) : 0, below = High(field), top = ((float)panel.H - above - below) / 2;
+        if (above > 0) Row(from, small, part.From, top + above / 2);
         Row(words, field, part.Text, top + above + below / 2);
         RenderingServer.CanvasItemSetModulate(from.Id, own);
-        RenderingServer.CanvasItemSetModulate(words.Id, part.Lit == ServerNoticeSpot.Line ? lit : rest);
+        RenderingServer.CanvasItemSetModulate(words.Id, part.Lit == ServerNoticeSpot.Line ? lit : above > 0 ? rest : own);
 
         var at = new Vector2((float)(leave.X + leave.W / 2), (float)(panel.H / 2));
         var color = part.Lit == ServerNoticeSpot.Leave ? lit : cross;
