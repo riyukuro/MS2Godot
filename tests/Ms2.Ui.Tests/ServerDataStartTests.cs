@@ -50,6 +50,26 @@ public class ServerDataStartTests
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
+    [Test]
+    public void Why_a_kept_pack_is_not_laid_names_none_of_its_files_and_no_folder()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "ms2-start-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var game = new SmallPack(("table/a.xml", "<ms2/>"));
+            using var folder = new PackFolder().Add("Xml", "table/inside.xml", "<new/>");
+            string hash = folder.Open().Hash;
+            var store = new ServerPackStore(root);
+            var told = new List<string>();
+            told.Add(ServerDataStart.LayKept(store, hash, game.Dir, told.Add, null, out _));
+            store.KeepList(File.ReadAllBytes(Path.Combine(folder.Dir, ServerPack.ListName)));
+            told.Add(ServerDataStart.LayKept(store, hash, game.Dir, told.Add, null, out _));
+            Assert.That(told, Has.Count.EqualTo(2).And.All.Not.Empty);
+            Assert.That(told, Has.None.Contains(root).And.None.Contains("inside"));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
     [TestCase(0, "0 KB")]
     [TestCase(1, "1 KB")]
     [TestCase(1 << 20, "1 MB")]

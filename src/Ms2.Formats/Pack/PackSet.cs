@@ -97,7 +97,7 @@ public sealed class PackSet : IDisposable
     public string PackId => pack?.Hash ?? "";
 
     /// <summary>Writes to the pack's log what of the game its data broke; nothing without a pack.</summary>
-    public void PackFailed(string what) => pack?.Failed(what + WithPack);
+    public void PackFailed(string what, string why) => pack?.Failed(what, why);
 
     /// <summary>" (with the data pack "name")" for a message about files that could not be used; empty without a pack.</summary>
     public string WithPack => pack == null ? "" : $" (with the data pack \"{pack.Name}\")";

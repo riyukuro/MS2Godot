@@ -73,7 +73,7 @@ public sealed partial class GameTables
         try { return make(packs); }
         catch (Exception e) when (packs.PackId.Length > 0)
         {
-            packs.PackFailed($"the game's tables can not be read, the player's own are used: {e.GetBaseException().Message}");
+            packs.PackFailed("the game's tables can not be read, the player's own are used", e.GetBaseException().Message);
             return make(packs.Plain);
         }
     }

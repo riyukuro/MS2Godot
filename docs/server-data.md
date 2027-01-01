@@ -90,8 +90,8 @@ them, unless a `set` or `remove` says `"all": true`. An `add` whose key fits sev
 error and shows the rows, so the author adds a condition. For `add`, the attributes `feature` and `locale` always belong to the key.
 
 **The base row is missing.** `set` and `remove` do nothing. An `add` goes to the end of its parent when its `before` or `after` row
-is missing, and nowhere when its `in` is missing. The client writes one line to its log for each change that found nothing and goes
-on. The author's tool counts it as an error against the author's data.
+is missing, and nowhere when its `in` is missing. The client goes on. With a pack from a folder (`--server-data=`) it writes one line to
+its log for each change that found nothing; with a server's pack one line in all, which names no file. The author's tool counts it as an error against the author's data.
 
 **Order.** Every name refers to the base table as the player has it, not to the result of an earlier change. The changes of a pack
 apply in the order of the list and of the file; of two that set the same attribute the later one counts. Rows keep their order,
@@ -109,7 +109,7 @@ steps, or put more into it than their own texts and twice its size (256 KB for a
 
 **Whole files** are only for entries that the player's data does not have, and for pictures, models and sounds, which have no rows. A
 whole XML file for an entry the base already has is refused by the author's tool, with the hint to compare the two and write row
-changes. The client leaves such a file out and says so in the log. One exception is by design: maps (`.xblock`), which are lists of
+changes. The client leaves such a file out. One exception is by design: maps (`.xblock`), which are lists of
 objects without a stable order; they are replaced whole.
 
 **Copies of the game's own files.** A changed copy of one of the game's maps or models hands out the game's content, and the client cannot tell who

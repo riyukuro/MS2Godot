@@ -83,7 +83,7 @@ public sealed class ServerPack
     internal static ServerPack OpenKept(string root, string listPath, bool checkedBefore, Action<string> log, Func<string> nifXml, Action<string> damaged,
         Action<int> passed = null, CancellationToken stop = default)
     {
-        var pack = new ServerPack(root, log) { damaged = damaged };
+        var pack = new ServerPack(root, log) { damaged = damaged, kept = true };
         try
         {
             pack.ReadList(ReadFile(listPath, ServerPackRules.MaxList, "the list"));
@@ -94,6 +94,7 @@ public sealed class ServerPack
         return pack;
     }
 
+    bool kept;                          // from a server, not from its author's folder: the player's log says nothing of what is in it
     Action<string> damaged;             // told the hash of each file whose content is not that of the list, on any thread
 
     static byte[] ReadFile(string path, int most, string what)
@@ -339,12 +340,16 @@ public sealed class ServerPack
     {
         if (log == null) return;
         int n = Interlocked.Increment(ref lines);
-        if (n <= MostLines) log(line);
+        if (kept)
+        {
+            if (n == 1) log("some of it does not fit these game files and is left out");
+        }
+        else if (n <= MostLines) log(line);
         else if (n == MostLines + 1) log("more of these are not written");
     }
 
     /// <summary>One line about a reader the pack broke; it is written after any number of the others.</summary>
-    internal void Failed(string line) => log?.Invoke(line);
+    internal void Failed(string what, string why) => log?.Invoke($"{what}{(kept ? "" : ": " + why)} (with the data pack \"{Name}\")");
 
     static bool Showable(string text) => !text.EnumerateRunes().Any(r => System.Text.Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.Format
         or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned);

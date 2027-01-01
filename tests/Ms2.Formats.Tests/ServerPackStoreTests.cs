@@ -52,6 +52,26 @@ public class ServerPackStoreTests
         }
     }
 
+    /// <summary>The log of a player says that a server's pack does not fit, not what is in it.</summary>
+    [Test]
+    public void What_does_not_fit_of_a_kept_pack_is_one_line_without_a_name()
+    {
+        using var game = new SmallPack(("table/a.xml", "<ms2><item id=\"1\"/></ms2>"));
+        using var folder = new PackFolder().Add("Xml", "table/a.xml", "<mine/>");
+        folder.Rows("{`file`:`table/a.xml`,`set`:`item[@id='2']`,`to`:{`name`:`Hat`}}", "{`file`:`table/none.xml`,`set`:`item[@id='2']`,`to`:{`name`:`Hat`}}");
+        string hash = Keep(folder);
+        for (int start = 1; start <= 2; start++)
+        {
+            var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            using var set = game.Open(store.Open(hash, log.Enqueue));
+            set.Read("Xml", "table/a.xml");
+            set.PackFailed("the tables can not be read", "item 2 of table/a.xml");
+            Assert.That(log, Has.Count.EqualTo(2), $"start {start}");
+            Assert.That(log, Has.None.Contains("table/").And.None.Contains("item").And.None.Contains("Hat"));
+            Assert.That(log, Has.Some.Contains("\"Test\""));
+        }
+    }
+
     /// <summary>Two clients that load the same pack: the file of the other one may be open when this one's comes.</summary>
     [Test]
     public void A_file_another_client_has_put_there_is_as_good()

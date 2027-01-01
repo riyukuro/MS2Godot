@@ -42,15 +42,18 @@ public static class ServerDataStart
                 Thread.Sleep(Pause);
             }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return e.Message; }
-        string wrong = Lay(() => store.Open(hash, log, nifXml), dataDir, log);
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return WordOf(e); }
+        string wrong = Lay(() => store.Open(hash, log, nifXml), dataDir, log, true);
         if (wrong == null) return null;
         held.Dispose();
         held = null;
         return wrong;
     }
 
-    static string Lay(Func<ServerPack> open, string dataDir, Action<string> log)
+    /// <summary>For the log of a player: no file of the server's pack and no folder.</summary>
+    static string WordOf(Exception e) => e is ServerPackException p ? p.Newer ? "it is for a later client" : "it is not whole or breaks a rule" : e.GetType().Name;
+
+    static string Lay(Func<ServerPack> open, string dataDir, Action<string> log, bool kept = false)
     {
         if (string.IsNullOrEmpty(dataDir)) return "there are no game files yet";
         try
@@ -59,9 +62,9 @@ public static class ServerDataStart
             using (var plain = new PackSet(dataDir))
                 if (pack.Fits(plain) is { } wrong) return wrong;
             PackSet.Lay(pack, dataDir);
-            log?.Invoke($"{pack.Name}, revision {pack.Revision}, {pack.Files.Count} files");
+            log?.Invoke(kept ? $"{pack.Name}, {pack.Hash[..8]}" : $"{pack.Name}, revision {pack.Revision}, {pack.Files.Count} files");
             return null;
         }
-        catch (Exception e) when (e is ServerPackException or IOException or UnauthorizedAccessException or InvalidOperationException) { return e.Message; }
+        catch (Exception e) when (e is ServerPackException or IOException or UnauthorizedAccessException or InvalidOperationException) { return kept ? WordOf(e) : e.Message; }
     }
 }
