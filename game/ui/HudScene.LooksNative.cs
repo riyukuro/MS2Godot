@@ -81,18 +81,8 @@ public partial class HudScene
             {
                 var page = phoneOffer = new PhoneOfferWindow(kit);
                 c.Native = page.View;
-                PlacePhoneOffer();
                 return (new PhoneProgressHost(c, page, () => { if (c.Native == page.View) c.Native = null; if (phoneOffer == page) phoneOffer = null; }), page);
             });
-    }
-
-    /// <summary>The offer's card stands at the right over the buttons of the game.</summary>
-    void PlacePhoneOffer()
-    {
-        if (phoneOffer is not { } page) return;
-        var screen = PhoneUi.ScreenOf(GetWindow());
-        var (_, _, _, floor) = FreeAbove(screen, 0);
-        page.PutAt((int)floor - page.Kit.M.Gap);
     }
 
     // ---- the bill of an offer

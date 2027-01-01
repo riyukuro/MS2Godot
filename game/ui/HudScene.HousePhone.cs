@@ -249,7 +249,10 @@ public partial class HudScene
     Rect2 BuildKeysHelpBox => ConstructHelpOpen ? buildKeysHelp.On(constructHelpMovie) : default;
 
     /// <summary>The card that stands over the field, of the revival, of the house or of what is played: what else is shown there keeps beside it.</summary>
-    Rect2 PhoneCardBox => PhoneRevivalBox is { Size.X: > 0f } revival ? revival : PhoneHouseBox is { Size.X: > 0f } house ? house : PhonePlayCardBox;
+    Rect2 PhoneCardBox => PhoneCardBesideOffer is { Size.X: > 0f } card ? card : offerBox;
 
-    bool PhoneCardAt(Vector2 at) => PhoneCardBox is { Size.X: > 0f } box && box.HasPoint(at);
+    /// <summary>The same without the offer that comes by itself, which finds its place beside it.</summary>
+    Rect2 PhoneCardBesideOffer => PhoneRevivalBox is { Size.X: > 0f } revival ? revival : PhoneHouseBox is { Size.X: > 0f } house ? house : PhonePlayCardBox;
+
+    bool PhoneCardAt(Vector2 at) => PhoneCardBesideOffer is { Size.X: > 0f } box && box.HasPoint(at);
 }

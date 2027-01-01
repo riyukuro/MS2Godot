@@ -2,11 +2,11 @@ using Ms2.Ui.Phone;
 
 namespace Ms2.Ui.Hud;
 
-/// <summary>The offer on a phone: a card at the right edge over the buttons of the game, which go on working. Where it stands the HUD says.</summary>
+/// <summary>The offer on a phone: a card over the game, whose buttons go on working. Where it stands the HUD says.</summary>
 public sealed class PhoneOfferWindow : PhoneProgressWindow
 {
     public const int LayoutWidth = 2360;
-    public const double Wide = 960;
+    public const double Wide = 960, Narrow = 720;
 
     readonly PhoneArea card;
     public PhoneArea Offer => card;
@@ -18,17 +18,25 @@ public sealed class PhoneOfferWindow : PhoneProgressWindow
     {
         card = AddArea("offer", 0, 0);
         card.Look = PhoneLook.None;
-        High = Math.Max(M.S(170), M.Tap) + M.Button + 3 * M.Gap;
+        High = SizeOn(M, false).High;
         View.Changed = () => { Mark(card); TouchedChanged?.Invoke(); };
         Take(View);
-        PutAt(Inside.Bottom);
+        PutAtFoot(Inside.Bottom);
     }
 
-    /// <summary>Its lower edge, in pixels.</summary>
-    public void PutAt(int bottom)
+    /// <summary>Its size on a screen, in pixels; the narrow one is for a place that has no room for the other.</summary>
+    public static (int Wide, int High) SizeOn(PhoneMetrics m, bool narrow) =>
+        (Math.Min(m.S(narrow ? Narrow : Wide), m.SafeRight - m.SafeLeft - 2 * m.Gap), Math.Max(m.S(170), m.Tap) + m.Button + 3 * m.Gap);
+
+    /// <summary>At the right edge of a screen without controls for fingers, <paramref name="bottom"/> is its lower edge in pixels.</summary>
+    public void PutAtFoot(int bottom)
     {
-        int wide = Math.Min(M.S(Wide), Inside.W);
-        var box = new PhoneRect(Inside.Right - wide, Math.Max(M.SafeTop + M.Gap, bottom - High), wide, High);
+        int wide = SizeOn(M, false).Wide;
+        PutAt(new PhoneRect(Inside.Right - wide, Math.Max(M.SafeTop + M.Gap, bottom - High), wide, High));
+    }
+
+    public void PutAt(PhoneRect box)
+    {
         if (box == card.Box) return;
         card.Box = box;
         Mark(card);

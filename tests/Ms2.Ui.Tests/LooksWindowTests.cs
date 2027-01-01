@@ -266,9 +266,13 @@ public class OfferAndSalonsTests
         r.Hand.PartsFit("the offer");
         var page = r.Hand.Page as PhoneOfferWindow;
         Assert.That(page.Touched, Is.EqualTo(page.Offer.Box), "beside the card the taps are the game's");
-        page.PutAt(1);
+        page.PutAtFoot(1);
         Assert.That(page.Offer.Box.Y, Is.GreaterThan(0), "it stays on the screen");
         r.Hand.PartsFit("elsewhere");
+        var (wide, high) = PhoneOfferWindow.SizeOn(page.M, narrow: true);
+        page.PutAt(new(page.M.SafeLeft + page.M.Gap, page.M.SafeTop + page.M.Gap, wide, high));
+        Assert.That(page.Touched, Is.EqualTo(page.Offer.Box));
+        r.Hand.PartsFit("narrow");
     }
 
     sealed class SalonsRig

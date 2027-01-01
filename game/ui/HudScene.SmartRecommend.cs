@@ -48,6 +48,7 @@ public partial class HudScene
             if (smartRecommendNotify != null && smartRecommendNotifyMovie != null) smartRecommendNotify.CloseAtOnce();
             if (smartRecommendNotifyMovie != null) { smartRecommendNotifyMovie.Host.Unload(); smartRecommendNotifyMovie.QueueFree(); smartRecommendNotifyMovie = null; }
             smartRecommendNotify = null;
+            (offerWaits, offerBox) = (null, default);
             if (smartRecommendBilling != null && smartRecommendBillingMovie != null) smartRecommendBilling.CloseAtOnce();
             if (smartRecommendBillingMovie != null) { smartRecommendBillingMovie.Host.Unload(); smartRecommendBillingMovie.QueueFree(); smartRecommendBillingMovie = null; }
             smartRecommendBilling = null;
@@ -71,6 +72,12 @@ public partial class HudScene
         WatchSmartRecommend();
         if (SmartRecommendNotifyOpen) smartRecommendNotify.Close();
         if (smartRecommendNotifyMovie != null) { smartRecommendNotifyMovie.Host.Unload(); smartRecommendNotifyMovie.QueueFree(); smartRecommendNotifyMovie = null; }
+        (offerWaits, offerBox) = (item, default);
+        PlaceOffer();
+    }
+
+    void ShowOffer(SmartRecommendItem item)
+    {
         var live = Ms2Godot.Net.LiveSession.Instance;
         uint delayMs = (uint)Math.Max(0, FeatureElements.Constants(assets.Packs).Int("SmartRecommendNotify_DurationTick", 10_000));
         var c = new SmartRecommendNotifyDialogController
@@ -88,6 +95,7 @@ public partial class HudScene
             m.QueueFree();
             smartRecommendNotifyMovie = null;
             smartRecommendNotify = null;
+            offerBox = default;
         };
         smartRecommendNotify = c;
         smartRecommendNotifyMovie = NewOfferView();
@@ -137,8 +145,7 @@ public partial class HudScene
     void SmartRecommendTick()
     {
         if (smartRecommendBilling is { } bill) bill.Tick(); else smartBillAsks.Expire();
-        if (!SmartRecommendNotifyOpen) return;
-        PlacePhoneOffer();
-        smartRecommendNotify.Tick();
+        PlaceOffer();
+        if (SmartRecommendNotifyOpen) smartRecommendNotify.Tick();
     }
 }
