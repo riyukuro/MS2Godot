@@ -74,6 +74,24 @@ public class ServerWindowStateTests
 
     static IOutPacket Closed(uint window) => new ServerWindowClosed(window);
 
+    /// <summary>A window with a broken text does not open, also when the text is in a field this client does not read: else it could fail later, in the middle of a change.</summary>
+    [Test]
+    public void AWindowWithABrokenTextDoesNotOpen([Values] bool half)
+    {
+        byte[] broken = half ? "\\ud800"u8.ToArray() : [0x8B];
+        var rig = new Rig();
+        rig.State.Ask("board");
+        uint act = rig.Sent.OfType<ServerWindowAsk>().Last().Act;
+        rig.Sent.Clear();
+        rig.State.Take(new ServerWindowMessage.Open(1, 1, ServerWindowCause.Act, act, [.. "{\"title\":\"t\",\"parts\":[{\"part\":\"text\",\"id\":\"x\",\"text\":\"a\"}],\"later\":\"a"u8, .. broken, .. "\"}"u8]));
+        string opening = rig.State.TakeTrouble();
+        bool opened = rig.State.Shown != null;
+        string filler = new('a', 30000);
+        for (uint revision = 2; revision < 6; revision++) rig.Change(revision, $$"""{"set":[{"id":"x","text":"b{{revision}}","more":"{{filler}}"}]}""");
+        Assert.That((opening != null, opened, rig.State.Shown?.Stale), Is.EqualTo((true, false, (bool?) null)), rig.State.TakeTrouble());
+        Assert.That(rig.Took(), Is.EqualTo(new[] { Closed(1) }));
+    }
+
     /// <summary>A server that sends only rubbish does not fill the log.</summary>
     [Test]
     public void WhatDoesNotReadIsOneLineASecond()
