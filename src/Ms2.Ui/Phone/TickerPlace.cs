@@ -30,7 +30,7 @@ public readonly record struct TickerPlace(float Scale, float X, float Y, double 
         double y = Math.Max(gap, more) + (chat.W > 0 ? chat.Y + chat.H : screen.Top);
         if (chat.W <= 0 && (Meets(map, x, y - more, w, tap) || Meets(signs, x, y - more, w, tap)))
         {
-            var corner = map.Union(signs);
+            var corner = Corner(map, signs);
             x = corner.X + corner.W / 2 < screen.Width * .5 ? corner.X + corner.W + gap : corner.X - gap - w;
             if (Meets(boss, x, y - more, w, tap))
             {
@@ -45,6 +45,10 @@ public readonly record struct TickerPlace(float Scale, float X, float Y, double 
         if (Meets(buttons, x, y - more, w, tap)) y = Math.Max(screen.Top + more, buttons.Y - Math.Max(gap, more) - h);
         return new((float)scale, (float)Math.Round(x), (float)Math.Round(y), tap / scale);
     }
+
+    /// <summary>The small map's box with the cards beside it. A part that is not shown has a box without a size at the screen's corner,
+    /// which must not count: joined with the map it reaches over the whole screen.</summary>
+    public static RectD Corner(RectD map, RectD signs) => map.W <= 0 ? signs.W <= 0 ? default : signs : signs.W <= 0 ? map : map.Union(signs);
 
     static bool Meets(RectD of, double x, double y, double w, double h) =>
         of.W > 0 && x < of.X + of.W && of.X < x + w && y < of.Y + of.H && of.Y < y + h;

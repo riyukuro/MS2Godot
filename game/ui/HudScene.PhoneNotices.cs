@@ -96,7 +96,7 @@ public partial class HudScene
         TickerBeside(TouchHudPart.Buttons), TickerBeside(TouchHudPart.Minimap), TickerBeside(TouchHudPart.Navigator), TouchBossAway ? default : TickerBeside(TouchHudPart.BossBar));
 
     /// <summary>The corner the notes hang in: the chat line's box, or the small map's with the cards beside it where no chat line is shown.</summary>
-    RectD NotesCorner => TickerBeside(TouchHudPart.ChatLine) is { W: > 0 } chat ? chat : TickerBeside(TouchHudPart.Minimap).Union(TickerBeside(TouchHudPart.Navigator));
+    RectD NotesCorner => TickerBeside(TouchHudPart.ChatLine) is { W: > 0 } chat ? chat : TickerPlace.Corner(TickerBeside(TouchHudPart.Minimap), TickerBeside(TouchHudPart.Navigator));
 
     /// <summary>What a finger hits of the ticker on a phone, in pixels.</summary>
     RectD tickerBox;
