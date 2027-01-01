@@ -178,6 +178,15 @@ public partial class HudScene
     void ReadAchieveTextsAhead()
     {
         if (achieveTexts == null && assets?.Packs is { } packs) TextTables.Prefetch(TextTables.Achieves, packs);
+        hudModel?.Tables?.PrefetchLevelUpNames();
+        Task.Run(CompileLevelUp);
+    }
+
+    /// <summary>The code of a session's first level ups that the export's images do not hold, and of the two windows they open.</summary>
+    static void CompileLevelUp()
+    {
+        PrecompiledGenerics.Use();
+        CodeAhead.Compile(typeof(RewardNotifyController), typeof(Native.RewardNotifyCanvas), typeof(LearningQuestController), typeof(Native.LearningQuestCanvas));
     }
 
     /// <summary>CAchieveUIData for <paramref name="book"/>: read once, then pointed at the book and the HUD model's tables

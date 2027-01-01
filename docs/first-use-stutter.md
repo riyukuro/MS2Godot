@@ -216,6 +216,9 @@ Same card and display; Tria, 900 frames, `first field frame` = the frame after t
    assembly has its own image, compiled as one version bubble with everything the export ships and with these generics in it
    (`Ms2AppBubble` in `game/MS2Godot.csproj`, why not in one image is told there): over the first crowds of 3, 1, 5, 15 and 30 players
    the JIT compiles 115 methods in place of about 575 (36 ms in all; 170-295 ms before).
+   Code of the libraries that the game's own never names is named in `game/scripts/PrecompiledGenerics.cs`, for the image to hold it;
+   the default comparers of structs and enums are made by reflection and no image holds them: a worker runs them there once while
+   the first field loads (a session's first level ups compiled about 90 methods).
    What stays: generics made from types only known at run time, from the per-install UI code, and from code outside the
    game's. Package cost: 33 MB more installed. The generics are in the game's own image alone: with a copy in
    each library's image it was 82 MB, and saved the main thread 10 ms over all those crowds and 11 ms over the first opens of 20 windows
