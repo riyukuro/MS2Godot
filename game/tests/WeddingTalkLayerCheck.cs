@@ -26,7 +26,8 @@ namespace Ms2Godot.Tests;
 /// </list>
 /// Each is whole on the screen; the windows drawn by the engine are above the talk's line, or over the talk on a screen without that room. The bill
 /// of the reservation is over both. <c>--shot &lt;dir&gt;</c> saves the screen at each step, <c>--size WxH</c> is the screen's size,
-/// <c>--interface PERCENT</c> the option's size of the interface, <c>--tablet</c> lays the windows out as on a tablet. Quits with 0 when all hold, else 1.
+/// <c>--interface PERCENT</c> the option's size of the interface, <c>--scale PERCENT</c> the larger UI size, <c>--tablet</c> lays the windows out as on a tablet,
+/// <c>--side MM</c> is that tablet's short side (150): beside the talk a small one has no room. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class WeddingTalkLayerCheck : Node
 {
@@ -35,16 +36,19 @@ public partial class WeddingTalkLayerCheck : Node
         GetTree().Root.Size = new Vector2I(1280, 720);
         var driver = new WeddingTalkLayerDriver();
         var args = OS.GetCmdlineUserArgs();
+        float side = 150;
         for (int i = 0; i + 1 < args.Length; i++) 
         {
             if (args[i] == "--shot") driver.ShotDir = args[i + 1];
             if (args[i] == "--interface") driver.InterfaceSize = int.Parse(args[i + 1]) / 100f;
+            if (args[i] == "--scale") Settings.UiScale = int.Parse(args[i + 1]);
+            if (args[i] == "--side") side = int.Parse(args[i + 1]);
             if (args[i] == "--size" && args[i + 1].Split('x') is [var w, var h]) GetTree().Root.Size = new Vector2I(int.Parse(w), int.Parse(h));
         }
         if (System.Array.IndexOf(args, "--tablet") >= 0)
         {
             driver.Tablet = TouchDisplay.TestDevice = true;
-            TouchDisplay.TestDpi = GetTree().Root.Size.Y * 25.4f / 150;     // its short side is 150 mm
+            TouchDisplay.TestDpi = GetTree().Root.Size.Y * 25.4f / side;
             Settings.TouchWindows = Ms2.Formats.Options.TouchOptions.Mode.Auto;
         }
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, driver);
@@ -128,6 +132,7 @@ public partial class WeddingTalkLayerDriver : Node
     async Task Run()
     {
         if (InterfaceSize != 1) { UiScale.SetOptionScale(InterfaceSize); await Frames(10); }
+        if (UiScale.SetExtraScale(Settings.UiScale)) await Frames(10);
         if (Tablet) Check(await Until(() => PhoneWindows.Form == Ms2.Ui.Touch.WindowForm.Tablet, 300), $"the windows are a tablet's ({PhoneWindows.Form})");
         typeof(HudScene).GetMethod("ToggleInventory", Private)!.Invoke(hud, null);
         Check(await Until(() => Drawn(Movie("inventoryMovie")), 600), "the inventory is open before the talk");
@@ -170,6 +175,8 @@ public partial class WeddingTalkLayerDriver : Node
         hud.WeddingInvitationCloseScripted();
         await Until(() => Movie("weddingInvitationMovie") == null && Movie("weddingGuestMovie") == null, 120);
         Check(talk.Open, "the talk is still open after the windows closed");
+        // a closed window lets go of the talk when its nodes are freed, a few frames on
+        Check(await Until(() => !talk.StoodOver && talkCanvas?.Layer == UiCanvasOrder.Talk, 60), $"the talk is in its own place again after the windows closed (canvas {talkCanvas?.Layer})");
 
         talk.End();
         Check(await Until(() => !talk.Open && Drawn(Movie("inventoryMovie")), 600), "the inventory is drawn again after the talk");
@@ -179,7 +186,7 @@ public partial class WeddingTalkLayerDriver : Node
         hud.WeddingHallListOpenScripted();
         await Until(() => Drawn(Movie("weddingInvitationMovie")) && Drawn(Movie("weddingGuestMovie")) && Drawn(Movie("weddingHallListMovie")), 300);
         await Frames(40);
-        Order("opened after the inventory");
+        Order("opened after the inventory", Tablet);
         await Shot("field-windows");
         typeof(MovieDialog).GetMethod("ToLayerFront", Private)!.Invoke(Movie("inventoryMovie"), null);
         Order("the inventory brought to the front of its layer");
@@ -220,7 +227,11 @@ public partial class WeddingTalkLayerDriver : Node
             _ => null,
         };
         bool over = placed is { OverTalk: true };
-        Check(talkCanvas != null && CanvasOf(m)?.Layer < talkCanvas.Layer != over, $"{what} is {(over ? "over" : "under")} the talk window (canvas {CanvasOf(m)?.Layer}, the talk's {talkCanvas?.Layer})");
+        // beside the talk it stays in front of it while another window, the invitation under the guest list, stands over the talk
+        bool other = !over && NpcTalk.Current.StoodOver && m.Host.Controller is WeddingGuestDialogController
+            && Movie("weddingInvitationMovie")?.Host.Controller is WeddingInvitationDialogController { Native.OverTalk: true };
+        Check(talkCanvas != null && CanvasOf(m)?.Layer < talkCanvas.Layer != (over || other),
+            $"{what} is {(over ? "over" : other ? "beside, with another window over," : "under")} the talk window (canvas {CanvasOf(m)?.Layer}, the talk's {talkCanvas?.Layer})");
         if (placed == null) return;     // the original's own place goes over the screen's edge
         double y = System.Convert.ToDouble(m.Host.Get(m.Host.Entity, "y"));
         double foot = y + placed.Counted.Height, stage = m.Host.Player.StageH;
@@ -251,9 +262,11 @@ public partial class WeddingTalkLayerDriver : Node
     }
 
     /// <summary>Lowest first: the hall list (12), the inventory (25), then the invitation and the guest list (27) in the order opened.</summary>
-    void Order(string step)
+    /// <param name="raised">The hall list is among the windows of the inventory's layer (a tablet raises a window from under the
+    /// HUD) and was opened after it.</param>
+    void Order(string step, bool raised = false)
     {
-        var want = new[] { "weddingHallListMovie", "inventoryMovie", "weddingInvitationMovie", "weddingGuestMovie" };
+        var want = new[] { raised ? "inventoryMovie" : "weddingHallListMovie", raised ? "weddingHallListMovie" : "inventoryMovie", "weddingInvitationMovie", "weddingGuestMovie" };
         var got = want.Select(Movie).ToArray();
         bool ok = got.All(Drawn);
         for (int i = 1; ok && i < got.Length; i++) ok = got[i - 1].GetParent() == got[i].GetParent() && got[i - 1].GetIndex() < got[i].GetIndex();
