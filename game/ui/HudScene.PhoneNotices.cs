@@ -93,10 +93,13 @@ public partial class HudScene
 
     /// <summary>Where a line of one row stands on a phone: the ticker's place, which the server's lines share.</summary>
     TickerPlace TickerPlaceOn(MovieDialog m) => TickerPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, TickerBeside(TouchHudPart.ChatLine), EntranceBeside(TickerBeside),
-        TickerBeside(TouchHudPart.Buttons), TickerBeside(TouchHudPart.Minimap), TickerBeside(TouchHudPart.Navigator), TouchBossAway ? default : TickerBeside(TouchHudPart.BossBar));
+        TickerBeside(TouchHudPart.Buttons), TickerBeside(TouchHudPart.Minimap), CornerSigns, TouchBossAway ? default : TickerBeside(TouchHudPart.BossBar));
 
     /// <summary>The corner the notes hang in: the chat line's box, or the small map's with the cards beside it where no chat line is shown.</summary>
-    RectD NotesCorner => TickerBeside(TouchHudPart.ChatLine) is { W: > 0 } chat ? chat : TickerPlace.Corner(TickerBeside(TouchHudPart.Minimap), TickerBeside(TouchHudPart.Navigator));
+    RectD NotesCorner => TickerBeside(TouchHudPart.ChatLine) is { W: > 0 } chat ? chat : TickerPlace.Corner(TickerBeside(TouchHudPart.Minimap), CornerSigns);
+
+    /// <summary>What stands beside the small map: the menu's cards while it shows them, and the events' tiles.</summary>
+    RectD CornerSigns => PhoneWindows.Covers ? default : TickerPlace.Corner(TickerBeside(TouchHudPart.Navigator), eventTilesBox);
 
     /// <summary>What a finger hits of the ticker on a phone, in pixels.</summary>
     RectD tickerBox;

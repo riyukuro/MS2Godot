@@ -77,6 +77,16 @@ public class TickerPlaceTests
         Assert.That(TickerPlace.Corner(Hidden, cards), Is.EqualTo(cards));
         Assert.That(TickerPlace.Corner(Hidden, Hidden).IsEmpty);
         Assert.That(TickerPlace.Corner(map, cards), Is.EqualTo(map.Union(cards)));
+        // a row so long that no line fits beside it: the line is under the row, whole and on the screen
+        foreach (var beside in new[] { map, default })
+        {
+            RectD row = new(300, 0, (beside.W > 0 ? 1080 : 1280) - 300, 80);
+            var under = Box(TickerPlace.Of(screen, .5f, default, default, buttons, beside, row));
+            Assert.That(under.X, Is.GreaterThanOrEqualTo(0));
+            Assert.That(under.X + under.W, Is.LessThanOrEqualTo(beside.W > 0 ? beside.X : 1280));
+            Assert.That(under.Y, Is.GreaterThanOrEqualTo(row.H));
+            Assert.That(under.Y + under.H, Is.LessThanOrEqualTo(buttons.Y));
+        }
         // a map at the other edge, and a chat line: both as before
         var free = Box(TickerPlace.Of(screen, .5f, default, default, default, map with { X = 0 }, cards with { X = 190 }));
         Assert.That(free, Is.EqualTo(Box(TickerPlace.Of(screen, .5f, default, default, default))));

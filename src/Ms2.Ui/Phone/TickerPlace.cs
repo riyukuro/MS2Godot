@@ -32,6 +32,12 @@ public readonly record struct TickerPlace(float Scale, float X, float Y, double 
         {
             var corner = Corner(map, signs);
             x = corner.X + corner.W / 2 < screen.Width * .5 ? corner.X + corner.W + gap : corner.X - gap - w;
+            if (x < screen.Left && signs.W > 0)     // a long row leaves no room beside it: under the row then, beside the map
+            {
+                x = (map.W > 0 ? map.X - gap : Math.Min(signs.X + signs.W, screen.Width - screen.Right - PhoneMetrics.ReferenceEdge * k)) - w;
+                y = signs.Y + signs.H + gap;
+                more = Math.Min(more, gap);
+            }
             if (Meets(boss, x, y - more, w, tap))
             {
                 y = boss.Y + boss.H + gap;
