@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Godot;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Options;
+using Ms2.Formats.World;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Phone;
 using Ms2Godot.Ui;
@@ -161,6 +162,9 @@ public partial class OptionNativeDriver : Node
         }
     }
 
+    /// <summary>The name of the one page of ours that --only asks for, by its own number.</summary>
+    string OnlyLabel => OwnWords.Of(OwnPages.Entries.First(e => e.Key == only).Label);
+
     /// <summary>The pages' numbers: those of both windows are the same.</summary>
     IEnumerable<int> Numbers()
     {
@@ -188,8 +192,8 @@ public partial class OptionNativeDriver : Node
         int pages = 0;
         foreach (int n in Numbers())
         {
-            if (only != 0 && n != only) continue;
             if (!Host.ShowTab(n)) continue;
+            if (only != 0 && Window?.Form.Current.Own?.Label != OnlyLabel) continue;
             pages++;
             await Frames(6);
             if (shotDir == null) continue;

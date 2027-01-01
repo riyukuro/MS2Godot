@@ -244,7 +244,7 @@ sealed class ServerWindowCase : TableCase
     public override async Task Fingers(PhoneWindow page)
     {
         var w = (PhoneServerWindow)page;
-        await Sign(() => D.Tap(w.Main, "from"));
+        await Sign(() => D.Tap(w.Bar, "from"));
         await D.Seconds(3);
         await D.Look("board");
         await Tap(D, w, "button goals/dungeon/claim", 2);

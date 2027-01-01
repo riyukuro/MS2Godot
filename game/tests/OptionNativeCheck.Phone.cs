@@ -119,7 +119,7 @@ public partial class OptionNativeDriver
         int pages = 0;
         foreach (var sheet in Page.Form.Groups.SelectMany(g => g.Sheets).ToArray())
         {
-            if (only != 0 && sheet.Index != only) continue;
+            if (only != 0 && sheet.Own?.Label != OnlyLabel) continue;
             if (Page.Pages.Find("page " + sheet.Index) == null)
             {
                 int g = Page.Form.Groups.ToList().IndexOf(sheet.Group);
