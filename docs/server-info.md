@@ -28,8 +28,8 @@ Write a JSON file, put the picture beside it, and name the file in the environme
 |---|---|
 | `text` | One line of plain text, shown as you wrote it |
 | `picture` | A PNG file, its path seen from the folder of the JSON file |
-| `discord` | The address behind the Discord button, as a rule an invite: `https://discord.gg/...` |
-| `website` | The address behind the Website button |
+| `discord` | The address behind the Discord button, your invite: `https://discord.gg/...` or `https://discord.com/...`. Any other page belongs in `website`. |
+| `website` | The address behind the Website button, a page on the internet |
 | `players` | `false` keeps the number of players to yourself. Without it the number is shown. |
 | `most` | How many players your server is for, shown behind the number online: `37 / 200`. It is what you write here, no limit that the server holds. |
 
@@ -53,8 +53,8 @@ In streamer mode none of it is shown.
 
 | | Limit |
 |---|---|
-| Text | 160 characters, one line. No control characters, no invisible ones and none that change the writing direction; up to four accents on one letter. Markup has no meaning and is shown as it is written. |
-| Addresses | `https://` only, 200 characters, a site name with a dot, no user name or password in it. A name in another alphabet is written in its `xn--` form, so that the question cannot show a look-alike. |
+| Text | 160 characters, one line. No control characters, no invisible ones, not only blanks, and none that change the writing direction; up to four accents on one letter. Markup has no meaning and is shown as it is written. |
+| Addresses | `https://` only, 200 characters, a site name with a dot, no user name or password in it. A name in another alphabet is written in its `xn--` form, so that the question cannot show a look-alike. The Discord address is of `discord.gg` or `discord.com` itself, without a port. No address of somebody's own computer or home network. |
 | Picture | PNG, 512 KB, 1024 x 512 pixels. It is fitted into a field twice as wide as high, never stretched: 560 x 280 fills it. |
 | Players | 0 to 99,999, and 1 to 99,999 for `most` |
 

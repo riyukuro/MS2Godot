@@ -40,6 +40,7 @@ public class ServerInfoListTests
     [TestCase("z\u0301\u0301\u0301\u0301\u0301", false)]
     [TestCase("   ", false)]
     [TestCase("\u0301", false)]
+    [TestCase("\u3164 \u2800\uFFA0", false)]
     public void TheTextIsShownAsItIsOrNotAtAll(string text, bool shown) =>
         Assert.That(ServerInfo.Of(new ServerInfoAnswer { Text = text })?.Text, Is.EqualTo(shown ? text : null));
 
@@ -51,15 +52,15 @@ public class ServerInfoListTests
     [TestCase("file:///etc/passwd", null)]
     [TestCase("discord://invite/example", null)]
     [TestCase("https://discord.gg@example.org/x", null)]
-    [TestCase("https://example.org/a b", null)]
-    [TestCase("https://example.org/\"--flag", "https://example.org/%22--flag")]
-    [TestCase("https://example.org", "https://example.org/")]
+    [TestCase("https://discord.com/invite/a b", null)]
+    [TestCase("https://discord.com/\"--flag", "https://discord.com/%22--flag")]
+    [TestCase("https://DISCORD.com", "https://discord.com/")]
+    [TestCase("https://discord.gg?x", "https://discord.gg/?x")]
     [TestCase("https://192.168.0.1/admin", null)]
     [TestCase("https://127.0.0.1/x", null)]
     [TestCase("https://[::1]/x", null)]
     [TestCase("https://localhost/x", null)]
     [TestCase("https://router.local/x", null)]
-    [TestCase("https://example.org:8443/x", "https://example.org:8443/x")]
     [TestCase("", null)]
     public void OnlyAWholeHttpsAddressIsALinkInTheFormThatOpens(string address, string shown)
     {
@@ -67,10 +68,27 @@ public class ServerInfoListTests
         Assert.That(ServerInfo.Of(new ServerInfoAnswer { Website = address })?.Web, Is.EqualTo(shown));
     }
 
+    /// <summary>A website may be anywhere; a button with the name of Discord opens Discord and nothing else, from the list's file too.</summary>
+    [TestCase("https://example.org/", "https://example.org/")]
+    [TestCase("https://example.org:8443/x", "https://example.org:8443/x")]
+    [TestCase("https://discord.gg:8443/x", "https://discord.gg:8443/x")]
+    [TestCase("https://discord.gg.example.org/x", "https://discord.gg.example.org/x")]
+    [TestCase("https://notdiscord.com/x", "https://notdiscord.com/x")]
+    [TestCase("https://pages.discord.com/x", "https://pages.discord.com/x")]
+    [TestCase("https://d\u0456scord.gg/x", null)]
+    public void TheDiscordButtonOpensDiscordOnly(string address, string web)
+    {
+        var said = ServerInfo.Of(new ServerInfoAnswer { Discord = address, Website = address });
+        Assert.That(said.Discord, Is.Empty);
+        if (web != null) Assert.That(said.Web, Is.EqualTo(web)); else Assert.That(said.Web, Does.StartWith("https://xn--"), "a look-alike letter shows");
+        File.WriteAllText(ListPath, "{\"servers\":[{\"name\":\"S\",\"address\":\"192.0.2.1:6553\",\"info\":{\"discord\":\"" + address + "\"}}]}");
+        Assert.That(ServerList.Load(ListPath).Entries[0].Info, Is.Null);
+    }
+
     [Test]
     public void WhatIsPastALimitIsLeftOutAndTheRestStays()
     {
-        string At(int n) => "https://example.org/" + new string('a', n - 20);
+        string At(int n) => "https://discord.com/" + new string('a', n - 20);
         var said = ServerInfo.Of(new ServerInfoAnswer { Players = 99_999, Most = 99_999, Text = new string('x', 160), Discord = At(200), Website = At(201) });
         Assert.That((said.Players, said.Most, said.Text.Length, said.Discord.Length, said.Web), Is.EqualTo(((int?)99_999, (int?)99_999, 160, 200, "")));
         Assert.That(ServerInfo.Of(new ServerInfoAnswer { Text = new string('x', 161), Players = 100_000, Most = 10 }), Is.Null);

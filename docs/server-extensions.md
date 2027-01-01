@@ -200,7 +200,7 @@ website. What the owner writes, and what the client shows of it, is in [server-i
 | 1 | Players online, i32 |
 | 2 | The most players, i32. Shown only together with field 1. |
 | 3 | The text, UTF-8 |
-| 4 | Address of the Discord, ASCII |
+| 4 | Address of the Discord, ASCII, of `discord.gg` or `discord.com` only |
 | 5 | Address of the website, ASCII |
 | 6 | The picture: its SHA-256 (32 bytes), then its size in bytes, i32 |
 
