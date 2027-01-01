@@ -103,6 +103,7 @@ public partial class WindowBehaviourDriver : Node
         ["offer"] = () => new OfferBehaviour(),
         ["offer_bill"] = () => new SmartBillBehaviour(),
         ["scene_exit"] = () => new SceneExitBehaviour(),
+        ["cut_scene_film"] = () => new CutSceneFilmBehaviour(),
         ["salons"] = () => new SalonsBehaviour(),
         ["salon"] = () => new SalonBehaviour(),
         ["wardrobe"] = () => new WardrobeBehaviour(),

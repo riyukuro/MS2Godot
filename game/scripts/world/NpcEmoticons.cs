@@ -737,6 +737,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
     {
         balloonMovie = MovieOf(native, balloonMovie, balloons, balloonSigns, "chat balloon movie: ");
         balloons.Make = native ? balloonSigns.New : null;
+        balloons.SkinWorn = native ? balloonSigns.Worn : null;
         balloons.Redraw();
     }
 

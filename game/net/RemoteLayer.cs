@@ -984,8 +984,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         combat = new CombatLayer(packs, mb, effectTable, this) { Lease = field.ModelLease };
         npcs.Combat = combat;
         npcs.Preload = field.EffectPreloader;
-        // a replayed gate run plays them in the frame that asks: its frames must not depend on the machine
-        combat.Preload = Ui.HudScene.GateTickMs == null ? field.EffectPreloader : null;
+        combat.Preload = field.EffectPreloader;
         npcs.Optimizer = Optimizer;
         Optimizer.SuppressedChanged = on => PlayerHide.SetSuppressed(on);   // AddSuppressor / RemoveSuppressor -> SetSuppressed
         optimizerEnabled = () => Optimizer.Enabled;

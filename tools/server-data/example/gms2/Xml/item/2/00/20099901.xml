@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ms2>
+  <environment>
+    <limit levelLimit="1" genderLimit="2" shopSell="1" />
+    <property type="2" subtype="0" iconCode="6" slotMax="9999" slotIcon="./Data/Resource/Image/server/example/coin.png" category="" doNotPreview="1">
+      <sell price="1,1,1,1,1,1" />
+    </property>
+  </environment>
+</ms2>

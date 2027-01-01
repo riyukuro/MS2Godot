@@ -41,6 +41,7 @@ public sealed partial class PlaceSignLookCheck : Node
     {
         try { await Run(); }
         catch (Exception e) { fails.Add(e.ToString()); }
+        if (Ms2Godot.Ui.Native.NativePictures.InFrame is { Count: > 0 } made) fails.Add("frames flattened or read what no worker was asked for: " + string.Join(", ", made));
         if (Ms2Godot.Ui.Native.HeadSignArt.TakenUnread is { Count: > 0 } unread) fails.Add("a frame took pictures that were not read yet: " + string.Join(", ", unread));
         foreach (var f in fails) GD.Print("place sign look: FAIL " + f);
         GD.Print($"place sign look: {(fails.Count == 0 ? "ALL OK" : "FAIL")}");

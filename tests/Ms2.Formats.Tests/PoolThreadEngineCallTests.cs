@@ -428,6 +428,12 @@ public class PoolThreadEngineCallTests
             "the quit's check: a worker that asks for a shader on purpose while the quit waits for it, between EngineCalls.Enter and Leave"),
         new("tests/QuitShaderLoadCheck.cs", "Thread.Sleep(Most)", null,
             "the same check's watch: a sleep, then a console line and the end of the process when the quit hangs, no engine"),
+        new("tests/AtlasReadAheadCheck.cs", "Task.Run(() => open.Wait())", null,
+            "a check that fills the pool so that no reader of the read-ahead queue starts: the workers only wait for an event, which the check " +
+            "sets before it ends (also when it fails)"),
+        new("tests/AtlasReadAheadCheck.cs", "new System.Threading.Thread(() => UiAssets.WaitRead(reads))", null,
+            "the same check's own thread in the place of a worker that prepares a window: UiAssets.WaitRead waits for the queue's readers " +
+            "(a lock and a pulse, no engine); a background thread, so a wait that never ends does not hold the quit"),
         new("tests/QuitSignPageCheck.cs", "Thread.Sleep(Most)", null,
             "the same watch for the quit while a page of the signs is made"),
         new("scripts/CrowdTables.cs", "Task.Run(() => MakeForm(code))", null,
@@ -517,6 +523,15 @@ public class PoolThreadEngineCallTests
         new("ui/native/NativeWindowArt.cs", "var art = new NativeWindowArt(assets, movie, ask)", null,
             "the same for a window that opens at once, which gives the names of its atlases to the readers' queue as well " +
             "(ReadAtlases: pack lookups under its locks)"),
+        new("ui/native/NativeWindowArt.cs", "Task.Run(() => new NativeWindowArt(assets, movie, ask, stays: true))", null,
+            "the same for a part of the HUD (StartPart); it only notes for the main thread that the atlases stay read"),
+        new("ui/native/NativeWindowArt.cs", "Task.Run(() => new NativeWindowArt(assets, movie, ask, whileShown: true))", null,
+            "the same for a notice (StartNotice); it only notes for the main thread that the atlases stay read while it shows"),
+        new("ui/native/NativeWindowArt.cs", "Task.Run(() => new NativeWindowArt(assets, movie, ask, late: true))", null,
+            "the same for a window made long before it shows (StartLate); it only notes for the main thread that no atlas is read before that"),
+        new("ui/native/NativeWindowArt.cs", "var art = new NativeWindowArt(assets, movie, ask, stays: true)", null,
+            "the same for the item tooltip and the note of a whisper (StartKept), which gives the names of its atlases to the readers' queue as well " +
+            "(ReadAtlases, ReadRest: pack lookups and lists under the readers' lock)"),
         new("ui/native/HeadSignArt.cs", "LayOut(pics)", null,
             "a gauge over the heads whose first one comes in a fight (tomb, shield, taming), laid out by the worker that read its movie: " +
             "frames, rectangles and transforms from the pictures its Ask named, inside NativePictures.Prepare, which takes no texture; " +
@@ -525,12 +540,15 @@ public class PoolThreadEngineCallTests
             "a lobby window left before its pictures were laid out: once they are, the atlases read ahead for them are let go " +
             "(UiAssets.DropAtlasReads, under the readers' lock; its perf log line prints), under EngineCalls.Gate while the quit has " +
             "not closed it"),
+        new("ui/HudScene.CutSceneFilmNative.cs", "t.Result.EndReads()", "EngineCalls.Gate",
+            "a cut scene film left before its pictures were laid out: once they are, the atlases read ahead for them are let go, as those " +
+            "of a lobby window (ui/LobbyArt.cs)"),
         new("ui/native/NativePictures.Later.cs", "new NativePictures(new NativeArt(art.Assets), movie)", null,
             "the symbols and backgrounds of players' names laid out when a sign first asks for them, one task after the other with a maker " +
             "of their own (NativePictures.Alone: no texture is asked for): reads the layouts as NativeWindowArt does and fills lists of " +
             "rectangles, no engine call; the bytes it took are counted in a concurrent queue, the main thread takes the pictures from the " +
             "task and gives them their textures"),
-        new("ui/native/NativePictures.Later.cs", "ShapesOf(t.Result)", null,
+        new("ui/native/NativePictures.Later.cs", "ShapesOf(t.Result.Pictures)", null,
             "behind the task that lays the pictures out: the outlines of a picture's clips made into meshes (ClipShapes.Of: Geometry2D's triangles, RenderingServer meshes nothing else knows " +
             "yet) between EngineCalls.Enter and Leave, which the quit waits for; none are made once the quit has closed the calls, and the main " +
             "thread takes them from the task"),

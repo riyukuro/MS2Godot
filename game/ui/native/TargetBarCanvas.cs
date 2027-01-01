@@ -81,10 +81,14 @@ public sealed partial class TargetBarCanvas : NativeWindowCanvas
             Back(pics, gauge);
             foreach (string part in new[] { TrailOf(kind), TrailLight, FrontLight }) Piece(pics, status, part);
             if (kind != 0) { Piece(pics, status, Front); Only(pics, gauge, LevelClip); NoLevel(pics, gauge); NoLevelLight(pics, gauge); }
-            if (kind < 3) TagBox(pics, gauge, 100);
+            if (kind < 3) { TagBox(pics, gauge, 100); TagOf(pics, gauge); }
             Texts(pics, gauge);
             if (kind < 2) Gloss(pics, gauge);
-            if (kind == 1) JobPlate(pics, gauge);
+            if (kind == 1)
+            {
+                JobPlate(pics, gauge);
+                foreach (int frame in pics.Timeline(gauge + "/" + JobIcon).Labels.Values) pics.Get(gauge + "/" + JobIcon, frame);
+            }
             if (kind == 0)
                 for (int step = 1; step <= Steps; step++) { Step(pics, status, Front, step, StepWide); Step(pics, gauge, StepIcon, step); Step(pics, gauge, Groove, step); }
         }
@@ -129,6 +133,9 @@ public sealed partial class TargetBarCanvas : NativeWindowCanvas
 
     static NativeSweep NoLevelLight(NativePictures pics, string gauge) => pics.Sweep($"{gauge}/{LevelClip}/{NativeArt.Running}");
 
+    /// <summary>The whole mark: its text field is read from it.</summary>
+    static NativePicture TagOf(NativePictures pics, string gauge) => pics.Get(gauge + "/" + Tag, 0);
+
     static NativePicture TagBox(NativePictures pics, string gauge, float width)
     {
         string path = gauge + "/" + Tag;
@@ -147,7 +154,7 @@ public sealed partial class TargetBarCanvas : NativeWindowCanvas
             else if (t.Name == "m_type") typeText = t;
             else if (t.Name == "m_hp") hpText = t;
         if (level is { Texts.Count: > 0 }) levelText = level.Texts[0];
-        if (kind < 3 && pics.Get(gauge + "/" + Tag, 0) is { Texts.Count: > 0 } tag) tagText = tag.Texts[0];
+        if (kind < 3 && TagOf(pics, gauge) is { Texts.Count: > 0 } tag) tagText = tag.Texts[0];
 
         DrawPicture(NewLayer(), Back(pics, gauge), Vector2.Zero);
         stage = NewLayer();

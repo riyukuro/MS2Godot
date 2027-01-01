@@ -74,7 +74,10 @@ public sealed class CouplePath
         foreach (var (pa, list) in kids)
         {
             var order = nif.Blocks[scene.Nodes[pa].Block].Ints("Children");
-            list.Sort((a, b) => Array.IndexOf(order, (long)scene.Nodes[a].Block).CompareTo(Array.IndexOf(order, (long)scene.Nodes[b].Block)));
+            var at = new Dictionary<long, int>(order.Length);
+            for (int i = 0; i < order.Length; i++) at.TryAdd(order[i], i);
+            int At(int node) => at.GetValueOrDefault(scene.Nodes[node].Block, -1);
+            list.Sort((a, b) => At(a).CompareTo(At(b)));
         }
         int Walk(int i)
         {

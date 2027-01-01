@@ -25,7 +25,7 @@ public sealed record LobbyServerInfo(string Name, string IconPath)
         string name = "", icon = "";
         foreach (var row in assets.Table("table/serverlist.xml")?.Root?.Elements("server") ?? [])
         {
-            if ((int?)row.Attribute("id") != serverId) continue;
+            if (!int.TryParse((string)row.Attribute("id"), out int id) || id != serverId) continue;
             name = CommonString(assets, (string)row.Attribute("name") ?? "");
             icon = (string)row.Attribute("icon") ?? "";
             break;

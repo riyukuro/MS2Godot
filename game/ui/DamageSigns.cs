@@ -70,6 +70,8 @@ internal sealed class DamageSigns : HeadSigns, IDamageGlyphs
     {
         art.Opened();
         words.Opened();
+        words.Came += Nothing;
+        foreach (string name in fonts.Keys) words.Worn(name);
         stage = new DrawLayer(Host.GetCanvasItem(), 0, material ??= new ShaderMaterial { Shader = new Shader { Code = ShaderCode } });
         for (int i = 0; i < containers.Length; i++) Under(containers[i] = new DrawLayer(stage.Id, i));
     }
@@ -86,6 +88,7 @@ internal sealed class DamageSigns : HeadSigns, IDamageGlyphs
         Forget();
         foreach (var font in openFonts) font.Closed();
         openFonts.Clear();
+        words.Came -= Nothing;
         words.Closed();
         art.Closed();
     }
@@ -99,7 +102,16 @@ internal sealed class DamageSigns : HeadSigns, IDamageGlyphs
     // ---------- the damage fonts
 
     /// <summary>Starts reading a damage font.</summary>
-    public void LoadFont(string name) => fonts.TryAdd(name, DamageFontArt.Of(assets, name));
+    public void LoadFont(string name)
+    {
+        if (fonts.TryAdd(name, DamageFontArt.Of(assets, name)) && Opened) words.Worn(name);
+    }
+
+    // no number waits for a font's words, but their pictures take their atlases only while somebody asks for them
+    static void Nothing() { }
+
+    /// <summary>The words in the look of a font are there too (the checks).</summary>
+    internal bool FontWordsRead(string name) => !Opened || words.WordsRead(name);
 
     public bool FontReady(string name) => fonts.TryGetValue(name, out var font) && font.Read && font.Usable;
 

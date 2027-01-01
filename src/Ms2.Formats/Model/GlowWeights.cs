@@ -76,25 +76,23 @@ public static class GlowWeights
         if (entries.Count == 0 || nif.Roots.Count == 0) return;
         int root = nif.Roots[0];
         if (!ModelData.IsNode(nif.Blocks[root].Type)) return;          // DynamicCast(NiNode) of the root fails: nothing
-        foreach (var (name, weight) in entries)
-        {
-            int found = ByName(nif, root, name);
-            if (found >= 0) Set(nif, found, weight / 100f);  // (float)nWeight / 100.0f
-        }
+        // an entry gives its whole object one value, so of those that name one object only the last counts
+        var last = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int i = 0; i < entries.Count; i++) last[entries[i].Name] = i;
+        var found = new Dictionary<string, int>(StringComparer.Ordinal);
+        ByName(nif, root, last, found);
+        for (int i = 0; i < entries.Count; i++)
+            if (last[entries[i].Name] == i && found.TryGetValue(entries[i].Name, out int block)) Set(nif, block, entries[i].Weight / 100f);  // (float)nWeight / 100.0f
     }
 
-    // NiNode::GetObjectByName: this object's name, then each child's lookup in order (NiAVObject::GetObjectByName for a leaf)
-    static int ByName(NifFile nif, int block, string name)
+    // NiNode::GetObjectByName for all the names at once: the first object of each, this one, then each child's in order
+    // (NiAVObject::GetObjectByName for a leaf). A lookup for each would go over the whole model again for every line of a server's file.
+    static void ByName(NifFile nif, int block, Dictionary<string, int> asked, Dictionary<string, int> found)
     {
-        if (nif.Name(block) == name) return block;
-        if (!ModelData.IsNode(nif.Blocks[block].Type)) return -1;
+        if (nif.Name(block) is { } name && asked.ContainsKey(name)) found.TryAdd(name, block);
+        if (!ModelData.IsNode(nif.Blocks[block].Type)) return;
         foreach (var c in nif.Blocks[block].Ints("Children"))
-        {
-            if (c < 0) continue;
-            int found = ByName(nif, (int)c, name);
-            if (found >= 0) return found;
-        }
-        return -1;
+            if (c >= 0 && found.Count < asked.Count) ByName(nif, (int)c, asked, found);
     }
 
     // SetWeights: a node hands the value to its children, any other object takes it

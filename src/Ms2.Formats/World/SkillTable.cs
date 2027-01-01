@@ -457,14 +457,15 @@ public sealed class SkillTable
     static XElement Normalized(XElement e) =>
         new(e.Name, e.Attributes().OrderBy(a => a.Name.ToString(), StringComparer.Ordinal), e.Elements().Select(Normalized), e.HasElements ? null : e.Value);
 
-    /// <summary>The skill id (digits) of a per-skill file name, skill/&lt;nn&gt;/&lt;id&gt;.xml; null for any other entry.</summary>
+    /// <summary>The skill id (digits) of a per-skill file name, skill/&lt;nn&gt;/&lt;id&gt;.xml; null for any other entry, also
+    /// for a number no skill can have.</summary>
     public static string PerSkillId(string entry)
     {
         if (!entry.StartsWith("skill/", StringComparison.OrdinalIgnoreCase) || !entry.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)) return null;
         int slash = entry.IndexOf('/', 6);
         if (slash < 0 || entry.IndexOf('/', slash + 1) >= 0) return null;
         string id = entry.Substring(slash + 1, entry.Length - slash - 5);
-        return id.Length > 0 && id.All(char.IsAsciiDigit) ? id : null;
+        return int.TryParse(id, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _) ? id : null;
     }
 
     static readonly PackCache<Lazy<SkillTable>> shared = new();

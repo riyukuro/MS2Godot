@@ -103,6 +103,7 @@ public partial class HudScene
         ShowAdPush();
         ShowChapterBookForm();
         ShowCinematic();
+        ShowCutSceneFilm();
         ShowScreenMask();
         ShowNotice();
         ShowChat();

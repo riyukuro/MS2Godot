@@ -183,7 +183,7 @@ public sealed class NativeRewardNotify : NativeHudPart
     {
         // a toast that comes in this frame moves in it, as a clip put on the movie's stage before its frame does
         if (Shown == null) { clock.Rest(now()); return; }
-        for (int n = clock.Frames(now()); n > 0; n--) Turn();
+        for (int n = clock.Frames(now(), PicturesComing); n > 0; n--) Turn();
     }
 
     internal void Turn()

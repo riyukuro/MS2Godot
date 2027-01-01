@@ -43,6 +43,7 @@ public sealed partial class EmoticonLookCheck : Node
     {
         try { await Run(); }
         catch (Exception e) { fails.Add(e.ToString()); }
+        if (Ms2Godot.Ui.Native.NativePictures.InFrame is { Count: > 0 } made) fails.Add("frames flattened or read what no worker was asked for: " + string.Join(", ", made));
         foreach (var f in fails) GD.Print("emoticon look: FAIL " + f);
         GD.Print($"emoticon look: {(fails.Count == 0 ? "ALL OK" : "FAIL")}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);

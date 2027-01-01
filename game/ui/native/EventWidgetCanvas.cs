@@ -48,6 +48,7 @@ public sealed partial class EventWidgetCanvas : NativeWindowCanvas
         p.Get(Full);
         p.Get(Gauge);
         SlotGround(p);
+        foreach (string s in BagSlotLook.Symbols) if (p.Has(s)) p.Get(s);
         LightOf(p);
         for (int f = p.Timeline(Sparks).Frames - 1; f >= 0; f--) SparksOf(p, f);
         Rests(p, Button);

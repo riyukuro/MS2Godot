@@ -61,6 +61,7 @@ public class NativeArtSiteTests
         ["TombSignArt.Ask"] = "in play: the gauge over a tomb, there with the tomb; the own one is made with the HUD",
         ["PhoneChatCanvas.AskButton"] = "its button, always shown",
         ["RandomCouponCanvas.Ask"] = "in play: the film of a random coupon, when the market opens that can show it",
+        ["CutSceneFilmCanvas.AskFilm"] = "in play: a film of a cut scene, when its trigger names it; the pane stays black until it is read",
     };
 
     /// <summary>The files that may flatten pictures: each makes them on a worker and counts them.</summary>

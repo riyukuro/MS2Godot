@@ -197,7 +197,7 @@ public sealed class GameStrings
         IReadOnlyDictionary<string, string> names = null;
         foreach (var (id, value) in d.ToList())
         {
-            if (IsPluralName(value)) continue;
+            if (value == null || IsPluralName(value)) continue;      // null: a row without the text
             d[id] = PluralName(value, (names ??= Shared(singular)).GetValueOrDefault(id, ""));
         }
     }

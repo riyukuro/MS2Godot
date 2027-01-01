@@ -34,7 +34,7 @@ public abstract class NativeShow : NativeShownPart
     public void Step(bool seen = true)
     {
         if (!seen) { clock.Rest(Now()); return; }
-        for (int n = clock.Frames(Now()); n > 0; n--) Turn();
+        for (int n = clock.Frames(Now(), PicturesComing); n > 0; n--) Turn();
     }
 
     /// <summary>One frame of the movie.</summary>

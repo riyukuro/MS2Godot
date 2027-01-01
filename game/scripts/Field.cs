@@ -226,7 +226,7 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         }
         catch (Exception ex)
         {
-            GD.PushError("field load: " + ex);
+            GD.PushError($"field load{packs?.WithPack}: {ex}");
             dropPrep?.Invoke();   // the pixels the model prep staged for this load (no texture load takes them now)
             dropPrep = null;
             // a loading screen this load carried but never adopted would stay over the field, and its move would be taken by the next load
@@ -818,9 +818,10 @@ public partial class Field : Node3D, World.ITargetCamera, World.ILocalCameraFoll
         Liftables.Bind(regionSkills, Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).CommonResource("EFFECT_LIFTABLE_QUEST_EFFECT"));   // the lifts' quest effect
         LiftMarkers = new World.LiftTargetMarkers(Net.LiveSession.Instance?.LiftTargets, regionSkills);   // and the lift target markers
         // the skill effects of the npcs the field can spawn and of the own PC, built behind the loading screen (EffectPreload)
-        AddChild(EffectPreloader = new Net.EffectPreload(packs, builder, models));
-        if (Ui.HudScene.GateTickMs == null) regionSkills.Preload = EffectPreloader;   // a replayed gate run plays every effect in the frame that asks
+        AddChild(EffectPreloader = new Net.EffectPreload(packs, builder, models) { InFrame = Ui.HudScene.GateTickMs != null });
+        regionSkills.Preload = EffectPreloader;
         EffectPreloader.AddFieldNpcs(map, World.FieldContents.Regions(packs), fd?.Id ?? 0);
+        EffectPreloader.AddScene(Ui.HudScene.QuestBeamEntry, Ui.HudScene.QuestBeamBuilder(packs));
         EffectPreloader.AddBook(Net.LiveSession.Instance?.SkillBook);
         if (Net.LiveSession.Instance != null)   // the level-up effects (a live session's packets play them)
             EffectPreloader.AddOwnCommon(Ms2.Ui.GameTables.Shared(packs, GameOptions.StringLanguage).CommonResource);

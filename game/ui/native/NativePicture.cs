@@ -101,7 +101,7 @@ public sealed class NativePicture
     int sheet;          // the sheet its pieces went to
     /// <summary>The signs' pages were begun anew since its pieces went there: they go to the new ones when it is drawn next.</summary>
     bool Stale => moved && sheet != SignSheet.Edition;
-    /// <summary>It has a whole image as a piece, whose size only the texture tells.</summary>
+    /// <summary>It has a whole image as a piece whose size the movie does not tell, only the texture.</summary>
     internal bool NeedsTexture;
     /// <summary>Whether the symbol had a child the picture was to show.</summary>
     internal bool Took;
@@ -447,8 +447,13 @@ public sealed partial class NativePictures
         {
             if (preparing && whole.TryGetValue(key, out p)) return p;
             p = Flatten(symbol, frame, place, nested, keep, within, from, to, null, outer);
-            if (!preparing) Late.Add(symbol);
+            if (!preparing)
+            {
+                Late.Add(symbol);
+                if (!named.Contains((symbol, frame, part, within ?? ""))) InFrame.Add($"{movie}: {symbol} {frame}{(part.Length > 0 ? " " + part : "")}");
+            }
             else if (p.NeedsTexture) return whole[key] = p;      // the main thread flattens it when it is first drawn
+            else named.Add((symbol, frame, part, within ?? ""));
             cache[key] = p;
         }
         Textured(p);
@@ -476,6 +481,10 @@ public sealed partial class NativePictures
     bool onSheet;
 
     bool preparing;
+    /// <summary>A part that stays on the screen: its buttons run through their frames in the middle of play.</summary>
+    internal bool EveryFrame;
+    // what Prepare was asked for, in any size: another size is the same pieces of the same atlases at other places
+    readonly HashSet<(string Symbol, int Frame, string Part, string Within)> named = new();
     /// <summary>The symbols flattened when they were drawn, not by <see cref="Prepare"/>.</summary>
     public readonly List<string> Late = new();
     /// <summary>The pictures made so far (for the scene test).</summary>
@@ -545,13 +554,23 @@ public sealed partial class NativePictures
     readonly Dictionary<string, Vector2> sizes = new();
     Vector2 SizeOf(Texture2D tex, string file) => tex?.GetSize() ?? (sizes.TryGetValue(file, out var size) ? size : default);
 
+    /// <summary>The atlases a worker was asked to read for these pictures and that were not let go since.</summary>
+    internal readonly HashSet<string> Ahead = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>What frames did themselves because nobody had asked a worker for it: "movie: symbol frame part" of the pictures they
+    /// flattened (not of another size of one that was asked for), "movie: file" of the atlases they took and so read, unless something else drew from those at that moment. The checks.</summary>
+    internal static readonly HashSet<string> InFrame = new(StringComparer.OrdinalIgnoreCase);
+
     Texture2D Page(string file)
     {
         if (pages.TryGetValue(file, out var t)) return t;
+        if (!Ahead.Contains(file)) InFrame.Add(movie + ": " + file);
         t = art.Assets.Atlas(file);
         if (t != null) pages[file] = t;
         return t;
     }
+
+    /// <summary>Takes a page before a picture asks for it.</summary>
+    internal void TakePage(string file) => Page(file);
 
     /// <summary>How many times a symbol was walked into a picture so far (for the cost check).</summary>
     internal int Flattened { get; private set; }
@@ -747,6 +766,9 @@ public sealed partial class NativePictures
     }
 
     public bool Has(string symbol) => Found(symbol) != null;
+
+    /// <summary>The classes of the movie's own symbols whose name begins so.</summary>
+    public IEnumerable<string> ClassesOf(string prefix) => art.ClassesOf(movie, prefix);
 
     /// <summary>The shortest name of what a path leads to: whatever shows it has the same pictures.</summary>
     public string Short(string path) => Found(path) is { } f && f.Scope == art.OwnScope(movie) ? "#" + f.Id : path;
@@ -1275,7 +1297,7 @@ public sealed partial class NativePictures
                     (file, region) = piece;
                     if (!Owner.sizes.ContainsKey(file)) Owner.sizes[file] = scope.AtlasSize(id);
                 }
-                else if (Told && scope.WholeImage(id) is { } told)
+                else if ((Told || Owner.preparing) && scope.WholeImage(id) is { } told)
                 {
                     (file, region) = told;
                     Owner.sizes.TryAdd(file, region.Size);

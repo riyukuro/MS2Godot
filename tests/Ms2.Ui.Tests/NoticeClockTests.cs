@@ -25,6 +25,15 @@ public class NoticeClockTests
         Assert.That(clock.Frames(5017), Is.EqualTo(1));
     }
 
+    [Test]
+    public void NoFrameGoesByWhileItIsHeld()
+    {
+        var clock = new NoticeClock(1000);
+        for (uint at = 1017; at < 3000; at += 17) Assert.That(clock.Frames(at, held: true), Is.Zero);
+        Assert.That(clock.Frames(3000), Is.Zero);
+        Assert.That(clock.Frames(3017), Is.EqualTo(1));
+    }
+
     /// <summary>Whole milliseconds: a frame reads as 16 or 17 of its 16.67.</summary>
     [Test]
     public void EveryPictureOfAnEvenGameIsOneFrame()

@@ -53,6 +53,8 @@ public class GemEquipTests
         var h = Load(c);
         var pc = new ChatBalloonController.Actor { ObjectId = 7, IsPc = true };
         bool system = false, canUse = true;
+        var worn = new List<string>();
+        c.SkinWorn = worn.Add;
         var g = new GemEquip(c, pc) { GemSystem = () => system, CanUse = _ => canUse };
         // the model load: the items stored, then applied; a field without the gem system applies none
         g.Set(new[] { (GemEquip.ChatBalloonType, new GemEquip.Gem(1, 42)), (1, new GemEquip.Gem(2, 9)) });
@@ -73,6 +75,11 @@ public class GemEquipTests
         g.Equip(GemEquip.ChatBalloonType, new GemEquip.Gem(3, 43));
         Assert.That(e.Skin, Is.EqualTo("43"));
         Assert.That(pc.BalloonGem, Is.True);
+        // told before anything is said, for each skin that was put on
+        Assert.That(worn, Is.EqualTo(new[] { "42", "43" }));
+        // and again when the balloons are drawn another way than when it was put on
+        c.Redraw();
+        Assert.That(worn, Is.EqualTo(new[] { "42", "43", "43" }));
         // the open keeps the skin while the gem is worn
         ChatBalloonController.SetText(e, "hi");
         c.Start(e);
