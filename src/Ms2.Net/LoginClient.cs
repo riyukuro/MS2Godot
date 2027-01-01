@@ -177,6 +177,7 @@ public sealed class LoginClient {
                     OnVersionResult?.Invoke();
                     throw new VersionMismatchException();
                 case Inbound.WaitingTicketUpdate: {
+                    if (Return != null) throw new ReturnStoppedException(ReturnStop.Wait);     // a queue: the wait asks again later
                     var w = WaitingTicketUpdate.Read(p.Reader());
                     OnWaitingTicketUpdate?.Invoke(w.WaitingCount);
                     deadline = Environment.TickCount64 + timeoutMs;
@@ -276,6 +277,7 @@ public sealed class LoginClient {
     /// note, then it gets the note, this client's signature and a login form without an id and a password.
     /// </summary>
     async Task ShowReturnAsync(byte type, byte[] machineId, long deadline, CancellationToken ct) {
+        if (!Return.Ready) throw new ReturnStoppedException(ReturnStop.Unknown);        // it never got its note: that one can only ask
         var (nonce, serverNonce) = await ProveAsync(deadline, ct);
         await transport.SendAsync(Return.Show(type, nonce, serverNonce), ct);
         await transport.SendAsync(new ResponseLogin(type, "", "", type == ServerListType ? (short) 0 : Channel, machineId, 0, 0, "en"), ct);
@@ -283,7 +285,8 @@ public sealed class LoginClient {
 
     /// <summary>
     /// Asks a login server whether it takes <see cref="Return"/> now, and shows it nothing: null when it does, else why not. For a connection
-    /// of its own, which ends after it. A server that is not there is the connect error of any login.
+    /// of its own, which ends after it. A server that is not there is the connect error of any login. A client that never got its note can
+    /// ask too: it hears whether the plan is over, and has no key to check the proof with.
     /// </summary>
     public async Task<ReturnStop?> AskReturnAsync(string host, int port, CancellationToken ct = default, int timeoutMs = 15000) {
         if (transport.Session == null) await transport.ConnectAsync(host, port, ct);
@@ -328,7 +331,7 @@ public sealed class LoginClient {
             switch (answer) {
                 case ReturnNotNow no: throw new ReturnStoppedException(no.Never ? ReturnStop.Unknown : ReturnStop.Wait);
                 case ReturnProven proof:
-                    if (!Return.IsServer(nonce, proof)) throw new ReturnStoppedException(ReturnStop.OtherServer);
+                    if (Return.Ready && !Return.IsServer(nonce, proof)) throw new ReturnStoppedException(ReturnStop.OtherServer);
                     return (nonce, proof.ServerNonce);
             }
         }
@@ -376,6 +379,7 @@ public sealed class LoginClient {
                     OnVersionResult?.Invoke();
                     throw new VersionMismatchException();
                 case Inbound.WaitingTicketUpdate: {
+                    if (Return != null) throw new ReturnStoppedException(ReturnStop.Wait);     // a queue: the wait asks again later
                     var w = WaitingTicketUpdate.Read(p.Reader());
                     OnWaitingTicketUpdate?.Invoke(w.WaitingCount);
                     deadline = Environment.TickCount64 + timeoutMs;

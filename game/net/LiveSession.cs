@@ -2311,6 +2311,7 @@ public partial class LiveSession : Node
         LastVersionMismatch = false;
         LastWaitingTicketCancelled = false;
         LastPasswordHeld = LastDataHeld = false;
+        lastReturnStop = null;
         consent = AskPlainPassword();   // a yes counts for this login: the server list and the connect that follows
         try
         {
@@ -2333,7 +2334,7 @@ public partial class LiveSession : Node
             }
             user ??= "";
             login?.Dispose();
-            string ticket = args.HasAddress ? args.Ticket : null;
+            string ticket = args.HasAddress && returning == null ? args.Ticket : null;
             string machinePath = ticket != null ? ProjectSettings.GlobalizePath("user://machine-id") : null;
             WebLoginOnFile();
             var listed = await WithDataAsync(() => consent.Run(Ms2.Ui.Launch.WebLoginMemory.Of(host, port), async before =>
@@ -2342,13 +2343,13 @@ public partial class LiveSession : Node
                 bool heard = false;
                 var client = new LoginClient(first)
                 {
-                    Ticket = ticket, MachineIdPath = machinePath, WebLoginBefore = before,
+                    Ticket = ticket, MachineIdPath = machinePath, WebLoginBefore = before, Return = returning?.Note,
                     OnVersionResult = ShowVersionResultBox,
                     OnWaitingTicketUpdate = n => ShowWaitingTicketBox(n, first),
                 };
                 try
                 {
-                    var answer = await client.ServerListAsync(host, port, user + "KR", pass, machine);
+                    var answer = await client.ServerListAsync(host, port, user + "KR", pass, machine, returning?.Stop ?? default);
                     heard = true;
                     if (LogPackets) GD.Print($"live: login extensions {DescribeExtensions(first.Session)}, channel load {DescribeLoad(answer.ChannelLoad)}");
                     return answer;
@@ -2384,6 +2385,7 @@ public partial class LiveSession : Node
         }
         catch (PasswordHeldException) { PasswordStays(); return null; }
         catch (ServerDataHeldException) { LastDataHeld = true; return null; }
+        catch (ReturnStoppedException ex) { lastReturnStop = ex.Why; GD.Print("live: " + ex.Message); return null; }
         catch (Exception ex) { GD.PushWarning("live: login failed: " + ex.Message); return null; }
         finally { Ms2.Ui.SessionBoxes.CloseWaitingTicket(); Busy = false; }
     }
@@ -2401,6 +2403,7 @@ public partial class LiveSession : Node
         LastVersionMismatch = false;
         LastWaitingTicketCancelled = false;
         LastPasswordHeld = LastDataHeld = false;
+        lastReturnStop = null;
         try
         {
             var args = LaunchArgs();
@@ -2408,7 +2411,7 @@ public partial class LiveSession : Node
             int port = args.HasAddress ? args.Port : launchPort;
             string user = keptUser ?? "";
             string pass = keptPassword ?? "";
-            string ticket = args.HasAddress ? args.Ticket : null;
+            string ticket = args.HasAddress && returning == null ? args.Ticket : null;
             string machinePath = ticket != null ? ProjectSettings.GlobalizePath("user://machine-id") : null;
             var entry = list?.Servers.FirstOrDefault(s => s.Name == serverName) ?? list?.Servers.FirstOrDefault();
             var channels = entry != null ? new SortedSet<ushort>(entry.Channels).ToArray() : Array.Empty<ushort>();
@@ -2446,10 +2449,10 @@ public partial class LiveSession : Node
                 {
                     return await new LoginClient(transport)
                     {
-                        Ticket = ticket, MachineIdPath = machinePath, Channel = (short)channel, WebLoginBefore = before,
+                        Ticket = ticket, MachineIdPath = machinePath, Channel = (short)channel, WebLoginBefore = before, Return = returning?.Note,
                         OnVersionResult = ShowVersionResultBox,
                         OnWaitingTicketUpdate = n => ShowWaitingTicketBox(n, transport),
-                    }.LoginAsync(serverHost, serverPort, user + "KR", pass, machine);
+                    }.LoginAsync(serverHost, serverPort, user + "KR", pass, machine, returning?.Stop ?? default);
                 }
                 // closed before the question: an open one the server gives up would be a lost connection
                 catch (Exception e) when (e is PasswordHeldException or ServerDataHeldException) { transport.Dispose(); throw; }
@@ -2504,6 +2507,7 @@ public partial class LiveSession : Node
         }
         catch (PasswordHeldException) { PasswordStays(); return false; }
         catch (ServerDataHeldException) { LastDataHeld = true; return false; }
+        catch (ReturnStoppedException ex) { lastReturnStop = ex.Why; GD.Print("live: " + ex.Message); return false; }
         catch (Exception ex) { GD.PushWarning("live: login failed: " + ex.Message); return false; }
         finally { Ms2.Ui.SessionBoxes.CloseWaitingTicket(); Busy = false; }
     }
@@ -4159,6 +4163,7 @@ public partial class LiveSession : Node
         DrainGame();   // each packet on its own: one that throws is warned and the next is handled (LiveSession.PacketFault.cs)
         if (game == null) return;   // a GameToGame let the connection go: the next server's comes with the migration
         ShutdownNotices.Tick((uint)Time.GetTicksMsec());   // the client platform's update @0x140c77e80
+        restart?.Tick();
         if (ownGearPrep != null) TakeOwnGear();   // the new models are read (LiveSession.OwnGear.cs)
         TickFishing();   // CFishingManager::Update (LiveSession.Fishing.cs)
         TickFishingFloat(delta);   // StateFishingFloat (LiveSession.FishingFloat.cs)

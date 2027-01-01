@@ -124,7 +124,7 @@ public class ServerRestartTests {
     }
 
     /// <summary>What the scripted login server does when it is asked who it is.</summary>
-    enum Answer { Proof, ProofOfAnother, ProofOfAnotherNonce, Later, Never, Garbage, Close }
+    enum Answer { Proof, ProofOfAnother, ProofOfAnotherNonce, Later, Never, Garbage, Close, Queue }
 
     sealed record Login(byte[] Shown, byte[] Form, byte[] ClientNonce, byte[] ServerNonce, ServerListAnswer List, LoginOutcome Outcome, Exception Failure, List<byte[]> All, ReturnStop? Asked = null);
 
@@ -150,10 +150,10 @@ public class ServerRestartTests {
             using var end = await accept;
             var s = end.GetStream();
             await s.WriteAsync(srv.HelloFrame);
-            async Task<(ushort op, byte[] body)?> Next() {
+            async Task<(ushort op, byte[] body)?> Next(int waitMs = 2000) {
                 var head = new byte[6];
                 try {
-                    await s.ReadExactlyAsync(head).AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+                    await s.ReadExactlyAsync(head).AsTask().WaitAsync(TimeSpan.FromMilliseconds(waitMs));
                     var frame = new byte[6 + BitConverter.ToInt32(head, 2)]; head.CopyTo(frame, 0);
                     await s.ReadExactlyAsync(frame.AsMemory(6));
                     var read = srv.Read(frame); all.Add(read.body);
@@ -163,8 +163,8 @@ public class ServerRestartTests {
             }
             await Next();   // ResponseVersion
             all.Clear();
-            await s.WriteAsync(srv.Frame(Inbound.RequestLogin));
-            if (offer is { } o && o.Has(ServerExtension.ServerRestart)) {
+            await s.WriteAsync(answer == Answer.Queue ? srv.Frame(Inbound.WaitingTicketUpdate, w => w.WriteInt(5)) : srv.Frame(Inbound.RequestLogin));
+            if (answer != Answer.Queue && offer is { } o && o.Has(ServerExtension.ServerRestart)) {
                 var ask = (await Next()).Value.body;
                 Assert.That(ask[..18], Is.EqualTo((byte[]) [14, 1, .. Plan]));
                 clientNonce = ask[18..];
@@ -191,7 +191,7 @@ public class ServerRestartTests {
             }
             Exception failure = null;
             try { await client.WaitAsync(TimeSpan.FromSeconds(10)); } catch (Exception e) { failure = e; }
-            if (answer != Answer.Proof || type == OnlyAsk) while (await Next() != null) { }   // whatever else it sent
+            if (answer != Answer.Proof || type == OnlyAsk) while (await Next(200) != null) { }   // whatever else it sent: its sends are done, and the line is this machine
             return new Login(shown, form, clientNonce, serverNonce, failure == null && listing != null ? listing.Result : null, failure == null && logging != null ? logging.Result : null, failure, all, failure == null ? asking?.Result : null);
         } finally { l.Stop(); }
     }
@@ -234,6 +234,27 @@ public class ServerRestartTests {
         Assert.That(look.Failure, Is.Null);
         Assert.That(look.Asked, Is.EqualTo(why));
         Assert.That(look.All, Has.Count.EqualTo(1), "only the question");
+    }
+
+    // it never got its note: it hears whether the plan is over, has nothing to check a proof with and never logs in
+    [TestCase(Answer.Proof, null)] [TestCase(Answer.ProofOfAnother, null)] [TestCase(Answer.Later, ReturnStop.Wait)] [TestCase(Answer.Never, ReturnStop.Unknown)]
+    public async Task AClientWithoutItsNoteOnlyAsks(object answer, ReturnStop? why) {
+        using var keys = new Keys(); using var note = new ReturnNote(Plan);
+        var look = await Run(keys, note, OnlyAsk, Bit, (Answer) answer);
+        Assert.That((look.Failure, look.Asked), Is.EqualTo(((Exception) null, why)));
+        foreach (byte type in (byte[]) [1, 2]) {
+            var login = await Run(keys, note, type, ExtensionSet.Of(), Answer.Close);
+            Assert.That((login.Failure as ReturnStoppedException)?.Why, Is.EqualTo(ReturnStop.Unknown), login.Failure?.ToString());
+            Assert.That(login.All, Is.Empty, "no question, no form");
+        }
+    }
+
+    [Test] public async Task AQueueIsWaitedOutByTheWaitAndNotInIt([Values((byte) 0, (byte) 1, (byte) 2)] byte type) {
+        var (keys, note) = Given();
+        using var k = keys; using var n = note;
+        var login = await Run(keys, note, type, Bit, Answer.Queue);
+        Assert.That(login.Asked ?? (login.Failure as ReturnStoppedException)?.Why, Is.EqualTo(ReturnStop.Wait), login.Failure?.ToString());
+        Assert.That(login.All, Is.Empty);
     }
 
     [Test] public async Task TwoConnectionsHaveTwoNumbers() {

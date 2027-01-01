@@ -69,6 +69,71 @@ public class RestartReturnTests
         Assert.That(c.Left, Is.EqualTo(660));
     }
 
+    static string Words(string key) => key == LaunchText.RestartSaid ? "At {0}, in {1} minutes: {2}" : key;
+
+    [TestCase(0, "0:00")]
+    [TestCase(59, "0:59")]
+    [TestCase(598, "9:58")]
+    [TestCase(3600, "1:00:00")]
+    [TestCase(4198, "1:09:58")]
+    public void TheTimeLeftReadsAsAClock(int seconds, string shown) => Assert.That(RestartWords.Clock(seconds), Is.EqualTo(shown));
+
+    [TestCase("New maps", "At noon, in 12 minutes: New maps")]
+    [TestCase("", "At noon, in 12 minutes")]
+    public void AnAnnouncementWithoutAReasonEndsBeforeIt(string reason, string shown)
+    {
+        using var c = Count();
+        c.Take(new RestartPlanned(Plan, 12 * Minute, 600, 20, reason));
+        Assert.That(RestartWords.Of(RestartSay.Planned, c, Words, _ => "noon"), Is.EqualTo(shown));
+    }
+
+    /// <summary>A plan that comes under the loading screen is said in the field, once, and as it stands by then.</summary>
+    [Test] public void WhatComesBeforeTheChatIsSaidThere()
+    {
+        using var c = Count();
+        var say = c.Say;
+        c.Say = null;
+        c.Take(Said(12 * Minute));
+        now += 2 * Minute;
+        c.Tick();
+        c.SayHeld();
+        Assert.That(said, Is.Empty);
+        c.Say = say;
+        c.SayHeld();
+        c.SayHeld();
+        Assert.That(said, Is.EqualTo(new[] { "Planned 10" }));
+    }
+
+    [TestCase(false, 0)]
+    [TestCase(true, 1)]
+    public void ARestartThatIsOffBeforeTheChatIsSaidOnlyToWhoHeardOfIt(bool heard, int lines)
+    {
+        using var c = Count();
+        var say = c.Say;
+        if (!heard) c.Say = null;
+        c.Take(Said(12 * Minute));
+        said.Clear();
+        c.Say = null;
+        c.Take(new RestartEnded());
+        c.Say = say;
+        c.SayHeld();
+        Assert.That(said, Has.Count.EqualTo(lines));
+    }
+
+    /// <summary>The session's end empties it: the next server's player hears nothing of this one's restart.</summary>
+    [Test] public void NothingIsLeftForTheNextSession()
+    {
+        using var c = Count();
+        var say = c.Say;
+        c.Say = null;
+        c.Take(Said(12 * Minute));
+        c.Clear();
+        c.Say = say;
+        c.SayHeld();
+        Assert.That((said.Count, c.Planned, c.Shown, c.HasNote, c.Near, c.Reason), Is.EqualTo((0, false, false, false, false, "")));
+        Assert.That(c.TakeNote(), Is.Null);
+    }
+
     [Test] public void AMovedRestartKeepsItsNoteAndSaysItsMarksAgain()
     {
         using var c = Count();
@@ -150,6 +215,8 @@ public class RestartReturnTests
         c.Clear();
         c.Take(new RestartDown(Plan, 300, 30));
         Assert.That((c.Near, c.IsDown, c.HasNote, c.BackAt - now, c.SpreadSeconds), Is.EqualTo((true, true, false, 300_000L, 30)), "a login into a server that is stopping");
+        using var note = c.TakeNote();
+        Assert.That((note.PlanId.SequenceEqual(Plan), note.Ready), Is.EqualTo((true, false)), "the wait can ask for the plan, and not log in");
     }
 
     [Test] public void DownKeepsTheNoteOfItsPlanAndSaysNothing()
@@ -180,7 +247,8 @@ public class RestartReturnTests
         ends.Clear(); looks.Clear(); logins = 0;
         server = () => RestartLook.NotYet;
         login = () => RestartTry.In;
-        var mine = note ? new ReturnNote(Plan) : null;
+        var mine = new ReturnNote(Plan);
+        if (note) Assert.That(mine.Take(Note(mine.Request())));
         var w = new RestartWait(mine, now + down * 1000L, spread)
         {
             Text = k => k, Server = "Garden", Reason = "New maps", Now = () => now, Chance = () => chance, TimeOfDay = at => $"at {at}",
@@ -316,6 +384,13 @@ public class RestartReturnTests
         Assert.That((w.Step, w.Line, w.Warns, logins), Is.EqualTo((RestartStep.Stopped, LaunchText.RestartIsBack, false, 0)));
     }
 
+    [TestCase(null, RestartLook.Ready, RestartLook.Ready)]
+    [TestCase(ReturnStop.Wait, RestartLook.NotYet, RestartLook.NotYet)]
+    [TestCase(ReturnStop.Unknown, RestartLook.Unknown, RestartLook.Ready)]
+    [TestCase(ReturnStop.OtherServer, RestartLook.OtherServer, RestartLook.Ready)]
+    public void WhatALoginServerSays(ReturnStop? why, RestartLook withNote, RestartLook without)
+        => Assert.That((RestartWait.Seen(why, true), RestartWait.Seen(why, false)), Is.EqualTo((withNote, without)));
+
     [Test] public void ThePlayerLeavesAtAnyStepAndTheNoteIsGone([Values(RestartStep.Waiting, RestartStep.Turn, RestartStep.Entering)] RestartStep at)
     {
         var mine = new ReturnNote(Plan);
@@ -375,4 +450,22 @@ public class RestartReturnTests
         Run(w, 4000);
         Assert.That(told, Is.InRange(4, 5));
     }
+
+    /// <summary>What the login's answer means: a server that is full or closed is asked again, a note that was not taken ends the wait, and what the login screen has said itself is not said twice.</summary>
+    [TestCase(ReturnStop.Wait, null, false, RestartTry.Later)]
+    [TestCase(ReturnStop.Wait, 12, true, RestartTry.Later)]
+    [TestCase(ReturnStop.Unknown, null, false, RestartTry.Unknown)]
+    [TestCase(ReturnStop.OtherServer, 6, true, RestartTry.OtherServer)]
+    [TestCase(null, null, false, RestartTry.Later)]
+    [TestCase(null, null, true, RestartTry.Told)]
+    [TestCase(null, 6, false, RestartTry.Later)]
+    [TestCase(null, 8, false, RestartTry.Later)]
+    [TestCase(null, 10, false, RestartTry.Later)]
+    [TestCase(null, 11, false, RestartTry.Later)]
+    [TestCase(null, 12, false, RestartTry.Later)]
+    [TestCase(null, 16, false, RestartTry.Unknown)]
+    [TestCase(null, 7, false, RestartTry.Told)]
+    [TestCase(null, 1, false, RestartTry.Told)]
+    public void ALoginThatDidNotGetIn(ReturnStop? stopped, int? refusal, bool told, RestartTry means) =>
+        Assert.That(RestartTries.Of(stopped, refusal, told), Is.EqualTo(means));
 }

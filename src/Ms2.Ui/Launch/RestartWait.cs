@@ -39,6 +39,25 @@ public enum RestartTry
     Told,
 }
 
+public static class RestartTries
+{
+    /// <summary>What a login that did not get in means for the wait.</summary>
+    /// <param name="stopped">Why the server did not take the note.</param>
+    /// <param name="refusal">The state of the login's refusal; null when there was none: no connection, no answer, or no world in the list yet.</param>
+    /// <param name="told">The login screen has said or asked it already.</param>
+    public static RestartTry Of(ReturnStop? stopped, int? refusal, bool told) => (stopped, told, refusal) switch
+    {
+        (ReturnStop.Wait, _, _) => RestartTry.Later,
+        (ReturnStop.Unknown, _, _) => RestartTry.Unknown,
+        (ReturnStop.OtherServer, _, _) => RestartTry.OtherServer,
+        (_, true, _) => RestartTry.Told,
+        // full, its database not there, no free channel, closed
+        (_, _, null or 6 or 8 or 10 or 11 or 12) => RestartTry.Later,
+        (_, _, 16) => RestartTry.Unknown,       // the note was not taken
+        _ => RestartTry.Told,
+    };
+}
+
 /// <summary>How the wait ended.</summary>
 public enum RestartEnd
 {
@@ -52,7 +71,7 @@ public enum RestartEnd
 /// login screen shows it (<see cref="IAskForm"/>). It looks for the server at growing, random distances, takes its turn among all who come
 /// back, and ends by itself when the server stays away. The player can leave at any time.
 /// </summary>
-/// <param name="note">What logs in again; null when there is none: then the wait ends with the login screen.</param>
+/// <param name="note">What logs in again. One that is not ready only asks when the server is back, and the wait ends with the login screen.</param>
 /// <param name="backAt">When the server is expected back, by <see cref="Now"/>.</param>
 /// <param name="spreadSeconds">Over how long the server wants the logins spread.</param>
 public sealed class RestartWait(ReturnNote note, long backAt, int spreadSeconds) : IAskForm
@@ -69,8 +88,8 @@ public sealed class RestartWait(ReturnNote note, long backAt, int spreadSeconds)
     public string Server = "";
     public string Reason = "";
     /// <summary>A moment of <see cref="Now"/> as the player's time of day.</summary>
-    public Func<long, string> TimeOfDay = at => DateTimeOffset.FromUnixTimeMilliseconds(at).ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
-    /// <summary>Looks whether the server takes the note, or without one whether it is there. Does not throw.</summary>
+    public Func<long, string> TimeOfDay = RestartWords.TimeOfDay;
+    /// <summary>Looks whether the server takes the note, or for a client without one whether the plan is over. Does not throw.</summary>
     public Func<ReturnNote, CancellationToken, Task<RestartLook>> LookAt = (_, _) => Task.FromResult(RestartLook.NotYet);
     /// <summary>Logs in with the note and enters. Does not throw.</summary>
     public Func<ReturnNote, CancellationToken, Task<RestartTry>> Enter = (_, _) => Task.FromResult(RestartTry.Told);
@@ -90,6 +109,19 @@ public sealed class RestartWait(ReturnNote note, long backAt, int spreadSeconds)
     int shownSecond = int.MinValue;
 
     public RestartStep Step { get; private set; }
+    /// <summary>It can log in by itself. A client that never got its note is told when the server is back.</summary>
+    bool Returns => note is { Ready: true };
+
+    /// <summary>What the answer of a login server (<see cref="LoginClient.AskReturnAsync"/>) says to the one who waits. A client without its
+    /// note has nothing to show and nothing to check: every server that does not ask it to wait is back.</summary>
+    public static RestartLook Seen(ReturnStop? why, bool hasNote) => why switch
+    {
+        ReturnStop.Wait => RestartLook.NotYet,
+        null => RestartLook.Ready,
+        _ when !hasNote => RestartLook.Ready,
+        ReturnStop.Unknown => RestartLook.Unknown,
+        _ => RestartLook.OtherServer,
+    };
 
     // ---- what it shows
 
@@ -113,7 +145,7 @@ public sealed class RestartWait(ReturnNote note, long backAt, int spreadSeconds)
         _ => "",
     };
     public string What => Step == RestartStep.Waiting ? Reason : "";
-    public string Note => Step == RestartStep.Waiting ? Text(note != null ? LaunchText.RestartReturns : LaunchText.RestartTells) : "";
+    public string Note => Step == RestartStep.Waiting ? Text(Returns ? LaunchText.RestartReturns : LaunchText.RestartTells) : "";
     public bool HasBar => false;
     public double Part => 0;
     public string Progress => "";
@@ -179,7 +211,7 @@ public sealed class RestartWait(ReturnNote note, long backAt, int spreadSeconds)
         if (closed) return;
         switch (found)
         {
-            case RestartLook.Ready when note == null: back = true; Stop(LaunchText.RestartIsBack); break;
+            case RestartLook.Ready when !Returns: back = true; Stop(LaunchText.RestartIsBack); break;
             case RestartLook.Ready:
                 // once: who had a turn and was sent away comes at the time of their own pause
                 enterAt = Now() + (hadTurn ? 0 : (long)(Chance() * spreadSeconds * 1000));

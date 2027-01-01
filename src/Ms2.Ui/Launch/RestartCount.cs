@@ -37,13 +37,17 @@ public sealed class RestartCount : IDisposable
     /// <summary>0 to 1.</summary>
     public Func<double> Chance = Random.Shared.NextDouble;
     public Action<RestartNoteRequest> Ask = _ => { };
-    public Action<RestartSay> Say = _ => { };
+    /// <summary>Null while there is no chat to say it in: the last word is then held for <see cref="SayHeld"/>.</summary>
+    public Action<RestartSay> Say;
 
     byte[] plan;
     ReturnNote note;
     long askAt;
     int asks;
     int mark;       // how many of the marks are behind
+    bool folded, foldedLast;
+    RestartSay? held;
+    const int LastSeconds = 60;
 
     public bool Planned => plan != null;
     /// <summary>When the server stops, by <see cref="Now"/>.</summary>
@@ -56,6 +60,8 @@ public sealed class RestartCount : IDisposable
     public bool IsDown { get; private set; }
     /// <summary>Seconds until it stops, rounded up; 0 once it is time.</summary>
     public int Left => plan == null ? 0 : (int)Math.Max(0, (DueAt - Now() + 999) / 1000);
+    /// <summary>The line on the screen stands: the player has not folded it away, or its last minute began since.</summary>
+    public bool Shown => plan != null && !(folded && (foldedLast || Left > LastSeconds));
     public bool HasNote => note is { Ready: true };
     /// <summary>A connection that ends now ends because of the restart.</summary>
     public bool Near => plan != null && (IsDown || Now() >= DueAt - NearMs);
@@ -65,9 +71,14 @@ public sealed class RestartCount : IDisposable
         switch (said)
         {
             case RestartPlanned p: TakePlan(p); break;
-            case RestartEnded: if (plan != null) { Clear(); Say(RestartSay.Ended); } break;
+            case RestartEnded:
+                if (plan == null) break;
+                bool heard = held != RestartSay.Planned;
+                Clear();
+                if (heard) Tell(RestartSay.Ended);      // who never heard of it does not hear that it is off
+                break;
             case RestartDown d:
-                if (!Same(d.PlanId)) { Clear(); plan = d.PlanId; }      // came in while the server was stopping already: there is no note then
+                if (!Same(d.PlanId)) { Clear(); plan = d.PlanId; note = new ReturnNote(d.PlanId); }      // came in while the server was stopping already: too late to ask for it
                 IsDown = true;
                 DueAt = Math.Min(DueAt == 0 ? long.MaxValue : DueAt, Now());
                 BackAt = Now() + d.DownSeconds * 1000L;
@@ -90,6 +101,7 @@ public sealed class RestartCount : IDisposable
         if (!same || moved)
         {
             DueAt = due;
+            folded = false;
             mark = 0;
             while (mark < Marks.Length && Left <= Marks[mark] + 30) mark++;      // what is just being said is not said again at once
         }
@@ -100,7 +112,28 @@ public sealed class RestartCount : IDisposable
             asks = 0;
             askAt = Now() + AskAfterMs + (long)(Chance() * Math.Min(5000 + p.SpreadSeconds * 100L, Math.Max(0, p.MsLeft / 2 - AskAfterMs)));
         }
-        if (!same) Say(RestartSay.Planned); else if (moved) Say(RestartSay.Moved);
+        if (!same) Tell(RestartSay.Planned); else if (moved) Tell(RestartSay.Moved);
+    }
+
+    /// <summary>The player puts the line away: it comes again for the last minute, and when the time changes.</summary>
+    public void Fold() => (folded, foldedLast) = (true, IsDown || Left <= LastSeconds);
+
+    /// <summary>The player asks for it: the whole sentence again.</summary>
+    public void SayAgain() { if (plan != null) Tell(RestartSay.Planned); }
+
+    void Tell(RestartSay what)
+    {
+        if (Say == null) held = what;
+        else Say(what);
+    }
+
+    /// <summary>The chat is there: what came before it, as it stands now.</summary>
+    public void SayHeld()
+    {
+        if (held is not { } what || Say == null) return;
+        held = null;
+        // the first a player hears of it is the whole of it
+        if (what == RestartSay.Ended || plan != null) Say(what == RestartSay.Ended ? what : RestartSay.Planned);
     }
 
     /// <summary>Once a frame.</summary>
@@ -116,13 +149,13 @@ public sealed class RestartCount : IDisposable
         }
         bool say = false;
         for (int left = Left; mark < Marks.Length && left <= Marks[mark]; mark++) say = left > 0;
-        if (say) Say(RestartSay.Soon);
+        if (say) Tell(RestartSay.Soon);
     }
 
-    /// <summary>The note, for the one who waits now: it is theirs to dispose. Null when there is none.</summary>
+    /// <summary>The note, for the one who waits now: it is theirs to dispose. One the server never answered is not <see cref="ReturnNote.Ready"/>:
+    /// with it the wait can ask when the plan is over, and not log in. Null without a plan.</summary>
     public ReturnNote TakeNote()
     {
-        if (!HasNote) return null;
         var mine = note;
         note = null;
         return mine;
@@ -132,7 +165,7 @@ public sealed class RestartCount : IDisposable
     public void Clear()
     {
         note?.Dispose();
-        (plan, note, DueAt, BackAt, SpreadSeconds, Reason, IsDown, asks, askAt, mark) = (null, null, 0, 0, 0, "", false, 0, 0, 0);
+        (plan, note, DueAt, BackAt, SpreadSeconds, Reason, IsDown, asks, askAt, mark, folded, held) = (null, null, 0, 0, 0, "", false, 0, 0, 0, false, null);
     }
 
     public void Dispose() => Clear();

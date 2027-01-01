@@ -43,6 +43,8 @@ public partial class LiveSession
             {
                 Ms2.Ui.SessionBoxes.CloseWaitingTicket();
                 GD.Print("live: login held: " + e.Message);
+                // the way back after a restart asks over the login screen: its window is open where the question would be
+                if (returning != null) { dataOfReturn = e; throw; }
                 // a login is the player's own act and goes on by itself, but not the one a launcher's ticket starts in every run
                 bool asked = GameFlow.PassportStart && RunFiles.Asked;
                 if (!IsInsideTree() || await AskDataAsync(this, e.Offer, e.Host, e.Connected, asked) != ServerDataEnd.Without) throw;
