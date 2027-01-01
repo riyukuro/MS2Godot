@@ -249,13 +249,16 @@ public sealed partial class WeddingDialogController : UiController
         var p = ProxyOf();
         if (p == null || WeddingManagerState.IsPartner(p, CharacterId)) return;
         if (question.Open || asked.Out(Key(Ask.Divorce))) return;
-        string partner = ShownName(WeddingManagerState.Self(p, CharacterId).Name);
+        var other = WeddingManagerState.Self(p, CharacterId);
+        string partner = ShownName(other.Name);
         question.Ask(MessageBoxQueue.CreateWithCallback(Fmt("s_wedding_divorce_confirm", partner), 1, (button, d) =>
         {
             if (!question.Answered(d)) return true;
+            // the couple can have changed while the question stood: it was about this partner and no divorce asked for
+            var now = ProxyOf();
+            if (now == null || now.State != p.State || WeddingManagerState.Self(now, CharacterId).CharacterId != other.CharacterId) return true;
             if (button != 0)
             {
-                var now = ProxyOf();
                 string date = YearMonthDayHour(WeddingManagerState.DivorceTime(now, Model.Tables?.WeddingCoolingOffDay ?? 7));
                 ShowBox(MessageBoxQueue.CreateWithCallback(Fmt("s_wedding_divorce_warn", date, ShownName(WeddingManagerState.Self(now, CharacterId).Name)), 0, (_, _) => true));
             }

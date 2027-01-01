@@ -141,6 +141,21 @@ public class WeddingWindowTests
     }
 
     [GameData, Test]
+    public void ADivorceAskedAboutACoupleThatChangedIsNotSent([Values] bool phone, [Values(0, 1)] int button)
+    {
+        var gone = new Rig(phone, state: 4);
+        gone.Divorce();
+        gone.Proxy = null;
+        Assert.That(() => gone.Answer(0, button), Throws.Nothing);
+        Assert.That((gone.Boxes.Count, gone.Sent.Count), Is.EqualTo((1, 0)));
+        var back = new Rig(phone, state: 4);
+        back.Divorce();
+        back.Server(0, state: 2);       // the partner took it back
+        back.Answer(0, button);
+        Assert.That((back.Boxes.Count, back.Sent.Count), Is.EqualTo((1, 0)));
+    }
+
+    [GameData, Test]
     public void OnlyTheAskedPartnerAgreesToADivorceAndOnlyOnce([Values] bool phone)
     {
         // the groom is the player: 3 says that they asked, 4 that the bride did
