@@ -148,6 +148,38 @@ public class GambleWindowTests
         Assert.That((r.Next, r.C.Opened, r.View.Results.Count, r.View.Film.Opened), Is.EqualTo((0, 0, 0, false)));
     }
 
+    /// <summary>Whatever the server says: other results open nothing, and no amount, missing item or fourth item breaks the box or keeps the talk waiting.</summary>
+    [GameData, Test]
+    public void OddAnswersBreakNothing([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Items.Add(Item.Create(r.Model.Tables.Items, Mesos, 1));
+        foreach (byte result in new byte[] { 0, 2, 255 }) r.C.OnGamble(result);
+        r.Hand.Run(5);
+        Assert.That((r.Next, r.C.Opened, r.Items.Count), Is.EqualTo((0, 0, 1)));
+        r.Give(3, money: true);
+        foreach (int many in new[] { 3, 4 })
+        {
+            r.Give(3, money: true);
+            r.C.ClearReward();
+            for (int i = 0; i < many; i++)
+            {
+                var item = Item.Create(r.Model.Tables.Items, Mesos, 1);
+                item.Count = int.MaxValue;
+                r.Items.Add(i == 1 ? null : item);
+            }
+            int next = r.Next;
+            r.C.OnGamble(GambleMessage.Open);
+            r.Hand.Run(5);
+            Assert.That((r.Next, r.View.Results.Count, r.Items.Count), Is.EqualTo((next + 1, 3, 0)), $"{many} items");
+            if (phone) r.Hand.PartsFit($"{many} items");
+            r.Hand.Switch(!phone);
+            r.Hand.Run(1);
+            r.Hand.Switch(phone);
+            Assert.That(r.Hand.Errors, Is.Empty);
+        }
+    }
+
     [GameData, Test]
     public void TheNextGambleOpensItAgain([Values] bool phone)
     {
