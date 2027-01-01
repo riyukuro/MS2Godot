@@ -134,12 +134,18 @@ public sealed class PhonePvpTeamResultWindow : PhoneProgressWindow
         red = AddArea("red", Inside.X, half, true);
         blue = AddArea("blue", Inside.Right - half, half, true);
         Take(view);
-        view.Moved = MarkAll;
+        bool over = view.Over;
+        view.Moved = () =>
+        {
+            if (over != view.Over) ComesUnasked();       // the button that closed it leaves the field now
+            over = view.Over;
+            MarkAll();
+        };
         view.Rows(PvpTeamResultView.Red).Changed = _ => Mark(red);
         view.Rows(PvpTeamResultView.Blue).Changed = _ => Mark(blue);
     }
 
-    public override void Start() { SetTitle(PhoneMarkup.Text(T(PvpTeamResultView.TitleKey)), null); MarkAll(); }
+    public override void Start() { ComesUnasked(); SetTitle(PhoneMarkup.Text(T(PvpTeamResultView.TitleKey)), null); MarkAll(); }
 
     static int At(int width, int hundredths) => width * hundredths / 100;
 
@@ -176,7 +182,9 @@ public sealed class PhonePvpTeamResultWindow : PhoneProgressWindow
         else
         {
             int leave = Math.Min(foot.W, M.S(560));
-            area.Parts.Add(Kit.Button("leave", foot with { X = foot.Right - leave, W = leave }, PhoneMarkup.Text(T(View.LeaveKey)), () => View.Leave(), PhoneLook.Yellow, size: M.Big));
+            var button = Kit.Button("leave", foot with { X = foot.Right - leave, W = leave }, PhoneMarkup.Text(T(View.LeaveKey)), () => View.Leave(), PhoneLook.Yellow, size: M.Big);
+            button.Key = View.LeaveKey;
+            area.Parts.Add(button);
         }
     }
 

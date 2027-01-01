@@ -273,6 +273,47 @@ public class PvpWindowsTests
         Assert.That(X(), Is.InRange(0, (1180 - hand.Pc.Width) / 2), "a small screen");
     }
 
+    /// <summary>A result comes by itself over the buttons of the fight: the finger that still taps there neither closes it nor leaves the field.</summary>
+    [Test, GameData]
+    public void AFingerThatStillFightsDoesNotLeaveAResult([Values(Shown.ResultOver, Shown.TeamResultOver, Shown.GuildResult)] Shown what)
+    {
+        var line = new Line();
+        var hand = Open(what, true, line: line);
+        for (int i = 0; i < 4; i++) { hand.Tap("leave"); hand.Run(0.15); }
+        Assert.That(line.C.IsClosed, Is.False, "the taps of the fight");
+        Assert.That(line.Sent, Is.Empty);
+        hand.Run(0.5);
+        hand.Tap("leave");
+        hand.Run(2);
+        Assert.That(line.C.IsClosed, Is.True, "a tap on what is seen");
+        Assert.That(line.Sent, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>The battle ends while the finger is on "close": it does not leave the field with that, nor with a tap meant for it a moment later.</summary>
+    [Test, GameData]
+    public void ATapOnCloseIsNoneOnExit()
+    {
+        var line = new Line();
+        var hand = Open(Shown.TeamResult, true, line: line);
+        hand.Run(1);
+        var button = hand.Page.Areas.SelectMany(a => a.Parts).First(p => p.Name == "leave").Box;
+        var (x, y) = (button.X + button.W / 2.0, button.Y + button.H / 2.0);
+        hand.Page.MouseDown(x, y);
+        hand.Run(0.1);
+        ((PvPTeamResultDialogController)line.C).SetResult(PvpTeamTables.RedTeam, 5);
+        hand.Run(0.05);
+        hand.Page.MouseUp(x, y, false);
+        hand.Run(0.1);
+        hand.Tap("leave");
+        hand.Run(0.5);
+        Assert.That(line.C.IsClosed, Is.False);
+        Assert.That(line.Sent, Is.Empty);
+        hand.Run(0.5);
+        hand.Tap("leave");
+        hand.Run(2);
+        Assert.That(line.C.IsClosed, Is.True);
+    }
+
     /// <summary>A hit that lifts the own row to the top is drawn at once, and no row comes or goes.</summary>
     [Test, GameData]
     public void TheListFollowsAHit()

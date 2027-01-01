@@ -130,7 +130,7 @@ public sealed class PhonePvpResultWindow : PhoneProgressWindow
         view.Rows.Changed = _ => MarkAll();
     }
 
-    public override void Start() { SetTitle(PhoneMarkup.Text(T(PvpResultView.TitleKey)), null); MarkAll(); }
+    public override void Start() { ComesUnasked(); SetTitle(PhoneMarkup.Text(T(PvpResultView.TitleKey)), null); MarkAll(); }
 
     static int At(int width, int hundredths) => width * hundredths / 100;
     static string Medal(int place) => "uipvpresultdialog#pvp_result_member/m_rankMedal@" + place;
