@@ -72,10 +72,13 @@ public sealed partial class ItemTreasureMapDialogController
     public Func<long> Clock { set => asked.Now = value; }
     /// <summary>The map whose cost was asked last: the answer for one that was left for another says nothing.</summary>
     long askedUid;
+    /// <summary>The mark went back because that cost did not come: it returns with the answer, or the mark and the board would be two maps.</summary>
+    bool markLost;
 
     void AskCost(long uid)
     {
         askedUid = uid;
+        markLost = false;
         asked.End(CostAsked);
         asked.Begin(CostAsked);
         Send(new Net.Packets.TreasureMapCostRequest(uid, Free));
@@ -89,6 +92,10 @@ public sealed partial class ItemTreasureMapDialogController
         bool appraise = asked.Out(AppraiseAsked);
         if (!asked.Expire()) return;
         if (appraise && !asked.Out(AppraiseAsked) && State == 1) { State = 2; ReturnToSelectPage(); }
-        else if (State == 0) MarkRow(target == null ? -1 : items.FindIndex(i => i.Uid == target.Uid));
+        else if (State == 0)
+        {
+            MarkRow(target == null ? -1 : items.FindIndex(i => i.Uid == target.Uid));
+            markLost = true;
+        }
     }
 }

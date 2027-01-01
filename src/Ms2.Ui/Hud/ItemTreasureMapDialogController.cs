@@ -308,6 +308,8 @@ public sealed partial class ItemTreasureMapDialogController : UiController
         Cost = cost;
         if (FindByUid(uid) is not { } item || !IsTreasureMap(item)) return;
         target = item;
+        if (markLost) MarkRow(items.FindIndex(i => i.Uid == uid));
+        markLost = false;
         Model.ItemSlots[Bind] = new ItemInfoSlot(Bind, item, 0, IconType, BagFlags);
         ShowCost();
         FillBoard();

@@ -184,6 +184,21 @@ public class ItemTreasureMapWindowTests
         Assert.That((r.C.State, r.View.Shown != null, r.View.Lit, r.View.Ready), Is.EqualTo((2, true, false, true)));
     }
 
+    /// <summary>The mark goes back when a price stays out; when it comes after all, the map it is for is the marked one again.</summary>
+    [GameData, Test]
+    public void ALatePriceMarksItsMap([Values] bool phone, [Values] bool first)
+    {
+        var r = new Rig(phone);
+        if (first) { r.Pick(1); r.Cost(1); r.Hand.Run(0.5); }
+        r.Pick(4);
+        r.Wait(OnceEach.Waits + 1);
+        Assert.That(r.View.Picked, Is.EqualTo(first ? 1 : -1));
+        r.Cost(4, 7);
+        Assert.That((r.C.Target?.Uid, r.View.Picked), Is.EqualTo(((long?)(First + 4), 4)));
+        r.Pick(1);
+        Assert.That(r.Asked[^1].Uid, Is.EqualTo(First + 1), "the other map can be picked");
+    }
+
     [GameData, Test]
     public void AMapWhosePriceNeverCameCanBePickedAgain([Values] bool phone)
     {
