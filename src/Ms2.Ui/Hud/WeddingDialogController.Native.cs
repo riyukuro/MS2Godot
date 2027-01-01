@@ -78,6 +78,8 @@ public sealed partial class WeddingDialogController
         // the couple itself (0) answers a note and a divorce; a result (2) says no to whatever was asked for
         if (mode is 0 or 2 or 6) asked.Clear(static key => key % 4 is (int)Ask.Divorce or (int)Ask.Note);
         if (mode == 2) asked.Clear(static key => key % 4 == (int)Ask.Skill);
+        // its question goes with the couple it was about, so that the next one can be asked
+        if (divorceOf != null && question.Open && !SameCouple(divorceOf, ProxyOf())) question.Drop();
         if (IsClosed || Host?.Entity == null || Native == null) return;
         if (mode is 0 or 6 && Model.HasLocalPlayer) FillNative();
         Native.Moved(WeddingChange.Waits);

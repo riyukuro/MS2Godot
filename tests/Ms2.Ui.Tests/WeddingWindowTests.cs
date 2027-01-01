@@ -20,7 +20,7 @@ public class WeddingWindowTests
 
     static WeddingTable Table() => WeddingTable.Of([(1, 0L), (2, 500L), (3, 1400L)], [], []);
 
-    sealed class Rig
+    internal sealed class Rig
     {
         /// <summary>The window is closed or on its way.</summary>
         public bool Closes => C.IsClosed || C.CloseRuns;
@@ -153,6 +153,27 @@ public class WeddingWindowTests
         back.Server(0, state: 2);       // the partner took it back
         back.Answer(0, button);
         Assert.That((back.Boxes.Count, back.Sent.Count), Is.EqualTo((1, 0)));
+    }
+
+    [GameData, Test]
+    public void TheDivorceQuestionGoesWithTheCoupleItWasAbout([Values] bool phone)
+    {
+        var r = new Rig(phone, state: 4);
+        var open = new List<MessageBoxData>();
+        r.C.ShowBox = b => { r.Boxes.Add(b); open.Add(b); };
+        r.C.QuestionStands = open.Contains;
+        r.Divorce();
+        r.Server(0, state: 4, theirs: "Hurry!");
+        r.Divorce();
+        Assert.That(r.Boxes, Has.Count.EqualTo(1), "the same couple: the question stands");
+        r.Server(0, state: 2);
+        r.Server(0, state: 4);
+        r.Divorce();
+        Assert.That(r.Boxes, Has.Count.EqualTo(2), "asked anew, not hidden behind the old question");
+        r.Answer(0, 0);
+        Assert.That(r.Sent, Is.Empty);
+        r.Answer(1, 0);
+        Assert.That(r.Sent, Is.EqualTo(new[] { "divorce" }));
     }
 
     [GameData, Test]

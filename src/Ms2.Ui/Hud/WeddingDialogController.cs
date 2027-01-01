@@ -254,9 +254,8 @@ public sealed partial class WeddingDialogController : UiController
         question.Ask(MessageBoxQueue.CreateWithCallback(Fmt("s_wedding_divorce_confirm", partner), 1, (button, d) =>
         {
             if (!question.Answered(d)) return true;
-            // the couple can have changed while the question stood: it was about this partner and no divorce asked for
             var now = ProxyOf();
-            if (now == null || now.State != p.State || WeddingManagerState.Self(now, CharacterId).CharacterId != other.CharacterId) return true;
+            if (!SameCouple(p, now)) return true;
             if (button != 0)
             {
                 string date = YearMonthDayHour(WeddingManagerState.DivorceTime(now, Model.Tables?.WeddingCoolingOffDay ?? 7));
@@ -265,7 +264,16 @@ public sealed partial class WeddingDialogController : UiController
             else Once(Key(Ask.Divorce), () => SendDivorce?.Invoke());
             return true;
         }), ShowBox);
+        divorceOf = p;
     }
+
+    /// <summary>The couple the open divorce question is about; null when the question is the note's.</summary>
+    WeddingProxyState divorceOf;
+
+    /// <summary>Whether a divorce asked about <paramref name="then"/> still means <paramref name="now"/>: the same partner, and nobody
+    /// has asked for a divorce since.</summary>
+    bool SameCouple(WeddingProxyState then, WeddingProxyState now) => now != null && now.State == then.State
+        && WeddingManagerState.Self(now, CharacterId).CharacterId == WeddingManagerState.Self(then, CharacterId).CharacterId;
 
     /// <summary>The daily reset handler (FUN_140fc81a0, packet 0x10b) after its checks: the mission tab is the next one selected.</summary>
     public void SelectMissionTab() => Tab = 1;
@@ -348,6 +356,7 @@ public sealed partial class WeddingDialogController : UiController
         });
         box.AddStringArg(text ?? "");
         question.Ask(box, ShowBox);
+        divorceOf = null;
     }
 
     /// <summary>
