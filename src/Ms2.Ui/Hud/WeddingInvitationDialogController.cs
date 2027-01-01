@@ -75,15 +75,28 @@ public sealed partial class WeddingInvitationDialogController : UiController
 
     void ShowCard()
     {
-        var t = Manager.GetTicket(Now());
-        string hall = HallName(Halls.FieldId(t.PackageId, t.HallId, WeddingHallTable.IsNight(t.Time)));
-        string date = YearMonthDayHour(t.Time);
-        Shown = (ShownName(t.Groom), ShownName(t.Bride), hall, date);
+        Shown = CardOf(Manager.GetTicket(Now()));
+        var (_, _, hall, date) = Shown;
         string words = Str("s_wedding_invitation_message");
         if (Native != null) { Native.Show(new(words, Shown.Groom, Shown.Bride, hall, date)); return; }
         Host.Invoke("setData", Host.Obj(
             ("invitation", words),
             ("groom", Shown.Groom), ("bride", Shown.Bride), ("hall", hall), ("date", date)));
+    }
+
+    (string Groom, string Bride, string Hall, string Date) CardOf(WeddingHallTicket t) =>
+        (ShownName(t.Groom), ShownName(t.Bride), HallName(Halls.FieldId(t.PackageId, t.HallId, WeddingHallTable.IsNight(t.Time))), YearMonthDayHour(t.Time));
+
+    /// <summary>The partner can book another hall or hour while the card is open. The invitations go out for the booking the server has, so
+    /// the card names that one, and a question asked over the old card ends. A cancelled booking leaves the card as it was: it has no hall
+    /// to name, and sending says that it is too late.</summary>
+    void FollowBooking()
+    {
+        if (IsClosed || Host?.Entity == null) return;
+        var t = Manager.GetTicket(Now());
+        if (t.Time == 0 || CardOf(t) == Shown) return;
+        question.Drop();
+        ShowCard();
     }
 
     public override bool OnCallback(string name, object[] args)

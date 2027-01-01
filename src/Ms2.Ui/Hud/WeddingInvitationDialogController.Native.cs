@@ -37,9 +37,10 @@ public sealed partial class WeddingInvitationDialogController
     }
 
     /// <summary>A packet of the manager came: a result (2), a refusal with its reason (0x11) and the invitations' own answer (0x1D) end the
-    /// wait.</summary>
+    /// wait; the own ticket's packets may have changed the booking the card shows.</summary>
     public void OnAnswered(byte mode)
     {
+        FollowBooking();
         if (mode is 2 or 0x11 or 0x1D && asked.End(SendKey) && !IsClosed) Native?.Moved();
     }
 

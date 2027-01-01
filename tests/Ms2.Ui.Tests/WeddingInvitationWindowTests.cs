@@ -52,6 +52,11 @@ public class WeddingInvitationWindowTests
             Hand.Run(0.5);
         }
 
+        /// <summary>The server tells the couple's booking, as it does after a change.</summary>
+        public void Book(long after) => Tell(new WeddingPacket(0x16) { Ticket = new WeddingHallTicket(9, 1, 1, Now + after, true, 5, 6, "Rosewhisper", "Thornfield", default, 0) });
+        public void Cancel() => Tell(new WeddingPacket(0x13));
+        void Tell(WeddingPacket p) { C.Manager.OnPacket(p); C.OnAnswered(p.Mode); Hand.Run(0.1); }
+
         public void Send() => Press(WeddingInvitationSpot.Send, "send");
         public void Add() => Press(WeddingInvitationSpot.Add, "add");
         public void Answer(int button) { var box = Boxes[^1]; box.Callback(button, box); Hand.Run(0.1); }
@@ -150,6 +155,41 @@ public class WeddingInvitationWindowTests
         r.C.Close();
         r.Answer(0);
         Assert.That(r.Sent, Is.Empty);
+    }
+
+    /// <summary>The partner books another hour while the card is open: the card names it and the old card's question pays nothing.</summary>
+    [GameData, Test]
+    public void TheCardFollowsAChangedBooking([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.C.SetGuests(Rig.People(2));
+        r.Send();
+        string before = r.V.Card.Date;
+        r.Book(7200);
+        Assert.That(r.V.Card.Date, Is.EqualTo(before));
+        Assert.That(r.Boxes, Has.Count.EqualTo(1));
+        r.Book(7200 + 86400);
+        Assert.That((r.V.Card.Date != before, r.V.Card.Date, r.V.Count), Is.EqualTo((true, r.C.Shown.Date, 2)));
+        r.Answer(0);
+        Assert.That(r.Sent, Is.Empty, "the yes was for the hour before");
+        r.Send();
+        r.Answer(0);
+        Assert.That(r.Sent, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>The same booking told again, and a cancelled one, leave the card: an empty one would show a date of 1970.</summary>
+    [GameData, Test]
+    public void TheCardKeepsItsTextWithoutABooking([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.C.SetGuests(Rig.People(2));
+        r.Send();
+        var card = r.V.Card;
+        r.Book(7200);
+        r.Cancel();
+        Assert.That(r.V.Card, Is.EqualTo(card));
+        r.Answer(0);
+        Assert.That((r.Sent.Count, r.Notices.Count), Is.EqualTo((0, 1)));
     }
 
     /// <summary>The guests can be picked again faster than a slow server answers.</summary>
