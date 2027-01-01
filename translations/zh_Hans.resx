@@ -844,8 +844,8 @@
   <data name="$s_ms2godot_setup_done" xml:space="preserve">
     <value>完成</value>
   </data>
-  <data name="$s_ms2godot_setup_graphics" xml:space="preserve">
-    <value>正在为此设备准备画面（仅一次）...</value>
+  <data name="$s_ms2godot_setup_prepare" xml:space="preserve">
+    <value>正在准备画面（首次启动时和部分更新后）...</value>
   </data>
   <data name="$s_ms2godot_setup_opening" xml:space="preserve">
     <value>正在打开游戏窗口</value>
@@ -2875,7 +2875,7 @@
     <value>渲染方式</value>
   </data>
   <data name="$s_ms2godot_opt_how_the_phones_graphics_chip_draws" xml:space="preserve">
-    <value>手机图形芯片绘制游戏的方式。Mobile 适用于使用 Forward+ 时画面出错或游戏退出的手机，没有泛光和其他屏幕效果。</value>
+    <value>手机图形芯片绘制游戏的方式。Mobile 适用于使用 Forward+ 时画面出错或游戏退出的手机。</value>
   </data>
   <data name="$s_ms2godot_opt_default_auto_forward_wherever_it_works" xml:space="preserve">
     <value>默认：自动（能用 Forward+ 就用）。重启后生效。</value>
@@ -3326,6 +3326,42 @@
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_originals_straight" xml:space="preserve">
     <value>默认：关闭。关闭后为原版的直线音量曲线。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_again_gone" xml:space="preserve">
+    <value>已跳过：该家具已不在家具仓库中，撤销和重做不会购买家具。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_again_paid" xml:space="preserve">
+    <value>已跳过：重做会花费房屋的预算。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_bought" xml:space="preserve">
+    <value>购买的家具已放入家具仓库，花费的钱不会退还。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_final" xml:space="preserve">
+    <value>此更改无法撤销：家具的内容或设置会丢失。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_no_answer" xml:space="preserve">
+    <value>服务器没有回应。建造步骤列表已重新开始。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_other_now" xml:space="preserve">
+    <value>已跳过：此处已经发生变化。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_key" xml:space="preserve">
+    <value>重做（建造）</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_none" xml:space="preserve">
+    <value>没有可重做的建造步骤。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_tip" xml:space="preserve">
+    <value>重做建造步骤</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_key" xml:space="preserve">
+    <value>撤销（建造）</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_none" xml:space="preserve">
+    <value>没有可撤销的建造步骤。</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_tip" xml:space="preserve">
+    <value>撤销上一个建造步骤</value>
   </data>
   <data name="$s_ms2godot_say_check_the_trade_before_you_confirm" xml:space="preserve">
     <value>确认前请检查交易内容。</value>
@@ -4679,5 +4715,33 @@
   </data>
   <data name="$s_ms2godot_meter_empty" xml:space="preserve">
     <value>还没有统计数据。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_from" xml:space="preserve">
+    <value>来自服务器</value>
+  </data>
+  <data name="$s_ms2godot_server_window_password" xml:space="preserve">
+    <value>请勿在此输入密码或PIN码。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_part" xml:space="preserve">
+    <value>需要更新客户端才能查看此部分。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_newer" xml:space="preserve">
+    <value>服务器发送了一个需要更新客户端才能显示的窗口。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_refused" xml:space="preserve">
+    <value>服务器未接受此操作。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_cost" xml:space="preserve">
+    <value>价格：{0}</value>
+  </data>
+  <data name="$s_ms2godot_server_window_cost_times" xml:space="preserve">
+    <value>数量：{0}，单价 {1}
+总计：{2}</value>
+  </data>
+  <data name="$s_ms2godot_server_window_merets" xml:space="preserve">
+    <value>{0} 蘑菇币</value>
+  </data>
+  <data name="$s_ms2godot_server_window_items" xml:space="preserve">
+    <value>{0} x {1}</value>
   </data>
 </root>

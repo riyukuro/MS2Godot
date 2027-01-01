@@ -177,7 +177,7 @@ public class QuestRecountShowTests
                 int sounds = r.Log.Count(l => l.StartsWith("sound "));
                 if (sounds != own.Count) bad.Add($"{d.Id} packet {(packetFirst ? "first" : "last")}: {sounds} sounds for {own.Count} raised");
             }
-            int other = d.Conditions.FindIndex(c => QuestBook.IsConditionTypeCounted(c.Type));
+            int other = Array.FindIndex(d.Conditions.ToArray(), c => QuestBook.IsConditionTypeCounted(c.Type));
             if (other < 0 || QuestSounds.Silent(d.Type)) continue;
             mixed++;
             var m = new Rig(table);
@@ -202,7 +202,7 @@ public class QuestRecountShowTests
         foreach (var (id, type) in new[] { (1, 0), (3, 3), (5, 5) })
         {
             var d = new QuestData { Id = id, Type = type };
-            d.Conditions.Add(new QuestCondition { Type = 4, Goal = 2 });
+            d.Conditions = [new QuestCondition { Type = 4, Goal = 2 }];
             rows[id] = d;
         }
         var book = new QuestBook();

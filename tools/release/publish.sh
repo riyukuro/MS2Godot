@@ -2,60 +2,65 @@
 # Publishes the client archives of one commit as a GitHub release (the release job of .github/workflows/client.yml):
 #
 #   tools/release/publish.sh <dist dir>
+#   tools/release/publish.sh check         only says whether the commit may be published (exit code 0): the workflow asks before it builds
 #
-# <dist dir> holds MS2Godot-<short sha>-linux-x86_64.tar.xz, MS2Godot-<short sha>-windows-x86_64.zip and, per platform,
+# How the release and its files are named: tools/release/release_name.py and version.txt beside it ("<name>" below: the number, or the
+# short commit). <dist dir> holds MS2Godot-<name>-linux-x86_64.tar.xz, MS2Godot-<name>-windows-x86_64.zip and, per platform,
 # gc-<platform>.txt (satori or stock: the GC the export ran with). The signed MS2Godot-<short sha>-android-arm64.apk is
-# published too when it is there; without it the notes say that this build has none (an unsigned one is never published).
+# published too, under the name of the others, when it is there; without it the notes say that this build has none (an unsigned one is
+# never published).
 # Beside the APK go the two scripts that copy a player's own game files onto the phone, copy-game-files.bat and .sh (package.py
 # copy-scripts takes them from tools/android). When they do not pass package-check.py the release goes out without them.
 # Nothing is published when a build of a newer commit is out already, and the run fails when GitHub does not say which are out.
-# The release is client-<short sha> on that commit, marked Latest: .../releases/latest leads players to the newest client, never to
-# an engine release. The assets are the archives, the scripts and SHA256SUMS.txt. The notes list the commits since the previous
-# client release. Only the newest 5 client-<short sha> releases are kept: older ones are deleted with their tags. Other releases
-# (engine-*, satori-*) are never changed. A draft is what a broken off upload left: it is no build that is out and does not count.
+# It fails too when a release of another commit has the same number or a higher one: raise it in version.txt. A build that was never
+# published took no number.
+# The release is on that commit and marked Latest: .../releases/latest leads players to the newest client, never to an engine
+# release. The assets are the archives, the scripts and SHA256SUMS.txt. The notes list the commits since the previous client
+# release. Only the newest 5 client releases are kept: older ones are deleted with their tags. Other releases (engine-*, satori-*)
+# are never changed. A draft is what a broken off upload left: it is no build that is out and does not count.
+#
+# Games from before the numbers know only the tag client-<short sha>. The newest release with such a tag is their way to the newer
+# ones, so it is never deleted (docs/client-builds.md), and a release with a number in its tag waits until that one is there, knows the
+# numbers and is signed. Those games read no more than 100 releases: a warning comes when 80 stand before it.
 #
 # Environment: SHA (the full commit), GITHUB_REPOSITORY (owner/name), GH_TOKEN. DRY_RUN=1 writes the notes and prints
 # the gh commands that would change anything, without running them. Run from the repository (it reads git history).
 set -euo pipefail
-dist=$(cd "${1:?usage: tools/release/publish.sh <dist dir>}" && pwd)
+only_check=
+if [ "${1:?usage: tools/release/publish.sh <dist dir> | check}" = check ]; then
+    only_check=1; dist=$(mktemp -d); trap 'rm -r "$dist"' EXIT
+else
+    dist=$(cd "$1" && pwd)
+fi
 repo=${GITHUB_REPOSITORY:?GITHUB_REPOSITORY (owner/name)}
 sha=${SHA:?SHA (the full commit)}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 short=${sha:0:9}
-tag=client-$short
 keep=5
 engine_tag=$(awk '$1 == "tag" { print $2 }' "$root/engine/release.txt")
 engine_ver=${engine_tag#engine-}; engine_ver=${engine_ver%-ms*}    # engine-4.8-stable-ms1 -> 4.8-stable
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "publish.sh: SHA must be a full commit id: $sha" >&2; exit 2; }
 [[ "$engine_tag" =~ ^engine- ]] || { echo "publish.sh: engine/release.txt names no engine tag" >&2; exit 2; }
+names() { python3 -IB "$root/tools/release/release_name.py" "$@"; }
+tag=$(names tag "$sha"); name=$(names files "$sha"); title=$(names title "$sha"); number=$(names number "$sha")
+stop() { echo "::error title=Client::$1 Nothing is published."; exit 1; }
 change() { if [ "${DRY_RUN:-}" = 1 ]; then printf 'dry-run:'; printf ' %q' "$@"; echo; else "$@"; fi; }
 
-archives=("MS2Godot-$short-linux-x86_64.tar.xz" "MS2Godot-$short-windows-x86_64.zip")
-for a in "${archives[@]}"; do [ -f "$dist/$a" ] || { echo "publish.sh: $dist/$a missing" >&2; exit 1; }; done
-apk=MS2Godot-$short-android-arm64.apk
-scripts=()
-if [ -f "$dist/$apk" ]; then archives+=("$apk"); else apk=; fi
-draft=$(gh release view "$tag" --repo "$repo" --json isDraft --jq .isDraft 2> /dev/null || true)
-if [ "$draft" = false ]; then
-    echo "publish.sh: $tag is already published"
-    exit 0
-fi
-if [ -n "$apk" ]; then
-    if python3 -I "$root/tools/release/package.py" copy-scripts "$dist" &&
-        python3 -I "$root/tools/release/package-check.py" --platform android "$dist/copy-game-files.bat" "$dist/copy-game-files.sh"; then
-        scripts=(copy-game-files.bat copy-game-files.sh)
-    else
-        echo "::error title=Android::The copy scripts do not pass the package check: this release has none."
-    fi
-fi
-archives+=("${scripts[@]}")
-(cd "$dist" && sha256sum "${archives[@]}" > SHA256SUMS.txt && cat SHA256SUMS.txt)
+archives=("MS2Godot-$name-linux-x86_64.tar.xz" "MS2Godot-$name-windows-x86_64.zip")
+[ -n "$only_check" ] || for a in "${archives[@]}"; do [ -f "$dist/$a" ] || { echo "publish.sh: $dist/$a missing" >&2; exit 1; }; done
 
-# what is out, the newest first
-client_builds() {
-    gh release list --repo "$repo" --limit 200 --exclude-drafts --json tagName,createdAt \
-        --jq '[.[] | select(.tagName | test("^client-[0-9a-f]{7,40}$"))] | sort_by(.createdAt) | reverse | .[].tagName'
+# "<day of its commit> <tag>" of every release that is out, the newest first
+all_releases() {
+    gh release list --repo "$repo" --limit 1000 --exclude-drafts --json tagName,createdAt \
+        --jq 'sort_by(.createdAt) | reverse | .[] | .createdAt[0:10] + " " + .tagName'
 }
+# the tags of the client's
+client_builds() {
+    local all
+    all=$(all_releases) && cut -d ' ' -f 2 <<< "$all" | names clients
+}
+# from the tags of client_builds: the one the games from before the numbers find
+newest_by_commit() { grep -m 1 '^client-' <<< "$1" || true; }
 
 # the commit of a release, there in the repository here too; nothing for a release without its tag. It fails when GitHub cannot be asked
 commit_of() {
@@ -72,12 +77,24 @@ commit_of() {
     return 1
 }
 
-# the previous client release: the newest client-* release whose commit comes before this one. Every release is looked at: they are
+draft=$(gh release view "$tag" --repo "$repo" --json isDraft --jq .isDraft 2> /dev/null || true)
+if [[ "$tag" != client-* ]]; then
+    c=$(commit_of "$tag") || stop "It is not known whether the tag $tag is there already."
+    [ -z "$c" ] || [ "$c" = "$sha" ] || stop "The tag $tag is on another commit, $c: raise the number (python3 tools/release/release_name.py raise)."
+fi
+if [ "$draft" = false ]; then
+    echo "publish.sh: $tag is already published"
+    exit 0
+fi
+
+# the previous client release: the newest one whose commit comes before this one. Every release is looked at: they are
 # listed by the date of their commit, which a commit made on another clock can have wrong
 releases=$(client_builds)
 prev=
+out=
 for t in $releases; do
-    c=$(commit_of "$t") || { echo "::error title=Client::The commit of $t cannot be read, so it is not known whether it is newer: nothing is published."; exit 1; }
+    c=$(commit_of "$t") || stop "The commit of $t cannot be read, so it is not known whether it is newer."
+    out+="$t${c:+ $c}"$'\n'
     [ -n "$c" ] && [ "$c" != "$sha" ] || continue
     # a run of an older commit that comes late (its CI took longer, or an old run was started again): Android refuses its APK over
     # the newer one, and it would push a newer build out of the ones that are kept
@@ -89,6 +106,57 @@ for t in $releases; do
         prev=$t; prev_sha=$c
     fi
 done
+why=$(names check "$sha" <<< "$out" 2>&1) || stop "$why."
+
+# the newest two versions of the players' notes, for the update banner of the clients that are out (UpdateCheck.NotesIn): in a
+# comment, which the release's page does not show. Notes that could end it are left out. About 8 KB at most
+players_text=$(tr -d '\r' < "$root/docs/whats-new.txt" | awk '/^\[/ { n++ } n > 2 || /^(en: |\[)/ && size > 7000 { full = 1 } n > 0 && NF && !full { print; size += length + 1 }') || players_text=
+players_notes() {
+    case $players_text in ''|*--*|*'<'*) echo "publish.sh: no notes for the players in the release" >&2; return 0;; esac
+    printf '\n<!-- whats-new\n%s\n-->\n' "$players_text"
+}
+
+if [[ "$tag" = client-* ]]; then
+    # a game from before the numbers cannot read notes with another heading. It offers the release all the same, without "What's new"
+    odd=$(grep '^\[' <<< "$players_text" | grep -vE '^\[[0-9]{4}-[0-9]{2}-[0-9]{2}(\.[2-9])?\]$' || true)
+    if [ -n "$odd" ]; then
+        echo "::warning title=Client::docs/whats-new.txt has the heading ${odd//$'\n'/ }: the games that look for the tag $tag read only dates, so the release goes out without the notes for the banner."
+        players_text=
+    fi
+else
+    kept=$(newest_by_commit "$releases")
+    if [ -z "$kept" ]; then
+        # GitHub makes a release whose tag is deleted a draft, which no game sees
+        lost=$(gh release list --repo "$repo" --limit 1000 --json tagName,isDraft --jq '.[] | select(.isDraft) | .tagName' | names clients) || lost=
+        lost=$(newest_by_commit "$lost")
+        [ -z "$lost" ] || echo "::error title=Client::$lost is a draft now, and no other release has a tag that games from before the numbers know: they find no update. docs/client-builds.md (\"When a step fails\") says how to bring it back."
+    fi
+    if [ -n "$kept" ]; then
+        # the last kind of tag they know has to lead them to a game that knows this one
+        c=$(commit_of "$kept") || stop "The commit of $kept cannot be read."
+        [ -n "$c" ] && git -C "$root" cat-file -e "$c:tools/release/version.txt" 2> /dev/null ||
+            stop "$kept is the last release that games from before the numbers see, and it does not know the numbers: publish one more with \"tag client\" in tools/release/version.txt."
+        files=$(gh release view "$kept" --repo "$repo" --json assets --jq '.assets[].name') || stop "The files of $kept cannot be read."
+        grep -qx MS2Godot-update.txt <<< "$files" || stop "$kept is not signed (tools/release/sign-update.sh): games from before the numbers could not come over."
+    fi
+fi
+if [ -n "$only_check" ]; then echo "publish.sh: $tag ($title) can be published"; exit 0; fi
+
+# the signing job names the APK by its commit
+apk=MS2Godot-$name-android-arm64.apk
+[ "$name" = "$short" ] || [ ! -f "$dist/MS2Godot-$short-android-arm64.apk" ] || mv "$dist/MS2Godot-$short-android-arm64.apk" "$dist/$apk"
+scripts=()
+if [ -f "$dist/$apk" ]; then archives+=("$apk"); else apk=; fi
+if [ -n "$apk" ]; then
+    if python3 -I "$root/tools/release/package.py" copy-scripts "$dist" &&
+        python3 -I "$root/tools/release/package-check.py" --platform android "$dist/copy-game-files.bat" "$dist/copy-game-files.sh"; then
+        scripts=(copy-game-files.bat copy-game-files.sh)
+    else
+        echo "::error title=Android::The copy scripts do not pass the package check: this release has none."
+    fi
+fi
+archives+=("${scripts[@]}")
+(cd "$dist" && sha256sum "${archives[@]}" > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
 gc_line() {
     local l w
@@ -114,19 +182,15 @@ android_lines() {
     fi
 }
 
-# the newest two versions of the players' notes, for the update banner of the clients that are out (UpdateCheck.NotesIn): in a
-# comment, which the release's page does not show. Notes that could end it are left out. About 8 KB at most, and no more than 100
-# commits above: the clients from before the Update button read ten releases at once and give up at 256 KB
-players_notes() {
-    local text
-    text=$(tr -d '\r' < "$root/docs/whats-new.txt" | awk '/^\[/ { n++ } n > 2 || /^(en: |\[)/ && size > 7000 { full = 1 } n > 0 && NF && !full { print; size += length + 1 }') || text=
-    case $text in ''|*--*|*'<'*) echo "publish.sh: no notes for the players in the release" >&2; return 0;; esac
-    printf '\n<!-- whats-new\n%s\n-->\n' "$text"
-}
+# The clients from before the Update button read ten releases at once and give up, without a word, when that is more than 256 KB. The
+# links of a client release take 13.5 KB there and an engine release 15 KB, so eight of the client's fit with this much text in each
+max_text=15000
+# how much of it a text takes, written as GitHub writes it
+in_json() { LC_ALL=C awk '{ n += length + 2 + gsub(/["\\]/, "&") } END { print n + 0 }'; }
 
 notes=$dist/notes.md
 {
-    echo "Test build of the MS2Godot client at commit [$short](https://github.com/$repo/commit/$sha). Expect bugs."
+    echo "MS2Godot $number, a test build of the client at commit [$short](https://github.com/$repo/commit/$sha). Expect bugs."
     echo
     echo "**It needs your own KMS2 or GMS2 game install.** The archives hold no game files."
     echo
@@ -140,21 +204,22 @@ notes=$dist/notes.md
     echo
     echo "Engine: Godot $engine_ver with our patches (release [$engine_tag](https://github.com/$repo/releases/tag/$engine_tag)). Check the downloads against SHA256SUMS.txt. Licences: LICENSE.txt and THIRD-PARTY-NOTICES.txt in the Linux and Windows archives."
     echo
-    if [ -n "$prev" ]; then
-        n=$(git -C "$root" rev-list --count --no-merges "$prev_sha..$sha")
-        echo "## Changes since $prev ($n commits)"
-        echo
-        git -C "$root" log --no-merges --max-count=100 --format='- %h %s' "$prev_sha..$sha"
-        [ "$n" -le 100 ] || echo "- ... and $((n - 100)) more: [full list](https://github.com/$repo/compare/$prev_sha...$sha)"
-    else
-        echo "## Latest changes"
-        echo
-        echo "The first client release; its 30 newest commits:"
-        echo
-        git -C "$root" log --no-merges --format='- %h %s' -n 30 "$sha"
-    fi
-    players_notes
 } > "$notes"
+hidden=$(players_notes)
+if [ -n "$prev" ]; then
+    n=$(git -C "$root" rev-list --count --no-merges "$prev_sha..$sha")
+    printf '## Changes since %s (%s commits)\n\n' "$(names number "$prev_sha")" "$n" >> "$notes"
+    room=$((max_text - $(printf '%s\n' "$(cat "$notes")" "$hidden" | in_json) - 200))     # 200: the line for the rest
+    commits=$(git -C "$root" log --no-merges --max-count=100 --format='- %h %s' "$prev_sha..$sha" |
+        LC_ALL=C awk -v room="$room" '{ room -= length + 2 + gsub(/["\\]/, "&") } room >= 0')
+    shown=$(grep -c . <<< "$commits" || true)
+    [ "$shown" = 0 ] || echo "$commits" >> "$notes"
+    [ "$n" -le "$shown" ] || echo "- ... and $((n - shown)) more: [full list](https://github.com/$repo/compare/$prev_sha...$sha)" >> "$notes"
+else
+    printf '## Latest changes\n\nThe first client release; its 30 newest commits:\n\n' >> "$notes"
+    git -C "$root" log --no-merges --format='- %h %s' -n 30 "$sha" >> "$notes"
+fi
+[ -z "$hidden" ] || printf '%s\n' "$hidden" >> "$notes"
 echo "publish.sh: notes in $notes ($(wc -l < "$notes") lines)"
 
 if [ "$draft" = true ]; then
@@ -162,14 +227,23 @@ if [ "$draft" = true ]; then
     change gh release delete "$tag" --repo "$repo" --yes
 fi
 change gh release create "$tag" --repo "$repo" --target "$sha" --prerelease=false --latest \
-    --title "MS2Godot client $short (test build)" --notes-file "$notes" \
+    --title "$title" --notes-file "$notes" \
     "${archives[@]/#/$dist/}" "$dist/SHA256SUMS.txt"
 
-# keep the newest $keep client builds (this one included)
-old=$(client_builds | grep -vx "$tag" | tail -n +"$keep" || true)
+# keep the newest $keep client builds (this one included), and the one the games from before the numbers find
+others=$(client_builds | grep -vxF "$tag" || true)
+kept=$tag
+[[ "$tag" = client-* ]] || kept=$(newest_by_commit "$others")
+old=$(tail -n +"$keep" <<< "$others")
 for t in $old; do
-    [[ "$t" =~ ^client-[0-9a-f]{7,40}$ ]] || continue
+    [ "$t" != "$kept" ] || continue
     echo "publish.sh: removing the old build $t"
     change gh release delete "$t" --repo "$repo" --cleanup-tag --yes
 done
 echo "publish.sh: published $tag"
+
+# how many releases a game from before the numbers reads before it comes to the one it can take. Of the same day all count
+if [ -n "$kept" ] && [ "$kept" != "$tag" ] && all=$(all_releases); then
+    before=$(awk -v kept="$kept" -v own="$tag" '{ day[$2] = $1 } END { for (t in day) if (t != kept && t != own && day[t] >= day[kept]) n++; print n + 1 }' <<< "$all")
+    [ "$before" -lt 80 ] || echo "::warning title=Client::$before releases stand before $kept, and games from before the numbers read only 100: with more they find no update (docs/client-builds.md)."
+fi

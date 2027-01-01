@@ -18,6 +18,8 @@ namespace Ms2Godot.Tests;
 /// Atlas of a dropped file reads it on the main thread, the same pixels), and MS2_UICACHE=off reads nothing ahead;</item>
 /// <item>many opens at once read on <see cref="UiAssets.AtlasReaders"/> shared readers at most, not one each (the former
 /// shape ran a pool task per open);</item>
+/// <item>an atlas that stands behind the ones a window not drawn yet holds is read for the next dialog that names it (the
+/// bag's, queued for the message box made ahead: the main thread read it at the bag's first open);</item>
 /// <item>a dialog that opens hidden (the casting bar, hidden at load) reads nothing ahead and lets go of nothing, and the
 /// same movie opened shown reads ahead what it draws, all of it taken by its first sync (the former shape read the
 /// layout's every atlas for both, and let go of the hidden one's at its second frame).</item>
@@ -99,7 +101,9 @@ public partial class AtlasReadAheadCheck : Node
             $"{movie2}: a dropped read-ahead was taken or not read on the main thread ({reads2?.Files.Count} named, {taken2} taken)");
         Is(t2 != null && t2.GetImage().GetData().AsSpan().SequenceEqual(plain[f2]), $"{f2}: the main thread's read differs");
 
+        LetGoBeforeAReader(packs, picked[1].Files[^1], Is);
         await Packed(assets, packs, picked[1].Files.Skip(1).ToList(), plain, Is);
+        await Shared(Is);
 
         // MS2_UICACHE=off: no read-ahead (the archive is read as before)
         var was = System.Environment.GetEnvironmentVariable("MS2_UICACHE");
@@ -129,6 +133,39 @@ public partial class AtlasReadAheadCheck : Node
         Is(AllRead(), $"the readers read every open's first atlases ({many.Sum(r => r.Read)})");
         Is(UiAssets.AtlasReadsPeak is > 0 and <= UiAssets.AtlasReaders,
             $"{many.Count} opens read {UiAssets.AtlasReadsPeak} atlases at once (readers {UiAssets.AtlasReaders})");
+        // one that no reader comes to before its dialog is drawn, named by another dialog
+        var held = many.Find(r => r.Waiting == UiAssets.AtlasesWaiting && r.Files.Exists(f => f.State == 0));
+        Is(held != null, "no open holds its first atlases with one queued behind them");
+        if (held != null)
+        {
+            var behind = held.Files.Find(f => f.State == 0).File;
+            int named = UiAssets.AtlasReadsNamed, main = UiAssets.AtlasMainReads, waiting = held.Waiting;
+            var next = assets.ReadAtlases(new[] { behind }, "next");
+            if (next != null) UiAssets.WaitRead(next);
+            var tex = assets.Atlas(behind);
+            Is(next is { Taken: 1 } && UiAssets.AtlasMainReads == main, $"{behind}, queued for {held.Name}: the main thread read it for the next dialog");
+            Is(tex != null && tex.GetImage().GetData().AsSpan().SequenceEqual(Ms2.Formats.Pixels.DdsPixels.ToRgba(packs.Read("Resource/Gfx", packs.FindByFileName("Resource/Gfx", behind)), out _, out _)),
+                $"{behind}: read for the next dialog, its pixels differ");
+            Is(held.Waiting == waiting && UiAssets.AtlasReadsNamed == named, $"{held.Name}: {held.Waiting} of {waiting} atlases still wait, {UiAssets.AtlasReadsNamed - named} named twice");
+            UiAssets.DropAtlasReads(next);
+        }
+        // the same while a reader is still on the last of the four: no reader comes to what stands behind them either
+        held = many.Find(r => r.Waiting == UiAssets.AtlasesWaiting && r.Files.Exists(f => f.State == 0));
+        Is(held != null, "no second atlas is queued behind an open's first ones");
+        if (held != null)
+        {
+            var behind = held.Files.Find(f => f.State == 0).File;
+            int main = UiAssets.AtlasMainReads;
+            held.Waiting--;
+            held.Reading++;
+            var next = assets.ReadAtlases(new[] { behind }, "next");
+            held.Reading--;
+            held.Waiting++;
+            if (next != null) UiAssets.WaitRead(next);
+            assets.Atlas(behind);
+            Is(next is { Taken: 1 } && UiAssets.AtlasMainReads == main, $"{behind}, queued for {held.Name} with one still being read: the main thread read it for the next dialog");
+            UiAssets.DropAtlasReads(next);
+        }
         foreach (var r in many) UiAssets.DropAtlasReads(r);
         GD.Print($"atlas read-ahead: {many.Count} opens at once, at most {UiAssets.AtlasReadsPeak} read at once");
 
@@ -172,6 +209,85 @@ public partial class AtlasReadAheadCheck : Node
         GD.Print($"atlas read-ahead: {tree.Movie} shown later {later.Named} named {later.LetGo} let go {later.Main} main reads; {balloon.Movie} empty {empty.Named} named {empty.LetGo} let go");
         GD.Print($"atlas read-ahead: {picked[0].Movie} {files1.Count} and {movie2} {files2.Count} atlases");
         Finish(fails);
+    }
+
+    /// <summary>Two windows that draw from the same atlases: the one that asked first goes before the other is drawn, at any moment of
+    /// the read. The other's first frame finds them read all the same, and nothing is left behind when it goes too.</summary>
+    async System.Threading.Tasks.Task Shared(Action<bool, string> Is)
+    {
+        const string movie = Ui.Native.RewardNotifyCanvas.Movie;
+        // a set of packs of its own each time: no atlas is there yet
+        async System.Threading.Tasks.Task Case(string what, int frames, bool twoGo, bool phone, bool drawn = false)
+        {
+            var was = UiAssets.PacksWaiting;
+            int after = UiAssets.PackAfterMs;
+            (UiAssets.PacksWaiting, UiAssets.PackAfterMs) = (phone, 30);
+            try
+            {
+                using var own = new PackSet(Settings.DataDir);
+                var ui = new UiAssets(own);
+                Ui.Native.NativeWindowArt Art() => Ui.Native.NativeWindowArt.Finish(null, ui, movie, Ui.Native.RewardNotifyCanvas.Ask);
+                var arts = new List<Ui.Native.NativeWindowArt> { Art(), Art(), Art() };
+                for (int i = 0; i < frames; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                if (drawn)
+                {
+                    // it takes them all, and one of the others asks when they are there; no picture holds them any more after it
+                    foreach (var f in arts[0].Files) ui.Atlas(f);
+                    arts[2].EndReads();
+                    arts[2] = Art();
+                }
+                arts[0].EndReads();
+                if (drawn)
+                {
+                    ui.LetGoRecent();
+                    for (int i = 0; i < 3; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+                    Is(arts[1].Files.All(f => ui.AtlasThere(f, out _)), $"{what}: the window that asked before it was drawn lost an atlas");
+                    arts[1].EndReads();
+                }
+                if (twoGo) arts[1].EndReads();
+                var last = arts[2];
+                last.Opened();
+                for (int i = 0; i < 600 && !last.PagesRead(); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                int main = UiAssets.AtlasMainReads, waits = UiAssets.AtlasWaits, took = 0;
+                foreach (var f in last.Files.Take(UiAssets.AtlasesWaiting)) if (ui.Atlas(f) != null) took++;
+                Is(took > 1, $"{movie}: {took} atlases, the check of two windows proves nothing");
+                Is(UiAssets.AtlasMainReads == main, $"{what}: the window that stays reads {UiAssets.AtlasMainReads - main} of {took} atlases in its first frame");
+                foreach (var a in arts) a.EndReads();
+                for (int i = 0; i < 300 && last.Files.Any(ui.AtlasNamed); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                Is(ui.ReadAheadBytes == 0 && !last.Files.Any(ui.AtlasNamed), $"{what}: {ui.ReadAheadBytes} bytes stay read after all windows went");
+                GD.Print($"atlas read-ahead: {what}: {UiAssets.AtlasMainReads - main} of {took} read by the frame, {UiAssets.AtlasWaits - waits} waited for");
+            }
+            finally { (UiAssets.PacksWaiting, UiAssets.PackAfterMs) = (was, after); }
+        }
+        await Case("one goes at once", 0, false, false);
+        await Case("one goes while they are read", 1, false, false);
+        await Case("one goes when they are read", 60, false, false);
+        await Case("two go", 60, true, false);
+        await Case("one goes, on a phone", 60, false, true);
+        await Case("one is drawn and goes", 60, false, false, drawn: true);
+    }
+
+    /// <summary>A queued atlas is let go of before any reader came to it: who waits for the readers goes on.</summary>
+    static void LetGoBeforeAReader(PackSet packs, string file, Action<bool, string> Is)
+    {
+        using var open = new System.Threading.ManualResetEventSlim();
+        // ahead of the reader in the pool's queue
+        var busy = Enumerable.Range(0, 4 * System.Environment.ProcessorCount).Select(_ => System.Threading.Tasks.Task.Run(() => open.Wait())).ToArray();
+        System.Threading.Thread waiter = null;
+        try
+        {
+            var reads = new UiAssets(packs).ReadAtlases([file], "let go of");
+            Is(reads != null, $"{file} is there already: nothing to let go of");
+            if (reads == null) return;
+            waiter = new System.Threading.Thread(() => UiAssets.WaitRead(reads)) { IsBackground = true };
+            waiter.Start();
+            for (int i = 0; i < 1000 && (waiter.ThreadState & System.Threading.ThreadState.WaitSleepJoin) == 0; i++) System.Threading.Thread.Sleep(1);
+            Is(waiter.IsAlive && reads.Read == 0, $"{file} was read before it was let go of");
+            UiAssets.DropAtlasReads(reads);
+        }
+        finally { open.Set(); }
+        System.Threading.Tasks.Task.WaitAll(busy);
+        Is(waiter.Join(2000), "who waits for an atlas let go of before a reader came to it waits for ever");
     }
 
     /// <summary>On a phone: what waits is packed after a while, on a worker, and gives the same pixels at its take; one let go or taken while

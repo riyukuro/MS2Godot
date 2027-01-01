@@ -57,6 +57,49 @@ public class GlowWeightsTests
         }
     }
 
+    /// <summary>The client looks each name up from the root and walks what it finds; one walk for all the names gives the same, whatever the order
+    /// of the entries and however often a name comes.</summary>
+    [Test, GameData]
+    public void OneWalkForAllNamesGivesWhatALookupEachDoes()
+    {
+        var (packs, spec) = NifEnv.Open();
+        foreach (string entry in (string[])[MagicArmor, "ch/skill/priest/eff_priest_shieldofarcon_keep_01_a.nif"])
+        {
+            var nif = NifFile.Load(spec, packs.Read(Effect, entry));
+            var names = Enumerable.Range(0, nif.Blocks.Count).Select(b => nif.Blocks[b].Has("Name") ? nif.Name(b) : null).Where(n => n != null).Append("no such").ToList();
+            var random = new Random(1);
+            for (int round = 0; round < 50; round++)
+            {
+                var entries = Enumerable.Range(0, 1 + round).Select(_ => (names[random.Next(names.Count)], random.Next(101))).ToList();
+                var want = new Dictionary<int, float>();
+                foreach (var (name, weight) in entries) Set(Find(nif.Roots[0], name), weight / 100f);
+                nif.GlowModifiers = null;
+                GlowWeights.Apply(nif, entries);
+                Assert.That((nif.GlowModifiers ?? []).OrderBy(g => g.Key), Is.EqualTo(want.OrderBy(g => g.Key)), $"{entry} {round}");
+
+                int Find(int b, string name) => nif.Name(b) == name ? b : Held(b).Select(c => Find(c, name)).FirstOrDefault(f => f >= 0, -1);
+                void Set(int b, float value)
+                {
+                    if (b < 0) return;
+                    if (!ModelData.IsNode(nif.Blocks[b].Type)) want[b] = value;
+                    foreach (int c in Held(b)) Set(c, value);
+                }
+                IEnumerable<int> Held(int b) => ModelData.IsNode(nif.Blocks[b].Type) ? nif.Blocks[b].Ints("Children").Where(c => c >= 0).Select(c => (int)c) : [];
+            }
+        }
+    }
+
+    /// <summary>A weight file of a server's pack can name as many objects as it likes, and a model can have as many.</summary>
+    [Test]
+    public void ManyNamesOverManyNodesTakeNoTime()
+    {
+        var nif = NifFile.Load(new NifSpec(NifEnv.NifXml()), PackFolder.Nodes(20_000, i => i == 0 ? Enumerable.Range(1, 19_999).ToArray() : []));
+        var entries = Enumerable.Range(0, 40_000).Select(i => (i % 2 == 0 ? "node" : "n" + i, i % 100)).ToList();
+        var time = System.Diagnostics.Stopwatch.StartNew();
+        GlowWeights.Apply(nif, entries);
+        Assert.That(time.Elapsed.TotalSeconds, Is.LessThan(2));
+    }
+
     [Test]
     [GameData]
     public void SceneRootWeightReachesEveryMesh()

@@ -8,7 +8,7 @@ namespace Ms2Godot;
 /// where MS2_TESTHOOKS is defined (every configuration except ExportRelease, see game/MS2Godot.csproj); in the release
 /// export every read here returns nothing and the names below are null constants, so the export carries none of the
 /// strings. A setting a player or a packager may set (MS2_DATA, MS2_NIFXML, MS2_NATIVE_POSES, MS2_R2R, MS2_GC_LATENCY,
-/// MS2_GC_COMPACT_ON_LOAD, MS2_UICACHE, MS2_FILE_CACHE, MS2_LAMP_SHADOWS, --options-file, --language, the launcher's --ticket/--ip/--port, --server-start) is read
+/// MS2_GC_COMPACT_ON_LOAD, MS2_UICACHE, MS2_FILE_CACHE, MS2_LAMP_SHADOWS, --options-file, --language, --server-data, the launcher's --ticket/--ip/--port, --server-start) is read
 /// directly, not through here. tools/hooks/check-test-hooks.py fails a read of the environment or the command line
 /// outside this class, an #if MS2_TESTHOOKS block and that list.
 /// </summary>
@@ -164,6 +164,7 @@ public static class Hook
     public const string MEMPROBE = "MS2_MEMPROBE";
     public const string MEMPROBE_S = "MS2_MEMPROBE_S";
     public const string SPEEDPROBE = "MS2_SPEEDPROBE";
+    public const string LOADTRACE = "MS2_LOADTRACE";
     public const string MSEARCH_OUT = "MS2_MSEARCH_OUT";
     public const string NOGLOW = "MS2_NOGLOW";
     public const string NOPARTICLES = "MS2_NOPARTICLES";
@@ -341,6 +342,7 @@ public static class Hook
     public const string MEMPROBE = null;
     public const string MEMPROBE_S = null;
     public const string SPEEDPROBE = null;
+    public const string LOADTRACE = null;
     public const string MSEARCH_OUT = null;
     public const string NOGLOW = null;
     public const string NOPARTICLES = null;

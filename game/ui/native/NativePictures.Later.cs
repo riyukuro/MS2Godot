@@ -95,14 +95,14 @@ public sealed partial class NativePictures
         l.Busy = true;
         var reads = new List<UiAssets.AtlasReads>();
         var held = new List<Texture2D>();       // atlases there already: not to go before the sign draws from them
-        Task<NativePicture[]> work = null;
+        Task<(NativePicture[] Pictures, List<(string, int, string, string)> Named)> work = null;
         Task<ClipShapes[]> shaping;
         // the meshes right behind, not after the main thread has seen the pictures: that would show them a frame later
         if (l.Made) shaping = Shaping(l.Pictures);
         else
         {
             made = work = made.ContinueWith(_ => (maker ??= new NativePictures(new NativeArt(art.Assets), movie)).Alone(name, make), TaskScheduler.Default);
-            shaping = work.ContinueWith(static t => t.IsCompletedSuccessfully && !t.Result.Any(static p => p.NeedsTexture) ? ShapesOf(t.Result) : [], TaskScheduler.Default);
+            shaping = work.ContinueWith(static t => t.IsCompletedSuccessfully && !t.Result.Pictures.Any(static p => p.NeedsTexture) ? ShapesOf(t.Result.Pictures) : [], TaskScheduler.Default);
         }
         ClipShapes[] shapes = [];
         await Task.Yield();         // never back into the caller, who is drawing, however fast the rest is
@@ -110,7 +110,8 @@ public sealed partial class NativePictures
         {
             if (work != null)
             {
-                var got = await work;
+                var (got, asked) = await work;
+                named.UnionWith(asked);
                 if (got.Any(static p => p.NeedsTexture)) shaping = Shaping(got = make(this));      // a whole image: only its texture tells the size
                 foreach (var p in got) p.OnSheet = onSheet;
                 (l.Pictures, l.Made) = (got, true);
@@ -133,6 +134,7 @@ public sealed partial class NativePictures
             }
             long from = System.Diagnostics.Stopwatch.GetTimestamp();
             // whoever asked may be gone: then nothing is taken
+            Ahead.UnionWith(Files());       // another sign's draw may have cleared it since
             if (Came != null) foreach (var p in l.Pictures) { Textured(p); p.ToSheet(); }
             foreach (var s in shapes)
             {
@@ -171,6 +173,7 @@ public sealed partial class NativePictures
         async Task Read()
         {
             var files = Files();
+            Ahead.UnionWith(files);
             while (files.Count > 0)
             {
                 files.RemoveAll(f =>
@@ -196,15 +199,16 @@ public sealed partial class NativePictures
     static ClipShapes[] ShapesOf(NativePicture[] pictures) => pictures.Where(static p => p.LacksShapes).Select(ClipShapes.Of).ToArray();
 
     // pictures only the caller knows: the main thread gives them textures while this goes on with the next
-    NativePicture[] Alone(string name, Func<NativePictures, NativePicture[]> make)
+    (NativePicture[], List<(string, int, string, string)>) Alone(string name, Func<NativePictures, NativePicture[]> make)
     {
         long bytes = GC.GetAllocatedBytesForCurrentThread(), from = System.Diagnostics.Stopwatch.GetTimestamp();
         preparing = true;
         cache.Clear();
         stretched.Clear();
         stretchedCount = 0;
+        named.Clear();
         var got = make(this);
         NativeWindowArt.CountWork(movie + " " + name, got.Length, bytes, from);
-        return got;
+        return (got, [.. named]);
     }
 }

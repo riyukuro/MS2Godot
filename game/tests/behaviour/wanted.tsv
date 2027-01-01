@@ -331,6 +331,7 @@ palette	change	piece (0|10)	over piece 0	The first piece is chosen when the pale
 palette	picture|change	main|sub|order	click (main|sub|order|title)|click any \d+|over any \d+|over choice \d+|out	The button of an open choice stays lit. In the movie it goes dark while the choice is open.
 palette	picture|change	usable|owned	click (usable|owned)|server .*|out	The box under the resting mouse stays lit. The movie draws it anew and lights it with the next move.
 palette	picture|motion|change	search|magnifier|the rest	click search|type .*|click magnifier|key .*|out	A field that is written in has a steady frame. In the movie it pulses.
+palette	picture	undo|redo	.*	Undo and redo are ours, in the empty place between the two checks. The movie has nothing there.
 premium_club	picture|change	card \d+	.*	The native window writes an item's name whole, and smaller when it has to. The movie cuts it off at the third line.
 premium_club	picture|change|motion	the rest	.*	The hand of the clock goes round in both. Where it stands depends on when the window was opened.
 premium_club	sound	button_click	(click|press) (any )?take \d+	The movie's button and the list under it both ask for the click. It is heard once in either.

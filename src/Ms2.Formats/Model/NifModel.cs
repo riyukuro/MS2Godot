@@ -534,6 +534,11 @@ public sealed class MorphAnim
     public float[] Static;       // per target 1..: its weight where Weights has no keys
     public FloatAnim[] Weights;  // per target 1..: its keys (KeyType, Times, Values, tangents; time fields unused), or null
 
+    /// <summary>The targets 1.., counted with none of them copied out.</summary>
+    public int Count => deltas?.Length ?? (held == null ? 0 : Static.Length);
+    /// <summary>The targets for one read, with no copy kept.</summary>
+    public MorphRead Read() => deltas != null || held == null ? new(deltas, first) : new(held, Static.Length + 1, firstIsMesh);
+
     float[][] deltas;
     float[] first;
     MeshGeometry held;

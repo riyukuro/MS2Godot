@@ -40,7 +40,7 @@ public partial class LoginScene : Control, ILanguageScene
         if (string.IsNullOrEmpty(Settings.DataDir) || string.IsNullOrEmpty(Flow.GameFlow.SelectedLoginBgDay)) return;
         try
         {
-            var ahead = new UiAssets(PackSet.Shared(Settings.DataDir));
+            var ahead = new UiAssets(PackSet.Shared(Settings.DataDir).Plain);
             AtlasCache.ReadsAhead(ahead.Packs);         // opens the cache here, before the workers read in it
             LoginPicture.Of(ahead, LoginBackground.MovieName(Flow.GameFlow.SelectedLoginBgDay));
             LauncherScene.LeaveAssets(ahead);
@@ -74,7 +74,8 @@ public partial class LoginScene : Control, ILanguageScene
         if (string.IsNullOrEmpty(data)) { GD.PushError("Set MS2_DATA (the client's Data folder), or fill in local.cfg."); GetTree().Quit(2); return; }
 
         var packs = PackSet.Shared(data);
-        assets = LauncherScene.TakeAssets(packs) ?? new UiAssets(packs);
+        // this page takes the account's password: its texts and pictures are the player's own files', never a server's data pack's
+        assets = LauncherScene.TakeAssets(packs.Plain) ?? new UiAssets(packs.Plain);
         window = GetViewportRect().Size;        // window pixels (LobbyLayout.UseWindowPixels)
         RenderingServer.SetDefaultClearColor(clear);
 

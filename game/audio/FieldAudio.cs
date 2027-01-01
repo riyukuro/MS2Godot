@@ -2145,6 +2145,7 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
         EndRepeats(slot);
         if (followed3d[slot] != null) { followed3d[slot] = null; following3d--; }
         gains3d.Clear(slot);
+        if (gateEnds3d != null) gateEnds3d[slot] = double.PositiveInfinity;
         if (voices3d[slot] is { } v && IsInstanceValid(v)) v.Stop();
     }
 
@@ -2197,6 +2198,47 @@ public partial class FieldAudio : Node, World.ITriggerSounds, FieldAudio.IMusicR
         if (files.Count == 0) return;
         bool jobOff = GameOptions.SoundFlag.DisableJobSound;
         PredecodeEvents(into => table.SoundEvents(files, jobCode, jobOff, into, new HashSet<string>(StringComparer.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>
+    /// On a pool thread: every clip the effect files <paramref name="xmls"/> can play for an owner of job code <paramref name="jobCode"/>,
+    /// looked up (its bank opened the first time) and not read, for <see cref="ReadThrough"/>. It ends when the field leaves.
+    /// <paramref name="seen"/>: the events listed already.
+    /// </summary>
+    internal List<Ms2.Audio.SoundClip> EffectSoundClips(Ms2.Formats.World.EffectTable table, IReadOnlyList<string> xmls, int jobCode, bool jobSoundDisabled,
+        HashSet<string> seen)
+    {
+        var found = new List<Ms2.Audio.SoundClip>();
+        var lib = library;
+        if (lib == null || table == null) return found;
+        var paths = new List<string>();
+        for (int i = 0; i < xmls.Count; i++)     // one at a time: the table's lock is held meanwhile
+        {
+            if (System.Threading.Volatile.Read(ref poolClosed)) return found;
+            table.SoundEvents(new[] { xmls[i] }, jobCode, jobSoundDisabled, paths, seen);
+        }
+        foreach (var path in paths)
+        {
+            if (System.Threading.Volatile.Read(ref poolClosed)) break;
+            try
+            {
+                foreach (var clip in lib.ResolveEventClips(path) ?? []) if (clip != null) found.Add(clip);
+            }
+            catch (Exception ex) { EngineCalls.Warn($"audio: read ahead {path}: {ex.Message}"); }
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// On a pool thread: the clip's bytes read once through <paramref name="buffer"/>, for sounds that may be asked for but are too many to
+    /// keep (the voices of every emotion of the players in view): they are then in the system's cache, none of them in ours, and the first
+    /// play opens its clip without waiting for the disk. Nothing once the field has left. The bytes read.
+    /// </summary>
+    internal long ReadThrough(Ms2.Audio.SoundClip clip, byte[] buffer)
+    {
+        if (System.Threading.Volatile.Read(ref poolClosed)) return 0;
+        try { return clip.ReadThrough(buffer); }
+        catch (Exception ex) { EngineCalls.Warn($"audio: read ahead {clip.Name}: {ex.Message}"); return 0; }
     }
 
     static readonly object dropSoundGate = new();

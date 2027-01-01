@@ -42,7 +42,11 @@
   <!-- The commit the game was built from, for the bug report text (ui/HudScene.DebugInfo.cs, scripts/DebugLogTail.cs): the assembly's informational version
        becomes "<version>+<sha>", with "-dirty" after the sha when tracked files had changes, but for the export presets,
        which tools/release/export.sh rewrites for its run. Without git (a source archive)
-       nothing is set and the report says "unknown". -->
+       nothing is set and the report says "unknown". The version is the number of tools/release/version.txt. -->
+  <PropertyGroup>
+    <InformationalVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../tools/release/version.txt')), '(?&lt;=\nnumber )[0-9.]+').Value)</InformationalVersion>
+    <InformationalVersion Condition="'$(InformationalVersion)' == ''">1.0.0</InformationalVersion>
+  </PropertyGroup>
   <Target Name="Ms2SourceRevision" BeforeTargets="GetAssemblyVersion;GenerateAssemblyInfo;AddSourceRevisionToInformationalVersion" Condition="'$(SourceRevisionId)' == ''">
     <Exec Command="git rev-parse --short=12 HEAD" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardErrorImportance="low" WorkingDirectory="$(MSBuildProjectDirectory)">
       <Output TaskParameter="ConsoleOutput" PropertyName="Ms2GitSha" />

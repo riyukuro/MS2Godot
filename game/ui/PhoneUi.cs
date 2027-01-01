@@ -50,6 +50,7 @@ static class PhoneUi
         (PhoneCharacterListWindow.LayoutWidth, PhoneCharacterListWindow.Pictures), (PhoneLoginNoticeWindow.LayoutWidth, PhoneLoginNoticeWindow.Pictures),
         (PhoneGuideMovieWindow.LayoutWidth, PhoneGuideMovieWindow.Pictures), (PhoneJobChoiceWindow.LayoutWidth, PhoneJobChoiceWindow.Pictures), (PhoneCreateWindow.LayoutWidth, PhoneCreateWindow.Pictures),
         (PhoneVipWindow.LayoutWidth, PhoneVipWindow.Pictures),
+        (Ms2.Ui.ServerWindows.PhoneServerWindow.LayoutWidth, Ms2.Ui.ServerWindows.PhoneServerWindow.Pictures),
         (PhoneSalonsWindow.LayoutWidth, PhoneSalonsWindow.Pictures),
         (PhoneBeautyWindow.LayoutWidth, PhoneBeautyWindow.Pictures),
         (PhoneClosetWindow.LayoutWidth, PhoneClosetWindow.Pictures),
@@ -62,6 +63,10 @@ static class PhoneUi
         (PhoneEmoteWindow.LayoutWidth, PhoneEmoteWindow.Pictures), (PhoneChatTabWindow.LayoutWidth, Array.Empty<string>()), (PhoneSuperChatWindow.LayoutWidth, Array.Empty<string>()), (PhoneLootOptionWindow.LayoutWidth, Array.Empty<string>()),
         (PhonePetUseWindow.LayoutWidth, Array.Empty<string>()), (PhoneSkillPresetWindow.LayoutWidth, Array.Empty<string>()), (PhoneSkillSetWindow.LayoutWidth, Array.Empty<string>()),
     };
+
+    /// <summary>The signs only a window described by a server shows, as <see cref="PhoneArt.Missing"/> names them.</summary>
+    static readonly HashSet<string> ServerOnly = [.. Ms2.Ui.ServerWindows.PhoneServerWindow.Pictures.Select(n => n.Split(':')[0])
+        .Except(Windows.Where(w => w.Pictures != Ms2.Ui.ServerWindows.PhoneServerWindow.Pictures).SelectMany(w => w.Pictures).Select(n => n.Split(':')[0]))];
 
     static readonly Dictionary<double, Task<PhoneArt>> started = new();
     static readonly Dictionary<double, (PhoneArt Art, PhoneInk Ink)> ready = new();
@@ -161,6 +166,8 @@ static class PhoneUi
             // not in every data set, nor is the home's tab
             art?.Missing.Remove(PhoneCommunityWindow.HomePicture);
             art?.Missing.Remove(PhoneGuildWindow.BonusSign);
+            // a sign only a server's window can show stays an empty place there; the other windows need none of it
+            art?.Missing.RemoveAll(static n => ServerOnly.Contains(n));
             if (art?.Missing.Count > 0)
             {
                 GD.PushWarning($"phone windows: the desktop's open, the UI packs lack {string.Join(", ", art.Missing)}");

@@ -1,3 +1,4 @@
+using Ms2.Formats.World;
 using Ms2.Ui.Phone;
 using Ms2.Ui.Shop;
 
@@ -24,12 +25,16 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
     const string OwnKey = "$s_ms2godot_furniture_";
     const double MoneySeconds = 0.25, SearchSeconds = 0.3, CountSeconds = 0.5;
 
+    /// <summary>The signs of undo and redo, which the client has no pictures of.</summary>
+    public const string UndoPicture = "undo", RedoPicture = "redo";
+    /// <summary>The least width of their buttons.</summary>
+    public const double StepMm = 7;
     static readonly string ListPicture = PhoneHouseWindow.ToolPicture(HomeMenuDialogController.AllTools[0], false, false);
     static string CoinOf(int kind, int itemId, bool red) => kind == 1 ? PhoneBagWindow.MesoPicture : ShopController.CurrencyIcon(kind, itemId, red).Icon is { Length: > 0 } s ? s : null;
     string Coin(int kind, int itemId) => CoinOf(kind, itemId, Data?.IsFeatureEnabled(Feature.RedMerat) == true);
 
     /// <summary>The pictures the window needs, loaded before it opens.</summary>
-    public static readonly string[] Pictures = new[] { ListPicture, PhoneBagWindow.MesoPicture, PhoneBagWindow.MeratPicture }
+    public static readonly string[] Pictures = new[] { ListPicture, UndoPicture, RedoPicture, PhoneBagWindow.MesoPicture, PhoneBagWindow.MeratPicture }
         .Concat(new[] { false, true }.SelectMany(red => new[] { 3, 9, 10 }.Select(k => CoinOf(k, 0, red)))).Distinct().ToArray();
 
     /// <summary>What the picture of a piece is made of. A piece that shows the same is not drawn again.</summary>
@@ -95,7 +100,7 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
 
     bool away;
     /// <summary>The strip gives way to something else that is open.</summary>
-    public bool Away { get => away; set { if (away == value) return; away = value; Reveal(); Mark(Strip); if (!Open) TouchedChanged?.Invoke(); } }
+    public bool Away { get => away; set { if (away == value) return; away = value; if (!value) backAt = Clock(); Reveal(); Mark(Strip); if (!Open) TouchedChanged?.Invoke(); } }
 
     void Reveal()
     {
@@ -103,6 +108,13 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
         foreach (var a in new[] { Bar, Details, Filters, Goods, Types }) a.Hidden = !Open;
         Categories.Hidden = !Open || controller.SubCategories.Count == 0;
     }
+
+    /// <summary>So long after the strip has come back undo and redo take no tap: they then stand where the list's button "use" was, or beside a
+    /// question's "yes", and a finger that taps once more means that.</summary>
+    const double StepsRest = 0.8;
+    double backAt = double.NegativeInfinity;
+
+    void OwnTap(Action step) { if (Clock() - backAt >= StepsRest) step(); }
 
     public void OpenList(bool open)
     {
@@ -113,6 +125,7 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
         Open = open;
         Reveal();
         if (open) { Edges(); toChosen = true; moneyWait = 0; }
+        else backAt = Clock();
         MarkAll();
         TouchedChanged?.Invoke();
         OpenChanged();
@@ -176,6 +189,8 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
     }
 
     public void RecentChanged() { recentOld = true; Mark(Strip); }
+    /// <summary>There is something to undo or to redo, or no longer.</summary>
+    public void StepsChanged() => Mark(Strip);
 
     /// <summary>The first row in sight, from 0.</summary>
     public int FirstRow => Open && rowPitch > 0 ? (Goods.List.Scroll.Offset + rowPitch / 2) / rowPitch * columns : 0;
@@ -231,8 +246,9 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
     public int StripHeight => Piece + 2 * M.Gap;
     int WordsWide => M.S(420);
     int LeastWords => M.S(220);
-    /// <summary>The strip's width with the piece in the hand, <paramref name="words"/> beside it and so many others.</summary>
-    int StripWidth(int words, int others) => M.Gap + 2 * (Piece + M.Gap) + (words > 0 ? words + M.Gap : 0) + others * (Piece + M.Gap);
+    int StepWidth => Math.Max(M.Button, (int)Math.Ceiling(StepMm * M.Screen.Dpi / 25.4));
+    /// <summary>The strip's width with the piece in the hand, <paramref name="words"/> beside it, undo and redo, and so many others.</summary>
+    int StripWidth(int words, int others, bool steps = true) => M.Gap + 2 * (Piece + M.Gap) + (steps ? 2 * (StepWidth + M.Gap) : 0) + (words > 0 ? words + M.Gap : 0) + others * (Piece + M.Gap);
 
     readonly List<PhoneRect> taken = new();
     PhoneRect room;
@@ -253,12 +269,12 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
     bool PlaceStrip()
     {
         ReadRecent();
-        var box = StripRoom(room, taken, StripHeight, StripWidth(0, 0), StripWidth(LeastWords, Math.Min(3, recent.Count)), StripWidth(WordsWide, recent.Count), M.Gap);
+        var box = StripRoom(room, taken, StripHeight, StripWidth(0, 0), StripWidth(LeastWords, Math.Min(3, recent.Count)), StripWidth(WordsWide, recent.Count), M.Gap, StripWidth(0, 0, steps: false));
         // no empty room at its end
         if (!box.Empty)
         {
-            var (words, others) = Shares(box.W);
-            int w = StripWidth(words, others);
+            var (steps, words, others) = Shares(box.W);
+            int w = StripWidth(words, others, steps);
             box = new PhoneRect(Math.Clamp(room.X + room.W / 2 - w / 2, box.X, box.Right - w), box.Y, w, box.H);
         }
         if (box == Strip.Box) return false;
@@ -268,22 +284,23 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
         return true;
     }
 
-    /// <summary>What of the strip's width the words and how many other pieces have.</summary>
-    (int Words, int Others) Shares(int width)
+    /// <summary>What of the strip's width the words and how many other pieces have. Only where nothing else fits it goes without undo and redo.</summary>
+    (bool Steps, int Words, int Others) Shares(int width)
     {
+        if (width < StripWidth(0, 0)) return (false, 0, Math.Clamp((width - StripWidth(0, 0, steps: false)) / (Piece + M.Gap), 0, recent.Count));
         int left = width - StripWidth(0, 0);
         int others = Math.Clamp((left - LeastWords - M.Gap) / (Piece + M.Gap), 0, recent.Count);
         int words = left - others * (Piece + M.Gap) - M.Gap;
-        return words >= LeastWords ? (Math.Min(words, WordsWide), others) : (0, Math.Clamp(left / (Piece + M.Gap), 0, recent.Count));
+        return words >= LeastWords ? (true, Math.Min(words, WordsWide), others) : (true, 0, Math.Clamp(left / (Piece + M.Gap), 0, recent.Count));
     }
 
     /// <summary>The lowest place in the middle of a room, clear of what is taken: first one that is wide enough for the words and some
-    /// pieces, in the lower part of the screen only, then the narrowest one of use. Without any it stands at the bottom, over what is
-    /// there: without it nothing can be chosen.</summary>
-    public static PhoneRect StripRoom(PhoneRect room, IReadOnlyList<PhoneRect> taken, int height, int least, int good, int most, int gap)
+    /// pieces, in the lower part of the screen only, then the narrowest one of use, and last one of the width
+    /// <paramref name="bare"/>. Without any it stands at the bottom, over what is there: without it nothing can be chosen.</summary>
+    public static PhoneRect StripRoom(PhoneRect room, IReadOnlyList<PhoneRect> taken, int height, int least, int good, int most, int gap, int bare = 0)
     {
         int top = Math.Min(room.Bottom - height, room.Bottom - room.H * 45 / 100);
-        foreach (int wide in new[] { Math.Min(good, room.W), Math.Min(least, room.W) })
+        foreach (int wide in new[] { Math.Min(good, room.W), Math.Min(least, room.W), Math.Min(bare > 0 ? bare : least, room.W) })
             for (int y = room.Bottom - height; y >= top;)
             {
                 if (Widest(y) is { W: var w } free && w >= wide)
@@ -327,7 +344,7 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
         var b = Strip.Box;
         if (b.Empty) return;
         int g = M.Gap, p = Piece, y = b.Y + g, at = b.X + g;
-        var (words, others) = Shares(b.W);
+        var (steps, words, others) = Shares(b.W);
         Strip.Parts.Add(new PhonePart { Name = "ground", Kind = PhoneKind.Panel, Look = PhoneLook.Clear, Box = b });
         PhoneRect Take(int w)
         {
@@ -336,6 +353,8 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
             return box;
         }
         BuildHand(Take(p + (words > 0 ? words + g : 0)));
+        // in the middle: away from the thumb that places and removes, and from the one that walks; undo is the left one on either side
+        if (steps) { Step(mirrored); Step(!mirrored); }
         for (int i = 0; i < others; i++)
         {
             var c = recent[i];
@@ -348,6 +367,16 @@ public sealed partial class PhoneFurnitureWindow : PhoneTradeWindow
         var open = Kit.Button("list", Take(p), null, () => OpenList(true), PhoneLook.Cell, icon: ListPicture, iconHeight: p * 6 / 10, row: "strip");
         open.Hold = () => Say(Title0);
         Strip.Parts.Add(open);
+
+        void Step(bool redo)
+        {
+            bool can = redo ? controller.CanRedoStep() : controller.CanUndoStep();
+            string why = can ? null : PhoneMarkup.Text(OwnWords.Of(redo ? "There is no undone building step to do again." : "There is no building step to undo."));
+            var key = Kit.Button(redo ? "redo" : "undo", Take(StepWidth), null, () => OwnTap(redo ? controller.RedoStep : controller.UndoStep), PhoneLook.Cell, why,
+                icon: redo ? RedoPicture : UndoPicture, iconHeight: StepWidth * 45 / 100, row: "strip");
+            key.Hold = () => Say(PhoneMarkup.Text(controller.StepTip(redo, key: false)));
+            Strip.Parts.Add(key);
+        }
     }
 
     /// <summary>The piece in the hand with its name, and how many are placed or what one costs. A tap opens the list at it.</summary>

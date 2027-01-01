@@ -265,7 +265,7 @@ $s_ms2godot_setup_machine	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_setup_layouts	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_setup_images	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_setup_done	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_setup_graphics	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_setup_prepare	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_setup_opening	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_setup_field	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_setup_frames	de es fr ja ko pt_BR zh_Hans
@@ -1089,6 +1089,18 @@ $s_ms2godot_opt_turns_down_only_the_loudest_peaks_when	de es fr ja ko pt_BR zh_H
 $s_ms2godot_opt_default_on_off_the_originals_raw_mix	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_makes_the_low_volume_steps_quieter_so	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_default_off_off_the_originals_straight	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_build_again_gone	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_build_again_paid	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_build_bought	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_build_final	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_build_no_answer	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_build_other_now	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_build_redo_key	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_build_redo_none	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_build_redo_tip	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_build_undo_key	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_build_undo_none	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_build_undo_tip	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_check_the_trade_before_you_confirm	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_you_give	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_you_get	de es fr ja ko pt_BR zh_Hans
@@ -1538,3 +1550,5 @@ $s_ms2godot_meter_yellow	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_meter_columns_most	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_meter_per_second	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_meter_empty	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_window_merets	es fr pt_BR
+$s_ms2godot_server_window_items	de es fr ja ko pt_BR zh_Hans

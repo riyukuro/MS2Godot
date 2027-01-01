@@ -2,6 +2,7 @@ using System.Threading;
 using Godot;
 using Ms2.Formats.Model;
 using Ms2.Formats.World;
+using LoadTrace = Ms2.Formats.Cache.LoadTrace;
 
 namespace Ms2Godot;
 
@@ -144,7 +145,9 @@ public sealed partial class FieldBuilder
         lock (s)
         {
             if (s.State == 0) { s.State = 3; return null; }
-            while (s.State == 1) Monitor.Wait(s);
+            if (s.State == 1)
+                using (LoadTrace.In("wait model", key))
+                    while (s.State == 1) Monitor.Wait(s);
             if (s.State == 2) { a = s.Asset; s.Asset = null; s.State = 3; }
         }
         if (a != null) prepTaken++;
@@ -165,7 +168,8 @@ public sealed partial class FieldBuilder
         }
         lock (s)
         {
-            if (s.State < 2) Monitor.Wait(s, PrepReadyWaitMs);
+            if (s.State < 2)
+                using (LoadTrace.In("wait model", key)) Monitor.Wait(s, PrepReadyWaitMs);
             return s.State >= 2;
         }
     }

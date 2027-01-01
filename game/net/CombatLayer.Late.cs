@@ -13,7 +13,7 @@ namespace Ms2Godot.Net;
 /// </summary>
 public sealed partial class CombatLayer
 {
-    /// <summary>The field's effect preload; null (a view, a check, a replayed gate run) plays every effect in the frame that asks.</summary>
+    /// <summary>The field's effect preload; null (a view, a check) plays every effect in the frame that asks.</summary>
     internal EffectPreload Preload;
     /// <summary>A hit's effect later than this after its hit is not played.</summary>
     internal static double LateMs = 500;
@@ -29,8 +29,7 @@ public sealed partial class CombatLayer
     /// <summary>Whether an effect waits for its files: another player's only, and not behind a loading screen, which waits for the preload itself.</summary>
     bool Waits(string xmlPath, Godot.Vector3 at, Basis rotation, int casterKind, Node3D actor, EffectOpacityGroup group, bool ownerHidden)
     {
-        if (Preload is not { AtOnce: false } || casterKind != Ms2.Audio.SoundMusicEffectState.CasterOtherPc || World.FieldContents.CoverOpaque || Preload.Ready(xmlPath)) return false;
-        Preload.Urgent(xmlPath, casterKind);
+        if (Preload is not { AtOnce: false } || casterKind != Ms2.Audio.SoundMusicEffectState.CasterOtherPc || World.FieldContents.CoverOpaque || Preload.Here(xmlPath, casterKind)) return false;
         waiting.Add(new Waiting(xmlPath, at, rotation, casterKind, actor, group, ownerHidden, Stopwatch.GetTimestamp()));
         return true;
     }

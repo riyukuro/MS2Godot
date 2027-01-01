@@ -204,10 +204,10 @@ public sealed partial class LevelUpPackageController : UiController
     ItemInfoSlot RewardOf(QuestData q, string name)
     {
         if (!Model.HasLocalPlayer) return null;
-        QuestRewardItem reward = null;
+        QuestRewardItem? first = null;
         foreach (var item in q.Complete.ChoiceRewards)
-            if (item.ItemId != 0) { reward = item; break; }
-        if (reward == null || Item.Create(Model.Tables.Items, reward.ItemId, reward.Rank) is not { } made) return null;
+            if (item.ItemId != 0) { first = item; break; }
+        if (first is not { } reward || Item.Create(Model.Tables.Items, reward.ItemId, reward.Rank) is not { } made) return null;
         made.SetCountClamped(reward.Count);
         return new ItemInfoSlot(name, made, 0, 0x415, 0x800);
     }

@@ -101,7 +101,7 @@ public static class DataCache
         tables = (packs.DataDir, language, System.Threading.Tasks.Task.Run(() =>
         {
             try { Ms2.Ui.GameTables.Shared(packs, language); }
-            catch (System.Exception e) { EngineCalls.Warn($"game tables for {language}: {e.GetBaseException().Message}"); }
+            catch (System.Exception e) { EngineCalls.Warn($"game tables for {language}{packs.WithPack}: {e.GetBaseException().Message}"); }
         }));
         return tables.Read;
     }

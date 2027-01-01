@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "file": "itemdata/200.xml",
+      "add": "<item id='20099901'><environment><property rank='1' type='2' subtype='0' iconCode='6' slotMax='9999' slotIcon='./Data/Resource/Image/server/example/coin.png' category='' doNotPreview='1'><sell price='1' /></property><limit shopSell='1' /></environment></item>",
+      "key": [
+        "id"
+      ]
+    }
+  ]
+}

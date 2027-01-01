@@ -28,13 +28,8 @@ public sealed class ItemFiles
     readonly ConcurrentDictionary<int, Lazy<TableXml.Node>> ownItems = new(), ownModels = new();     // GMS2, by id
     // the same rows as elements, several times the size: held while someone uses them
     readonly ConcurrentDictionary<int, WeakReference<XElement>> items = new(), models = new();
-    readonly Lazy<Dictionary<int, string>> itemIndex;
 
-    public ItemFiles(PackSet packs)
-    {
-        this.packs = packs;
-        itemIndex = new(() => ItemDataTable.PerItemIndex(packs.List("Xml")));
-    }
+    public ItemFiles(PackSet packs) => this.packs = packs;
 
     // the file in arrays of its own size: it stays for the session. None for one that can not be read
     static TableXml Kept(PackSet packs, string entry)
@@ -48,7 +43,7 @@ public sealed class ItemFiles
     PackedRows Read(string entry, string row, bool last)
     {
         if (!packs.Exists("Xml", entry)) return null;
-        try { return new PackedRows(TableXml.Read(packs, "Xml", entry), row, last); }
+        try { return PackedRows.Read(packs, "Xml", entry, row, last); }
         catch (Exception bad) when (TableXml.Unreadable(bad)) { return null; }
     }
 
@@ -69,7 +64,8 @@ public sealed class ItemFiles
     {
         if (id < 0) return default;
         if (Data(id / 100000) is { } rows) return rows.Get(id);
-        if (!itemIndex.Value.TryGetValue(id, out var entry)) return default;
+        if (ownItems.TryGetValue(id, out var own)) return own.Value;
+        if (!PerItemFiles.Of(packs).TryGetValue(id, out var entry)) return default;
         return ownItems.GetOrAdd(id, static (_, a) => new(() => Kept(a.packs, a.entry) is { } file ? FeatureElements.SelectEnvironment(a.packs, file.Root) : default), (packs, entry)).Value;
     }
 
@@ -78,6 +74,7 @@ public sealed class ItemFiles
     {
         if (id < 0) return default;
         if (ModelRows(id / 100000) is { } rows) return rows.Get(id);
+        if (ownModels.TryGetValue(id, out var own)) return own.Value;
         if (!PerFileTable.Entries(packs, "itempreset/").TryGetValue(id, out var entry)) return default;
         return ownModels.GetOrAdd(id, static (_, a) => new(() => Kept(a.packs, a.entry)?.Root ?? default), (packs, entry)).Value;
     }

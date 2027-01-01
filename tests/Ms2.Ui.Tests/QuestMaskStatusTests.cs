@@ -18,7 +18,7 @@ public class QuestMaskStatusTests
     static QuestData Quest(int id, params long[] goals)
     {
         var q = new QuestData { Id = id };
-        foreach (var g in goals) q.Conditions.Add(new QuestCondition { Goal = g });
+        q.Conditions = goals.Select(g => new QuestCondition { Goal = g }).ToArray();
         return q;
     }
 

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Xml;
 using Ms2.Formats.Model;
@@ -78,16 +79,15 @@ public sealed class FlatModel
 public sealed class FlatLibrary
 {
     readonly PackSet packs;
-    readonly Dictionary<string, string> entryByName = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<string, FlatModel> cache = new(StringComparer.OrdinalIgnoreCase);
+    // a field's library is asked by its load, by the frame and by a map being built on a worker
+    readonly ConcurrentDictionary<string, FlatModel> cache = new(StringComparer.OrdinalIgnoreCase);
 
-    public FlatLibrary(PackSet packs)
-    {
-        this.packs = packs;
-        foreach (var e in packs.List(XBlock.Archive))
-            if (e.StartsWith("flat/", StringComparison.OrdinalIgnoreCase) && e.EndsWith(".flat", StringComparison.OrdinalIgnoreCase))
-                entryByName.TryAdd(Path.GetFileNameWithoutExtension(e), e);
-    }
+    public FlatLibrary(PackSet packs) => this.packs = packs;
+
+    // the archive's first file of the name, ignoring case, where it lies in flat/; all of the 13,000 flats do
+    string Entry(string modelName) =>
+        modelName.AsSpan().IndexOfAny('/', '\\') < 0 && packs.FindByFileName(XBlock.Archive, modelName + ".flat") is { } e
+        && e.StartsWith("flat/", StringComparison.OrdinalIgnoreCase) ? e : null;
 
     /// <summary>The flat model, or null when the data has none of that name.</summary>
     public FlatModel Get(string modelName)
@@ -95,7 +95,7 @@ public sealed class FlatLibrary
         if (modelName == null) return null;
         if (cache.TryGetValue(modelName, out var f)) return f;
         f = null;
-        if (entryByName.TryGetValue(modelName, out var entry))
+        if (Entry(modelName) is { } entry)
         {
             f = new FlatModel { Name = modelName };
             using var ms = new MemoryStream(packs.Read(XBlock.Archive, entry));
@@ -109,8 +109,7 @@ public sealed class FlatLibrary
                 else if (r.Name == "set" && prop != null) f.Props.TryAdd(prop, RecentStrings.Of(r.GetAttribute("value") ?? ""));
             }
         }
-        cache[modelName] = f;
-        return f;
+        return cache.GetOrAdd(modelName, f);      // two who read it at once get the same one
     }
 }
 
@@ -205,7 +204,7 @@ public sealed class FieldEntity
     public double Number(string key, double def = 0)
     {
         var v = Get(key);
-        return v != null && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : def;
+        return v != null && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && double.IsFinite(d) ? d : def;
     }
 
     // Parsed once per key: the same string always gives the same doubles, and Position / Rotation / Scale are read
@@ -240,7 +239,7 @@ public sealed class FieldEntity
         return n;
     }
 
-    /// <summary>Parses the comma-separated fields in order into dst (as many as fit); a field that does not parse is 0.</summary>
+    /// <summary>Parses the comma-separated fields in order into dst (as many as fit); a field that is no finite number is 0.</summary>
     static int FillFields(string v, Span<double> dst)
     {
         int n = 0, start = 0;
@@ -248,7 +247,7 @@ public sealed class FieldEntity
         {
             int end = v.IndexOf(',', start);
             if (end < 0) end = v.Length;
-            dst[n++] = double.TryParse(v.AsSpan(start, end - start).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : 0;
+            dst[n++] = double.TryParse(v.AsSpan(start, end - start).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && double.IsFinite(d) ? d : 0;
             start = end + 1;
         }
         return n;
@@ -294,7 +293,7 @@ public sealed class FieldEntity
             if (p.Length < 2 || !p[1].StartsWith("urn:llid:", StringComparison.Ordinal)) continue;
             var t = p.Length > 2 ? ParseVector(p[2]) : new Vec3(0, 0, 0);
             var r = p.Length > 3 ? ParseVector(p[3]) : new Vec3(0, 0, 0);
-            double s = p.Length > 4 && double.TryParse(p[4].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 1;
+            double s = p.Length > 4 && double.TryParse(p[4].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : 1;
             const double d2r = Math.PI / 180;
             var q = Quat.FromAxis(0, r.X * d2r) * Quat.FromAxis(1, r.Y * d2r) * Quat.FromAxis(2, r.Z * d2r);
             list.Add(new AttachedNif(key, p[0].Trim(), p[1].Trim(), new Xform(t, q.ToMatrix(), s)));

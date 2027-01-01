@@ -205,6 +205,7 @@ public partial class ProgressDriver : Node
         "preview" => new PreviewCase(),
         "wanted" => new WantedBoardCase(),
         "damagecount" => new DamageCountCase(),
+        "serverwindow" => new ServerWindowCase(),
         _ => throw new ArgumentException("no such window: " + name),
     };
 
@@ -384,19 +385,27 @@ public partial class ProgressDriver : Node
     {
         if (aside) await Aside();
         if (Page != null && MouseCursorLayer.Instance is { } pointer) pointer.Visible = false;      // fingers have none
+        // what is measured has to say what is drawn: no second passes between the two
+        bool held = Page != null && measure && it.HoldTimes(true);
+        try { await Pictured(name, measure); }
+        finally { if (held) it.HoldTimes(false); }
+    }
+
+    async Task Pictured(string name, bool measure)
+    {
         await Seconds(0.4);
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         var image = GetViewport().GetTexture().GetImage();
         if (walk == null) last?.Dispose();
         last = walk == null ? image : null;
         string form = Page != null ? "phone" : Original ? "movie" : "own";
-        if (Page == null && Movie.Host.Entity is AsDisplayObject e && (e.x, e.y, e.scaleX) is var place && place != stood)
+        if (Page == null && Movie?.Host.Entity is AsDisplayObject e && (e.x, e.y, e.scaleX) is var place && place != stood)
         {
             stood = place;
             GD.Print($"   {name}: the {(Original ? "movie" : "own window")} stands at {e.x:0.##}, {e.y:0.##} by {e.scaleX:0.####} and is {e.width:0.##} x {e.height:0.##}");
         }
         if (shotDir != null) image.SavePng(Path.Combine(shotDir, $"{windowName}-{form}-{++shot:00}-{name}.png"));
-        if (Page == null && Movie.View.Native is PlacedCanvas canvas)
+        if (Page == null && Movie?.View.Native is PlacedCanvas canvas)
             foreach (int part in it.Labelled)
                 foreach (var (free, wide) in canvas.FreeBeside(part))
                     Check(free > Math.Max(4, wide * 0.06) - 0.1, $"{name}: a long line leaves {free:0.#} of the {wide:0} units of button {part} free at each side");

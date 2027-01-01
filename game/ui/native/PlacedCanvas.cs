@@ -75,11 +75,13 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         public int Over { get; init; }
         /// <summary>The picture on a corner button of the lobby (<see cref="CornerIcon"/>).</summary>
         public string Icon { get; init; }
+        /// <summary>The sign of ours on a blank key (<see cref="StepSign"/>), null for none.</summary>
+        public string Sign { get; init; }
 
         /// <summary>Its light comes and goes: the symbol's state has it as a clip of its own.</summary>
         public bool Pulses { get; init; }
 
-        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Grown == o.Grown && Under == o.Under && Above == o.Above && Broken == o.Broken && Least == o.Least && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Faded == o.Faded && Over == o.Over && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most && Html == o.Html && Icon == o.Icon && Pulses == o.Pulses;
+        public bool Equals(Face o) => Symbol == o.Symbol && Label == o.Label && Wide == o.Wide && High == o.High && Letters == o.Letters && Selected == o.Selected && Room == o.Room && Color == o.Color && Lower == o.Lower && TextX == o.TextX && Grown == o.Grown && Under == o.Under && Above == o.Above && Broken == o.Broken && Least == o.Least && Off == o.Off && Part == o.Part && From == o.From && To == o.To && State == o.State && Middle == o.Middle && Fades == o.Fades && Faded == o.Faded && Over == o.Over && Wraps == o.Wraps && Grows == o.Grows && Most == o.Most && Html == o.Html && Icon == o.Icon && Sign == o.Sign && Pulses == o.Pulses;
         public override int GetHashCode() => Symbol?.GetHashCode() ?? 0;
     }
 
@@ -764,6 +766,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         }
         DrawPicture(part.Layer, pic, at);
         if (pic.HasAdd) DrawPicture(b.Add, pic, at, true);
+        if (face.Sign != null) StepSign.Draw(part.Layer, face.Sign, new Rect2(at, b.Size), part.State);
         if (string.IsNullOrEmpty(face.Label)) return;
         var t = Named(own || face.Letters ? pic : face.Part != null ? pics.Part(part.Symbol, "face", face.Part, part.Frame, Transform2D.Identity, from: face.From, to: face.To) : pics.Get(part.Symbol, part.Frame), TextField);
         if (face.Wraps)

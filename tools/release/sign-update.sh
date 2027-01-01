@@ -1,10 +1,11 @@
 #!/bin/bash
 # Signs a client release, so that the Update button of the clients that are out appears for it (docs/client-builds.md, "The signature"):
 #
-#   MS2_UPDATE_KEY=<private key file> tools/release/sign-update.sh client-<short sha> [<full commit>]
+#   MS2_UPDATE_KEY=<private key file> tools/release/sign-update.sh <the release's tag> [<full commit>]
 #
 # With <full commit>, the 40 digits of the commit that was pushed, a release of any other commit is refused. Take it from the checkout
-# the push came from, not from GitHub.
+# the push came from, not from GitHub. A tag with a number (version-0.826) does not say which commit it is of: it is signed only with
+# <full commit>, and only when tools/release/version.txt has this number at that commit.
 #
 # Runs on the machine that keeps the key, after GitHub made the release, in a checkout whose "origin" is the repository on GitHub. It
 # downloads the release and signs only when all of this is so: the release is out and has no signature, the tag's commit is on
@@ -26,7 +27,7 @@ export -n key public        # a variable of that name in the caller's environmen
 stop() { echo "sign-update.sh: $*" >&2; exit 1; }
 tag=${1:-} pushed=${2:-}
 # a second word that is empty is a mistake of the caller, not a call without one
-[[ $# = [12] && "$tag" =~ ^client-[0-9a-f]{7,40}$ && ( $# = 1 || "$pushed" =~ ^[0-9a-f]{40}$ ) ]] || { echo "usage: MS2_UPDATE_KEY=<file> tools/release/sign-update.sh client-<short sha> [<full commit, 40 digits>]" >&2; exit 2; }
+[[ $# = [12] && ( "$tag" =~ ^client-[0-9a-f]{7,40}$ || $# = 2 && "$tag" =~ ^version-[0-9.]+$ ) && ( $# = 1 || "$pushed" =~ ^[0-9a-f]{40}$ ) ]] || { echo "usage: MS2_UPDATE_KEY=<file> tools/release/sign-update.sh client-<short sha> [<full commit, 40 digits>] | version-<number> <full commit>" >&2; exit 2; }
 [ -n "$key" ] && [ -f "$key" ] && [ -r "$key" ] || { echo "sign-update.sh: MS2_UPDATE_KEY names no file that can be read" >&2; exit 2; }
 [ -z "$public" ] || [ "$dry" = 1 ] || { echo "sign-update.sh: MS2_UPDATE_PUBLIC is for DRY_RUN=1 only" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
@@ -51,7 +52,11 @@ git -C "$root" fetch -q --no-tags origin '+refs/heads/main:refs/remotes/origin/m
 git -C "$root" fetch -q --no-tags origin "refs/tags/$tag" || stop "the tag $tag cannot be fetched"
 commit=$(git -C "$root" rev-parse --verify 'FETCH_HEAD^{commit}')
 [ -z "$pushed" ] || [ "$commit" = "$pushed" ] || stop "the tag $tag is on $commit, not on the commit that was named"
-[[ "$commit" = "${tag#client-}"* ]] || stop "the tag $tag is on another commit, $commit"
+if [[ "$tag" = client-* ]]; then
+    [[ "$commit" = "${tag#client-}"* ]] || stop "the tag $tag is on another commit, $commit"
+else
+    [ "$(python3 -IB "$here/release_name.py" tag "$commit")" = "$tag" ] || stop "the client of $commit is not $tag"
+fi
 git -C "$root" merge-base --is-ancestor "$commit" refs/remotes/origin/main || stop "$commit is not on main"
 time=$(git -C "$root" show -s --format=%ct "$commit")
 # a client takes only what is later than itself: one release from the future, and it never takes another
@@ -65,7 +70,7 @@ source=$tmp/source
 # its files are only read: no setting of this computer may start a hook or a filter for them, and a link in them is a plain file
 plain() { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -c core.hooksPath=/dev/null "$@"; }
 { plain clone -q -s --no-checkout -c core.symlinks=false "$root" "$source" && plain -C "$source" checkout -q --detach "$commit"; } || stop "the source of $commit cannot be checked out"
-name=MS2Godot-${tag#client-}
+name=MS2Godot-${tag#*-}
 check() { python3 -IB "$here/package-check.py" --platform "$1" --package --repo "$source" "${@:2}" || stop "nothing is signed: $1 does not pass the package check"; }
 check linux "$tmp/release/$name-linux-x86_64.tar.xz"
 check windows "$tmp/release/$name-windows-x86_64.zip"

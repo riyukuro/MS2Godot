@@ -224,7 +224,7 @@ class AndroidWorkflow(unittest.TestCase):
 
     def setUp(self):
         self.text = workflow("client.yml")
-        self.jobs = {n: block(block(self.text, "jobs"), n, 2) for n in ("export", "android", "ci", "sign", "release")}
+        self.jobs = {n: block(block(self.text, "jobs"), n, 2) for n in ("version", "export", "android", "ci", "sign", "release")}
 
     def runs(self, job, *contexts):
         m = re.search(r"^    if: >-\n((?:      [^\n]*\n)+)", self.jobs[job], re.M)
@@ -267,7 +267,8 @@ class AndroidWorkflow(unittest.TestCase):
                      {"needs.ci.result": "skipped"}, {"cancelled": True}):
             self.assertFalse(self.runs("release", self.BY_HAND, self.MADE, stop), stop)
         self.assertEqual("[export, ci, android, sign]", value(self.jobs["release"], "needs"))
-        self.assertNotRegex(self.jobs["export"], r"(?m)^    needs:")
+        self.assertEqual("version", value(self.jobs["export"], "needs"))
+        self.assertEqual("version", value(self.jobs["android"], "needs"))
 
     def test_nothing_is_signed_for_a_release_that_does_not_come(self):
         """A signed APK stays with the run for two weeks: none of a commit CI refused, none when Linux or Windows failed."""
@@ -277,6 +278,21 @@ class AndroidWorkflow(unittest.TestCase):
             self.assertNotRegex(self.jobs[job], r"always\(\)|cancelled\(\)|failure\(\)")
         for result in ("failure", "skipped", "cancelled", ""):
             self.assertFalse(self.runs("sign", self.BY_HAND, self.MADE, {"needs.ci.result": result}), result)
+
+    def test_a_run_that_publishes_asks_first_whether_it_may(self):
+        """The builds wait for the answer, and it needs no right to change anything."""
+        job, steps = self.jobs["version"], self.steps("version")
+        self.assertNotRegex(job, r"(?m)^    (needs|permissions|environment):|secrets\.")
+        self.assertIn("fetch-depth: 0", steps[0])
+        ask = [s for s in steps if "tools/release/publish.sh check" in s]
+        self.assertEqual(1, len(ask))
+        m = re.search(r"^        if: >-\n((?:          [^\n]*\n)+)", ask[0], re.M)
+        for run in (self.BY_HAND, self.AFTER_CI, self.TRIAL):
+            self.assertTrue(self.runs("version", run))
+            self.assertEqual(self.runs("ci", run), bool(expression(m[1], run)))
+        for n in ("version", "export", "android"):
+            self.assertEqual(self.jobs["version"].split("    if: >-\n")[1].split("    runs-on:")[0].split("    strategy:")[0],
+                             self.jobs[n].split("    if: >-\n")[1].split("    runs-on:")[0].split("    strategy:")[0])
 
     def test_an_android_step_that_hangs_fails_before_its_job_is_cancelled(self):
         for job, names in (("android", ("Engine", "Android tools", "Export")), ("sign", ("Sign",))):

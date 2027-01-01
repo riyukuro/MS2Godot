@@ -22,6 +22,10 @@ public abstract class NativeHudPart : IDrawn
     public Action Changed { get; set; }
     public bool Dirty { get; private set; }
 
+    /// <summary>The pictures of what shows are still being read, nothing of it is on the screen: a notice's frames wait, so that it is
+    /// seen from its first one.</summary>
+    public bool PicturesComing { get; set; }
+
     /// <summary>The number the part's tooltip goes by. The movie's own tooltips count up from 1, so a part takes one below 0.</summary>
     protected abstract int TooltipId { get; }
 
@@ -67,6 +71,20 @@ public abstract class NativeHudPart : IDrawn
 
     /// <summary>The canvas has drawn what was marked.</summary>
     public void Drawn() => Dirty = false;
+
+    /// <summary>For a part that stands empty in the display from the start: <paramref name="make"/>, which gives it its pictures and its
+    /// canvas, is called once, now if the part shows something, else with the first mark after which it does.</summary>
+    public void OnceShown(Func<bool> shows, Action make)
+    {
+        if (shows()) { make(); return; }
+        Drawn();        // a mark set before this call would hold back every later one
+        Changed = () =>
+        {
+            if (!shows()) { Drawn(); return; }      // no canvas takes the mark
+            Changed = null;
+            make();
+        };
+    }
 
     public abstract void MarkAll();
 

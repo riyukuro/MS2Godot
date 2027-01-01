@@ -37,6 +37,20 @@ public class CouplePathTests
         Assert.That(CouplePath.Load(nif, "Scene Root", "A"), Is.Null);
     }
 
+    /// <summary>A path model of a server's pack can have as many nodes as a model may.</summary>
+    [Test]
+    public void AModelOfManyNodesTakesNoTime()
+    {
+        const int count = 60_000;
+        string xml = CoupleEmotionTableTests.NifXmlPath();
+        if (xml == null) Assert.Ignore("MS2_NIFXML is not set and external/nifxml is not checked out");
+        var nif = Ms2.Formats.Nif.NifFile.Load(new Ms2.Formats.Nif.NifSpec(xml),
+            Ms2.Formats.Tests.PackFolder.Nodes(count, i => i == 0 ? Enumerable.Range(1, count - 1).Reverse().ToArray() : []));
+        var time = System.Diagnostics.Stopwatch.StartNew();
+        Assert.That(CouplePath.Load(nif, "A", "B"), Is.Null);
+        Assert.That(time.Elapsed.TotalSeconds, Is.LessThan(3));
+    }
+
     [Test]
     [GameData]
     public void TheNodesStandWhereTheNifPutsThem()

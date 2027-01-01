@@ -984,8 +984,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         combat = new CombatLayer(packs, mb, effectTable, this) { Lease = field.ModelLease };
         npcs.Combat = combat;
         npcs.Preload = field.EffectPreloader;
-        // a replayed gate run plays them in the frame that asks: its frames must not depend on the machine
-        combat.Preload = Ui.HudScene.GateTickMs == null ? field.EffectPreloader : null;
+        combat.Preload = field.EffectPreloader;
         npcs.Optimizer = Optimizer;
         Optimizer.SuppressedChanged = on => PlayerHide.SetSuppressed(on);   // AddSuppressor / RemoveSuppressor -> SetSuppressed
         optimizerEnabled = () => Optimizer.Enabled;
@@ -1508,7 +1507,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     /// <summary>PC::vfunc_69 (pc.cpp:3094-3108) and CEmotionManager::GetGroup: the worn face item when its model has parts,
     /// else the gender's base face item; its emotion group, null without one. Any thread: the arrival's worker asks first, so that
     /// the files are read there.</summary>
-    Ms2.Formats.World.EmotionGroup EmotionGroup(int wornFace, byte gender)
+    internal Ms2.Formats.World.EmotionGroup EmotionGroup(int wornFace, byte gender)
     {
         int g = gender == 0 ? 0 : 1;
         int id = wornFace;
@@ -1522,7 +1521,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
     }
 
     /// <summary>SkillDataTableCli::GetSkillData for StateEmotion / StateEmotionIdle: main type, paramStr, offsetNameTag.</summary>
-    Ms2.Net.Replay.EmotionRow EmotionRow(int id)
+    internal Ms2.Net.Replay.EmotionRow EmotionRow(int id)
     {
         var s = Ms2.Ui.GameTables.Shared(packs, Ms2Godot.GameOptions.StringLanguage).Skills.GetSkillData((uint)id);
         return s == null ? null : new Ms2.Net.Replay.EmotionRow(s.MainType, s.ParamStr, s.OffsetNameTag, s.OffsetHpBar);
@@ -1623,6 +1622,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         }
         SpawnCost.Leave();
         PrefetchCasts(u, gender, body.anims);   // its first cast's sequences, effects and sounds, on the worker paths
+        PrefetchEmotions(gender, u.User.JobCode, equip.FaceItem(visual), body.anims);   // and its emotions' sequences and voices
         SpawnCost.Enter(SpawnCost.Part.Ground);
         var at = SpawnPoint(G(u.Position));
         SpawnCost.Leave();
@@ -2512,6 +2512,7 @@ public sealed partial class RemoteLayer : Node3D, IKeepsFieldEffects
         damageCarry?.Pump();   // the records that waited for the pick budget first, in order, before this frame's
         DrainFrame();
         HandCasts();
+        HandEmotions();
         // PCBase::vfunc_53 for each PC, once per drawn frame with that frame's time (the local player's step)
         // and PC's update for each (pc.cpp:4468-4470): FUN_1416615f0, the invincible blink and end, then FUN_141661ac0, the
         // confirm count expiring at its end tick

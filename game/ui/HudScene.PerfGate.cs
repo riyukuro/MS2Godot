@@ -27,7 +27,7 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     static readonly string GatePath = TestHooks.Env(Hook.PERF_GATE) is { Length: > 0 } g ? g : null;
-    static readonly string[] GateDialogs = { "inventory", "myinfo", "skill", "quest", "worldmap", "shop", "options" };
+    internal static readonly string[] GateDialogs = { "inventory", "myinfo", "skill", "quest", "worldmap", "shop", "options" };
     const int GateGpuOpenFrom = 10;   // an open's GPU rows start here: the open's own frames and the measured time's 2-frame lag are past
     const int GateRepeats = 3, GateOpenFrames = 3, GateSettle = 300, GateIdle = 300, GateQuiet = 15, GatePer = 100 + GateRepeats * 100;
 
@@ -60,12 +60,17 @@ public partial class HudScene
     static void GateFrameClock()
     {
         if (GatePath != null) Ms2.Avm2.Flash.Player.TestClock = p => () => p.RT.TimerMs;
+        // a random effect part picks its child by the clock at process start until a cast sets the tick: each session's steps made
+        // another child, so the effect nodes of every window with a walk in it differed
+        if (GatePath != null) Ms2.Formats.World.EffectRandom.Tick = 1;
         if (GatePath != null) GateDumpInit();
     }
 
     int gateFrame = -1;
     int gateCloseHeld;                       // the frames the kept-object read waited for the release queue
+    int gateArtHeld;                         // the frames the close waited for the open window's pictures
     const int GateCloseHoldMax = 600;
+    const int GateMapStay = 120;             // of them, the ones the world map's first open always takes
     readonly JsonObject gateOut = new();
     readonly JsonArray gateOpens = new();
     GateMark gateOpen, gateIdle;
@@ -76,15 +81,15 @@ public partial class HudScene
 
     /// <summary>The counters a measured window starts from.</summary>
     readonly record struct GateMark(long Main, long Total, int Gc0, int Gc1, int Gc2, double Objects, double Nodes, long Ticks,
-        long FxBytes, long FxInstances, long FxTicks, long Jit, long JitTicks, long JitAll, long WrapGodot, long WrapOther, int AtlasMainReads, int AtlasMainUnnamed, int CacheParses)
+        long FxBytes, long FxInstances, long FxTicks, long Jit, long JitTicks, long JitAll, long WrapGodot, long WrapOther, int AtlasMainReads, int AtlasMainUnnamed, long AtlasMainBytes, int CacheParses, int TextureDecodes, int Unasked)
     {
         public static GateMark Now() => new(GC.GetAllocatedBytesForCurrentThread(), GC.GetTotalAllocatedBytes(true),
             GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2),
             Performance.GetMonitor(Performance.Monitor.ObjectCount), Performance.GetMonitor(Performance.Monitor.ObjectNodeCount),
             System.Diagnostics.Stopwatch.GetTimestamp(), EffectInstance.CountBytes, EffectInstance.CountInstances, EffectInstance.CountTicks,
             System.Runtime.JitInfo.GetCompiledMethodCount(true), System.Runtime.JitInfo.GetCompilationTime(true).Ticks,
-            System.Runtime.JitInfo.GetCompiledMethodCount(false), GateWrap(0), GateWrap(1), UiAssets.AtlasMainReads, UiAssets.AtlasMainUnnamed,
-            Ms2.Formats.Cache.CacheStore.FirstUseBuilds);
+            System.Runtime.JitInfo.GetCompiledMethodCount(false), GateWrap(0), GateWrap(1), UiAssets.AtlasMainReads, UiAssets.AtlasMainUnnamed, UiAssets.AtlasMainBytes,
+            Ms2.Formats.Cache.CacheStore.FirstUseBuilds, ModelBuilder.MainDecodes, Native.NativePictures.InFrame.Count);
 
         public static double Ms(long from, long to) => (to - from) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
     }
@@ -93,14 +98,31 @@ public partial class HudScene
     static string FirstUseNames(GateMark from) =>
         Ms2.Formats.Cache.CacheStore.FirstUsePieces(from.CacheParses) is { Length: > 0 } p ? ": " + string.Join(", ", p) : "";
 
+    /// <summary>Names the last file the main thread read itself in a window, for a row that fails on it, and the memory held for the frames to come.</summary>
+    void GateMainReads(string window, GateMark from, GateMark to)
+    {
+        GD.Print($"perf gate: {window}: {assets.ReadAheadBytes} bytes of atlases read ahead wait for the frame that shows them");
+        int atlases = to.AtlasMainReads - from.AtlasMainReads, textures = to.TextureDecodes - from.TextureDecodes;
+        if (atlases > 0) GD.Print($"perf gate: {window}: the main thread read {atlases} atlases itself, the last {UiAssets.AtlasMainLast}");
+        if (textures > 0) GD.Print($"perf gate: {window}: the main thread decoded {textures} textures itself, the last {ModelBuilder.MainDecodedLast}");
+        if (to.Unasked > from.Unasked)
+            GD.Print($"perf gate: {window}: pictures no worker was asked for: {string.Join(", ", Native.NativePictures.InFrame.Skip(from.Unasked))}");
+    }
+
     static JsonObject GateDelta(GateMark a, GateMark b) => new()
     {
         ["main_bytes"] = b.Main - a.Main,
         // the atlases the main thread read itself (no reader had got to a named one, or none was named): a broken read-ahead shows here
         ["atlas_main_reads"] = b.AtlasMainReads - a.AtlasMainReads,
         ["atlas_main_unnamed"] = b.AtlasMainUnnamed - a.AtlasMainUnnamed,
+        // their part of main_bytes: PerfGate takes it off an open that read more of them than the dialog's others by chance
+        ["atlas_main_bytes"] = b.AtlasMainBytes - a.AtlasMainBytes,
         // the files made on first use, on any thread: the setup step makes them all, so the gate allows none
         ["cache_parses"] = b.CacheParses - a.CacheParses,
+        // the models' and effects' textures the main thread read and decoded itself: no worker had made their pixels ready
+        ["texture_main_decodes"] = b.TextureDecodes - a.TextureDecodes,
+        // the native pictures a frame flattened, and the atlases it took for them, because no Ask names them: each counts once a session
+        ["pictures_unasked"] = b.Unasked - a.Unasked,
         ["total_bytes"] = b.Total - a.Total,
         ["gc0"] = b.Gc0 - a.Gc0, ["gc1"] = b.Gc1 - a.Gc1, ["gc2"] = b.Gc2 - a.Gc2,
         ["objects"] = (long)(b.Objects - a.Objects),
@@ -138,10 +160,10 @@ public partial class HudScene
         return r;
     }
 
-    static JsonObject GateGrowth(Dictionary<Type, int> a, Dictionary<Type, int> b)
+    static JsonObject GateGrowth(Dictionary<Type, int> a, Dictionary<Type, int> b, int most = 12)
     {
         var o = new JsonObject();
-        foreach (var (ty, n) in b.Select(kv => (kv.Key, kv.Value - a.GetValueOrDefault(kv.Key))).Where(x => x.Item2 > 0).OrderByDescending(x => x.Item2).Take(12))
+        foreach (var (ty, n) in b.Select(kv => (kv.Key, kv.Value - a.GetValueOrDefault(kv.Key))).Where(x => x.Item2 > 0).OrderByDescending(x => x.Item2).Take(most))
             o[ty.FullName] = n;
         return o;
     }
@@ -205,6 +227,7 @@ public partial class HudScene
                 ["jit_ms"] = Math.Round(TimeSpan.FromTicks(m.JitTicks).TotalMilliseconds, 3),
                 ["window_arts"] = Native.NativeWindowArt.WindowsStarted,
             };
+            GateDumpOpened((JsonObject)gateOut["field"], "field");   // from the process start
             GateArts("field load");
             // the inputs' fingerprint (run.sh's MS2_PERF_GATE_INPUTS): compare refuses a run whose inputs are not the baseline's
             gateOut["inputs"] = TestHooks.Env(Hook.PERF_GATE_INPUTS) is { Length: > 0 } inputs ? JsonNode.Parse(inputs) : null;
@@ -220,6 +243,10 @@ public partial class HudScene
             // the field music's segment switches follow the audio clock (wall time), so they would land in whichever
             // window is running then: the gate holds the playing segment (FieldAudio.GateHoldMusic)
             FieldAudio.Instance?.GateHoldMusic();
+            // a window's art queued before its open is a worker's: a busy machine's main thread would make it now and then
+            Ms2.Ui.AheadTask.WaitForWorker = true;
+            // the 3D sounds' playback objects end by the same clock, in whichever window that is: the engine plays none
+            FieldAudio.Instance?.GateHold3d();
             // MS2_PERF_GATE_TOUCH=1 (off by default, not for baselines): the on-screen touch controls are on in every window
             if (TestHooks.Env(Hook.PERF_GATE_TOUCH) == "1") Settings.TouchMode = Ms2.Formats.Options.TouchOptions.Mode.On;
             return;
@@ -240,6 +267,12 @@ public partial class HudScene
         {
             string d = GateDialogs[i];
             int k = s / 100, r = s % 100;   // k = 0: the first open; 1..GateRepeats: repeats; each 100 frames: open, close at 50
+            // the world map's field pictures come from workers: the gate stays on the frame before its first close until all are
+            // there, so the open keeps the same objects however fast the readers were. As many frames each time: the field goes on
+            // meanwhile, and the windows after it would else meet it at another moment in each session
+            if (r == 49 && k == 0 && gateArtHeld < GateCloseHoldMax && worldMap?.View?.Native is Native.WorldMapCanvas c
+                && (gateArtHeld < GateMapStay || !c.Map.Complete)) { gateArtHeld++; gateFrame--; return; }
+            if (r == 0) gateArtHeld = 0;
             // each open starts GateQuiet frames after a collection (the previous open's kept-objects one, or the idle's):
             // the engine objects that collection's finalizers queued are freed by then, outside the window
             if (r == 0) { GateDumpOpen(); gateOpen = GateMark.Now(); PerfToggle(d, true); }
@@ -248,6 +281,7 @@ public partial class HudScene
                 var end = GateMark.Now();
                 var o = GateDelta(gateOpen, end);
                 GateDumpOpened(o, d);
+                GateMainReads(d, gateOpen, end);
                 if (FirstUseNames(gateOpen) is { Length: > 0 } parsed) GD.Print($"perf gate: {d}: tables parsed on first use{parsed}");
                 // the engine objects the open left alive: counted after a collection, so the wrappers a collection in
                 // the window happened to finalize (or not) do not move the count
@@ -286,6 +320,7 @@ public partial class HudScene
                     ["window_wall_ms"] = Math.Round(closeWallMs, 1),
                     ["kept_nodes"] = (long)(Performance.GetMonitor(Performance.Monitor.ObjectNodeCount) - gateOpen.Nodes),
                     ["held_frames"] = gateCloseHeld,
+                    ["art_frames"] = gateArtHeld,   // the frames before the close that waited for the map's pictures
                 };
             }
             return;
@@ -492,6 +527,7 @@ public partial class HudScene
         o["objects"] = (long)(Performance.GetMonitor(Performance.Monitor.ObjectCount) - gateIdle.Objects);
         o["nodes"] = (long)(Performance.GetMonitor(Performance.Monitor.ObjectNodeCount) - gateIdle.Nodes);
         GateDumpEnd(o, gateIdleName, dumpTo);
+        GateMainReads(gateIdleName, gateIdle, m);
         o["frames"] = GateIdle;
         long fxInst = m.FxInstances - gateIdle.FxInstances;
         o["fx_effect_frames"] = fxInst;

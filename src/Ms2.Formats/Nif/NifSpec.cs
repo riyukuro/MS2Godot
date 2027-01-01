@@ -1,4 +1,4 @@
-using System.Xml.Linq;
+using System.Xml;
 
 namespace Ms2.Formats.Nif;
 
@@ -16,6 +16,9 @@ public sealed class NifField
     internal string Store;
     internal char Fmt;
     internal int Size;
+    /// <summary>Whether the value names blocks: ones it holds (Ref), or ones it only points at (Ptr).</summary>
+    internal enum RefKind : byte { None, Holds, Points }
+    internal RefKind Refs;
     internal List<NifField> Sub;
 }
 
@@ -35,8 +38,12 @@ public sealed class NifSpec
 
     readonly List<(string token, string str)> tokens = new();
     readonly Dictionary<string, string> storage = new();
-    readonly Dictionary<string, XElement> structs = new();
-    readonly Dictionary<string, XElement> objs = new();
+    /// <summary>A struct or niobject as the file describes it: its base and, per field, the attributes that are read, in the file's
+    /// order. The descriptions and the other attributes are most of the file and nothing asks for them.</summary>
+    sealed record Described(string Inherit, (string Name, string Value)[][] Fields);
+
+    readonly Dictionary<string, Described> structs = new();
+    readonly Dictionary<string, Described> objs = new();
     // filled on first use; concurrent (a field's navmesh loads on a worker with the spec the main thread builds models with,
     // and one spec serves the whole process): a racing fill computes the same value twice
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, NifExpr> exprCache = new();
@@ -46,21 +53,46 @@ public sealed class NifSpec
     {
         Version = version; UserVersion = userVersion; BsVersion = bsVersion;
         Source = path;
-        var root = XDocument.Load(path).Root!;
-        foreach (var tok in root.Elements("token"))
-            foreach (var e in tok.Elements())
-                tokens.Add(((string)e.Attribute("token"), (string)e.Attribute("string")));
-        foreach (var e in root.Elements())
+        using var xml = XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, MaxCharactersFromEntities = 10_000_000 });
+        var texts = new Dictionary<string, string>(StringComparer.Ordinal);   // equal attribute values once
+        string Attribute(string name) => xml.GetAttribute(name) is { } v ? texts.TryGetValue(v, out var same) ? same : texts[v] = v : null;
+        var fields = new List<(string, string)[]>();
+        bool inTokens = false;
+        while (xml.Read())
         {
-            var name = (string)e.Attribute("name");
-            switch (e.Name.LocalName)
+            if (xml.NodeType != XmlNodeType.Element) continue;
+            if (xml.Depth == 2 && inTokens) tokens.Add((Attribute("token"), Attribute("string")));
+            if (xml.Depth != 1) continue;
+            inTokens = xml.LocalName == "token";
+            switch (xml.LocalName)
             {
-                case "enum": case "bitfield": case "bitflags": storage[name] = (string)e.Attribute("storage"); break;
-                case "struct": structs[name] = e; break;
-                case "niobject": objs[name] = e; break;
+                case "enum": case "bitfield": case "bitflags": storage[Attribute("name")] = Attribute("storage"); break;
+                case "struct": structs[Attribute("name")] = Read(); break;
+                case "niobject": objs[Attribute("name")] = Read(); break;
             }
         }
+
+        Described Read()
+        {
+            string inherit = Attribute("inherit");
+            fields.Clear();
+            if (!xml.IsEmptyElement)
+                while (xml.Read() && xml.Depth > 1)
+                {
+                    if (xml.NodeType != XmlNodeType.Element || xml.Depth != 2 || xml.LocalName != "field") continue;
+                    var kept = new List<(string, string)>();
+                    for (bool more = xml.MoveToFirstAttribute(); more; more = xml.MoveToNextAttribute())
+                        if (IsRead(xml.LocalName)) kept.Add((xml.LocalName, texts.TryGetValue(xml.Value, out var same) ? same : texts[xml.Value] = xml.Value));
+                    xml.MoveToElement();
+                    fields.Add(kept.ToArray());
+                }
+            return new Described(inherit, fields.ToArray());
+        }
     }
+
+    /// <summary>Whether <see cref="Fields"/> reads the attribute.</summary>
+    static bool IsRead(string attribute) => attribute is "name" or "type" or "template" or "onlyT" or "excludeT" or "binary" or "cond" or "length" or "width"
+        or "abstract" or "since" or "until" or "vercond" || attribute.StartsWith("arg", StringComparison.Ordinal);
 
     public bool HasObject(string name) => objs.ContainsKey(name);
     public bool IsStruct(string name) => structs.ContainsKey(name);
@@ -99,7 +131,7 @@ public sealed class NifSpec
         while (t != null)
         {
             if (t == baseName) return true;
-            t = objs.TryGetValue(t, out var e) ? (string)e.Attribute("inherit") : null;
+            t = objs.TryGetValue(t, out var e) ? e.Inherit : null;
         }
         return false;
     }
@@ -108,18 +140,23 @@ public sealed class NifSpec
     public List<NifField> Fields(string name)
     {
         if (fieldCache.TryGetValue(name, out var f)) return f;
-        XElement e;
+        Described e;
         if (objs.TryGetValue(name, out e))
         {
-            var inh = (string)e.Attribute("inherit");
+            var inh = e.Inherit;
             f = inh != null ? new List<NifField>(Fields(inh)) : new List<NifField>();
         }
         else if (structs.TryGetValue(name, out e)) f = new List<NifField>();
         else throw new KeyNotFoundException("nif.xml has no struct or niobject " + name);
 
-        foreach (var fe in e.Elements("field"))
+        foreach (var attributes in e.Fields)
         {
-            string A(string k) => (string)fe.Attribute(k);
+            string A(string k)
+            {
+                foreach (var (name, value) in attributes)
+                    if (name == k) return value;
+                return null;
+            }
             if (A("abstract") == "true") continue;
             if (A("since") != null && Version < NifExpr.ParseVersion(A("since"))) continue;
             if (A("until") != null && Version > NifExpr.ParseVersion(A("until"))) continue;
@@ -134,17 +171,17 @@ public sealed class NifSpec
                 WidthName = A("width"),
             };
             var args = new List<(string, NifExpr)>();
-            foreach (var at in fe.Attributes())
+            foreach (var (k, value) in attributes)
             {
-                var k = at.Name.LocalName;
-                if (!k.StartsWith("arg")) continue;
-                args.Add((k == "arg" ? "ARG" : "ARG" + k[3..], Expr(at.Value)));
+                if (!k.StartsWith("arg", StringComparison.Ordinal)) continue;
+                args.Add((k == "arg" ? "ARG" : "ARG" + k[3..], Expr(value)));
             }
             nf.Args = args.ToArray();
             if (nf.Type != "#T#")
             {
                 nf.Store = Storage(nf.Type);
                 NifReader.BasicOf(nf.Store, out nf.Fmt, out nf.Size);
+                nf.Refs = nf.Store switch { "Ref" => NifField.RefKind.Holds, "Ptr" => NifField.RefKind.Points, _ => NifField.RefKind.None };
             }
             f.Add(nf);
         }

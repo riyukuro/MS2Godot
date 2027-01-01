@@ -4,7 +4,7 @@
     update-run.py <game folder> <new archive> <restart|quit|cancel|look> [--kill "TEXT" | --kill-at NAME | --second-at NAME] [--after SECONDS] [--limit SECONDS] [--sign right|foreign|none|other] [-- the game's arguments]
 
 <game folder> holds an unpacked package of an export with the test hooks (Ms2TestHooks=true tools/release/export.sh). <new archive>
-is the package it is to become (tools/release/package.py with another commit name). The server answers for the feed, the signed
+is the package it is to become (tools/release/package.py with another name: "abc123456" or "0.900"). The server answers for the feed, the signed
 text and the archive, the last through a redirect as GitHub does. The text is signed with a key made for this run, whose public half
 the client gets in MS2_UPDATE_TEST_KEY: a build without the test hooks does not read that and refuses the text. --sign foreign signs
 with a key the client does not have, --sign other signs a text that names other bytes than the archive's, --sign none leaves the
@@ -32,6 +32,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
+import release_name  # noqa: E402
 import update_pack  # noqa: E402
 import update_text  # noqa: E402
 
@@ -45,7 +46,7 @@ def signed(archive, repository, tag, how):
         sha = hashlib.file_digest(f, "sha256").hexdigest()
     if how == "other":
         sha = sha[::-1]
-    text = update_text.body(repository, tag, tag.removeprefix("client-").ljust(40, "0"), listed[3], [(os.path.basename(archive), os.path.getsize(archive), sha)]).encode()
+    text = update_text.body(repository, tag, (release_name.commit_of(tag) or "").ljust(40, "0"), listed[3], [(os.path.basename(archive), os.path.getsize(archive), sha)]).encode()
     with tempfile.TemporaryDirectory(prefix="update-run-") as tmp:
         public = []
         for name in ("right", "foreign"):
@@ -59,7 +60,7 @@ def signed(archive, repository, tag, how):
 def server(archive, repository, how):
     """The feed and the release of one archive. Returns its address and the public key its text is signed for."""
     name = os.path.basename(archive)
-    tag = "client-" + re.fullmatch(r"MS2Godot-([0-9a-f]+)-.*", name)[1]
+    tag = release_name.tag_of_files(re.fullmatch(r"MS2Godot-([0-9a-f.]+)-.*", name)[1])
     public, text = signed(archive, repository, tag, how)
     assets = [{"name": n, "state": "uploaded"} for n in (name, *([update_text.NAME] if how != "none" else []))]
     published = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")

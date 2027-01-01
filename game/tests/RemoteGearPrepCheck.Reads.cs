@@ -29,7 +29,7 @@ public partial class RemoteGearPrepCheck
             foreach (int item in set.ItemIds)
                 if (SlotOfKind.TryGetValue(item / 100000, out var slot) && !items.Exists(i => i.Slot == slot))
                     items.Add(new EquipItem { Id = item, Slot = slot, Uid = uid + items.Count });
-            name = set.Parts.Where(p => p.Key <= items.Count).Select(p => p.Value.AnimationPrefix).LastOrDefault(p => !string.IsNullOrEmpty(p));
+            name = set.Parts.Where(p => p.Count <= items.Count).Select(p => p.AnimationPrefix).LastOrDefault(p => !string.IsNullOrEmpty(p));
             if (name != null && packs.Exists(ModelBuilder.ModelArchive, Ms2.Formats.Model.BodySequences.Entry(dir, name.ToLowerInvariant() + "idle_a"))) return items;
         }
         name = null;

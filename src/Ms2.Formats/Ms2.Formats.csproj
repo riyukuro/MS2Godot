@@ -9,6 +9,7 @@
     <InternalsVisibleTo Include="Ms2.Formats.Tests" />
     <InternalsVisibleTo Include="Ms2.Ui.Tests" />
     <InternalsVisibleTo Include="Ms2.Video.Tests" />
+    <InternalsVisibleTo Include="ServerData" />
   </ItemGroup>
   <ItemGroup>
     <!-- m2d/m2h archive reader (GPL-3.0-or-later). Wrapped by Pack/PackSet so it can be replaced. -->

@@ -100,6 +100,8 @@ public interface IKeyTable
     // ---- the key edit (gameoptioninputdefault.cpp BeginKeyEdit, the capture in vfunc_8) ----
     /// <summary>CKeyTable::FindSettingParam (@0x141430590): the row of the action in any category; null for none.</summary>
     KeySetting FindSettingParam(long action) => null;
+    /// <summary>Ours: the action also takes a key with Ctrl, Shift or Alt held (<see cref="KeyCombo"/>).</summary>
+    bool TakesCombo(long action) => false;
     /// <summary>CKeyTable::GetKeyAction (@0x14142c9e0): the action bound to the key, 0 for none.</summary>
     long GetKeyAction(int key) => 0;
     /// <summary>CKeyTable::IsKeyRebindable (@0x14142cc40).</summary>
@@ -578,6 +580,8 @@ public class OptionPage
     /// <summary>A key edit is running: the dialog hands it the pressed keys (<see cref="CaptureKey"/>) and the held pad keys
     /// (<see cref="CapturePadKeys"/>) before anything else.</summary>
     public virtual bool IsEditing => false;
+    /// <summary>The edited key may be one with Ctrl, Shift or Alt held (<see cref="KeyCombo"/>).</summary>
+    public virtual bool EditTakesCombo => false;
     /// <summary>A keyboard key went down while <see cref="IsEditing"/> (the client polls it in vfunc_8); true when the page took it.</summary>
     public virtual bool CaptureKey(int key) => false;
     /// <summary>A keyboard key went up while <see cref="IsEditing"/>; true when the page took it.</summary>
@@ -986,6 +990,19 @@ public sealed class GameOptionDialog
             if (Host.IsClosed) return false;
             var snap = frameSnapshot ??= pages.Values.ToArray();
             for (int i = 0; i < snap.Length; i++) if (snap[i].IsEditing) return true;
+            return false;
+        }
+    }
+
+    /// <summary>The key edit that runs takes a key with Ctrl, Shift or Alt held: its host gives <see cref="OnKeyId"/> the combination's
+    /// id (<see cref="KeyCombo"/>) then. Any other edit gets the plain key, as before.</summary>
+    public bool EditTakesCombo
+    {
+        get
+        {
+            if (Host.IsClosed) return false;
+            var snap = frameSnapshot ??= pages.Values.ToArray();
+            for (int i = 0; i < snap.Length; i++) if (snap[i].IsEditing && snap[i].EditTakesCombo) return true;
             return false;
         }
     }
@@ -1837,6 +1854,7 @@ public sealed class InputOptionPage : OptionPage
     int heldModifier;
 
     public override bool IsEditing => editing;
+    public override bool EditTakesCombo => editing && Host.Keys?.TakesCombo(editAction) == true;
 
     /// <summary>vfunc_14 (@0x141251d90): m_bChanged.</summary>
     public override int HasChanges() => changed ? 1 : 0;

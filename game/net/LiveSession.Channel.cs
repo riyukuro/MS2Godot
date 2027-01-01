@@ -144,6 +144,11 @@ public partial class LiveSession
             OnBalanceTables(agreed, p);
             return;
         }
+        if (ChannelLoadAnswer.CommandOf(p) == ExtensionCommand.ServerWindows)
+        {
+            OnServerWindows(agreed, p);
+            return;
+        }
         ChannelLoadAnswer answer;
         DesignLabScriptMessage script;
         try { answer = ChannelLoadAnswer.Accept(agreed, p); script = DesignLabScriptMessage.Accept(agreed, p); }

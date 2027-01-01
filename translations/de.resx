@@ -846,8 +846,8 @@ Verzaubere Ausrüstung über ihre Grenze hinaus.</value>
   <data name="$s_ms2godot_setup_done" xml:space="preserve">
     <value>Fertig</value>
   </data>
-  <data name="$s_ms2godot_setup_graphics" xml:space="preserve">
-    <value>Die Grafik wird für dieses Gerät vorbereitet (einmalig)...</value>
+  <data name="$s_ms2godot_setup_prepare" xml:space="preserve">
+    <value>Die Grafik wird vorbereitet (beim ersten Start und nach manchen Updates)...</value>
   </data>
   <data name="$s_ms2godot_setup_opening" xml:space="preserve">
     <value>Die Fenster des Spiels werden geöffnet</value>
@@ -2877,7 +2877,7 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
     <value>Grafikmodus</value>
   </data>
   <data name="$s_ms2godot_opt_how_the_phones_graphics_chip_draws" xml:space="preserve">
-    <value>Wie der Grafikchip des Handys das Spiel zeichnet. Mobile ist für Handys, die mit Forward+ Fehler zeigen oder das Spiel beenden. Ohne Leuchten und andere Bildeffekte.</value>
+    <value>Wie der Grafikchip des Handys das Spiel zeichnet. Mobile ist für Handys, die mit Forward+ Fehler zeigen oder das Spiel beenden.</value>
   </data>
   <data name="$s_ms2godot_opt_default_auto_forward_wherever_it_works" xml:space="preserve">
     <value>Standard: Automatisch (Forward+, wo es läuft). Gilt nach einem Neustart.</value>
@@ -3328,6 +3328,42 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   </data>
   <data name="$s_ms2godot_opt_default_off_off_the_originals_straight" xml:space="preserve">
     <value>Standard: Aus. Aus = die gerade Kurve des Originals.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_again_gone" xml:space="preserve">
+    <value>Übersprungen: Das Stück ist nicht mehr in deinem Einrichtungslager, und Rückgängig und Wiederholen kaufen nie eines.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_again_paid" xml:space="preserve">
+    <value>Übersprungen: Das Wiederholen würde aus dem Budget des Hauses bezahlt.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_bought" xml:space="preserve">
+    <value>Das gekaufte Stück ist jetzt in deinem Einrichtungslager. Das Geld kommt nicht zurück.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_final" xml:space="preserve">
+    <value>Diese Änderung ist endgültig: Inhalte oder Einstellungen des Möbels würden verloren gehen.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_no_answer" xml:space="preserve">
+    <value>Der Server hat nicht geantwortet. Die Liste der Bauschritte beginnt von vorn.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_other_now" xml:space="preserve">
+    <value>Übersprungen: Diese Stelle sieht inzwischen anders aus.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_key" xml:space="preserve">
+    <value>Wiederholen (Bauen)</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_none" xml:space="preserve">
+    <value>Es gibt keinen rückgängig gemachten Bauschritt zum Wiederholen.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_redo_tip" xml:space="preserve">
+    <value>Den Bauschritt wiederholen</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_key" xml:space="preserve">
+    <value>Rückgängig (Bauen)</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_none" xml:space="preserve">
+    <value>Es gibt keinen Bauschritt zum Rückgängigmachen.</value>
+  </data>
+  <data name="$s_ms2godot_say_build_undo_tip" xml:space="preserve">
+    <value>Den letzten Bauschritt rückgängig machen</value>
   </data>
   <data name="$s_ms2godot_say_check_the_trade_before_you_confirm" xml:space="preserve">
     <value>Prüf den Handel, bevor du bestätigst.</value>
@@ -4681,5 +4717,33 @@ Es kann 7 Tage lang zurückgegeben werden, solange es dort liegt.</value>
   </data>
   <data name="$s_ms2godot_meter_empty" xml:space="preserve">
     <value>Noch nichts gezählt.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_from" xml:space="preserve">
+    <value>Vom Server</value>
+  </data>
+  <data name="$s_ms2godot_server_window_password" xml:space="preserve">
+    <value>Gib hier nie ein Passwort oder eine PIN ein.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_part" xml:space="preserve">
+    <value>Dieser Teil braucht einen neueren Client.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_newer" xml:space="preserve">
+    <value>Der Server hat ein Fenster geschickt, das einen neueren Client braucht.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_refused" xml:space="preserve">
+    <value>Der Server hat das nicht angenommen.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_cost" xml:space="preserve">
+    <value>Preis: {0}</value>
+  </data>
+  <data name="$s_ms2godot_server_window_cost_times" xml:space="preserve">
+    <value>Anzahl: {0}, je {1}
+Zusammen: {2}</value>
+  </data>
+  <data name="$s_ms2godot_server_window_merets" xml:space="preserve">
+    <value>{0} Merets</value>
+  </data>
+  <data name="$s_ms2godot_server_window_items" xml:space="preserve">
+    <value>{0} x {1}</value>
   </data>
 </root>

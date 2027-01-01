@@ -108,6 +108,7 @@ public partial class WindowBehaviourDriver : Node
         ["premium_club"] = () => new VipBehaviour(),
         ["offer"] = () => new OfferBehaviour(),
         ["scene_exit"] = () => new SceneExitBehaviour(),
+        ["cut_scene_film"] = () => new CutSceneFilmBehaviour(),
         ["salons"] = () => new SalonsBehaviour(),
         ["salon"] = () => new SalonBehaviour(),
         ["wardrobe"] = () => new WardrobeBehaviour(),

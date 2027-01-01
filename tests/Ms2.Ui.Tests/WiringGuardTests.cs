@@ -289,7 +289,7 @@ public class WiringGuardTests
         Assert.That(f, Does.Contain("FieldLights.Rescale(k);"), "the switch rescales the point and spot lights");
         Assert.That(f, Does.Contain("SetSunAndAmbient(k);"), "the switch rescales the ambient and sun dimmers");
         var g = Source("game/scripts/GlowPass.cs");
-        Assert.That(g, Does.Contain("SetProcess(active);"), "a switched-off glow pass must not run its _Process");
+        Assert.That(g, Does.Contain("if (!active) { if (!hold.Waiting) SetProcess(false); return; }"), "a switched-off glow pass must not run its _Process once its buffers are given back");
         var l = Source("game/scripts/FieldLights.cs");
         Assert.That(l, Does.Contain("PutLight(i, current.Lights[i], scale * (current.Lights[i].Night ? nightLamps : fieldBoost), true);"),
             "Rescale re-puts the field lights' columns (the HDR scale times the cycle's factor: the night lamps' share for a night lamp, the lamp boost for the field's own)");

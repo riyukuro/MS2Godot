@@ -51,12 +51,20 @@ also while playing. A part whose pictures are not in the player's files falls ba
   prompt). Its state follows the controller's calls, not the pictures: a scene that is skipped, ends with a warp or is followed by another leaves
   no bar behind. A field's dark edge is `ScreenMaskCanvas`, one picture of the mask's own file over the whole window (`NativeArt.OnStage`: the
   only clip on a movie's stage); it belongs to its field and goes with it.
+- The films of a cut scene (movie files of their own, up to 75 seconds long) are played by `CutSceneFilmCanvas` (`NativeCutSceneFilm`). A
+  film's whole main timeline is one clip for a `NoticeFilm`: `NativeArt.Stage` ("##") names it. Its pictures are read on the workers and
+  taken a few a frame before the first one (`NativeWindowArt.AtlasesTaken`: a film has more than are read ahead at a time); they go with the pane. `CutSceneMovieController.StepSwf` gives both forms the frame by the same clock, which follows the
+  sound. A frame that no part of the picture changes in costs nothing. A film the pictures do not cover (`NativePictures.Broken`) is played
+  by its movie, and so are the films that are videos.
 - The pointer is `PointerCanvas` (`CursorFace`): a move is one position in the same frame.
 - `tests/kill_cast_look.tscn` and `tests/target_bar_look.tscn` step a movie and its canvas by one clock and compare the pixels.
   `tests/main_bar_look.tscn` puts both forms into the same state and compares the pictures (`--only a,b`, `--out DIR`, `--allow N`).
   `tests/notice_look.tscn` does the same for the lines and notices, frame by frame.
   `tests/meter_look.tscn` and `tests/fight_bar_look.tscn` do it for the fight meters and bars, `--phone` shows the form of a phone.
   `tests/cut_scene_look.tscn`, `tests/screen_mask_look.tscn` and `tests/pointer_look.tscn` do it for the cut scene, the mask and the pointer.
+  `tests/cut_scene_film.tscn` plays each film in both forms and compares them at fixed frames (`--only 3,8-12`, `--steps N`, `--size WxH`,
+  `--language XX`); `--costs` counts the time and the bytes of its
+  frames, `--memory ours|movie` what it holds, `--times N` takes whole frames.
   `tests/main_bar_cost.tscn` counts what a change draws again, and the time and the memory of a frame.
 
 ## A window and the gamepad
@@ -239,7 +247,8 @@ numbers. The rule classes are the same for both ways; only what draws is swapped
   the old way and raises it in the new one. `HeadSignArt` holds the pictures, read once on a worker for all layers of the kind.
   A first sign that comes in play never waits for them: `GaugeSigns.Start` begins to read the atlases and gives the controller its signs
   before one of the next frames (`Unread` till then; a controller that would drop what it is told meanwhile holds an `UnreadSign`). `StartNow`,
-  which waits, is for what a field is built with. NativeArtSiteTests lists who may wait.
+  which waits, is for what a field is built with. NativeArtSiteTests lists who may wait. The health bar over a monster's head must show in
+  the frame it is told, so its layer reads the pictures when it comes into the tree, behind the loading picture (`HpBarSigns.Hold`).
 - **One layer for all**: a sign is a `DrawLayer` (a canvas item, no node) below the layer's one host node. At rest nothing is issued; moving
   a sign is one transform. `LayerTree` and `LayerTrack` play the parts of a clip (`NativePictures.Tracks`): the pictures are issued once, a
   frame changes places and colours.
@@ -301,6 +310,7 @@ The windows of the player's progress have no film and no frames to count: a list
 | Fishing book | `FishingBookView` | the fish of a habitat, unknown ones as a shadow |
 | Wanted board | `WantedBoardView` | only on an extended server and with its data (`game/ui/Extended`); the board and its posters are plain shapes, a notice is asked for once per press |
 | Damage count | `DamageCountView` | ours, without a movie: only on an extended server that counts the fights (`game/ui/Extended`), opened from its two damage meters; a member's breakdown, and the meters' columns and colour |
+| Server window | `ServerWindowView` | ours, without a movie: what a server describes (`docs/server-windows.md`, `game/ui/ServerWindows`); only the rows on screen get places, a press is sent once, and the server's own windows are announced by a line (`NativeServerNotice`) first |
 | Emotes | `EmoteView` | groups, favourites and cooldowns; an emote can be dragged to a quick slot |
 | Emoticons | `EmoticonView` | animated ones run only while they are on the screen; a press writes into the chat |
 | Couple emotes | `EmoteView` | who is asked, and what is locked |

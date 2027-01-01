@@ -128,6 +128,14 @@ public partial class MoveBlendCheck : Node
         Is(outer.Material == null, "nested: the outer back to normal keeps a material");
         outer.QueueFree();
 
+        // the client's table (HAL::applyBlendMode @0x142736ac0) blends screen as it does normal
+        var screen = new Node2D(); AddChild(screen);
+        MovieClipNode.ApplyBlend(screen, 4);
+        Is(screen.Material == null, "screen: not drawn with ordinary blending");
+        MovieClipNode.ApplyBlend(screen, 8);
+        Is(Additive(screen), "add: not additive");
+        screen.QueueFree();
+
         var own = new CanvasItemMaterial { LightMode = CanvasItemMaterial.LightModeEnum.Unshaded };
         var holder = new Node2D { Material = own }; var content = new Sprite2D();
         holder.AddChild(content); AddChild(holder);

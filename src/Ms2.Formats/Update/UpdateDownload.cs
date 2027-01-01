@@ -21,8 +21,7 @@ public sealed class UpdateDownload(HttpClient client, string repository, string 
 
     /// <summary>The name of a release's archive for this system; null for a tag without one.</summary>
     public static string ArchiveName(string tag, bool windows) =>
-        tag != null && UpdateCheck.IsClientReleaseTag(tag) && tag.StartsWith("client-", StringComparison.Ordinal)
-            ? "MS2Godot-" + tag["client-".Length..] + (windows ? "-windows-x86_64.zip" : "-linux-x86_64.tar.xz") : null;
+        ReleaseName.InFiles(tag) is string name ? "MS2Godot-" + name + (windows ? "-windows-x86_64.zip" : "-linux-x86_64.tar.xz") : null;
 
     Uri Asset(string tag, string name) => new((loopback ?? "https://github.com").TrimEnd('/') + $"/{repository}/releases/download/{tag}/{name}");
 

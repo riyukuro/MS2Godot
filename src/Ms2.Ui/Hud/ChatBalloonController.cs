@@ -108,6 +108,9 @@ public sealed class ChatBalloonController : UiController
 
     /// <summary>Makes a balloon drawn without the movie; null while the movie draws them. <see cref="Redraw"/> after a change.</summary>
     public Func<IBalloonSign> Make;
+    /// <summary>A player here wears a chat balloon gem: the skin its balloons will open with, long before the first of them.
+    /// Told when the gem is put on and again by <see cref="Redraw"/>.</summary>
+    public Action<string> SkinWorn;
 
     /// <summary>UIChatBalloon::Entity (uichatballoon.cpp @0x1418fafd0) over UIHudEntity::TimerEntity and Entity.</summary>
     public sealed class Entity
@@ -299,6 +302,8 @@ public sealed class ChatBalloonController : UiController
             (e.Sign, e.Clip, e.Placed, e.ClipVisible) = (null, null, false, false);
             if (Make == null && Host?.Entity == null || !Raise(e)) continue;
             if (e.Active && !e.Hidden) e.Reopen = true;
+            // the gem may have been put on before the balloons were drawn this way
+            if (e.Skin.Length > 0) SkinWorn?.Invoke(e.Skin);
         }
     }
 

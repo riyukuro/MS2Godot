@@ -75,6 +75,7 @@ public static class PackXml
     /// a second root element, a lone '&amp;' and the like do not stop it there. Throws where the client refuses the file too.</summary>
     public static XDocument Parse(byte[] data)
     {
+        using var step = Cache.LoadTrace.In("xml tree", null, data.Length);
         string text = Text(data);
         try { return XDocument.Parse(text); }
         catch (XmlException)

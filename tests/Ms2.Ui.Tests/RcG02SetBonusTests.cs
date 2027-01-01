@@ -19,12 +19,12 @@ public class RcG02SetBonusTests
         using var packs = new PackSet(DataSets.Dir());
         var set = GameTables.Shared(packs, "en").SetItems.Get(15123101);
         Assert.That(set, Is.Not.Null, "kms table/setiteminfo.xml set 15123101");
-        Assert.That(set.Parts, Does.ContainKey(2));
-        Assert.That(set.Parts, Does.ContainKey(4));
-        Assert.That(set.Parts, Does.ContainKey(5));
-        Assert.That(set.Parts[2].Stats[0], Is.EqualTo(9), "str=9");
-        Assert.That(set.Parts[4].Stats[23], Is.EqualTo(6), "pap=6");
-        Assert.That(set.Parts[5].Stats[31], Is.EqualTo(20), "pen=20");
+        Assert.That(set.PartOf(2), Is.Not.Null);
+        Assert.That(set.PartOf(4), Is.Not.Null);
+        Assert.That(set.PartOf(5), Is.Not.Null);
+        Assert.That(set.PartOf(2).Stats[0], Is.EqualTo(9), "str=9");
+        Assert.That(set.PartOf(4).Stats[23], Is.EqualTo(6), "pap=6");
+        Assert.That(set.PartOf(5).Stats[31], Is.EqualTo(20), "pen=20");
     }
 
     [Test]
@@ -34,11 +34,11 @@ public class RcG02SetBonusTests
         using var packs = new PackSet(DataSets.Dir());
         var set = GameTables.Shared(packs, "en").SetItems.Get(15123101);
         Assert.That(set, Is.Not.Null, "gms table/setiteminfo.xml set 15123101");
-        Assert.That(set.Parts, Does.ContainKey(2), "gms table/setitemoption.xml option 15123101 part count 2");
-        Assert.That(set.Parts, Does.ContainKey(4));
-        Assert.That(set.Parts, Does.ContainKey(5));
-        Assert.That(set.Parts[2].Stats[0], Is.EqualTo(9), "str_value_base=\"9\"");
-        Assert.That(set.Parts[4].Stats[23], Is.EqualTo(6), "pap_value_base=\"6\"");
-        Assert.That(set.Parts[5].Stats[31], Is.EqualTo(20), "pen_rate_base=\"0.02\" → 20");
+        Assert.That(set.PartOf(2), Is.Not.Null, "gms table/setitemoption.xml option 15123101 part count 2");
+        Assert.That(set.PartOf(4), Is.Not.Null);
+        Assert.That(set.PartOf(5), Is.Not.Null);
+        Assert.That(set.PartOf(2).Stats[0], Is.EqualTo(9), "str_value_base=\"9\"");
+        Assert.That(set.PartOf(4).Stats[23], Is.EqualTo(6), "pap_value_base=\"6\"");
+        Assert.That(set.PartOf(5).Stats[31], Is.EqualTo(20), "pen_rate_base=\"0.02\" → 20");
     }
 }

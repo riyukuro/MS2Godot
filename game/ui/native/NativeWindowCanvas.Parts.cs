@@ -16,7 +16,7 @@ public abstract partial class NativeWindowCanvas
     /// <summary>Where a layer stands among those under the same one, whatever order they were made in.</summary>
     protected static void Order(DrawLayer l, int n) => RenderingServer.CanvasItemSetDrawIndex(l.Id, n);
 
-    protected static void Put(DrawLayer l, Transform2D? at) => RenderingServer.CanvasItemSetTransform(l.Id, at ?? Transform2D.Identity);
+    protected internal static void Put(DrawLayer l, Transform2D? at) => RenderingServer.CanvasItemSetTransform(l.Id, at ?? Transform2D.Identity);
 
     /// <summary>Puts an item where a frame has it, with what shows of it there.</summary>
     protected static void Put(DrawLayer l, (Transform2D At, float Alpha)? place)
