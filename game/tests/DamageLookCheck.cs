@@ -43,6 +43,7 @@ public sealed partial class DamageLookCheck : Node
     {
         try { await Run(); }
         catch (Exception e) { fails.Add(e.ToString()); }
+        if (Ms2Godot.Ui.Native.NativePictures.InFrame is { Count: > 0 } made) fails.Add("frames flattened or read what no worker was asked for: " + string.Join(", ", made));
         foreach (var f in fails) GD.Print("damage look: FAIL " + f);
         GD.Print($"damage look: {(fails.Count == 0 ? "ALL OK" : "FAIL")}");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
@@ -193,6 +194,8 @@ public sealed partial class DamageLookCheck : Node
                 d.LoadDamageFont(font);
                 for (int i = 0; i < 600 && !d.FontLoaded(font); i++) await Frames(1);
                 if (!d.FontLoaded(font)) fails.Add($"{name}: font {font} is not read");
+                for (int i = 0; i < 600 && !d.FontWordsRead(font); i++) await Frames(1);
+                if (!d.FontWordsRead(font)) fails.Add($"{name}: the words of font {font} are not read");
             }
             page(d);
             if (turned)

@@ -13,7 +13,7 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     MailPictures globalPortalArt;
-    MailPictures GlobalPortalArt => globalPortalArt ??= new(Native.GlobalPortalCanvas.Movie, Native.GlobalPortalCanvas.Ask);
+    MailPictures GlobalPortalArt => globalPortalArt ??= new(Native.GlobalPortalCanvas.Movie, Native.GlobalPortalCanvas.Ask, notice: true);
 
     MovieDialog NewGlobalPortal()
     {

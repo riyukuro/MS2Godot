@@ -22,6 +22,10 @@ public abstract class NativeHudPart : IDrawn
     public Action Changed { get; set; }
     public bool Dirty { get; private set; }
 
+    /// <summary>The pictures of what shows are still being read, nothing of it is on the screen: a notice's frames wait, so that it is
+    /// seen from its first one.</summary>
+    public bool PicturesComing { get; set; }
+
     /// <summary>The number the part's tooltip goes by. The movie's own tooltips count up from 1, so a part takes one below 0.</summary>
     protected abstract int TooltipId { get; }
 

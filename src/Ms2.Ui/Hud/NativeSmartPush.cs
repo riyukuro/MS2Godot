@@ -212,7 +212,7 @@ public sealed class NativeSmartPush : NativeHudPart
     public void Step()
     {
         if (buttons.Count == 0) return;
-        for (int n = clock.Frames(now()); n > 0; n--) Turn();
+        for (int n = clock.Frames(now(), PicturesComing); n > 0; n--) Turn();
     }
 
     internal void Turn()

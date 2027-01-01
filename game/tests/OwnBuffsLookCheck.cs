@@ -70,6 +70,7 @@ public partial class OwnBuffsLookDriver : Node
     {
         try { await Run(); }
         catch (Exception e) { Fail(e.ToString()); }
+        if (Ms2Godot.Ui.Native.NativePictures.InFrame is { Count: > 0 } made) Fail("frames flattened or read what no worker was asked for: " + string.Join(", ", made));
         GD.Print($"own buffs look: {(failures == 0 ? "PASS" : "FAIL")} ({failures} failure(s))");
         GetTree().Quit(failures == 0 ? 0 : 1);
     }
@@ -123,6 +124,7 @@ public partial class OwnBuffsLookDriver : Node
         Change(classic);
         for (int i = 0; i < 300 && !movie.Loaded; i++) await Frames(1);
         await Frames(3);
+        await ToSignal(GetTree().CreateTimer(0.5), SceneTreeTimer.SignalName.Timeout);     // a new bar's gauges light up first, in a time of their own: they reach into the pictures
         if ((info.BuffStrip == null) != classic) Fail($"the mode did not change (original {classic})");
     }
 

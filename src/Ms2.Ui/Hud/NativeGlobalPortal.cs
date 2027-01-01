@@ -80,7 +80,7 @@ public sealed class NativeGlobalPortal : NativeHudPart
     public void Step()
     {
         if (Frame == Stands) return;
-        for (int n = clock.Frames(now()); n > 0 && Frame != Stands; n--) Turn();
+        for (int n = clock.Frames(now(), PicturesComing); n > 0 && Frame != Stands; n--) Turn();
     }
 
     void Turn()

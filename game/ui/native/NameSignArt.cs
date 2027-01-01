@@ -37,6 +37,8 @@ public sealed class NameSignArt : HeadSignArt
     {
         Field(pics, NameClip);
         Field(pics, GuildClip);
+        string tag = TagOf(pics);
+        if (pics.TransformOf(tag, SymbolClip) is { } symbol) pics.Get(tag + "/" + SymbolClip, 0, symbol);      // a line whose class the movies lack
     }
 
     protected override string LayOut(NativePictures pics)

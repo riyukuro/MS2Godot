@@ -128,7 +128,7 @@ public sealed class NativeChapterBook : NativeHudPart
         uint at = now();
         if (scroll.Repeating) scroll.Advance(unchecked(at - stepped) / 1000.0);
         stepped = at;
-        for (int n = clock.Frames(at); n > 0 && Shown != null; n--) Turn();
+        for (int n = clock.Frames(at, PicturesComing); n > 0 && Shown != null; n--) Turn();
     }
     uint stepped;
 

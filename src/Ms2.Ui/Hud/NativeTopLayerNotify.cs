@@ -69,7 +69,7 @@ public sealed class NativeTopLayerNotify : NativeHudPart
     /// <summary>A frame of the display.</summary>
     public void Step()
     {
-        for (int n = clock.Frames(now()); n > 0; n--) Turn();
+        for (int n = clock.Frames(now(), PicturesComing); n > 0; n--) Turn();
     }
 
     /// <summary>A frame of the movie.</summary>

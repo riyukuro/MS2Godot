@@ -81,7 +81,7 @@ public partial class HudScene
 
     /// <summary>The counters a measured window starts from.</summary>
     readonly record struct GateMark(long Main, long Total, int Gc0, int Gc1, int Gc2, double Objects, double Nodes, long Ticks,
-        long FxBytes, long FxInstances, long FxTicks, long Jit, long JitTicks, long JitAll, long WrapGodot, long WrapOther, int AtlasMainReads, int AtlasMainUnnamed, long AtlasMainBytes, int CacheParses, int TextureDecodes)
+        long FxBytes, long FxInstances, long FxTicks, long Jit, long JitTicks, long JitAll, long WrapGodot, long WrapOther, int AtlasMainReads, int AtlasMainUnnamed, long AtlasMainBytes, int CacheParses, int TextureDecodes, int Unasked)
     {
         public static GateMark Now() => new(GC.GetAllocatedBytesForCurrentThread(), GC.GetTotalAllocatedBytes(true),
             GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2),
@@ -89,7 +89,7 @@ public partial class HudScene
             System.Diagnostics.Stopwatch.GetTimestamp(), EffectInstance.CountBytes, EffectInstance.CountInstances, EffectInstance.CountTicks,
             System.Runtime.JitInfo.GetCompiledMethodCount(true), System.Runtime.JitInfo.GetCompilationTime(true).Ticks,
             System.Runtime.JitInfo.GetCompiledMethodCount(false), GateWrap(0), GateWrap(1), UiAssets.AtlasMainReads, UiAssets.AtlasMainUnnamed, UiAssets.AtlasMainBytes,
-            Ms2.Formats.Cache.CacheStore.FirstUseBuilds, ModelBuilder.MainDecodes);
+            Ms2.Formats.Cache.CacheStore.FirstUseBuilds, ModelBuilder.MainDecodes, Native.NativePictures.InFrame.Count);
 
         public static double Ms(long from, long to) => (to - from) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
     }
@@ -98,12 +98,15 @@ public partial class HudScene
     static string FirstUseNames(GateMark from) =>
         Ms2.Formats.Cache.CacheStore.FirstUsePieces(from.CacheParses) is { Length: > 0 } p ? ": " + string.Join(", ", p) : "";
 
-    /// <summary>Names the last file the main thread read itself in a window, for a row that fails on it.</summary>
-    static void GateMainReads(string window, GateMark from, GateMark to)
+    /// <summary>Names the last file the main thread read itself in a window, for a row that fails on it, and the memory held for the frames to come.</summary>
+    void GateMainReads(string window, GateMark from, GateMark to)
     {
+        GD.Print($"perf gate: {window}: {assets.ReadAheadBytes} bytes of atlases read ahead wait for the frame that shows them");
         int atlases = to.AtlasMainReads - from.AtlasMainReads, textures = to.TextureDecodes - from.TextureDecodes;
         if (atlases > 0) GD.Print($"perf gate: {window}: the main thread read {atlases} atlases itself, the last {UiAssets.AtlasMainLast}");
         if (textures > 0) GD.Print($"perf gate: {window}: the main thread decoded {textures} textures itself, the last {ModelBuilder.MainDecodedLast}");
+        if (to.Unasked > from.Unasked)
+            GD.Print($"perf gate: {window}: pictures no worker was asked for: {string.Join(", ", Native.NativePictures.InFrame.Skip(from.Unasked))}");
     }
 
     static JsonObject GateDelta(GateMark a, GateMark b) => new()
@@ -118,6 +121,8 @@ public partial class HudScene
         ["cache_parses"] = b.CacheParses - a.CacheParses,
         // the models' and effects' textures the main thread read and decoded itself: no worker had made their pixels ready
         ["texture_main_decodes"] = b.TextureDecodes - a.TextureDecodes,
+        // the native pictures a frame flattened, and the atlases it took for them, because no Ask names them: each counts once a session
+        ["pictures_unasked"] = b.Unasked - a.Unasked,
         ["total_bytes"] = b.Total - a.Total,
         ["gc0"] = b.Gc0 - a.Gc0, ["gc1"] = b.Gc1 - a.Gc1, ["gc2"] = b.Gc2 - a.Gc2,
         ["objects"] = (long)(b.Objects - a.Objects),

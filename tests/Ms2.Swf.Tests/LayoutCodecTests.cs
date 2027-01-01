@@ -100,6 +100,33 @@ public class LayoutCodecTests
         Assert.That(librarySymbols, Is.GreaterThan(1_000), "library symbols compared as plain values");
     }
 
+    /// <summary>A worker lays a picture out by the size its movie tells of a whole image, before the image is read: that size is the
+    /// image's own.</summary>
+    [Test]
+    [GameData]
+    public void AWholeImageIsAsLargeAsItsMovieTells()
+    {
+        using var packs = new PackSet(DataSets.Dir());
+        var bad = new List<string>();
+        int seen = 0;
+        foreach (var name in packs.List("Resource/Gfx").Where(n => n.EndsWith(".gfx", StringComparison.OrdinalIgnoreCase)))
+        {
+            var k = Path.GetFileNameWithoutExtension(name);
+            var layout = LayoutJson.Build(SwfMovie.Parse(packs.Read("Resource/Gfx", packs.FindByFileName("Resource/Gfx", name))), k, null);
+            foreach (var i in LayoutImages.Of(layout).Images)
+            {
+                if (string.IsNullOrEmpty(i.File) || packs.FindByFileName("Resource/Gfx", i.File) is not { } entry) continue;
+                var dds = packs.Read("Resource/Gfx", entry);
+                if (dds.Length < 20 || BitConverter.ToUInt32(dds, 0) != 0x20534444) { bad.Add($"{k}: {i.File} is no DDS"); continue; }
+                var (w, h) = (BitConverter.ToInt32(dds, 16), BitConverter.ToInt32(dds, 12));
+                if ((w, h) != (i.Width, i.Height)) bad.Add($"{k}: {i.File} is {w} x {h}, told {i.Width} x {i.Height}");
+                seen++;
+            }
+        }
+        Assert.That(bad, Is.Empty, $"{bad.Count} of {seen}:\n" + string.Join("\n", bad.Take(20)));
+        Assert.That(seen, Is.GreaterThan(500));
+    }
+
     /// <summary>The first difference between a built layout's image lists and the rows read from the stored one's bytes, null for none.</summary>
     static string ImagesDiff(JsonObject built, JsonObject stored)
     {

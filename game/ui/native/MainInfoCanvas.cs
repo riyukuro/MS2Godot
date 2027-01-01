@@ -127,6 +127,8 @@ public sealed partial class MainInfoCanvas : NativeWindowCanvas
             foreach (string part in new[] { Front, Trail }) Only(pics, path + "/" + Gage, part);
             pics.Get($"{path}/{Gage}/{FrontLight}", 0);
         }
+        foreach (string path in new[] { JobIcon, Battle + "/" + IconPart })      // the job changes in play
+            foreach (int frame in pics.Timeline(path).Labels.Values) pics.Get(path, frame);
         pics.Get(News + "/" + Steps[0], 0);
         foreach (string step in Steps) Rests(pics, $"{News}/{step}/{IconPart}");
     }

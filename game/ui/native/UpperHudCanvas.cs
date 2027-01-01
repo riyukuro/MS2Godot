@@ -67,7 +67,9 @@ public sealed partial class UpperHudCanvas : NativeWindowCanvas
         pics.Get(TimeClip, 0);
         pics.FieldAt(NoticeClip, NoticeDepth, 0);
         foreach (var faces in Faces) foreach (string face in faces) pics.Get(face, 0);
-        pics.Get(BadgeOn(TopButton.MaidStatus), 0);
+        // the number beside the maid, and beside the mark of the PC room where the movie has it
+        foreach (var kind in Enum.GetValues<TopButton>())
+            if ((int)kind < Clips.Length && pics.PlaceOf($"{Root}/{Clips[(int)kind].Clip}", BadgePart) != null) pics.Get(BadgeOn(kind), 0);
         pics.Sweep(Gain);
         Sign(pics);
         pics.Sweep(Sparks);

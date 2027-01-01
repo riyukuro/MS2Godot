@@ -12,8 +12,10 @@ struct NoticeClock(uint now)
     uint at = now;
     double behind;
 
-    public int Frames(uint now)
+    /// <param name="held">Nothing goes on yet (<see cref="NativeHudPart.PicturesComing"/>).</param>
+    public int Frames(uint now, bool held = false)
     {
+        if (held) { Rest(now); return 0; }
         behind = Math.Min(behind + unchecked(now - at), Most * FrameMs);
         at = now;
         int frames = (int)((behind + Rounding) / FrameMs);

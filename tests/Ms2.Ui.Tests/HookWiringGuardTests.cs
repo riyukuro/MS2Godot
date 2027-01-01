@@ -51,6 +51,7 @@ public class HookWiringGuardTests
     [TestCase("game/net/LiveSession.cs", "if (first) DataCache.SetQuestRates(Factors.QuestRates);", TestName = "QuestRatesReachTheQuestTables")]
     [TestCase("game/scripts/Field.cs", "TriggerCamera.LookCenterBlocked = NearPlaneBlocked;", TestName = "LookCenterCameraTestsTheNearPlane")]
     [TestCase("game/scripts/Field.cs", "TriggerCamera.LookCenterInput = new Ms2.Ui.TargetLookCenterCamera.Input(", TestName = "LookCenterCameraGetsTheZoomAndTheKeys")]
+    [TestCase("game/scripts/world/NpcEmoticons.cs", "balloons.SkinWorn = native ? balloonSigns.Worn : null;", TestName = "AWornBalloonGemsPicturesAreMadeAhead")]
     [TestCase("game/net/LiveSession.ServerWindows.cs", "ServerWindowMessage.Accept(", TestName = "AServersWindowReachesItsState")]
     [TestCase("game/ui/ServerWindows/HudScene.ServerWindows.cs", "state.Covered = ServerWindowsCovered;", TestName = "NoServerWindowComesOverATrade")]
     [TestCase("game/ui/ServerWindows/HudScene.ServerWindows.cs", "state.Engaged = ServerWindowsEngaged;", TestName = "NoServerWindowComesInCombat")]

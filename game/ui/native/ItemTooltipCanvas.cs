@@ -98,25 +98,63 @@ public sealed partial class ItemTooltipCanvas : Node2D, ITooltipParts
     /// <summary>The canvas items filled so far, for the checks.</summary>
     public int Fills { get; private set; }
 
-    /// <summary>Flattens what most tooltips show, on the worker that prepares the art.</summary>
+    /// <summary>Flattens what the tooltips draw, on the worker that prepares the art. Every named part of a symbol is asked for, not a
+    /// list of them: the rare ones (a lock, a pet, a market entry) would else be flattened in the frame that opens such an item.</summary>
     public static void Ask(NativePictures pics)
     {
-        const string K = ItemTooltipLayout.KindsItem;
-        pics.Part(K, Unnamed, (n, c) => n == null && c != PcBang, 0, Transform2D.Identity);
+        const string K = ItemTooltipLayout.KindsItem, Icon = K + "/m_rankIcon", Name = K + "/m_nameAndRank", Stat = K + "/m_stat",
+            Design = Icon + "/" + ItemTooltipLayout.DesignFrame;
+        Own(pics, K, "");
+        AskFields(pics, K);
+        // the item's icon: its frame by the grade, and the marks over it, each also through the grid of a package's row
         var row = new Transform2D(new Vector2((float)ItemTooltipLayout.RowPlaceX, 0), new Vector2(0, (float)ItemTooltipLayout.RowPlaceY), Vector2.Zero);
-        for (int grade = 0; grade <= 6; grade++)
-        {
-            int rank = pics.FrameOf(K + "/m_rankIcon", "_" + grade);
-            pics.Part(ItemTooltipLayout.PackageRow, Unnamed, (n, c) => n == null && c != PcBang, rank, row, "m_rankIcon");
-            pics.Part(K + "/m_nameAndRank", Unnamed, (n, c) => n == null && c != PcBang, pics.FrameOf(K + "/m_nameAndRank", "_" + grade), Transform2D.Identity);
-            pics.Part(K + "/m_rankIcon", Unnamed, (n, c) => n == null && c != PcBang, rank, Transform2D.Identity);
-        }
-        const string Frame = K + "/m_rankIcon/" + ItemTooltipLayout.DesignFrame;
-        for (int kind = 1; kind <= 3; kind++) pics.Get(Frame, pics.FrameOf(Frame, "_" + kind));
+        foreach (int frame in Frames(Icon)) Marked("", frame);
+        foreach (string mark in NamedIn(pics, Icon)) if (mark != ItemTooltipLayout.DesignFrame) Marked(mark, 0);
+        Marked(PcBang, 0);
+        foreach (int frame in Frames(Design)) pics.Get(Design, frame);
+        foreach (int frame in Frames(Name)) { Own(pics, Name, "", frame); AskFields(pics, Name, frame); }
+        foreach (int frame in Frames(Stat)) AskFields(pics, Stat, frame);
+        if (pics.ClassOf(Stat, "m_textGrade") is { } grade)
+            foreach (int frame in Frames(grade)) AskFields(pics, grade, frame);
         pics.Sweep(K + "/m_eff", added: true);
-        pics.Get(Close);
-        pics.Get(GaugeGlow, SparksFrom);
+        foreach (string kind in pics.ClassesOf(ItemTooltipLayout.KindSign).ToList()) pics.Get(kind);
+        foreach (int frame in Frames(Close)) pics.Get(Close, frame);
+        // the boxes under the item, with the picture some have beside their text
+        foreach (string box in new[] { ItemTooltipLayout.Comment, ItemTooltipLayout.Hint, ItemTooltipLayout.SwapHint, ItemTooltipLayout.Swatch,
+            ItemTooltipLayout.ChangeRow, ItemTooltipLayout.Market, ItemTooltipLayout.SuperChat, ItemTooltipLayout.PackageRow })
+            AskFields(pics, box);
+        foreach (string button in new[] { "leftMouseIcon", "rightMouseIcon" }) Own(pics, ItemTooltipLayout.Hint, button);
+        foreach (string box in new[] { ItemTooltipLayout.SwapHint, ItemTooltipLayout.Swatch, ItemTooltipLayout.Gauge }) Own(pics, box, "");
+        if (pics.TransformOf(ItemTooltipLayout.Swatch, "color") is { } dye)
+            foreach (string half in new[] { "m_colorBG", "m_colorBG2" }) pics.Part(Color, half, Kept(half), 0, dye);
+        AskFields(pics, GaugeFill);
+        Own(pics, GaugeFill, "m_slideBg");
+        for (int frame = 0; frame < pics.Timeline(GaugeGlow).Frames; frame++) pics.Get(GaugeGlow, frame, Transform2D.Identity, GlowNested(frame));
+        pics.Get(ItemTooltipLayout.Film);
+
+        IEnumerable<int> Frames(string symbol) => pics.Timeline(symbol).Labels.Values.Append(0).Distinct();
+        void Marked(string child, int frame)
+        {
+            Own(pics, Icon, child, frame);
+            pics.Part(ItemTooltipLayout.PackageRow, PartKey(child), Kept(child), frame, row, "m_rankIcon");
+        }
     }
+
+    /// <summary>The text fields a symbol has under a name of their own (<see cref="FieldOf"/>).</summary>
+    static void AskFields(NativePictures pics, string symbol, int frame = 0)
+    {
+        foreach (string child in NamedIn(pics, symbol)) if (pics.IsText(symbol + "/" + child)) Own(pics, symbol, child, frame);
+    }
+
+    static IEnumerable<string> NamedIn(NativePictures pics, string symbol) =>
+        !pics.Has(symbol) ? [] : pics.PlacedIn(symbol).Select(k => k.Name).Where(n => !string.IsNullOrEmpty(n)).Distinct();
+
+    /// <summary>One child of a symbol, or with "" what it draws besides its named children, as <see cref="Draw"/> asks for it.</summary>
+    static NativePicture Own(NativePictures pics, string symbol, string child, int frame = 0) =>
+        pics.Part(symbol, PartKey(child), Kept(child), frame, Transform2D.Identity);
+
+    /// <summary>The sparks in the glow start with it, some frames in.</summary>
+    static int GlowNested(int frame) => Math.Max(0, frame - SparksFrom);
 
     public override void _Notification(int what)
     {
@@ -264,7 +302,7 @@ public sealed partial class ItemTooltipCanvas : Node2D, ITooltipParts
         TextPainter.End();
         if (d.GlowAt != null) DrawGlow(d);
         if (d.Shines != shines) RenderingServer.CanvasItemSetVisible(d.Shine.Id, d.Shines = shines);
-        art.EndReads();
+        art.Drawn();
     }
 
     /// <summary>The tooltip's film of this number, from its start; one that plays already goes on (the tooltip was only laid out again).
@@ -463,7 +501,7 @@ public sealed partial class ItemTooltipCanvas : Node2D, ITooltipParts
         if (d.GlowTime < 0 || d.GlowAt is not { } at) return;
         int frame = (int)(d.GlowTime * pics.Fps(GaugeGlow));
         if (frame >= pics.Timeline(GaugeGlow).Frames) { d.GlowTime = -1; return; }
-        var pic = pics.Get(GaugeGlow, frame, Transform2D.Identity, Math.Max(0, frame - SparksFrom));
+        var pic = pics.Get(GaugeGlow, frame, Transform2D.Identity, GlowNested(frame));
         pic.Draw(d.Glow.Id, at, Colors.White, true);
         foreach (var q in pic.Quads) if (q.Tex != null && !d.Glow.Pages.Contains(q.Tex)) d.Glow.Pages.Add(q.Tex);
     }
@@ -516,15 +554,14 @@ public sealed partial class ItemTooltipCanvas : Node2D, ITooltipParts
 
     // ---- the parts the layout asks for ----
 
-    const string Unnamed = "*", PcBang = "export_icon_pcbang";
+    const string Unnamed = "*", PcBang = ItemTooltipLayout.PcBangMark;
 
     static string PartKey(string child) => child == "" ? Unnamed : child;
 
-    Func<string, string, bool> Keep(string child)
-    {
-        if (keeps.TryGetValue(child, out var k)) return k;
-        return keeps[child] = child == "" ? (n, c) => n == null && c != PcBang : (n, c) => n == child || n == null && c == child;
-    }
+    Func<string, string, bool> Keep(string child) => keeps.TryGetValue(child, out var k) ? k : keeps[child] = Kept(child);
+
+    static Func<string, string, bool> Kept(string child) =>
+        child == "" ? static (n, c) => n == null : (n, c) => n == child || n == null && c == child;
 
     PictureText FieldOf(string symbol, string child, int frame)
     {
