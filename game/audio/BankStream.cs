@@ -39,7 +39,10 @@ static class BankStream
     /// bytes only and decode for each voice.</summary>
     public static EventWave Open(SoundClip clip, bool kept)
     {
-        if (clip.Mp3 is not { Length: > 0 } bytes || Make() is not { } s) return null;
+        byte[] bytes;
+        try { bytes = clip.Mp3; }
+        catch (Exception e) when (e is InvalidDataException or IOException) { return null; }   // a damaged bank: the decode names it
+        if (bytes is not { Length: > 0 } || Make() is not { } s) return null;
         using (var v = PackedBytes.Of(bytes)) s.Set(Data, v);
         if (!s.Call(IsValidSound).AsBool()) { s.Dispose(); return null; }
         int rate = s.Call(GetMixRate).AsInt32(), frames = (int)s.Call(GetFrameCount).AsInt64();

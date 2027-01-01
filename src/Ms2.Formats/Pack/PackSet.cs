@@ -33,6 +33,7 @@ public sealed class PackSet : IDisposable
         public M2dReader Reader;                          // the package's reader, opened only for a read that falls back to it
         public string Path;
         public NameTable Names;                           // the entries' names and header fields
+        public PackLayer Over;                            // what a server's data pack lays over them; null without a pack
         public SafeFileHandle Handle;                     // the archive file, opened on the first read of its own
         // a split archive (PackIndex.IsSplit) has these in place of the reader, the path and the handle
         public string Index;                              // its .m2h
@@ -49,13 +50,61 @@ public sealed class PackSet : IDisposable
     {
         lock (sessionLock)
         {
-            if (session == null || !string.Equals(session.DataDir, dataDir, StringComparison.Ordinal)) session = new PackSet(dataDir);
+            if (session == null || !string.Equals(session.DataDir, dataDir, StringComparison.Ordinal))
+                session = new PackSet(dataDir, string.Equals(offered.DataDir, dataDir, StringComparison.Ordinal) ? offered.Pack : null);
             return session;
         }
     }
 
-    public PackSet(string dataDir)
+    static (ServerPack Pack, string DataDir) offered;
+
+    /// <summary>From here on <see cref="Shared"/> gives the set of <paramref name="dataDir"/> with the pack laid over it. It comes before
+    /// the first <see cref="Shared"/> of the run: what was read before it would stay the plain game's.</summary>
+    public static void Lay(ServerPack pack, string dataDir)
     {
+        lock (sessionLock)
+        {
+            if (session != null) throw new InvalidOperationException("the game data is open already");
+            offered = (pack, dataDir);
+        }
+    }
+
+    /// <summary>The data pack this run lays over the files beside the archives in <paramref name="folder"/> (the data's <c>Sound</c>); null
+    /// without one.</summary>
+    public static ServerPack PackOver(string folder)
+    {
+        lock (sessionLock) return offered.Pack != null && Holds(offered.DataDir, folder) ? offered.Pack : null;
+    }
+
+    /// <summary>The folder is the data's own of that name.</summary>
+    internal static bool Holds(string dataDir, string folder) => string.Equals(ResolveDirectory(dataDir, Path.GetFileName(folder)), folder, StringComparison.Ordinal);
+
+    readonly ServerPack pack;
+    PackSet plain;
+
+    /// <summary>The hash of the data pack laid over the player's files, or an empty text.</summary>
+    public string PackId => pack?.Hash ?? "";
+
+    /// <summary>Writes to the pack's log what of the game its data broke; nothing without a pack.</summary>
+    public void PackFailed(string what) => pack?.Failed(what + WithPack);
+
+    /// <summary>" (with the data pack "name")" for a message about files that could not be used; empty without a pack.</summary>
+    public string WithPack => pack == null ? "" : $" (with the data pack \"{pack.Name}\")";
+
+    /// <summary>The player's own files without a server's pack: this set, or another one of the same folder.</summary>
+    public PackSet Plain
+    {
+        get
+        {
+            if (pack == null) return this;
+            lock (gate) return plain ??= new PackSet(DataDir);
+        }
+    }
+
+    /// <param name="pack">A server's data pack that is laid over the files; null for the files alone.</param>
+    public PackSet(string dataDir, ServerPack pack = null)
+    {
+        this.pack = pack;
         if (ResolveDirectory(dataDir, "Resource") == null)
             throw new DirectoryNotFoundException($"not a client Data folder (no Resource/ in it): {dataDir}");
         DataDir = dataDir;
@@ -197,10 +246,14 @@ public sealed class PackSet : IDisposable
                 a.PartHandles = new SafeFileHandle[a.Parts.Length];
             }
             a.Names = new NameTable(entries, at);
+            if (pack != null) a.Over = PackLayer.Over(pack, archive, entries, at, ref a.Names);
             lock (gate) open[archive] = a;
             return a;
         }
     }
+
+    /// <summary>Whether the folder has the archive; it is not opened.</summary>
+    public bool HasArchive(string archive) => ResolveFile(DataDir, archive.Replace('\\', '/') + ".m2d") != null || SplitIndex(archive) != null;
 
     /// <summary>The archive's index file when the archive is split over part files, else null.</summary>
     string SplitIndex(string archive) =>
@@ -265,6 +318,13 @@ public sealed class PackSet : IDisposable
 
     /// <summary>The name at a place of <see cref="List"/>, made for the caller.</summary>
     internal string NameAt(string archive, int place) => Get(archive).Names.Name(place);
+    /// <summary>The tables of the archive that the data pack changes by rows, with the changes laid over each (the author's tool).</summary>
+    internal List<(string Entry, List<RowChange> Changes)> ChangedTables(string archive)
+    {
+        var a = Get(archive);
+        var names = a.Names.Names().ToArray();
+        return a.Over == null ? [] : a.Over.Changed().Select(c => (names[c.Row], c.Changes.ToList())).ToList();
+    }
 
     /// <summary>The index entry of <paramref name="entry"/>, null when the archive has none.</summary>
     internal PackIndex.Entry EntryOf(string archive, string entry)
@@ -289,14 +349,29 @@ public sealed class PackSet : IDisposable
 
     public bool Exists(string archive, string entry) => Get(archive).Names.Find(entry.Replace('\\', '/')) >= 0;
 
-    /// <summary>The entry, its sizes checked against the archive file. They come from the archive's header file, and in a
-    /// damaged or cut-off install can say anything up to 4 GB: no buffer is sized by them before this.</summary>
-    PackIndex.Head Find(string archive, string entry, out Archive a)
+    /// <summary>The entry, its sizes checked against the archive file, or with <paramref name="laid"/> one that a server's data pack
+    /// has a say in, which only <see cref="ReadLaid"/> reads.</summary>
+    PackIndex.Head Find(string archive, string entry, out Archive a, out PackLayer.Laid laid)
     {
         a = Get(archive);
         int row = a.Names.Find(entry.Replace('\\', '/'));
         if (row < 0) throw new FileNotFoundException($"{entry} not in {archive}");
-        var e = a.Names[row];
+        laid = null;
+        if (a.Over != null && (laid = a.Over.Of(row)) != null) return a.Names[row];
+        return Checked(archive, entry, a, a.Names[row]);
+    }
+
+    /// <summary>The bytes of an entry that a server's data pack has a say in, the caller's own array.</summary>
+    byte[] ReadLaid(string archive, string entry, Archive a, PackLayer.Laid laid, PackIndex.Head e) =>
+        a.Over.Read(laid, entry, () => ReadOwn(a, Checked(archive, entry, a, e)));
+
+    long SizeOfLaid(string archive, string entry, Archive a, PackLayer.Laid laid, PackIndex.Head e) =>
+        a.Over.SizeOf(laid, entry, () => ReadOwn(a, Checked(archive, entry, a, e)));
+
+    /// <summary>The header, its sizes compared with the archive file's. They come from the archive's header file, and in a
+    /// damaged or cut-off install can say anything up to 4 GB: no buffer is sized by them before this.</summary>
+    PackIndex.Head Checked(string archive, string entry, Archive a, PackIndex.Head e)
+    {
         ulong length = (ulong)RandomAccess.GetLength(HandleOf(a, e));
         if (e.Offset > length || e.EncodedFileSize > length - e.Offset || e.FileSize > (ulong)e.EncodedFileSize * MaxInflate)
             throw new InvalidDataException($"{entry}: its header does not fit {archive} (a damaged or incomplete game data file)");
@@ -311,7 +386,8 @@ public sealed class PackSet : IDisposable
     public readonly record struct EntryStamp(ulong Name, long Offset, uint Encoded, uint Packed, uint Size, long FileLength, long FileTime, UInt128 End);
 
     /// <summary>The entry's stamp (two questions about the open archive file and one read of 16 bytes); null for one that is not
-    /// deflated, whose end says nothing of the rest, or that is not there or does not fit its archive: its read says so.</summary>
+    /// deflated, whose end says nothing of the rest, that a data pack has a say in, or that is not there or does not fit its
+    /// archive: its read says so.</summary>
     public EntryStamp? StampOf(string archive, string entry)
     {
         const int End = 16;
@@ -320,6 +396,7 @@ public sealed class PackSet : IDisposable
             var a = Get(archive);
             var name = entry.Replace('\\', '/');
             if (a.Names.Find(name) is not (>= 0 and var row)) return null;
+            if (a.Over?.Of(row) != null) return null;       // a data pack's own bytes: what is kept for the game's is not for them
             var e = a.Names[row];
             if (((uint)e.BufferFlag & ZlibFlag) != ZlibFlag || e.EncodedFileSize < End || e.Offset > long.MaxValue) return null;
             var file = HandleOf(a, e);
@@ -339,7 +416,7 @@ public sealed class PackSet : IDisposable
     /// <summary>The last four bytes of an entry as it is packed, decrypted (tests: what <see cref="StampOf"/> rests on).</summary>
     internal uint PackedEnd(string archive, string entry)
     {
-        var e = Find(archive, entry, out var a);
+        var e = Find(archive, entry, out var a, out _);
         var packed = Decrypted(a, e, out int length, out bool pooled);
         uint end = BinaryPrimitives.ReadUInt32BigEndian(packed.AsSpan(length - 4, 4));
         if (pooled) Buffers.Return(packed);
@@ -377,11 +454,12 @@ public sealed class PackSet : IDisposable
     public byte[] Read(string archive, string entry)
     {
         using var watched = new Watched(archive, entry);
-        var e = Find(archive, entry, out var a);
+        var e = Find(archive, entry, out var a, out var laid);
         using var whole = Entry(archive, entry, e);
-        if (((uint)e.BufferFlag & XorFlag) == XorFlag) return ReadXor(a, e);
-        return ReadPlain(a, e);
+        return laid == null ? ReadOwn(a, e) : ReadLaid(archive, entry, a, laid, e);
     }
+
+    byte[] ReadOwn(Archive a, PackIndex.Head e) => ((uint)e.BufferFlag & XorFlag) == XorFlag ? ReadXor(a, e) : ReadPlain(a, e);
 
     /// <summary>The entry's bytes as <see cref="Read"/> gives them, for a reader done with them before it lets go: the first
     /// <paramref name="length"/> bytes of the array. With <paramref name="rented"/> the array is one of <see cref="Buffers"/>
@@ -390,10 +468,10 @@ public sealed class PackSet : IDisposable
     public byte[] ReadRented(string archive, string entry, out int length, out bool rented)
     {
         using var watched = new Watched(archive, entry);
-        var e = Find(archive, entry, out var a);
+        var e = Find(archive, entry, out var a, out var laid);
         using var whole = Entry(archive, entry, e);
         rented = false;
-        if (((uint)e.BufferFlag & XorFlag) != XorFlag && e.FileSize > 0 && e.FileSize <= MaxRented && RentPlain(a, e) is { } got)
+        if (laid == null && ((uint)e.BufferFlag & XorFlag) != XorFlag && e.FileSize > 0 && e.FileSize <= MaxRented && RentPlain(a, e) is { } got)
         {
             length = (int)e.FileSize;
             rented = true;
@@ -405,13 +483,18 @@ public sealed class PackSet : IDisposable
     }
 
     /// <summary>The bytes <see cref="Read(string, string)"/> gives for an entry, from the archive's index alone.</summary>
-    public long SizeOf(string archive, string entry) => (long)Find(archive, entry, out _).FileSize;
+    public long SizeOf(string archive, string entry)
+    {
+        var e = Find(archive, entry, out var a, out var laid);
+        return laid == null ? (long)e.FileSize : SizeOfLaid(archive, entry, a, laid, e);
+    }
 
     /// <summary>Reads the entry as it lies in the archive through <paramref name="buffer"/> and keeps nothing: the file's pages are then in
     /// the system's cache. Nothing is decrypted or inflated, and <see cref="Watch"/> is not told. The bytes read.</summary>
     public long ReadThrough(string archive, string entry, byte[] buffer)
     {
-        var e = Find(archive, entry, out var a);
+        var e = Find(archive, entry, out var a, out var laid);
+        if (laid != null) return 0;      // a data pack's file: small and read once, nothing to warm
         var h = HandleOf(a, e);
         long done = 0;
         while (done < e.EncodedFileSize)
@@ -428,9 +511,9 @@ public sealed class PackSet : IDisposable
     public int Read(string archive, string entry, ref byte[] buffer)
     {
         using var watched = new Watched(archive, entry);
-        var e = Find(archive, entry, out var a);
+        var e = Find(archive, entry, out var a, out var laid);
         using var whole = Entry(archive, entry, e);
-        if (((uint)e.BufferFlag & XorFlag) != XorFlag && ((uint)e.BufferFlag & ZlibFlag) == ZlibFlag && e.FileSize is > 0 and <= int.MaxValue)
+        if (laid == null && ((uint)e.BufferFlag & XorFlag) != XorFlag && ((uint)e.BufferFlag & ZlibFlag) == ZlibFlag && e.FileSize is > 0 and <= int.MaxValue)
         {
             int size = (int)e.FileSize;
             byte[] plain = null;
@@ -455,6 +538,12 @@ public sealed class PackSet : IDisposable
         buffer = b;
         return b.Length;
     }
+
+    /// <summary>The model ids a server's data pack adds.</summary>
+    internal IReadOnlyList<ServerPack.Asset> PackAssets => pack?.Assets ?? [];
+
+    /// <summary>One line in the log about a part of the pack that does not fit the player's files.</summary>
+    internal void PackLog(string line) => pack?.Log(line);
 
     /// <summary>Hands back an array <see cref="ReadRented"/> gave with its rented flag set.</summary>
     public static void Return(byte[] rented) => Buffers.Return(rented);
@@ -506,8 +595,9 @@ public sealed class PackSet : IDisposable
     public Stream OpenRead(string archive, string entry)
     {
         using var watched = new Watched(archive, entry);
-        var e = Find(archive, entry, out var a);
+        var e = Find(archive, entry, out var a, out var laid);
         using var whole = Entry(archive, entry, e);
+        if (laid != null) return new MemoryStream(ReadLaid(archive, entry, a, laid, e), false);
         if (((uint)e.BufferFlag & XorFlag) == XorFlag && ((uint)e.BufferFlag & ZlibFlag) != ZlibFlag)
             return new XorStream(HandleOf(a, e), e.Version, (long)e.Offset, (long)e.EncodedFileSize);
         if (AesStream.Open(this, a, e) is { } packed)
@@ -1005,6 +1095,7 @@ public sealed class PackSet : IDisposable
                 foreach (var h in a.PartHandles ?? Array.Empty<SafeFileHandle>()) h?.Dispose();
             }
             open.Clear();
+            plain?.Dispose();
         }
     }
 }

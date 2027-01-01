@@ -64,7 +64,7 @@ public sealed class ItemCustomize
         (c.Scale, c.Rotation, c.Translation) = ItemCustomizeModel.Flags(cust, ItemCustomizeModel.KindOf((string)slot.Attribute("name")));
         foreach (var s in slot.Elements("scale"))
             c.Ranges.Add(new Range(F(s, "min", 0), F(s, "max", 1), (string)s.Attribute("reverse") == "1",
-                ((string)s.Attribute("value") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray()));
+                ((string)s.Attribute("value") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(v => float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float f) ? f : 0).ToArray()));
         var assets = slot.Elements("asset").ToList();
         if (c.Type == Kind.Hair)
         {

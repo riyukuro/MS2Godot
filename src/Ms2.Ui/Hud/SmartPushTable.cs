@@ -67,6 +67,9 @@ public sealed class SmartPushTable
         LoadPackages(packageXml);
     }
 
+    /// <summary>The packages read of one content; the list goes up to the highest id, so a wild one (a server's pack) must not size it.</summary>
+    internal const int MostPackages = 1000;
+
     /// <summary>CSmartPushTable::LoadPackages (@0x140810d30, smartpushtable.cpp:150-183): Table/AutoActionPricePackage.xml.</summary>
     void LoadPackages(XDocument packageXml)
     {
@@ -75,6 +78,7 @@ public sealed class SmartPushTable
         {
             string content = (string)e.Attribute("content") ?? "";
             int id = Int(e, "id");
+            if (id is < 0 or >= MostPackages) continue;
             uint duration = (uint)Math.Max(0, Int(e, "duration"));
             long merat = Long(e, "merat");
             long meso = Long(e, "meso");

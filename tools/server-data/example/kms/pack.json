@@ -1,0 +1,10 @@
+{
+  "id": "example",
+  "name": "Example Server",
+  "revision": 1,
+  "base": {
+    "region": "KMS",
+    "version": 2525
+  },
+  "needed": true
+}

@@ -28,12 +28,13 @@ public sealed class FishingSpots
         }
         foreach (var t in masteryXml?.Root?.Elements("mastery") ?? Enumerable.Empty<XElement>())
         {
-            if ((int?)t.Attribute("type") != 1) continue;
+            if (Int(t, "type") != 1) continue;
             foreach (var v in t.Elements("v"))
-                if (available(v)) grades[(int?)v.Attribute("grade") ?? 0] = UInt(v, "value");
+                if (available(v)) grades[Int(v, "grade")] = UInt(v, "value");
         }
     }
 
+    static int Int(XElement e, string name) => Ms2.Formats.World.ReservedWords.Atoi((string)e.Attribute(name) ?? "");
     static uint UInt(XElement e, string name) => uint.TryParse((string)e.Attribute(name), out var v) ? v : 0;
 
     /// <summary>CFishingTable::GetHabitatId @0x1403b1f70 (fishsimultedata.cpp:279); 8 = unknown.</summary>

@@ -1,0 +1,32 @@
+{
+  "changes": [
+    {
+      "file": "string/*/itemname.xml",
+      "set": "key[@id='20000027']",
+      "to": {
+        "name": "Potion of the Example"
+      }
+    },
+    {
+      "file": "string/*/itemname.xml",
+      "add": "<key id='20099901' class='' name='Example Coin' />",
+      "key": [
+        "id"
+      ]
+    },
+    {
+      "file": "string/*/koritemdescription.xml",
+      "add": "<key id='20099901' tooltipDescription='A coin that only this server knows.' />",
+      "key": [
+        "id"
+      ]
+    },
+    {
+      "file": "string/*/mapname.xml",
+      "add": "<key id='90099901' name='Example Meadow' />",
+      "key": [
+        "id"
+      ]
+    }
+  ]
+}
