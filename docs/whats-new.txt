@@ -8,6 +8,8 @@
 [0.828]
 en: The game's versions have numbers now. The options show yours: Backup & Support.
 ko: \uC774\uC81C \uAC8C\uC784 \uBC84\uC804\uC5D0 \uBC88\uD638\uAC00 \uC788\uC2B5\uB2C8\uB2E4. \uB0B4 \uBC84\uC804\uC740 \uC635\uC158\uC758 \uBC31\uC5C5 \uBC0F \uC9C0\uC6D0\uC5D0\uC11C \uBCFC \uC218 \uC788\uC2B5\uB2C8\uB2E4.
+en: Server list: a server can show how many players are online, a picture, a short text, and buttons to its Discord and website.
+ko: \uC11C\uBC84 \uBAA9\uB85D: \uC11C\uBC84\uAC00 \uC811\uC18D\uC790 \uC218, \uADF8\uB9BC, \uC9E7\uC740 \uC18C\uAC1C \uAE00, \uADF8\uB9AC\uACE0 \uB514\uC2A4\uCF54\uB4DC\uC640 \uD648\uD398\uC774\uC9C0 \uBC84\uD2BC\uC744 \uBCF4\uC5EC \uC904 \uC218 \uC788\uC2B5\uB2C8\uB2E4.
 
 [2027-01-05.3]
 en: Building at home: Ctrl+Z takes your last change back, Ctrl+Y does it again. Two buttons in the furnishing window do the same. It never buys anything.
