@@ -259,8 +259,10 @@ def pack(platform, published, out, commit):
     _, built, program = SYSTEMS[platform]
     nifxml = {f"nifxml/{n}" for n in package.NIFXML_FILES}
     there = {e.path for e in package_check.entries(published)} if os.path.isdir(published) else set()
-    if there != nifxml | {built}:
-        raise Wrong(f"{published} has other files than {built} and nifxml/: {', '.join(sorted(there ^ (nifxml | {built})))}")
+    if missing := (nifxml | {built}) - there:
+        raise Wrong(f"{published} lacks {', '.join(sorted(missing))} (nifxml/ comes from external/nifxml: git submodule update --init external/nifxml)")
+    if more := there - nifxml - {built}:
+        raise Wrong(f"{published} has other files than {built} and nifxml/: {', '.join(sorted(more))}")
     data = read(published, built)
     bad, inside = program_findings(data, platform, commit)
     if bad:

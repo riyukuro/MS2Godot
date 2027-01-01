@@ -279,6 +279,12 @@ class PackageTool(unittest.TestCase):
         with self.assertRaisesRegex(pt.Wrong, "ServerData.pdb"):
             pt.pack("linux", d, self.tmp, self.NAME)
 
+    def test_a_publish_without_nif_xml_says_where_it_comes_from(self):
+        d = published(os.path.join(self.tmp, "p"), "linux", program("linux", self.changed()))
+        os.remove(os.path.join(d, "nifxml", "nif.xml"))
+        with self.assertRaisesRegex(pt.Wrong, "lacks nifxml/nif.xml .*git submodule update"):
+            pt.pack("linux", d, self.tmp, self.NAME)
+
     def test_every_project_of_ours_in_the_tool_is_known(self):
         self.assertLessEqual({"ServerData.dll", "Ms2.Formats.dll"}, pt.own_assemblies())
 
