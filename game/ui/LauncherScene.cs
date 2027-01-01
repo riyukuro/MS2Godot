@@ -41,6 +41,56 @@ public partial class LauncherScene : Control, ILanguageScene
 
     /// <summary>Asks a server whether it answers; a check puts its own answers here before the scene enters the tree.</summary>
     internal Func<string, int, CancellationToken, Task<ServerAnswer>> Probe = ServerProbe.Ask;
+    /// <summary>What servers tell of themselves, one for the whole run: each is asked at most once a minute however often the page opens.</summary>
+    static ServerInfoReader reader;
+    static ServerInfoReader Reader => reader ??= new(new ServerPictureStore(ProjectSettings.GlobalizePath("user://" + ServerPictureStore.FolderName)));
+    /// <summary>Asks a server what it tells of itself; a check puts its own here, as with <see cref="Probe"/>.</summary>
+    internal Func<string, int, string, CancellationToken, IAsyncEnumerable<ServerInfo>> ReadInfo;
+    /// <summary>A server's picture by its hash, null while it is read and for none.</summary>
+    internal Func<string, Texture2D> PictureOf;
+
+    readonly Dictionary<string, Texture2D> pictures = new();
+
+    Texture2D KeptPicture(string hash)
+    {
+        if (!pictures.TryGetValue(hash, out var picture)) { pictures[hash] = null; ReadPicture(hash); }
+        return picture;
+    }
+
+    async void ReadPicture(string hash)
+    {
+        var store = Reader.Pictures;
+        var image = await Task.Run(() => DecodePicture(store, hash));
+        using (image)
+        {
+            if (!IsInstanceValid(this) || !IsInsideTree()) return;
+            if (image != null) { pictures[hash] = ImageTexture.CreateFromImage(image); servers.PictureCame(); return; }
+        }
+        pictures.Remove(hash);      // it can come anew
+        servers.NoPicture(hash);
+    }
+
+    /// <summary>A kept picture as an image, on a worker; null when it is not there or not what its header says, and once the quit has closed the engine calls.</summary>
+    static Image DecodePicture(ServerPictureStore store, string hash)
+    {
+        if (!store.Read(hash, out int width, out int height, out var png) || !EngineCalls.Enter()) return null;
+        try
+        {
+            var read = new Image();
+            if (read.LoadPngFromBuffer(png) == Error.Ok && read.GetWidth() == width && read.GetHeight() == height && read.GenerateMipmaps() == Error.Ok) return read;
+            read.Dispose();
+            return null;
+        }
+        finally { EngineCalls.Leave(); }
+    }
+
+    /// <summary>The pictures no server of the list has any more go, beside the page.</summary>
+    static void CleanPictures()
+    {
+        string list = ServerDataFiles.ListPath;
+        var store = Reader.Pictures;
+        Task.Run(() => { if (ServerList.Load(list) is { Lost: false } read) store.Clean(read.Pictures()); });
+    }
 
     // ---- what is read before the page comes
 
@@ -117,11 +167,13 @@ public partial class LauncherScene : Control, ILanguageScene
         AddChild(behind);
 
         string path = ProjectSettings.GlobalizePath("user://" + ServerList.DefaultFileName);
+        PictureOf ??= KeptPicture;
         servers = new ServerBrowser(ServerList.Load(path), path)
         {
-            Streaming = () => Settings.StreamerMode, Probe = Probe, Heard = RegisterOffers.Note, Forgotten = WebLoginMemory.Forget,
+            Streaming = () => Settings.StreamerMode, Probe = Probe, ReadInfo = ReadInfo ?? Reader.Read, Heard = RegisterOffers.Note, Forgotten = WebLoginMemory.Forget,
             Connecting = (host, port) => Connect?.Invoke(host, port),
             SinglePlayer = () => SinglePlayer?.Invoke(),
+            OpenWeb = WebBrowser.OpenExternal,
             Quitting = () => GetTree().Quit(0),
             LoadedFiles = () => Settings.DataDir, CommonFiles = () => Settings.CommonDataDir, LoadedGame = LoadedGame, PickFiles = PickFiles,
             Restart = (server, folder) => RunFiles.Restart(GetTree(), server, folder), EndFor = (server, folder) => RunFiles.End(GetTree(), server, folder),
@@ -142,6 +194,7 @@ public partial class LauncherScene : Control, ILanguageScene
         _ = AddBackdrop();
         servers.Refresh();
         ServerDataFiles.Clean();
+        CleanPictures();
 
         StreamerModeBadge.Ensure(this);
         if (Settings.UpdateCheck) AddChild(new UpdateNoticeBanner { Name = "UpdateNoticeBanner" });
@@ -198,11 +251,11 @@ public partial class LauncherScene : Control, ILanguageScene
         // the first page takes the answer it was prepared for: asking the display again waits for the picture being shown (25 ms)
         bool phone = made ? PhoneUi.Chosen(window) : art.Phone;
         made = true;
-        if (phone && PhoneUi.For(assets, window, ServerPhoneWindow.Width) is { } set) return new ServerPhonePage(servers, assets, set, Missing);
+        if (phone && PhoneUi.For(assets, window, ServerPhoneWindow.Width) is { } set) return new ServerPhonePage(servers, assets, set, k => PictureOf(k), Missing);
         var main = NativeWindowArt.Finish(art.Window, assets, ServerCanvas.Movie, ServerCanvas.Ask);
         var boxes = NativeWindowArt.Finish(art.Boxes, assets, ServerCanvas.BoxMovie, ServerCanvas.AskBoxes);
         if ((main.Pictures.Broken ?? boxes.Pictures.Broken) is { } what) throw new System.IO.FileNotFoundException(what);
-        return new ServerDesktopPage(servers, assets, main, boxes, Missing);
+        return new ServerDesktopPage(servers, assets, main, boxes, k => PictureOf(k), Missing);
     }
 
     /// <summary>A picture turned out to be missing when it was drawn.</summary>

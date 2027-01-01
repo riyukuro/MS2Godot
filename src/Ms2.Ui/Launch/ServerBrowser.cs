@@ -13,6 +13,8 @@ public enum ServerAsk
     Files,
     /// <summary>The server needs other game files, and the game cannot start itself again.</summary>
     Close,
+    /// <summary>A server's own link is to open in the web browser.</summary>
+    Web,
 }
 
 /// <summary>What became of the wish to start again with other game files.</summary>
@@ -29,7 +31,7 @@ public sealed class ServerBrowser
     public const int NameLength = 40, AddressLength = 253 + 6;        // a host name has at most 253 letters
 
     /// <summary>What is known of a server at the address it had then.</summary>
-    sealed class Seen(string address) { public readonly string Address = address; public ServerState State; public int Ms; }
+    sealed class Seen(string address) { public readonly string Address = address; public ServerState State; public int Ms; public ServerInfo Info; }
 
     readonly ServerList list;
     readonly string path;
@@ -50,6 +52,11 @@ public sealed class ServerBrowser
     public Func<bool> Streaming = () => false;
     public Func<DateTime> Now = () => DateTime.UtcNow;
     public Func<string, int, CancellationToken, Task<ServerAnswer>> Probe = ServerProbe.Ask;
+    /// <summary>What a server that says so tells of itself, as <see cref="ServerInfoReader.Read"/> gives it.</summary>
+    public Func<string, int, string, CancellationToken, IAsyncEnumerable<ServerInfo>> ReadInfo = (_, _, _, _) => Silent();
+#pragma warning disable CS1998      // nothing to wait for
+    static async IAsyncEnumerable<ServerInfo> Silent() { yield break; }
+#pragma warning restore CS1998
     /// <summary>A server answered, at this host and port: for what the login screen wants to know of it (<see cref="RegisterOffers"/>).</summary>
     public Action<string, int, ServerAnswer> Heard;
     /// <summary>What was known of the web login at this address goes (<see cref="WebLoginMemory.Forget"/>).</summary>
@@ -60,6 +67,8 @@ public sealed class ServerBrowser
     public Action Asked;
     public Action<string, int> Connecting;
     public Action SinglePlayer, Options, Quitting;
+    /// <summary>Opens an address in the web browser, after the player's yes.</summary>
+    public Action<string> OpenWeb;
     /// <summary>What the system said when the list could not be written: for the log, the page has its own words.</summary>
     public Action<string> NotSaved;
 
@@ -109,15 +118,16 @@ public sealed class ServerBrowser
         foreach (var e in list.Entries)
         {
             if (seen.TryGetValue(e.Id, out var s) && s.Address == e.Address) continue;
-            seen[e.Id] = new Seen(e.Address);
+            seen[e.Id] = new Seen(e.Address) { Info = e.Info };      // what it said last time, until it answers
             fresh.Add(e);
         }
         foreach (int id in seen.Keys.Where(id => list.Entries.All(e => e.Id != id)).ToList()) seen.Remove(id);
+        HasInfo = seen.Values.Any(v => v.Info != null);
         Order();
         int at = chosen is { } wanted ? Array.FindIndex(rows, r => list.Entries[r].Id == wanted) : -1;
         Chosen = at >= 0 ? at : Math.Min(Math.Max(Chosen, 0), Count - 1);
         // the row a question was about is gone
-        if (at < 0 && chosen != null && Question is ServerAsk.Edit or ServerAsk.Remove or ServerAsk.Down or ServerAsk.Files or ServerAsk.Close) Open(ServerAsk.None);
+        if (at < 0 && chosen != null && Question is ServerAsk.Edit or ServerAsk.Remove or ServerAsk.Down or ServerAsk.Files or ServerAsk.Close or ServerAsk.Web) Open(ServerAsk.None);
         return fresh;
     }
 
@@ -140,6 +150,18 @@ public sealed class ServerBrowser
     public ServerState StateOf(int row) => SeenAt(row).State;
     public int MsOf(int row) => SeenAt(row).Ms;
     public ServerKind KindOf(int row) => At(row).Kind;
+
+    /// <summary>What the server in this row tells of itself, null for nothing. While streaming it stays hidden: its texts and its picture
+    /// name the server.</summary>
+    public ServerInfo InfoOf(int row) => Streaming() ? null : SeenAt(row).Info;
+    /// <summary>One of the servers tells something of itself: the page has a place for it.</summary>
+    public bool HasInfo { get; private set; }
+    /// <summary>Who plays there, of how many: "" when the server does not say or does not answer.</summary>
+    public string PlayersText(int row) => StateOf(row) != ServerState.Up || SeenAt(row).Info is not { Players: { } n } info ? "" : info.Most is { } most
+        ? n.ToString(CultureInfo.InvariantCulture) + " / " + most.ToString(CultureInfo.InvariantCulture) : n.ToString(CultureInfo.InvariantCulture);
+    public string PlayersLine(int row) => PlayersText(row) is { Length: > 0 } n ? Filled(LaunchText.PlayersOnline, n) : "";
+    /// <summary>What stands in the place of a server's words when it has none.</summary>
+    public string InfoMissing(int row) => Streaming() ? Text(LaunchText.InfoHidden) : SeenAt(row).Info != null ? "" : StateOf(row) == ServerState.Up ? Text(LaunchText.InfoNone) : StateText(row);
 
     /// <summary>The name to show. While streaming every row has the same one and its number.</summary>
     public string NameOf(int row) => Streaming() ? StreamerMode.WorldName(At(row).Name, true) + " " + (row + 1).ToString(CultureInfo.InvariantCulture) : At(row).Name;
@@ -226,6 +248,49 @@ public sealed class ServerBrowser
             learned |= list.Learn(i, answer.Kind);
         }
         if (answer.WebLogin) learned |= list.LearnWebLogin(e.Host, e.Port);
+        if (answer.Up && !answer.Tells) Told(e, null);      // one that does not answer keeps what it said last
+        Settle();
+        if (answer.Tells) Inform(e);
+    }
+
+    /// <summary>What the server tells of itself comes after its signal, and its picture last: nothing on the page waits for them.</summary>
+    async void Inform(ServerEntry e)
+    {
+        await foreach (var info in ReadInfo(e.Host, e.Port, e.Info?.Picture, life.Token))
+        {
+            if (life.IsCancellationRequested) return;
+            Told(e, info);
+            Settle();
+        }
+    }
+
+    void Told(ServerEntry e, ServerInfo info)
+    {
+        for (int i = 0; i < list.Count; i++)
+        {
+            var row = list.Entries[i];
+            if (!string.Equals(row.Address, e.Address, StringComparison.OrdinalIgnoreCase) || !seen.TryGetValue(row.Id, out var s)) continue;
+            s.Info = info;
+            learned |= list.LearnInfo(i, info?.Lasting);
+        }
+        HasInfo = seen.Values.Any(v => v.Info != null);
+    }
+
+    /// <summary>A server's picture is there to be drawn.</summary>
+    public void PictureCame() => Tell();
+
+    /// <summary>The picture with this hash is not here or cannot be shown: its server stands without one, until it gives it again.</summary>
+    public void NoPicture(string hash)
+    {
+        foreach (var s in seen.Values)
+            if (s.Info?.Picture == hash) s.Info = (s.Info with { Picture = "", PictureWidth = 0, PictureHeight = 0 }).OrNull;
+        HasInfo = seen.Values.Any(v => v.Info != null);
+        Tell();
+    }
+
+    /// <summary>What was learned is written once no server is waited for.</summary>
+    void Settle()
+    {
         if (Pending == 0 && learned) { learned = false; Save(ChosenId, out _); }
         Tell();
     }
@@ -385,10 +450,11 @@ public sealed class ServerBrowser
         ServerAsk.Down => string.Format(CultureInfo.InvariantCulture, Text(LaunchText.AskDown), NameOf(Chosen)),
         ServerAsk.Quit => Text(LaunchText.AskQuit),
         ServerAsk.Files => Filled(askedOf == ServerKind.Chinese ? LaunchText.AskChinese : At(Chosen).Kind == ServerKind.Global ? LaunchText.AskGlobal : LaunchText.AskKorean, NameOf(Chosen)),
-        ServerAsk.Close => Filled(LaunchText.AskClose, NameOf(Chosen)), _ => "",
+        ServerAsk.Close => Filled(LaunchText.AskClose, NameOf(Chosen)),
+        ServerAsk.Web => string.Format(CultureInfo.InvariantCulture, Text(LaunchText.AskWeb), NameText, AddressText), _ => "",
     };
     public string YesText => Text(Question switch { ServerAsk.Add => LaunchText.Add, ServerAsk.Edit => LaunchText.Save, ServerAsk.Remove => LaunchText.Remove, ServerAsk.Down => LaunchText.Connect, ServerAsk.Files => LaunchText.Files,
-        ServerAsk.Close => LaunchText.Close, _ => LaunchText.Quit });
+        ServerAsk.Close => LaunchText.Close, ServerAsk.Web => LaunchText.OpenLink, _ => LaunchText.Quit });
     public string NoText => Text(LaunchText.Cancel);
     /// <summary>A third answer, "" when there is none: to connect with the files as they are.</summary>
     public string AlsoText => Question == ServerAsk.Files ? Text(LaunchText.Connect) : "";
@@ -483,6 +549,14 @@ public sealed class ServerBrowser
 
     public void AskQuit() => Open(ServerAsk.Quit);
 
+    /// <summary>The chosen server's page in the web browser: the whole address is shown first.</summary>
+    public void AskDiscord() => AskWeb(static i => i.Discord);
+    public void AskWebsite() => AskWeb(static i => i.Web);
+    void AskWeb(Func<ServerInfo, string> which)
+    {
+        if (Chosen >= 0 && InfoOf(Chosen) is { } info && which(info) is { Length: > 0 } address) Open(ServerAsk.Web, NameOf(Chosen), address);
+    }
+
     /// <summary>Esc, a pad's B, the device's back button: a question gets its no, and the page asks whether to quit.</summary>
     public void Back() { if (Question != ServerAsk.None) No(); else AskQuit(); }
 
@@ -520,6 +594,11 @@ public sealed class ServerBrowser
                 list.UseFiles(list.Count - 1, Files);
                 Kept(list.Entries[^1].Id);
                 break;
+            case ServerAsk.Web:
+                string address = AddressText;
+                No();
+                OpenWeb?.Invoke(address);
+                return;
             case ServerAsk.Edit:
                 var was = At(Chosen);
                 if (!list.Edit(rows[Chosen], NameText, AddressText, out problem)) { Wrong(problem); return; }
@@ -577,7 +656,7 @@ public sealed class ServerBrowser
     /// <summary>Streamer mode went on or off.</summary>
     public void StreamingChanged()
     {
-        if (Streaming() && Question == ServerAsk.Edit) No();
+        if (Streaming() && Question is ServerAsk.Edit or ServerAsk.Web) No();
         Tell();
     }
 }

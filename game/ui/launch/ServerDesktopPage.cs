@@ -20,13 +20,13 @@ sealed partial class ServerDesktopPage : ServerPage
     internal float Unit { get; private set; } = 1;
     internal Vector2 Corner { get; private set; }
 
-    public ServerDesktopPage(ServerBrowser servers, UiAssets assets, NativeWindowArt art, NativeWindowArt boxes, Action<string> missing) : base(servers)
+    public ServerDesktopPage(ServerBrowser servers, UiAssets assets, NativeWindowArt art, NativeWindowArt boxes, Func<string, Texture2D> pictureOf, Action<string> missing) : base(servers)
     {
         this.assets = assets;
         Name = "ServerDesktopPage";
         MouseFilter = MouseFilterEnum.Stop;
         Window = new ServerWindow(servers);
-        Canvas = new ServerCanvas(Window, assets, art, boxes, missing);
+        Canvas = new ServerCanvas(Window, assets, art, boxes, missing) { PictureOf = pictureOf };
         Fields = new ServerFields(this, servers, assets, Colors.White, new Color(1, 1, 1, 0.45f), field => Window.Took(ServerSpot.Name + field));
     }
 
@@ -35,6 +35,7 @@ sealed partial class ServerDesktopPage : ServerPage
         SetProcess(false);
         MouseExited += Window.MouseGone;
         Window.FieldsChanged = FollowFields;
+        Window.Resized = Relayout;
         Relayout();
         AddChild(Canvas);
         MoveChild(Canvas, 0);
@@ -42,11 +43,11 @@ sealed partial class ServerDesktopPage : ServerPage
     }
 
     /// <summary>The size the window has on a screen: that of the client's windows, larger on a high screen, and never larger than fits.</summary>
-    internal static float UnitFor(Vector2 screen, int percent)
+    internal static float UnitFor(Vector2 screen, int percent, double width = ServerWindow.Width)
     {
         float k = screen.Y < SmallHeight ? screen.Y / SmallHeight : screen.Y > LargeHeight ? screen.Y / LargeHeight : 1;
         k *= percent / 100f;
-        return Math.Min(k, Math.Min(screen.X / ((float)ServerWindow.Width + 2 * Beside), screen.Y / ((float)ServerWindow.Height + 2 * Edge)));
+        return Math.Min(k, Math.Min(screen.X / ((float)width + 2 * Beside), screen.Y / ((float)ServerWindow.Height + 2 * Edge)));
     }
 
     /// <summary>The logo's own size, and its room over the window.</summary>
@@ -58,8 +59,8 @@ sealed partial class ServerDesktopPage : ServerPage
     internal override void Relayout()
     {
         Vector2 screen = ScreenMode.PixelSize(GetWindow());
-        Unit = UnitFor(screen, UiScale.ExtraScalePercent);
-        float w = (float)ServerWindow.Width * Unit, h = (float)ServerWindow.Height * Unit, gap = LogoGap * Unit;
+        Unit = UnitFor(screen, UiScale.ExtraScalePercent, Window.FullWidth);
+        float w = (float)Window.FullWidth * Unit, h = (float)ServerWindow.Height * Unit, gap = LogoGap * Unit;
         // the logo and the window are one group in the middle of the screen; the logo has what is left, or it does not show
         float high = Math.Min(LogoSize.Y * Unit, screen.Y - h - 2 * Edge * Unit - gap);
         if (high < SmallestLogo * LogoSize.Y * Unit) high = 0;
