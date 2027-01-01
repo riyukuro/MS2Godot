@@ -112,7 +112,9 @@ public sealed partial class RemoteLayer
             ask.Skills.RemoveAt(best);
         }
         // the rows of all of them together: one pass over a file, not one for every cast
-        EffectPreload.ReadChain(packs, skillMotions, all.Where(c => !castLists.ContainsKey(c)).Select(static c => (c.Id, Math.Max(1, c.Level))));
+        var unread = new List<(int Id, int Level)>(all.Count);
+        foreach (var cast in all) if (!castLists.ContainsKey(cast)) unread.Add((cast.Id, Math.Max(1, cast.Level)));
+        EffectPreload.ReadChain(packs, skillMotions, unread);
         foreach (var cast in all)
         {
             if (castLists.ContainsKey(cast)) continue;
