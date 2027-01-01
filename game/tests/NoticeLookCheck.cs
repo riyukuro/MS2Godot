@@ -124,10 +124,26 @@ public partial class NoticeLookDriver : Node
         if (DialogOf(p) is { } dialog) Alone(dialog);
         if (MouseCursorLayer.Instance is { } pointer) pointer.Visible = false;
         await Frames(2);
+        if (await Read(p)) await Frames(2);         // what is stepped without a frame of the engine has its canvas only now
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         var all = GetViewport().GetTexture().GetImage();
         all.Convert(Image.Format.Rgb8);
         return all;
+    }
+
+    /// <summary>A notice comes, and its time begins, when its pictures are read, some frames after it was said. The frames compared are
+    /// counted from there. Gives whether it waited.</summary>
+    async Task<bool> Read(Part p)
+    {
+        for (int i = 0; ; i++)
+        {
+            if (DialogOf(p) is not { } dialog) return i > 0;
+            bool waits = false;
+            foreach (var n in dialog.View.FindChildren("*", "", true, false)) waits |= n is Ms2Godot.Ui.Native.NativeWindowCanvas { Waits: true } c && c.IsVisibleInTree();
+            if (!waits) return i > 0;
+            if (i == 600) { Fail($"{p.Name}: its pictures are not there after {i} frames"); return true; }
+            await Frames(1);
+        }
     }
 
     /// <summary>One case: what is said, by the frames it is said before, and the frames looked at.</summary>
@@ -144,7 +160,13 @@ public partial class NoticeLookDriver : Node
             int now = 0;
             for (int i = 0; i < at.Length; i++)
             {
-                for (int f = at[i]; now < f; now++) { say(now); Step(p, 1); }
+                for (int f = at[i]; now < f; now++)
+                {
+                    say(now);
+                    await Read(p);
+                    Step(p, 1);
+                    await Read(p);
+                }
                 if (p.Late && DialogOf(p) != null && p.Native() == classic) Fail($"{p.Name}: shown in the other form (original {classic})");
                 seen.Add(await Drawn(p));
                 if (!classic) spared[i] = Spared(p, $"{name}-{at[i]:000}");

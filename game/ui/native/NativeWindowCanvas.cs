@@ -112,6 +112,9 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     const long LongestWait = 3000;      // ms; a disk this slow stops the frame after all
     long heldSince = -1;
 
+    /// <summary>It is not drawn yet: its pictures are still being read (the checks).</summary>
+    internal bool Waits => heldSince >= 0;
+
     /// <summary>Nothing is drawn, and the notice's frames wait, until the readers are done.</summary>
     void Hold()
     {
