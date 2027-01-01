@@ -222,9 +222,11 @@ character to turn. A window says where its parts are and what a click does. `Rew
 | tutorial line, panel, tip, arrows | `NativeGuide` | `GuideCanvas` |
 | box of finished quests | `QuestPostWindow` | `QuestPostCanvas` |
 | an event's small widget | `NativeEventWidget` | `EventWidgetCanvas` |
+| the minimized limited offers | `NativeAdPushBadges` | `AdPushCanvas` |
 | entrance of a mass event | `NativeGlobalPortal` | `GlobalPortalCanvas` |
 | the pad's menu bar | `NativeGamePadMenu` | `GamePadMenuCanvas` |
 | an alliance's banner | `NativeFameNotify` | `FameNotifyCanvas` |
+| the effect of a new job rank | `NativeChangeJobEffect` | `ChangeJobEffectCanvas` |
 | what introduces a round, and its result | `NativeEventIntroduce` | `EventIntroduceCanvas` |
 | a mass event's banner, count and row of rounds | `NativeMassiveEvent` | `MassiveEventCanvas` |
 
@@ -324,6 +326,11 @@ The windows of the player's progress have no film and no frames to count: a list
 | Emote preview | `SkillPreviewView` | the right button turns the figure, the wheel brings it nearer |
 | Pets | `PetSystemView` | own pets: training, fusion, evolution, talents, album; another player's pet is the first page alone and draws with the same pictures; what uses a pet up asks first |
 | Item lock | `ItemLockView` | locks or unlocks what is put in from the bag, up to the slots of the window |
+| Treasure map | `ItemTreasureMapView` | beside the appraiser's talk: a map is picked, the server names its price, and one press is one appraise until its answer comes |
+| Job preview | `JobChangeView` | beside the talk with a job's instructor: its texts, a running film and its skills to look at |
+| Gamble box | `GambleView` | over the talk's lower part: its film opens on the server's answer, and the talk goes on when what came out is there |
+| Job advancement | `ChangeJobView` | a band over the darkened screen that comes in once with the job's pictures: a running film, skills to look at, and the button that shuts it and begins the quest's talk |
+| Story book | `CartoonView` | the paper of the book's kind with one page or two: a turn is a press, Page Up or Page Down; it stands in the middle by what is drawn |
 | Attendance | `AttendGiftView` | the days of up to three events; early participation asks first, and one press is one request; a new day shows while it is open |
 | Clubs | `ClubView` | the clubs and the members of the chosen one; what a leader has beyond "leave" is off for a member (not there on phones); each deed asks first and is sent once; what others do shows at once |
 | Couple | `WeddingView` | names, days and picture, the intimacy inside its grade, the two notes, the couple's missions and skills; the own note is written in its place and asked about after Save; a divorce, a note, a reward and a skill's item are each sent once until answered |
@@ -339,3 +346,6 @@ The windows of the player's progress have no film and no frames to count: a list
 | Building keys | `ConstructHelpView` | the keys of the build mode; folds to its title |
 | Furnishing list | `CubePaletteView` | thousands of pieces: only the rows in sight have places and pictures; a filter or the search fills the same rows again |
 | Furnishing bill | `CubeBillView` | what the pieces of a plan cost; "yes" buys them or nothing |
+| Bill of an offer | `SmartBillView` | the item an offer sells and its price in mesos or in another item; OK comes on a moment after the price was seen and is off until the server answers |
+| Limited offer | `LimitedOfferView` | an offer of the market that is sold for a while, with one or two prices; its price can be pressed a moment after it was seen, and once; closing it leaves its badge |
+| Shop of the premium club | `VipGoodsView` | what the club gives, and its goods, four a page; a bought one's button is off until the server answers, five seconds at most; a changed list begins again from its first page |

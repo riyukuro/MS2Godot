@@ -80,8 +80,10 @@ sealed class OfferCase : TableCase
     public override string MovieField => "smartRecommendNotifyMovie";
     public override string ControllerField => "smartRecommendNotify";
     public override bool OverEdge => true;     // the frame ends past the right edge, behind the figure
+    public override Rect2? Card => D.Page is PhoneOfferWindow { Offer.Box: var b } ? new Rect2(b.X, b.Y, b.W, b.H) : null;
     public override void Prepare() { }
-    public override void Open() => D.Hud.OpenSmartRecommendNotifyItem(Offer with { ItemId = Model.Tables.Vip.BenefitItems[0].ItemId });
+    SmartRecommendItem offer = Offer;
+    public override void Open() => D.Hud.OpenSmartRecommendNotifyItem(offer with { ItemId = Model.Tables.Vip.BenefitItems[0].ItemId });
     /// <summary>The game's own table is empty in both versions, so the row is the check's.</summary>
     static readonly SmartRecommendItem Offer = new(1, 0, 1, 5, "Potions for a long fight", "Five potions at once", "Look", 0, 100, 0, 1, 0);
     public override async Task Pictures()
@@ -94,6 +96,169 @@ sealed class OfferCase : TableCase
         await D.On(170, 45 + down);
         await D.Seconds(0.8);
         await D.Look("over-item", aside: false);
+        if (ProgressWindowCheck.Beside) return;     // the movie cuts what is this long
+        offer = Offer with { ItemDescription = LimitedOffers.LongName, BuyButtonText = "Look at all of it now" };
+        D.Controller.CloseAtOnce();
+        await D.Frames(3);
+        Open();
+        await D.Seconds(1.2);
+        await D.Look("long");
+        if (D.Page == null)
+        {
+            var words = await D.Ink(60, OfferWindow.ItemY + OfferWindow.ItemSize + 1, 330, OfferWindow.ButtonY - 1, static c => c.V > 0.75f && c.S < 0.15f);
+            D.Check(words.Size.Y >= 20, $"long: the words stand {words.Size.Y:0.0} high, not in lines that can be read");
+        }
+        offer = Offer;
+    }
+}
+
+/// <summary>The bill of an offer, for mesos and for another item.</summary>
+sealed class SmartBillCase : TableCase
+{
+    public override string MovieField => "smartRecommendBillingMovie";
+    public override string ControllerField => "smartRecommendBilling";
+    bool items;
+    string about = "Five potions at once";
+    int Item => Model.Tables.Vip.BenefitItems[0].ItemId;
+
+    public override void Prepare() { }
+    public override void Open() => D.Hud.OpenSmartRecommendBilling(new SmartRecommendItem(1, Item, 1, 5, "", about, "Look", 0, items ? 0 : 1234567, items ? Item : 0, 1, items ? 3 : 0));
+
+    async Task Now(string name, bool forItems, string says)
+    {
+        (items, about) = (forItems, says);
+        D.Controller?.CloseAtOnce();
+        await D.Frames(3);
+        Open();
+        await D.Seconds(1.2);
+        await D.Look(name);
+    }
+
+    public override async Task Pictures()
+    {
+        await Now("mesos", false, about);
+        await D.On(SmartBillWindow.OkX + 50, SmartBillWindow.ButtonY + 20);
+        await D.Seconds(0.3);
+        await D.Look("over-ok", aside: false);
+        await D.On(SmartBillWindow.ItemX + 30, SmartBillWindow.ItemY + 30);
+        await D.Seconds(0.8);
+        await D.Look("over-item", aside: false);
+        await Now("items", true, "Five potions at once");
+        await Now("long", true, "Five potions at once for a long fight against the strongest of all");
+        await Now("again", false, "Five potions at once");
+    }
+}
+
+/// <summary>Goods of the premium club for a check: the data's own, and more than a page of them, one for each thing a card can say.</summary>
+static class ClubGoods
+{
+    public const long Now = 1_700_000_000;
+    /// <summary>A time in which the older data has a free offer of some days, so often to be had.</summary>
+    public const long InSale = 1_484_800_000;
+
+    public static List<VipGoods> Many(VipTable data)
+    {
+        var own = data.Goods;
+        int item = data.BenefitItems[0].ItemId, other = data.BenefitItems[^1].ItemId;
+        long zone = Ms2.Net.MsTime.CalcZoneOffset;
+        VipGoods Card(int i, long price, long sale, int tag = 0, int limit = 0, int reset = 0, long from = 0, long to = 0, params int[] items) => new(
+            own[i % own.Count].Id + (i < own.Count ? 0 : 5000 + i), from == 0 ? 0 : from - zone, to == 0 ? 0 : to - zone, (uint)(100 - i), 30 * 86400, price, sale, tag, 0, limit, reset,
+            items, items.Select(_ => 1).ToList(), items.Select((_, k) => k * 9 + 1).ToList(), items.Select(_ => 0L).ToList());
+        return
+        [
+            Card(0, 1500, 1200, 4, 3, 1, 0, 0, item), Card(1, 990, 990, 1, 0, 0, 0, 0, item, other), Card(2, 12345678, 9999999, 2, 2, 2, Now - 86400, Now + 86400, item, other, item),
+            Card(3, 300, 300, 3, 0, 0, Now + 86400, Now + 3 * 86400, item), Card(4, 500, 0, 5, 1, 3), Card(5, 700, 700), Card(6, 800, 700, 0, 4, 0), Card(7, 900, 900), Card(8, 1000, 1000, 1, 0, 0, 0, 0, other),
+        ];
+    }
+
+    /// <summary>The tables show these goods instead of <paramref name="own"/>; none: their own.</summary>
+    public static void Put(GameTables t, VipTable own, IReadOnlyList<VipGoods> goods)
+    {
+        var names = own.Goods.ToDictionary(g => g.Id, g => own.GoodsName(g.Id));
+        foreach (var g in goods ?? []) names.TryAdd(g.Id, names.Values.First() + " " + g.Id);
+        var table = goods == null ? own : new VipTable(goods, own.BenefitItems, own.BenefitEffects, names);
+        typeof(GameTables).GetField("vip", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(t, new Ms2.Formats.World.BalanceView<VipTable>(null, _ => table));
+    }
+
+    /// <summary>So many of each are left.</summary>
+    public static void Left(VipState club, GameTables t, int n) => club.ApplyGoodsRemaining(t.Vip.Goods.Where(g => g.HasBuyLimit).Select(g => (g.Id, Math.Min(n, g.BuyLimit))).ToList());
+}
+
+/// <summary>What the premium club costs: the data's goods, those of a sale, and three pages of them.</summary>
+sealed class VipGoodsCase : TableCase
+{
+    public override string MovieField => "vipGoodsShopMovie";
+    public override string ControllerField => "vipGoodsShop";
+    VipGoodsShopDialogController C => (VipGoodsShopDialogController)D.Controller;
+    VipState Club => D.Field<VipState>("offlineVip");
+    VipTable own;
+    bool many;
+    long now = ClubGoods.Now;
+
+    /// <summary>The names, which grow smaller here where the movie cuts them.</summary>
+    public override IEnumerable<Rect2> OwnParts => Enumerable.Range(0, VipGoodsView.OnPage).Select(i => new Rect2(
+        (float)(VipGoodsShopWindow.CardsX + i % 2 * VipGoodsShopWindow.CardX) + 11, (float)(VipGoodsShopWindow.CardsY + i / 2 * VipGoodsShopWindow.CardY) + 60, 398, 36));
+
+    /// <summary>The masks of the beams are kept with the art: an opening makes none of them again.</summary>
+    public override long MostOfAnOpening => 400;
+
+    /// <summary>The beams over the cards.</summary>
+    public override Rect2? Light => new((float)VipGoodsShopWindow.CardsX, (float)VipGoodsShopWindow.CardsY, (float)VipGoodsShopWindow.CardWidth, (float)VipGoodsShopWindow.CardHeight);
+    public override bool HoldLight(bool hold)
+    {
+        if (D.Canvas is not Ms2Godot.Ui.Native.VipGoodsShopCanvas c) return false;
+        c.Still = hold;
+        return true;
+    }
+    public override bool AsksWhenMade(object sent) => sent is PremiumClubRequest { Mode: 3 };
+    public override void Prepare() { }
+    public override void Open()
+    {
+        own ??= Model.Tables.Vip;
+        ClubGoods.Put(Model.Tables, own, many ? ClubGoods.Many(own) : null);
+        ClubGoods.Left(Club, Model.Tables, 9);
+        D.Hud.OpenVipGoodsShop();
+        (C.Send, C.VipEndTime, C.ServerTime) = (D.Sent.Add, static () => 0, () => now);
+        C.RefreshGoodsList();
+    }
+
+    async Task Now(string name, bool all, long at)
+    {
+        (many, now) = (all, at);
+        D.Controller?.CloseAtOnce();
+        await D.Frames(3);
+        Open();
+        await D.Seconds(1.2);
+        await D.Look(name);
+    }
+
+    public override async Task Pictures()
+    {
+        await Now("own", false, ClubGoods.Now);
+        await Now("sale", false, ClubGoods.InSale);
+        await Now("many", true, ClubGoods.Now);
+        if (D.Page != null) return;
+        foreach (var (name, x, y, press) in new (string, double, double, bool)[]
+        {
+            ("over-first", 359, 778, false), ("over-next", 463, 778, false), ("next", 463, 778, true), ("next2", 463, 778, true), ("next3", 463, 778, true), ("prev", 395, 778, true), ("first", 359, 778, true),
+            ("over-buy", 220, 435, false), ("over-item", 165, 380, false), ("over-buy-later", 640, 700, false),
+        })
+        {
+            await D.On(x, y, press);
+            await D.Seconds(0.8);
+            await D.Look(name, aside: press);
+        }
+        await D.On(400, 500);
+        await D.Roll(true);
+        await D.Seconds(0.5);
+        await D.Look("rolled");
+        await D.On(400, 160);
+        await D.Roll(true);
+        await D.Seconds(0.5);
+        await D.Look("rolled-text");
+        ClubGoods.Left(Club, Model.Tables, 0);
+        await D.Seconds(0.5);
+        await D.Look("sold");
     }
 }
 
@@ -387,5 +552,123 @@ sealed class WardrobeCase : TableCase
         if (D.Page is PhoneClosetWindow w) await D.Tap(w.Tabs, "look " + look);
         else await D.On(ClosetWindow.XOfTab(look) + 60, 65, true);
         await D.Seconds(0.8);
+    }
+}
+
+/// <summary>Limited offers as the market sends them.</summary>
+static class LimitedOffers
+{
+    public const string LongName = "A very large package of everything a traveller needs for the longest journey of the year, with presents for the whole family";
+
+    static readonly System.Reflection.BindingFlags own = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+
+    /// <param name="currency">1 merets, 2 the other ones, 3 either.</param>
+    public static MeratProduct Of(GameTables tables, int id, int board = 1, byte currency = 1, long price = 1500, long sale = 990, string name = "Limited package", int left = 5) => new()
+    {
+        Kind = 0,
+        Key = new MeratKey(id, 0),
+        Premium = new MeratPremiumProduct
+        {
+            Id = id, Type = 3, Name = name, Price = price, SalePrice = sale, Currency = currency, Value104 = 7200, LimitCount = 5, SoldCount = 5 - left, BannerTag = board, ValueF4 = 1,
+            StartDate = 1_000_000_000, EndDate = 4_000_000_000,
+            LimitProducts = { Item(tables, 0, 3), Item(tables, 1, 1) },
+        },
+    };
+
+    static MeratPremiumProduct Item(GameTables tables, int n, int count) => new() { ItemId = tables.Vip.BenefitItems[n % tables.Vip.BenefitItems.Count].ItemId, Grade = 1, Quantity = count };
+
+    /// <summary>Opens the window of an offer as the display does for one the market sent.</summary>
+    public static AdPushLimitedDialogController Open(HudScene hud, AdPushEntityLimitedBundle bundle)
+    {
+        var made = ((AdPushLimitedDialogController Window, Action Unload)?)typeof(HudScene).GetMethod("OpenAdPushLimited", own)!.Invoke(hud, [bundle]);
+        var (window, unload) = made!.Value;
+        // the stack of the minimized offers takes the window away
+        window.MinimizeToggled += (_, small) =>
+        {
+            if (!small) return;
+            window.Close();
+            unload();
+        };
+        return window;
+    }
+}
+
+/// <summary>A limited offer in each state the market can send it in.</summary>
+sealed class LimitedOfferCase : TableCase
+{
+    public override string MovieField => null;          // each offer has a window of its own
+    public override string ControllerField => null;
+    public override MovieDialog Movie => D.Hud.NewestLimitedOffer.Movie;
+    public override UiController Controller => D.Hud.NewestLimitedOffer.C;
+    MeratProduct product;
+
+    public override void Prepare() { }
+    public override void Open() => LimitedOffers.Open(D.Hud, new AdPushEntityLimitedBundle(1, product ??= LimitedOffers.Of(Model.Tables, 1)));
+
+    async Task Now(string name, MeratProduct p)
+    {
+        product = p;
+        D.Controller?.CloseAtOnce();
+        await D.Frames(3);
+        Open();
+        await D.Seconds(1.2);
+        await D.Look(name);
+    }
+
+    public override async Task Pictures()
+    {
+        var t = Model.Tables;
+        await Now("board1", LimitedOffers.Of(t, 1));
+        if (D.Page == null)
+        {
+            foreach (var (name, x, y, press) in new (string, double, double, bool)[]
+            {
+                ("over-buy", 446, 312, false), ("over-close", 537, 22, false), ("over-goods", 200, 200, false),
+            })
+            {
+                await D.On(x, y, press);
+                await D.Seconds(0.8);
+                await D.Look(name, aside: press);
+            }
+            await D.On(300, 700);
+        }
+        await Now("board2", LimitedOffers.Of(t, 2, board: 2, name: "A limited package with a long name of two lines or more"));
+        await Now("no-board", LimitedOffers.Of(t, 3, board: 0));
+        await Now("two-prices", LimitedOffers.Of(t, 4, currency: 3));
+        if (!ProgressWindowCheck.Beside)            // the movie leaves an empty button at the right, and the price beside it
+            await Now("other-money", LimitedOffers.Of(t, 5, currency: 2, price: 990));
+        await Now("free", LimitedOffers.Of(t, 6, price: 0, sale: 0));
+        if (D.Page == null)
+        {
+            double at = AdPushLimitedWindow.CardY + 236, left = AdPushLimitedWindow.CardX + 344;
+            var coin = await D.Ink(left, at, left + 181, at + 52, static c => c.S > 0.4f && c.H is > 0.45f and < 0.65f);
+            D.Check(coin.Size.X < 1, $"free: a coin of {coin.Size.X:0.0} stands on the button of what costs nothing");
+        }
+        await Now("sold", LimitedOffers.Of(t, 7, left: 0));
+        var limit = LimitedOffers.Of(t, 8);
+        (limit.Premium.BuyLimit, limit.Premium.BuyLimitMax, limit.Premium.BuyCount) = (1, 1, 1);
+        await Now("limit", limit);
+        var over = LimitedOffers.Of(t, 9);
+        over.Premium.EndDate = 1_000_000_001;
+        await Now("expired", over);
+        var cafe = LimitedOffers.Of(t, 10, price: 1234567, sale: 1234567);
+        cafe.Premium.PcCafe = 1;
+        await Now("cafe", cafe);
+        static string LongName(int board) => board == 1 ? LimitedOffers.LongName.Replace(' ', '-') : LimitedOffers.LongName;
+        if (!ProgressWindowCheck.Beside)            // the movie cuts what is this long
+            foreach (int board in (int[])[0, 1, 2])
+            {
+                await Now("long" + board, LimitedOffers.Of(t, 11 + board, board, currency: 3, price: 9_999_999, sale: 8_888_888, name: LongName(board)));
+                if (D.Page != null) continue;
+                // the coin tells which money a button takes: the left one the red, the right one the blue
+                double top = AdPushLimitedWindow.CardY + 236, x = AdPushLimitedWindow.CardX + 344;
+                var blue = await D.Ink(x, top, x + 181, top + 52, static c => c.S > 0.4f && c.H is > 0.45f and < 0.65f);
+                x -= Ms2.Ui.Shop.MeratMarketWindow.SecondPrice;
+                var red = await D.Ink(x, top, x + 181, top + 52, static c => c.S > 0.5f && c.H is < 0.04f or > 0.95f);
+                D.Check(blue.Size.X >= 12 && red.Size.X >= 12, $"long{board}: the coins of the prices are {blue.Size.X:0.0} and {red.Size.X:0.0} wide");
+                var name = await D.Ink(150, 70, 535, 190, static c => c.V < 0.2f);
+                D.Check(name.Size.X >= 300, $"long{board}: the name stands {name.Size.X:0.0} wide in a column of small letters");
+            }
+        product = null;
     }
 }

@@ -71,7 +71,7 @@ public class LanguageWaitSiteTests
         var held = Source("ui", "ILanguageScene.cs");
         Assert.That(held, Does.Contain("Busy").And.Contain("IsNoPageChanged()").And.Contain("MessageBoxQueue.Current()"));
         var login = Source("ui", "LoginScene.cs");
-        Assert.That(login, Does.Contain("LanguageReloadHeld => Controller.Connecting || ServerListOpen || accountPage != null || ILanguageScene.Held(options)"));
+        Assert.That(login, Does.Contain("LanguageReloadHeld => Controller.Connecting || ServerListOpen || accountPage != null || ServerDataLayer.IsOpen || ILanguageScene.Held(options)"));
         Assert.That(Source("ui", "CharacterListScene.cs"), Does.Contain("LanguageReloadHeld => controller?.Occupied == true || ILanguageScene.Held(options)"));
         InOrder("the login screen's rebuild", Block(login, "public void ReloadForLanguage()"), "Controller.Typed()", "SceneChanged += DropCarried", "ReloadCurrentScene()");
         InOrder("the login dialog", Block(login, "void OpenLoginDialog()"), "Controller.Kept = kept;", "kept = null;");

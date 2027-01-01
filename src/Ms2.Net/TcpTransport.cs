@@ -106,6 +106,16 @@ public sealed class TcpTransport : IDisposable {
     public byte[] LocalIPv4 => (tcp.Client?.LocalEndPoint as System.Net.IPEndPoint)?.Address is { } a && a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? a.GetAddressBytes()
         : (tcp.Client?.LocalEndPoint as System.Net.IPEndPoint)?.Address is { IsIPv4MappedToIPv6: true } m ? m.MapToIPv4().GetAddressBytes() : null;
 
+    /// <summary>The host name or address the last connect was made to, as it was given.</summary>
+    public string Host => lastHost;
+    /// <summary>The address the socket is connected to (an IPv4 one in its own form); null without a connection.</summary>
+    public System.Net.IPAddress RemoteAddress {
+        get {
+            try { return (tcp.Client?.RemoteEndPoint as System.Net.IPEndPoint)?.Address is { } a ? a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a : null; }
+            catch (Exception e) when (e is System.Net.Sockets.SocketException or ObjectDisposedException) { return null; }
+        }
+    }
+
     public ClientSession Session => session;
     public MapleChannel Channel => session?.Channel;
 

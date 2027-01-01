@@ -55,6 +55,7 @@ public partial class DungeonWindowsDriver : Node
     public bool Phone;
     readonly List<string> fails = new();
     string shotDir;
+    (double X, double Y)? pulled;
     int shot;
     HudScene hud;
 
@@ -172,6 +173,13 @@ public partial class DungeonWindowsDriver : Node
         });
         yield return new("lobby", "dungeonLobbyMovie", () => Call("OnDungeonWaiting", new DungeonWaiting(LobbyRoom(), 4)), () => Call("CloseDungeonLobby"), Shown: true);
         yield return new("clock", "timerDialogMovie", () => Room(RoomTimerMessage.TimerDialog, 754), () => Room(0, 0), Shown: true);
+        // its two seconds do not run out: the check's clock stands
+        yield return new("flag", "teamFlagGaugeMovie", () =>
+        {
+            Call("HostTeamFlagGauge", new PvPTeamFlagGagueDialogController { NowMs = static () => 0 });
+            Field<PvPTeamFlagGagueDialogController>("teamFlagGauge").SetRedTeamGaugePercent(49);
+        }, () => Field<PvPTeamFlagGagueDialogController>("teamFlagGauge")?.CloseAtSceneLeave(), Shown: true);
+        yield return new("prize", "prizeMoneyMovie", () => Prize(1_250_000, 125_000), () => Field<PrizeMoneyDialogController>("prizeMoney")?.CloseAtSceneLeave(), Shown: true);
         yield return new("gauge", "timerGaugeMovie", () => Room(RoomTimerMessage.TimerDialog + 1, 900), () => Room(0, 0), Shown: true);
         yield return new("trigger", "triggerTimerMovie", () =>
         {
@@ -301,6 +309,9 @@ public partial class DungeonWindowsDriver : Node
         Check(Math.Abs(ours.R - face.R) < 0.05f && Math.Abs(ours.G - face.G) < 0.05f && Math.Abs(ours.B - face.B) < 0.05f, $"{c.Name} {what}: its face is {ours}, its movie's {face}");
     }
 
+    /// <summary>The server's word on the prizes of a quiz in a house.</summary>
+    void Prize(long total, long each) => Call("OnUgcOxStage", new UgcOxStage(UgcOxStage.First, 1, 1, 1, total, each));
+
     /// <summary>The clock turns, shines and beats; the bar fills and an icon shines.</summary>
     async Task Timers(Case c, string way)
     {
@@ -319,6 +330,43 @@ public partial class DungeonWindowsDriver : Node
             await At("near", 1);
             g.SetTime(0, 900_000, 0);
             await Seconds(0.8);
+            return;
+        }
+        if (c.Name == "flag")
+        {
+            foreach (int percent in new[] { 50, 60, 20, 100, 0 })
+            {
+                Field<PvPTeamFlagGagueDialogController>("teamFlagGauge").SetRedTeamGaugePercent(percent);
+                await At("percent" + percent, 0.5);
+            }
+            return;
+        }
+        if (c.Name == "prize")
+        {
+            Prize(98_765_432, 0);
+            for (int i = 0; i < 4; i++) await At("new" + i, 0.02);
+            await At("news", 1);
+            var e = (AsDisplayObject)Of(c).Host.Entity;
+            var stood = (e.x, e.y);
+            await Move(DungeonWindowsDriver.At(Of(c), 60, 30));
+            Button(DungeonWindowsDriver.At(Of(c), 60, 30), true);
+            for (int i = 1; i <= 5; i++) await Move(new Vector2(700 + 10 * i, 300 + 10 * i));
+            await At("pulled", 0.2);
+            Button(new Vector2(750, 350), false);
+            await Frames(3);
+            var by = (e.x - stood.Item1, e.y - stood.Item2);
+            GD.Print($"dungeon windows: {c.Name} {way} pulled from {stood} by {by}");
+            if (Phone)
+            {
+                // ours stays where it is under a finger, only the original goes with it
+                if (way == "native") Check(by == (0, 0), $"{c.Name} {way} went by {by} on a phone");
+                (e.x, e.y) = stood;
+                return;
+            }
+            Check(Math.Abs(by.Item1) > 20 && Math.Abs(by.Item2) > 20, $"{c.Name} {way} does not follow the mouse, it went by {by}");
+            if (pulled is { } other) Check(Math.Abs(other.X - by.Item1) < 1 && Math.Abs(other.Y - by.Item2) < 1, $"{c.Name} {way} was pulled by {by}, the other form by {other}");
+            pulled = pulled == null ? by : null;
+            (e.x, e.y) = stood;
             return;
         }
         // from now on, so that the time passes the tenth second: a movie whose clock jumps past it does not turn red, ours does

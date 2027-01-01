@@ -30,7 +30,7 @@ public sealed partial class PhoneGuildWindow : PhoneGuildPages
     [
         TitlePicture, DonePicture, CrownSign, BonusSign, CupIcon, PageBack, PageOn, PhoneQuestWindow.BoxOff, PhoneQuestWindow.BoxOn,
         .. SortSigns.Select(static s => MemberSign + s + "_online"), .. Monies.Select(static s => MoneySign + s), .. Totals.Select(TotalSign),
-        .. Enumerable.Range(1, CupGrades).SelectMany(static n => new[] { CupSign + n.ToString(CultureInfo.InvariantCulture), SeasonSign + n.ToString(CultureInfo.InvariantCulture) }),
+        .. Enumerable.Range(1, CupGrades).SelectMany(static n => new[] { CupSign + n.ToString(CultureInfo.InvariantCulture) + ":all", SeasonSign + n.ToString(CultureInfo.InvariantCulture) }),
     ];
 
     // ---- words

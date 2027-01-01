@@ -282,7 +282,7 @@ public class WeddingWindowTests
     public void APageThatCameByItselfTakesNoPressAtFirst()
     {
         var r = new Rig(true);
-        r.Hand.Page.CameByItself();
+        r.Hand.Page.ComesUnasked();
         r.Hand.Tap("write");
         Assert.That(r.V.Writing, Is.False, "at once");
         r.Hand.Run(MessageBoxWindow.SecondTap / 2);

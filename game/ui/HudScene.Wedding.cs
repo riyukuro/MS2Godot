@@ -89,7 +89,7 @@ public partial class HudScene
             WeddingSide().SelectMissionTab();
             if (WeddingOpen) return;
             OpenWedding();
-            if (WeddingOpen && weddingMovie.View?.Native is Native.PhonePageCanvas page) page.Page.CameByItself();
+            if (WeddingOpen && weddingMovie.View?.Native is Native.PhonePageCanvas page) page.Page.ComesUnasked();
         };
         Action onProfile = () => { if (WeddingOpen) weddingSide.SetOwnProfile(); };
         Action<long, string> onWeddingDownload = (_, _) => { if (WeddingOpen) weddingSide.SetOwnProfile(); };

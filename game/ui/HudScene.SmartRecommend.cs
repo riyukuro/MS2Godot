@@ -15,6 +15,7 @@ public partial class HudScene
     MovieDialog smartRecommendNotifyMovie;
     SmartRecommendBillingDialogController smartRecommendBilling;
     MovieDialog smartRecommendBillingMovie;
+    readonly SmartBillAsks smartBillAsks = new();
     bool smartRecommendWatched;
     Action unwatchSmartRecommend;
 
@@ -27,7 +28,11 @@ public partial class HudScene
         smartRecommendWatched = true;
         var live = Ms2Godot.Net.LiveSession.Instance;
         Action<int> onRequested = code => OpenSmartRecommendNotify(code);
-        Action<SmartRecommendBillingReply> onReply = reply => smartRecommendBilling?.OnPacket(reply);
+        Action<SmartRecommendBillingReply> onReply = reply =>
+        {
+            if (smartRecommendBilling is { } open) open.OnPacket(reply);
+            else if (smartBillAsks.Bought(reply) is { } bought) SmartRecommendBought(bought); // the bill was closed meanwhile
+        };
         if (live != null)
         {
             live.SmartRecommendRequested += onRequested;
@@ -43,9 +48,11 @@ public partial class HudScene
             if (smartRecommendNotify != null && smartRecommendNotifyMovie != null) smartRecommendNotify.CloseAtOnce();
             if (smartRecommendNotifyMovie != null) { smartRecommendNotifyMovie.Host.Unload(); smartRecommendNotifyMovie.QueueFree(); smartRecommendNotifyMovie = null; }
             smartRecommendNotify = null;
+            (offerWaits, offerBox) = (null, default);
             if (smartRecommendBilling != null && smartRecommendBillingMovie != null) smartRecommendBilling.CloseAtOnce();
             if (smartRecommendBillingMovie != null) { smartRecommendBillingMovie.Host.Unload(); smartRecommendBillingMovie.QueueFree(); smartRecommendBillingMovie = null; }
             smartRecommendBilling = null;
+            smartBillAsks.Clear();
             smartRecommendWatched = false;
             unwatchSmartRecommend = null;
         };
@@ -65,6 +72,12 @@ public partial class HudScene
         WatchSmartRecommend();
         if (SmartRecommendNotifyOpen) smartRecommendNotify.Close();
         if (smartRecommendNotifyMovie != null) { smartRecommendNotifyMovie.Host.Unload(); smartRecommendNotifyMovie.QueueFree(); smartRecommendNotifyMovie = null; }
+        (offerWaits, offerBox) = (item, default);
+        PlaceOffer();
+    }
+
+    void ShowOffer(SmartRecommendItem item)
+    {
         var live = Ms2Godot.Net.LiveSession.Instance;
         uint delayMs = (uint)Math.Max(0, FeatureElements.Constants(assets.Packs).Int("SmartRecommendNotify_DurationTick", 10_000));
         var c = new SmartRecommendNotifyDialogController
@@ -82,6 +95,7 @@ public partial class HudScene
             m.QueueFree();
             smartRecommendNotifyMovie = null;
             smartRecommendNotify = null;
+            offerBox = default;
         };
         smartRecommendNotify = c;
         smartRecommendNotifyMovie = NewOfferView();
@@ -103,25 +117,36 @@ public partial class HudScene
             HasRequiredItem = (id, rank, count) =>
                 live?.Items != null && live.Items.All.Where(s => s.Id == id && s.Rarity == rank).Sum(s => (long)s.Amount) >= count,
             SystemNoticeId = id => SystemNoticeText(hudModel.Tables.Common(id) ?? ""),
-            OnPurchaseAccepted = _ => { if (SmartRecommendNotifyOpen) smartRecommendNotify.Close(); },
+            OnPurchaseAccepted = SmartRecommendBought,
+            Asks = smartBillAsks,
         };
         c.SetItem(item);
-        var m = new MovieDialog(assets, c, hudModel, ScreenMode.PixelSize(GetWindow()));
         c.Unloaded += () =>
         {
+            if (smartRecommendBilling != c || smartRecommendBillingMovie is not { } m) return;
             m.Host.Unload();
             m.QueueFree();
-            if (smartRecommendBillingMovie == m) { smartRecommendBillingMovie = null; smartRecommendBilling = null; }
+            smartRecommendBillingMovie = null;
+            smartRecommendBilling = null;
         };
         smartRecommendBilling = c;
-        smartRecommendBillingMovie = m;
-        uiRoot.AddChild(m);
+        smartRecommendBillingMovie = NewSmartBillView();
+        uiRoot.AddChild(smartRecommendBillingMovie);
+    }
+
+    /// <summary>UISmartRecommendBillingDialog::vfunc_79 (@0x14134cbd0, uismartrecommendbillingdialog.cpp:152-157): the notice of the item, and
+    /// the offer goes, also while it waits for a place. An offer of something else that came meanwhile stays.</summary>
+    void SmartRecommendBought(SmartRecommendItem item)
+    {
+        EnsureRewardNotify().ShowItemReward(item.ItemId, item.ItemRank);
+        if (offerWaits?.Code == item.Code) offerWaits = null;
+        if (SmartRecommendNotifyOpen && smartRecommendNotify.Item?.Code == item.Code) smartRecommendNotify.Close();
     }
 
     void SmartRecommendTick()
     {
-        if (!SmartRecommendNotifyOpen) return;
-        PlacePhoneOffer();
-        smartRecommendNotify.Tick();
+        if (smartRecommendBilling is { } bill) bill.Tick(); else smartBillAsks.Expire();
+        PlaceOffer();
+        if (SmartRecommendNotifyOpen) smartRecommendNotify.Tick();
     }
 }

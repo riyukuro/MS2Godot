@@ -254,6 +254,7 @@ public sealed class GameClient {
 
     static async Task<(GameEntry entry, TcpTransport game)> EnterAsync(string address, ushort port, ulong token, long accountId, byte[] machineId, int timeoutMs, CancellationToken ct, bool requestGlobalFactor, int connectWaitMs, long? banWordVersion) {
         var game = new TcpTransport();
+        var data = new ServerDataTalk(game);
         NoticeMessage said = null;   // the last message box notice: the reason to show when the entry fails
         try {
             using (var wait = CancellationTokenSource.CreateLinkedTokenSource(ct)) {
@@ -270,7 +271,10 @@ public sealed class GameClient {
                 catch (TimeoutException) { throw new TimeoutException("game entry timed out (" + EndpointText(address, port) + (game.Channel?.Ready == true ? ")" : ", no hello)") + Dropped()); }
                 catch (IOException e) when (e is not MoveRefusedException) { throw new IOException("game connection closed (" + EndpointText(address, port) + ")" + Dropped(), e.InnerException ?? e); }
                 if (game.OpOf(p) is Inbound gop) switch (gop) {
+                    case Inbound.Extension when !keyed && ChannelLoadAnswer.CommandOf(p) == ExtensionCommand.ServerData:
+                        await data.TakeAsync(p, ct); break;
                     case Inbound.RequestKey:
+                        data.Hold(false);
                         await game.SendAsync(new ResponseKey(accountId, token, machineId), ct); break;
                     case Inbound.MoveResult: {
                         if (Read(p, MoveResult.Read) is not { } m) break;

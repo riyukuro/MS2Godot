@@ -15,7 +15,6 @@ public sealed partial class GroupChatBarCanvas : NativeWindowCanvas
     const string Count = "UIGroupMessengerBrowser_fla.group_chat_no_8";
     // the frames of a button's states and of a window's button while the window is shown; those of the count for one, two and three digits
     const int StateStep = 10, States = 3, Shown = 40, DigitStep = 10, MostDigits = 3;
-    const string Cut = "...";
 
     static readonly StringName NodeName = "GroupChatBarCanvas";
     static readonly Func<string, string, bool> Face = (name, _) => name != "m_number";
@@ -87,20 +86,6 @@ public sealed partial class GroupChatBarCanvas : NativeWindowCanvas
     {
         var face = Button(pics, symbol, frame);
         DrawPicture(buttons, face, at);
-        DrawText(buttons, face.Texts[0], OneLine(face.Texts[0], label), at);
-    }
-
-    /// <summary>A name with no room on its button ends in dots.</summary>
-    string OneLine(PictureText t, string s)
-    {
-        float room = t.Rect.Size.X - 4;
-        if (string.IsNullOrEmpty(s) || TextWidth(t, s) <= room) return s;
-        for (int length = s.Length - 1; length > 0; length--)
-        {
-            if (char.IsHighSurrogate(s[length - 1])) continue;
-            string cut = string.Concat(s.AsSpan(0, length), Cut);
-            if (TextWidth(t, cut) <= room) return cut;
-        }
-        return Cut;
+        DrawText(buttons, face.Texts[0], Shortened(face.Texts[0], label, face.Texts[0].Rect.Size.X - 4), at);
     }
 }

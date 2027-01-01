@@ -37,6 +37,16 @@ public static class MsTime {
     /// <summary>CMsTime::GetLocalTm of a Unix time: the calendar time the client shows for it.</summary>
     public static DateTime LocalTm(long unixSeconds) => DateTimeOffset.FromUnixTimeSeconds(unixSeconds - CalcZoneOffset).UtcDateTime;
 
+    const long LastSecond = 32535215999;   // 3000-12-31 23:59:59, the last _gmtime64_s knows; the first is 0
+
+    /// <summary>CMsTime::GetYear, GetMonth, GetDay, GetHour, GetMinute and GetSecond (@0x1406c4dc0-, mstime.cpp:161-223) of a time the
+    /// server sent: one outside the calendar has the date 0, 0, 0 and the clock -1, -1, -1.</summary>
+    public static (int Year, int Month, int Day, int Hour, int Minute, int Second) Parts(long unixSeconds) {
+        if (unchecked(unixSeconds - CalcZoneOffset) is < 0 or > LastSecond) return (0, 0, 0, -1, -1, -1);
+        DateTime t = LocalTm(unixSeconds);
+        return (t.Year, t.Month, t.Day, t.Hour, t.Minute, t.Second);
+    }
+
     /// <summary>IsNotRecentDayChange (@0x14086ace0, timeutil.cpp:344): 1 for no time; 0 for a time not before now; 0 for one
     /// at most a day before now on the same calendar day (CMsTime, the server's zone); else 1.</summary>
     public static int IsNotRecentDayChange(long time, long now) {

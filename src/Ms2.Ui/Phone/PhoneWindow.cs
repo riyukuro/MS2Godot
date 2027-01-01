@@ -15,7 +15,7 @@ public readonly record struct PhoneMoney(string Name, string Icon, string Amount
 /// </summary>
 public abstract partial class PhoneWindow : IDrawnWindow
 {
-    const double HoldTime = 0.45, PressShown = 0.08, NoteTime = 3, AgainTime = 0.35;
+    const double HoldTime = 0.45, PressShown = 0.08, NoteTime = 3, AgainTime = 0.35, AfterFightTime = 0.8;
     // the times of the original's plus button at the stat points (MyInfoDialog.REPEAT_DELAY, m_repeatAddStatTimer)
     const double RepeatDelay = 0.7, RepeatEvery = 0.05;
 
@@ -408,7 +408,7 @@ public abstract partial class PhoneWindow : IDrawnWindow
         (downX, downY, downAt) = (x, y, movedAt = Clock());
         repeatAt = downAt + RepeatDelay;
         (pressedArea, pressedName, pressedPopup) = (null, null, popups);
-        if (downAt < freshTill) { acted = true; return; }
+        if (downAt < deafUntil) { acted = true; return; }
         pressedArea = AreaAt(x, y);
         if (pressedArea == null) { acted = Second(x, y, downAt); return; }
         var list = pressedArea.List;
@@ -432,10 +432,10 @@ public abstract partial class PhoneWindow : IDrawnWindow
     /// <summary>The window opened by a tap on something else: a quick second one there is not for the window.</summary>
     protected void OpenedBy(double x, double y) => (LastTap, tapAt) = ((x, y), Clock());
 
-    double freshTill = double.NegativeInfinity;
-
-    /// <summary>The window came by itself and not for a tap: a press of its first moment was meant for what it opened over.</summary>
-    public void CameByItself() => freshTill = Clock() + Hud.MessageBoxWindow.SecondTap;
+    /// <summary>The window comes by itself, when the server or a talk says so, maybe under a finger that is busy with the field: what is pressed in
+    /// its first moment was meant for what stood there before. At the end of a fight the fingers need longer to stop (<paramref name="fight"/>).</summary>
+    public void ComesUnasked(bool fight = false) => deafUntil = Clock() + (fight ? AfterFightTime : AgainTime);
+    double deafUntil = double.NegativeInfinity;
 
     /// <summary>A press so soon after a tap at the same place belongs to that tap.</summary>
     bool Second(double x, double y, double now) => now - tapAt < AgainTime && Near(x, y, LastTap.X, LastTap.Y, M.Button / 2.0);

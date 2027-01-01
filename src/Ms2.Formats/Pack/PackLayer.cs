@@ -13,6 +13,7 @@ sealed class PackLayer
     }
 
     const int MostTables = 100_000;
+    internal const string NoTable = "the game data has no such table";
 
     readonly ServerPack pack;
     readonly Dictionary<int, Laid> rows = [];
@@ -39,7 +40,7 @@ sealed class PackLayer
             var f = pack.Files[i];
             if (f.Archive != archive) continue;
             int row = names.Find(f.Name);
-            if (row >= 0 && ServerPackRules.KindOf(f.Name) == ServerPackRules.Kind.Xml && !f.Name.EndsWith(".xblock", StringComparison.OrdinalIgnoreCase))
+            if (row >= 0 && ServerPackRules.IsTable(f.Name))
             {
                 pack.Log($"{f}: the game has this file already; it is left out (tables are changed by rows)");
                 continue;
@@ -82,7 +83,7 @@ sealed class PackLayer
 
     void NotThere(List<RowChange> changes)
     {
-        foreach (var c in changes) pack.Log($"{c}: the game data has no such table");
+        foreach (var c in changes) pack.Log($"{c}: {NoTable}");
     }
 
     bool Lay(NameTable names, string file, List<RowChange> changes)

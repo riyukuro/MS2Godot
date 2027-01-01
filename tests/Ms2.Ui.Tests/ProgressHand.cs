@@ -44,8 +44,8 @@ sealed class ProgressData
 }
 
 /// <summary>A window of the player's progress and its phone page.</summary>
-sealed class ProgressHand(UiController controller, UiModel model, bool phone, Func<(PlacedWindowHost, PlacedWindow)> pc, Func<PhoneKit, (PhoneProgressWindow, PhoneProgressHost)> page, PhoneScreen? screen = null, double text = 1)
-    : WindowHand<PhoneProgressWindow, PhoneProgressHost>(controller, model, phone, pc, page, screen, text);
+sealed class ProgressHand(UiController controller, UiModel model, bool phone, Func<(PlacedWindowHost, PlacedWindow)> pc, Func<PhoneKit, (PhoneProgressWindow, PhoneProgressHost)> page, PhoneScreen? screen = null, double text = 1, double waits = 0.4)
+    : WindowHand<PhoneProgressWindow, PhoneProgressHost>(controller, model, phone, pc, page, screen, text, waits: waits);
 
 /// <summary>A window over its real controller, as the engine draws it for a mouse or as a phone's page: presses go
 /// through the places the player sees.</summary>
@@ -72,10 +72,10 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
     public PlacedWindowHost PcHost { get; private set; }
     public TPage Page { get; private set; }
 
-    public WindowHand(UiController controller, UiModel model, bool phone, Func<(PlacedWindowHost, PlacedWindow)> pc, Func<PhoneKit, (TPage, THost)> page, PhoneScreen? screen = null, double text = 1, int phoneWidth = PhoneWorkWindow.LayoutWidth)
+    public WindowHand(UiController controller, UiModel model, bool phone, Func<(PlacedWindowHost, PlacedWindow)> pc, Func<PhoneKit, (TPage, THost)> page, PhoneScreen? screen = null, double text = 1, int phoneWidth = PhoneWorkWindow.LayoutWidth, double waits = 0.4)
     {
         (this.controller, this.model, this.pc, this.page, this.screen, this.text) = (controller, model, pc, page, screen, text);
-        this.phoneWidth = phoneWidth;
+        (this.phoneWidth, Waits) = (phoneWidth, waits);
         Open(phone);
     }
 
@@ -97,16 +97,22 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
         (player.StageW, player.StageH) = opensOn;
         player.Translate = k => Words.GetValueOrDefault(k.TrimStart('$'), k.TrimStart('$'));
         host = new UiHost(player, controller, model);
+        if (Folder != null) (host.Folder, host.ClientStageW, host.ClientStageH) = (Folder, opensOn.Item1, opensOn.Item2);
         Assert.That(host.Load(), Is.True, "it opens");
         for (int i = 0; i < 5; i++) player.Tick();
+        if (phone) now += Waits;
         var (h, p) = (PcHost, pageHost);
         unload = () => { host.Unload(); h?.Release(); p?.Release(); };
         Page?.Settle();
     }
+    /// <summary>The seconds a finger leaves a page that opened alone: one that comes by itself takes no press in its first moment.</summary>
+    public double Waits;
     Action unload;
     /// <summary>The words of the texts that are not shown by their name.</summary>
     public readonly Dictionary<string, string> Words = new();
     (double, double) opensOn = (1920, 1080);
+    /// <summary>Where the windows of the next openings keep their places; null for none.</summary>
+    public ICharacterFolder Folder;
 
     /// <summary>The open window in its other form, as the hud replaces it.</summary>
     public void Switch(bool phone, Action before = null)
@@ -146,12 +152,23 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
     }
 
     /// <summary>A stage of another size, as the player resizes the client or picks another interface size.</summary>
-    void Stage(double w, double h)
+    public void Stage(double w, double h)
     {
         var (ow, oh) = (player.StageW, player.StageH);
         (player.StageW, player.StageH) = (w, h);
         controller.Resize(ow, oh, w, h);
         Run(0.1);
+    }
+
+    /// <summary>A phone's page counts the screen's pixels: it lies at the corner of a stage that counts other units too.</summary>
+    public void LiesOnTheWholeScreen()
+    {
+        var (w, h) = (player.StageW, player.StageH);
+        foreach (double scale in new[] { 1, 1.135, 0.75 })
+        {
+            Stage(w * scale, h * scale);
+            Assert.That(controller.Position(), Is.EqualTo((0f, 0f)), $"on a stage of {w * scale:0} x {h * scale:0}");
+        }
     }
 
     /// <summary>A window larger than the stage is drawn smaller: all of it is on the screen, and the mouse finds <paramref name="spot"/> where it is drawn.</summary>
@@ -186,7 +203,7 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
         Close();
         opensOn = (1024, 768);
         Open(false);
-        Run(0.3);        // the opening moves it from below its place
+        Run(0.5);   // the opening starts lower than the window's place
         var (_, bottom) = PcHost.Entity.LocalToGlobal(0, h);
         var (right, _) = PcHost.Entity.LocalToGlobal(w, 0);
         Assert.That(right <= 1024.01 && bottom <= 768.01, Is.True, $"opened on a small stage: to {right:F1},{bottom:F1}");
@@ -318,6 +335,7 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
                         foreach (var p in a.Parts) if (p.Tap != null && p.Box.W > 0) Assert.That(Overlap(p.Box, over.Box), Is.False, $"{when}: {over.Name} lies over {p.Name} in {a.Name}");
             if (a.List is not { Parts.Count: > 0 } list) continue;
             NoneHides(list.Parts, "the list of " + a.Name, when);
+            Assert.That(list.Parts.GroupBy(p => (p.Name, p.Box)).Where(same => same.Count() > 1).Select(same => same.Key.Name), Is.Empty, $"{when}: twice in the list of {a.Name}");
             foreach (var p in list.Parts) Assert.That(p.Box.X >= 0 && p.Box.Right <= list.View.W, Is.True, $"{when}: {p.Name} in the list of {a.Name}");
             foreach (var p in a.Parts) if (p.Tap != null && p.Box.W > 0) Assert.That(Overlap(p.Box, list.View), Is.False, $"{when}: {p.Name} over the list of {a.Name}");
         }

@@ -56,10 +56,10 @@ public partial class ProgressDriver
         if (shotDir != null) image.SavePng(System.IO.Path.Combine(shotDir, "hud.png"));
     }
 
-    /// <summary>A page takes every press on the screen, so no button of the HUD under it can be pressed through it.</summary>
+    /// <summary>A page takes every press on the screen, so no button of the HUD under it can be pressed through it. A card leaves the game its part.</summary>
     void TakesTheScreen()
     {
-        if (!ProgressWindowCheck.RealHud || Page is not { } page) return;
+        if (!ProgressWindowCheck.RealHud || Page is not { } page || it.Card != null) return;
         var t = page.Touched;
         Check(t.X <= 0 && t.Y <= 0 && t.X + t.W >= Wanted.X && t.Y + t.H >= Wanted.Y, $"the page takes the whole screen, not {t}");
     }

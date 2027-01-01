@@ -24,7 +24,7 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
     readonly NativeWindowArt boxArt;
     readonly Part[] rows = new Part[ServerWindow.MostRows], buttons = new Part[Buttons.Length], fields = new Part[2], answers = new Part[3];
     DrawLayer back, light, sweep, front, note, track, ring, shade, ask, askRing;
-    Part up, down, thumb, files, filesSet, webForget;
+    Part up, down, thumb, files, filesSet, webForget, packForget;
     bool boxClosed;
 
     public ServerCanvas(ServerWindow win, UiAssets assets, NativeWindowArt art, NativeWindowArt boxArt, Action<string> missing)
@@ -91,6 +91,9 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
     /// <summary>The field put over a box: its text begins (or ends) at the box's edge.</summary>
     static PictureText Over(PictureText t, double x, double y, double w, double h) => t with { Rect = new Rect2((float)x - 2, (float)y, (float)w + 4, (float)h), Start = Vector2.Zero };
 
+    /// <summary>A name from a server is made smaller down to this share of its size, and ends in dots when it is longer still.</summary>
+    internal const float LeastName = .75f;
+
     /// <summary>One line in the middle of its box's height, made smaller when it has no room.</summary>
     void Put(DrawLayer l, PictureText t, string s, double x, double y, double w, double h, Color? color = null) =>
         DrawTextWithin(l, Over(t, x, y, w, h), s, Vector2.Zero, (float)w, color, true);
@@ -118,6 +121,7 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         files = NewPart(Input, (int)ServerSpot.Files, DrawFiles);
         filesSet = NewPart(Small, (int)ServerSpot.FilesSet, DrawButton);
         webForget = NewPart(Small, (int)ServerSpot.WebForget, DrawButton);
+        packForget = NewPart(Small, (int)ServerSpot.PackForget, DrawButton);
         for (int i = 0; i < answers.Length; i++) answers[i] = NewPart(Small, (int)ServerSpot.Also + i, DrawButton);
         askRing = NewLayer();
     }
@@ -285,7 +289,7 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         var t = First(whole);
         string label = part switch
         {
-            ServerSpot.FilesSet => win.List.FilesButton, ServerSpot.WebForget => win.List.Text(LaunchText.WebForget), ServerSpot.Also => win.List.AlsoText, ServerSpot.Yes => win.List.YesText, ServerSpot.No => win.List.NoText,
+            ServerSpot.FilesSet => win.List.FilesButton, ServerSpot.WebForget => win.List.Text(LaunchText.WebForget), ServerSpot.PackForget => win.List.PackButton, ServerSpot.Also => win.List.AlsoText, ServerSpot.Yes => win.List.YesText, ServerSpot.No => win.List.NoText,
             _ => win.List.Text(part switch
             {
                 ServerSpot.Add => LaunchText.Add, ServerSpot.Edit => LaunchText.Edit, ServerSpot.Remove => LaunchText.Remove, ServerSpot.Refresh => LaunchText.Refresh,
@@ -330,7 +334,7 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         {
             foreach (var p in fields) Hide(p);
             foreach (var p in answers) Hide(p);
-            Hide(files); Hide(filesSet); Hide(webForget);
+            Hide(files); Hide(filesSet); Hide(webForget); Hide(packForget);
             return;
         }
         RenderingServer.CanvasItemAddRect(shade.Id, R(win.Screen), Shade, false);
@@ -353,23 +357,26 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
             Show(files, win.Hover.Part == ServerSpot.Files ? "over" : "default");
             Show(filesSet, StateOf(ServerSpot.FilesSet));
             double last = own.Bottom;
-            if (list.HasWeb)
+            void Line(bool there, Part button, string label, string text)
             {
-                var forget = win.BoxOf(ServerSpot.WebForget);
-                double line = own.Y + ServerWindow.FieldStep;
-                Put(ask, Plain, list.Text(LaunchText.Web), box.X + 24, line, own.X - box.X - 36, own.H);
-                Put(ask, Plain, list.WebText, own.X + 10, line, forget.X - own.X - 20, own.H);
-                Show(webForget, StateOf(ServerSpot.WebForget));
+                if (!there) { Hide(button); return; }
+                var forget = win.BoxOf((ServerSpot)button.Index);
                 last += ServerWindow.FieldStep;
+                double line = last - own.H;
+                Put(ask, Plain, list.Text(label), box.X + 24, line, own.X - box.X - 36, own.H);
+                double room = forget.X - own.X - 20;
+                Put(ask, Plain, Shortened(Plain, text, (float)room, LeastName), own.X + 10, line, room, own.H);
+                Show(button, StateOf((ServerSpot)button.Index));
             }
-            else Hide(webForget);
+            Line(list.HasWeb, webForget, LaunchText.Web, list.WebText);
+            Line(list.HasPack, packForget, LaunchText.Pack, list.PackText);
             string said = list.Error.Length > 0 ? list.Error : list.Hint;
             if (said.Length > 0) Paragraph(ask, Over(OfBox("m_errorMsg"), box.X + 24, last + 6, box.W - 48, ServerWindow.ErrorHeight), said, list.Error.Length > 0 ? Hex(0xff5f5f) : Hex(0xc8ccd2));
         }
         else
         {
             foreach (var p in fields) Hide(p);
-            Hide(files); Hide(filesSet); Hide(webForget);
+            Hide(files); Hide(filesSet); Hide(webForget); Hide(packForget);
             Paragraph(ask, Over(OfBox("m_msg"), box.X + 24, box.Y + top + 6, box.W - 48, box.H - top - ServerWindow.AskFoot - 12), list.QuestionText, Colors.White);
         }
         foreach (var p in answers) if ((ServerSpot)p.Index != ServerSpot.Also || win.HasAlso) Show(p, StateOf((ServerSpot)p.Index)); else Hide(p);

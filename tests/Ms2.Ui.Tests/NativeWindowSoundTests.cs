@@ -5,6 +5,7 @@ using Ms2.Ui.Hud;
 using Ms2.Ui.Shop;
 using Ms2.Ui.ServerWindows;
 using NUnit.Framework;
+using ServerDataWindow = Ms2.Ui.Launch.ServerDataWindow;
 
 namespace Ms2.Ui.Tests;
 
@@ -22,6 +23,7 @@ public class NativeWindowSoundTests
         [nameof(WantedBoardWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Item" },
         [nameof(DamageCountWindow)] = new[] { "None", "Body", "Bar" },
         [nameof(ServerWindow)] = new[] { "None", "Body", "Bar", "Item", "Cut", "Line" },
+        [nameof(ServerDataWindow)] = new[] { "None", "Body", "Bar" },
         [nameof(DungeonSearchWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Slot" },
         [nameof(RoomPickWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Track" },
         [nameof(PopupRewardWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Slot" },
@@ -114,11 +116,23 @@ public class NativeWindowSoundTests
         [nameof(MailNoteWindow)] = new[] { "None", "Body", "Bar", "Ground", "Item" },
         [nameof(WorldMapWindow)] = new[] { "None", "Body", "Panel", "DragBar", "Map", "ListTrack", "Search", "Tickets", "Locate", "Attack", "MissionPanel", "RewardSlot" },
         [nameof(PetSystemWindow)] = new[] { "None", "Body", "Bar", "Track", "Pet", "TalentIcon", "Slot", "Cell", "Card", "Food", "Put", "Target", "Result" },
+        [nameof(ItemTreasureMapWindow)] = new[] { "None", "Body", "Bar", "Track", "Shown", "Item" },
+        [nameof(GambleWindow)] = new[] { "None", "Body", "Bar", "Item" },
+        [nameof(ChangeJobWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(CartoonWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(JobChangeWindow)] = new[] { "None", "Body", "Bar", "Skill" },
         [nameof(ItemLockWindow)] = new[] { "None", "Body", "Bar", "Slot" },
         [nameof(SystemShopWindow)] = new[] { "None", "Body", "Bar", "Icon", "Bait" },
         [nameof(ArenaWindow)] = new[] { "None", "Body", "Bar", "Reward" },
         [nameof(RankDuelWindow)] = new[] { "None", "Body", "Bar", "ObserveInfo", "GradeInfo" },
         [nameof(DuelResultWindow)] = new[] { "None", "Body" },
+        [nameof(PvpRankingWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(PvpResultWindow)] = new[] { "None", "Body", "Track" },
+        [nameof(PvpTeamScoreWindow)] = new[] { "None", "Body" },
+        [nameof(PvpTeamResultWindow)] = new[] { "None", "Body", "Track", "Item" },
+        [nameof(PvpGuildResultWindow)] = new[] { "None", "Body" },
+        [nameof(PvpGuildTeamWindow)] = new[] { "None", "Body", "Name" },
+        [nameof(WorldChampionWindow)] = new[] { "None", "Body", "Bar", "Item" },
         [nameof(WatchWindow)] = new[] { "None", "Body", "Bar" },
         [nameof(SurvivalLobbyWindow)] = new[] { "None", "Body", "Bar", "GradeInfo", "Reward" },
         [nameof(SurvivalResultWindow)] = new[] { "None", "Body", "Bar", "Bonus", "Item" },
@@ -140,6 +154,9 @@ public class NativeWindowSoundTests
         [nameof(CubePaletteWindow)] = new[] { "None", "Body", "Bar", "Track", "Close", "Search", "Picture" },
         [nameof(VipWindow)] = new[] { "None", "Body", "Bar", "Track", "Effect" },
         [nameof(OfferWindow)] = new[] { "None", "Body", "Bar", "Item" },
+        [nameof(AdPushLimitedWindow)] = new[] { "None", "Body", "Bar", "Goods" },
+        [nameof(VipGoodsShopWindow)] = new[] { "None", "Body", "Bar", "Track", "Effect", "Item" },
+        [nameof(SmartBillWindow)] = new[] { "None", "Body", "Bar", "Item" },
         [nameof(SalonsWindow)] = new[] { "None", "Body" },
         [nameof(ServiceBillWindow)] = new[] { "None", "Body", "Bar" },
         [nameof(SceneExitWindow)] = new[] { "None", "Body", "Bar" },
@@ -298,6 +315,7 @@ public class OwnWindowSoundTests
         ["ui/launch/ServerPlainPage.cs"] = "the double click on a row, whose button clicks",
         ["ui/launch/ServerDesktopPage.cs"] = "ServerWindow",
         ["ui/launch/ServerPhonePage.cs"] = "ServerPhoneWindow",
+        ["ui/launch/ServerDataPage.cs"] = "ServerDataWindow and ServerDataPhoneWindow",
         ["ui/launch/RegisterPage.cs"] = "RegisterWindow",
         ["ui/launch/RegisterPhonePage.cs"] = "RegisterPhoneWindow",
         ["ui/launch/RegisterEntry.cs"] = "RegisterButton and RegisterPhoneButton",
@@ -311,14 +329,15 @@ public class OwnWindowSoundTests
             Is.EquivalentTo(TakesTheMouse.Keys), "a page of ours takes the mouse: give its buttons their sound and list it here");
 
     /// <summary>The windows of ours that are no native windows of the original's take the mouse from their page. Each is pressed part by part in
-    /// its own tests (ServerBrowserTests, RegisterWindowTests).</summary>
+    /// its own tests (ServerBrowserTests, RegisterWindowTests, ServerDataWindowTests).</summary>
     [Test]
     public void EveryWindowOfOursIsPressedInATest()
     {
         var own = typeof(Launch.ServerWindow).Assembly.GetTypes().Where(t => t is { IsClass: true, IsAbstract: false } && t.Namespace == typeof(Launch.ServerWindow).Namespace
             && t.GetMethods().Any(m => m.Name == "MouseDown"));
         Assert.That(own.Select(t => t.Name), Is.EquivalentTo(new[] { nameof(Launch.ServerWindow), nameof(Launch.ServerPhoneWindow), nameof(Launch.RegisterWindow),
-            nameof(Launch.RegisterPhoneWindow), nameof(Launch.RegisterButton), nameof(Launch.RegisterPhoneButton) }));
+            nameof(Launch.RegisterPhoneWindow), nameof(Launch.RegisterButton), nameof(Launch.RegisterPhoneButton),
+            nameof(Launch.ServerDataWindow), nameof(Launch.ServerDataPhoneWindow) }));
     }
 }
 
@@ -336,8 +355,8 @@ public class NativeWindowSoundRowTests
         var packs = TestData.Packs(d);
         var bank = new SoundLibrary(soundDir, DataSets.VoiceLanguage(soundDir));
         var table = SystemSoundTable.Parse(System.Text.Encoding.UTF8.GetString(packs.Read("Xml", "table/systemsound.xml")));
-        var names = NativeWindowSoundTests.Windows().Select(NativeWindowSoundTests.SoundsOf)
-            .Where(s => s != null).SelectMany(s => s.Names).Distinct().ToList();
+        var names = new[] { Ms2.Ui.Hud.GambleFilm.Sound }.Concat(NativeWindowSoundTests.Windows().Select(NativeWindowSoundTests.SoundsOf)
+            .Where(s => s != null).SelectMany(s => s.Names)).Distinct().ToList();
         Assert.That(names, Does.Contain(UiSound.ButtonClick));
         var missing = from n in names from gender in new[] { 0, 1 }
                       let path = table.Resolve(n, gender, 1)

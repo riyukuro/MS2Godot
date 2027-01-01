@@ -38,7 +38,10 @@ public sealed class MarketRow
     public int PriceType { get; private set; }
     public int PriceType2 { get; private set; }
     public bool TwoPrices => SalePrice2.Length > 0;
+    /// <summary>The offer costs nothing (ASMeratMarketLimitedProduct's showFreeText, @0x1409be9b0, asitemslot.cpp:2334): its button says
+    /// <see cref="Receive"/> where a price stands.</summary>
     public bool Free { get; private set; }
+    public const string Receive = "$s_meratmarket_btn_receive_center";
     public int SaleTag { get; private set; }
     public string SaleTagText { get; private set; } = "";
     /// <summary>The offers of the special tag have a ground of their own.</summary>

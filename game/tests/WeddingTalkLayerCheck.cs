@@ -37,7 +37,7 @@ public partial class WeddingTalkLayerCheck : Node
         var driver = new WeddingTalkLayerDriver();
         var args = OS.GetCmdlineUserArgs();
         float side = 150;
-        for (int i = 0; i + 1 < args.Length; i++) 
+        for (int i = 0; i + 1 < args.Length; i++)
         {
             if (args[i] == "--shot") driver.ShotDir = args[i + 1];
             if (args[i] == "--interface") driver.InterfaceSize = int.Parse(args[i + 1]) / 100f;

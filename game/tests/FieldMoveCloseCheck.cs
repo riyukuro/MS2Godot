@@ -174,13 +174,11 @@ public partial class FieldMoveCloseDriver : Node
         Open("guild battle result", OpenGuildResult, () => Get(hud, "guildTeamResultMovie") != null ? Get(hud, "guildTeamResult") as UiController : null);
     }
 
-    /// <summary>HudScene.OpenGuildTeam with an offline controller: HostPvpDialog puts its movie on the HUD's root.</summary>
+    /// <summary>HudScene.OpenGuildTeam with an offline controller.</summary>
     void OpenGuildTeam()
     {
         var c = Get(hud, "guildTeam") as PvPGuildTeamDialogController ?? new PvPGuildTeamDialogController();
-        Set(hud, "guildTeam", c);
-        if (Get(hud, "guildTeamMovie") != null) return;
-        Set(hud, "guildTeamMovie", HostPvp(c, m => { if (Get(hud, "guildTeamMovie") == m) Set(hud, "guildTeamMovie", null); }));
+        Host("HostGuildTeam", c);
     }
 
     /// <summary>HudScene.GuildTeamResult and ShowGuildTeamResult with a guild battle's result (mode 0) whose sends are counted.</summary>
@@ -196,14 +194,11 @@ public partial class FieldMoveCloseDriver : Node
             };
             c.SetGuildBattleResult(new Ms2.Net.Packets.PvpGuildBattleResult(new Ms2.Net.Packets.PvpResultGuild("a", 1, 3, 4, 5, ""),
                 new Ms2.Net.Packets.PvpResultGuild("b", 2, 1, 6, -7, ""), 2));
-            Set(hud, "guildTeamResult", c);
         }
-        if (Get(hud, "guildTeamResultMovie") != null) return;
-        Set(hud, "guildTeamResultMovie", HostPvp(c, m => { if (Get(hud, "guildTeamResultMovie") == m) Set(hud, "guildTeamResultMovie", null); }));
+        Host("HostGuildTeamResult", c);
     }
 
-    MovieDialog HostPvp(UiController c, Action<MovieDialog> dropped) =>
-        (MovieDialog)typeof(HudScene).GetMethod("HostPvpDialog", Private)!.Invoke(hud, new object[] { c, dropped });
+    void Host(string host, UiController c) => typeof(HudScene).GetMethod(host, Private)!.Invoke(hud, new object[] { c });
 
     void Open(string name, Action open, Func<UiController> get)
     {

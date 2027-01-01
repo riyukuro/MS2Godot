@@ -45,7 +45,8 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         public int To { get; init; } = int.MaxValue;
         /// <summary>The pieces from that depth on are faint while the button is off: the movie brightens them by a filter. 0 for none.</summary>
         public int Fades { get; init; }
-        /// <summary>The colour the pieces from <see cref="Fades"/> on take then, more than 1 makes them lighter; null for faint ones.</summary>
+        /// <summary>The colour the pieces from <see cref="Fades"/> on take then, more than 1 makes them lighter; null for faint ones. Without
+        /// <see cref="Fades"/> all of the button takes it with its label, in any state.</summary>
         public Color? Faded { get; init; }
         /// <summary>The room of the text in the place instead of the symbol's own field.</summary>
         public Rect2? Room { get; init; }
@@ -92,6 +93,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         public PlaceHit Hit;
         public Face Face;
         public Vector2 At, Size;
+        public Color Tone = Colors.White;
         public bool Used, Fresh;
         /// <summary>The most width its line was given when it was drawn.</summary>
         public float Line;
@@ -211,6 +213,11 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
 
     /// <summary>What a dialog's symbol shows by itself: its pieces without a name, and the ground some give one.</summary>
     protected static NativePicture Frame(NativePictures p, string dialog) => p.Part(dialog, "frame", static (n, _) => n is null or "m_bg", 0, Transform2D.Identity);
+
+    /// <summary>The coins the game's own texts name.</summary>
+    protected const string MesoCoin = "export_common_icon_meso", MeratCoin = "export_common_icon_merat";
+    /// <summary>The coins of a price's text (<see cref="NativePictures.InText"/>).</summary>
+    protected static void AskCoins(NativePictures p) { foreach (string coin in Ms2.Ui.Shop.MeratMarketRows.PriceCoins) p.InText(coin); }
 
     /// <summary>What every such window shows. The heights are those of its bars.</summary>
     protected static void AskCommon(NativePictures p, string bar, double width, params double[] heights)
@@ -486,6 +493,18 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         DrawRich(l, t with { Rect = turned.Box, Scale = Vector2.One }, s, Vector2.Zero, shrinks: true);
     }
 
+    /// <summary>The line through the price before a reduction: four units longer than the drawn price, from where that begins.</summary>
+    /// <param name="down">How far under the top of the price's field.</param>
+    /// <param name="right">The price stands at the right end of its field: the line ends where it ends.</param>
+    /// <param name="most">The line is no longer than this.</param>
+    /// <param name="past">How far past the field's right end a line at the right ends.</param>
+    protected void DrawStrike(DrawLayer l, PictureText old, string price, Vector2 at, float down = 11, bool right = false, float most = float.MaxValue, float past = -1)
+    {
+        float wide = Math.Min(most, DrawnWidth(old, price) + 4);
+        RenderingServer.CanvasItemAddRect(l.Id, new Rect2(at + new Vector2(right ? old.Rect.End.X + past - wide : old.Rect.Position.X + 2, old.Rect.Position.Y + down), wide, 2), StrikeColor);
+    }
+    static readonly Color StrikeColor = Color.Color8(112, 112, 112);
+
     /// <summary>The line through a price of before, <paramref name="wide"/> long: it comes in steps, so that a list of prices does not make a picture for each length.</summary>
     protected static NativePicture StrikeOf(NativePictures p, string symbol, double wide) => p.Get(symbol, 0, Scaled(StrikeWidth(wide) / StrikeWide, 1));
     protected static double StrikeWidth(double wide) => Math.Ceiling(wide / StrikeStep) * StrikeStep;
@@ -747,6 +766,7 @@ public abstract partial class PlacedCanvas : GuildCanvasBase
         var at = b.At + face.Off;
         double by = face.Wide > 0 ? b.Size.X / face.Wide : 1, byHeight = face.High > 0 ? b.Size.Y / face.High : 1;
         bool own = by == 1 && byHeight == 1;
+        if (((face.Fades == 0 ? face.Faded : null) ?? Colors.White) is var tone && tone != b.Tone) RenderingServer.CanvasItemSetModulate(part.Layer.Id, b.Tone = tone);
         var pic = face.Part != null ? pics.Part(part.Symbol, "face", face.Part, part.Frame, own ? Transform2D.Identity : Scaled(by, byHeight), from: face.From, to: face.To) : own ? pics.Get(part.Symbol, part.Frame) : pics.Get(part.Symbol, part.Frame, Scaled(by, byHeight));
         b.Add.Clear(); b.Top?.Clear();
         if (face.Pulses) { DrawPulse(part.Layer, b.Add, part.Symbol, own ? Transform2D.Identity : Scaled(by, byHeight), at, part.Frame); return; }

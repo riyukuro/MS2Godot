@@ -13,7 +13,7 @@ namespace Ms2.Ui.Hud;
 /// <see cref="AdBannerStore.FindByName"/> and <see cref="BannerImages"/> (UGC kind 0xcf), forwarding buy clicks, and
 /// minimizing back to the badge stack.
 /// </summary>
-public sealed class AdPushLimitedDialogController : UiController
+public sealed partial class AdPushLimitedDialogController : UiController
 {
     /// <summary>UIAdPushLimitedDialog::vfunc_48 (uiadpushlimiteddialog.h).</summary>
     public const int UiId = 0x4f35;
@@ -138,18 +138,19 @@ public sealed class AdPushLimitedDialogController : UiController
         if (Owner?.Product == null || Host == null) return;
         maxComp = Host.Child("m_maxComp");
         limitedRenderer = maxComp != null ? Host.Child("m_limitedRenderer", maxComp) : null;
-        if (Owner.HasMaximizePos && Host.Entity != null)
+        if (Owner.HasMaximizePos && Host.Entity != null && !CoversStage)
         {
             // UIAdPushLimitedDialog::vfunc_54 (@0x140e02c50, uiadpushlimiteddialog.cpp:259-267): restore saved position.
             Host.Set(Host.Entity, "x", (double)Owner.MaximizeX);
             Host.Set(Host.Entity, "y", (double)Owner.MaximizeY);
         }
-        Host.Invoke("initData", BuildInitData());
+        if (Native != null) ShowOffer();
+        else Host.Invoke("initData", BuildInitData());
     }
 
     /// <summary>UIAdPushLimitedDialog::vfunc_43 (@0x140e03010, uiadpushlimiteddialog.cpp:314-362): restores on-stage saved
     /// (MaximizeX, MaximizeY) position or applies multi-bundle stagger offset when opened fresh without a badge.</summary>
-    public override void Layout(double stageW, double stageH)
+    void OwnLayout(double stageW, double stageH)
     {
         if (Host?.Entity == null) return;
         if (Owner is { HasMaximizePos: true } && Owner.MaximizeX >= 0 && Owner.MaximizeX <= stageW
@@ -162,8 +163,8 @@ public sealed class AdPushLimitedDialogController : UiController
         base.Layout(stageW, stageH);
         if (!PlacedFromFile && Owner is { HasMaximizePos: false, Badge: null, GroupSize: > 1 })
         {
-            double w = Rt.ToNumber(Host.Get(Host.Entity, "width"));
-            double h = Rt.ToNumber(Host.Get(Host.Entity, "height"));
+            var (w, h) = Native is { } v ? (v.CentredSize.Width * v.Fit, v.CentredSize.Height * v.Fit)
+                : (Rt.ToNumber(Host.Get(Host.Entity, "width")), Rt.ToNumber(Host.Get(Host.Entity, "height")));
             if (w <= 0) w = 400;
             if (h <= 0) h = 300;
             var (dx, dy) = ComputeStaggerOffset(Owner.Index, Owner.GroupSize, w, h);
@@ -183,7 +184,8 @@ public sealed class AdPushLimitedDialogController : UiController
         bool wasEmpty = BannerEmpty;
         BannerEmpty = false;
         if (!loaded || Host == null) return;
-        if (wasEmpty)
+        if (Native != null) ShowOffer();
+        else if (wasEmpty)
             Host.Invoke("initData", BuildInitData());
         else if (limitedRenderer != null)
             Host.Invoke(limitedRenderer, "updateData", BuildInitData());
@@ -216,7 +218,7 @@ public sealed class AdPushLimitedDialogController : UiController
 
     protected override (float X, float Y) WindowDragOrigin()
     {
-        if (Host?.Entity is Ms2.Avm2.Flash.AsDisplayObject d)
+        if (Native == null && Host?.Entity is Ms2.Avm2.Flash.AsDisplayObject d)
         {
             var b = d.GetBounds(d);
             float ox = b.X < -10.0 ? (float)b.X : 0f;
@@ -230,11 +232,20 @@ public sealed class AdPushLimitedDialogController : UiController
 
     void SavePosition()
     {
-        if (Owner == null || Host?.Entity == null) return;
-        float x = (float)Rt.ToNumber(Host.Get(Host.Entity, "x"));
-        float y = (float)Rt.ToNumber(Host.Get(Host.Entity, "y"));
+        if (Owner == null || Host?.Entity == null || CoversStage) return;
+        var (x, y) = Position();
+        if (Native != null && (x, y) == clampedPlace) (x, y) = ownPlace;
         Owner.SetMaximizePos(x, y);
     }
+
+    void Minimize()
+    {
+        Owner?.SetMinimized(true);
+        if (Owner != null) MinimizeToggled?.Invoke(Owner, true);
+    }
+
+    /// <summary>Esc goes the way of the X, the offer stays as a badge (UIAdPushLimitedDialog::vfunc_69 @0x140e02fc0, :306-311).</summary>
+    public override void EscapeClose() => Minimize();
 
     /// <summary>UIAdPushLimitedDialog::vfunc_69 (@0x140e02fc0, :306-311) and vfunc_77 (@0x140e02620, :168-184):
     /// intercepted before UIDialog::DialogCallback so X minimizes back to the badge stack and drag stop saves position.</summary>
@@ -242,8 +253,7 @@ public sealed class AdPushLimitedDialogController : UiController
     {
         if (string.Equals(name, "onCloseDialog", StringComparison.OrdinalIgnoreCase))
         {
-            Owner?.SetMinimized(true);
-            if (Owner != null) MinimizeToggled?.Invoke(Owner, true);
+            Minimize();
             return true;
         }
         return base.OnCallbackBeforeDialog(name, args);

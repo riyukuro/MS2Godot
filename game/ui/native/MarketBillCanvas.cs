@@ -11,7 +11,7 @@ namespace Ms2Godot.Ui.Native;
 public sealed partial class MarketBillCanvas : PlacedCanvas
 {
     public const string Movie = "uimarketbilldialog";
-    const string Dialog = "UIMarketBillDialog", Item = Dialog + "_renderer_item", Option = Dialog + "_renderer_option", Price = Dialog + "_btn_price", Strike = Dialog + "_mc_textstrike", Info = Dialog + "_additionalInfo";
+    const string Dialog = "UIMarketBillDialog", Item = Dialog + "_renderer_item", Option = Dialog + "_renderer_option", Price = Dialog + "_btn_price", Info = Dialog + "_additionalInfo";
     const string Back = "export_bg_06", Goods = "export_bg_goods", Icon = "export_market_icon", Radio = "export_radio", GoldBar = "export_scroll_gold";
     const string BuyButton = "export_btn_type_b_156", GiftButton = "export_btn_type_bb_156", GiveButton = "export_btn_type_a", NameBox = "export_input_name", MessageBox = "export_input_textarea";
     const string CountField = "m_textTotal", SumsField = "m_totalFee", NamesField = "m_totalFeeText", NoticeField = "m_notice", BacksField = "m_totalPayback", BackNamesField = "m_totalPaybackText";
@@ -55,7 +55,7 @@ public sealed partial class MarketBillCanvas : PlacedCanvas
         AskCommon(p, GoldBar, MarketBillWindow.BarWide, MarketBillWindow.RowsHigh - 2 * MarketBillWindow.Arrow, MarketBillWindow.PacksHigh - 2 * MarketBillWindow.Arrow);
         p.Stretch(Back, 100, 100); p.Stretch(Goods, 100, 100); Paper(p, 0);
         Texts(p); Labels(p); Line(p); ChancesOf(p);
-        AskStrikes(p, Strike, 88); p.Get(Info); p.Get(Price); p.Get(Item);
+        p.Get(Info); p.Get(Price); p.Get(Item);
         Only(p, Item, "m_starPoint"); Only(p, Item, "m_disableGift"); Only(p, Option, "m_sale");
         IconGround(p, OfDesigner); IconGround(p, OfPremium);
         foreach (string s in new[] { BuyButton, GiftButton, GiveButton, Radio }) Rests(p, s);
@@ -199,7 +199,10 @@ public sealed partial class MarketBillCanvas : PlacedCanvas
         DrawTextWithin(v.Over, cover.Texts[0], assets.Str("$s_marketbill_text_gift_disable"), Vector2.Zero, cover.Texts[0].Rect.Size.X - 4, middle: true);
     }
 
-    static readonly Vector2 PriceAt = At(223.95, 7);
+    /// <summary>A row of packs stands 4 lower in the movie's list, which squeezes it from 39 to 35. Here its letters keep their shape, and
+    /// their middle stands where the movie's does.</summary>
+    static double Squeezed(double middle) => 4 + middle * 35 / 39 - middle;
+    static readonly Vector2 PriceAt = At(223.95, 7 + Squeezed(21)), OldPriceAt = At(223.95, 7 + Squeezed(17)), SaleAt = At(0, Squeezed(17));
 
     void DrawPack(int row, RowView v)
     {
@@ -209,14 +212,13 @@ public sealed partial class MarketBillCanvas : PlacedCanvas
         DrawRich(v.Over, Named(texts, "m_salePrice"), view.PriceOf(view.Rows[0].PayType, o.SalePrice), PriceAt, shrinks: true);
         if (o.SaleText.Length == 0) return;
         var sale = Only(pics, Option, "m_sale");
-        DrawPicture(v.Under, sale, Vector2.Zero);
-        DrawTextWithin(v.Over, sale.Texts[0], o.SaleText, Vector2.Zero, sale.Texts[0].Rect.Size.X - 4);
+        DrawPicture(v.Under, sale, SaleAt);
+        DrawTextWithin(v.Over, sale.Texts[0], o.SaleText, SaleAt, sale.Texts[0].Rect.Size.X - 4);
         // the price before the sale, struck through
         string before = AchieveTexts.Group(o.Price);
         var old = Named(texts, "m_originalPrice");
-        DrawTextWithin(v.Over, old, before, PriceAt, old.Rect.Size.X - 4);
-        double width = StrikeWidth(Math.Min(old.Rect.Size.X, DrawnWidth(old, before) + 2));
-        DrawPicture(v.Over, StrikeOf(pics, Strike, width), PriceAt + new Vector2(old.Rect.End.X - (float)width, old.Rect.Position.Y + 9));
+        DrawTextWithin(v.Over, old, before, OldPriceAt, old.Rect.Size.X - 4);
+        DrawStrike(v.Over, old, before, OldPriceAt, 8, right: true, most: old.Rect.Size.X);
     }
 
     // ---- the buttons

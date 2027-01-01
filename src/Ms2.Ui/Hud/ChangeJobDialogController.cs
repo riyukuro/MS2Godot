@@ -13,7 +13,7 @@ namespace Ms2.Ui.Hud;
 /// <para>ShowJobChangeNotice's talk (FindQuestTalk(quest, 100) through UITalkManager::BeginTalkWithoutNpc,
 /// uitalkcinematic.cpp:1798) is the host's: <see cref="JobChangeNotice"/> is raised with the start quest and the HUD begins the talk.</para>
 /// </summary>
-public sealed class ChangeJobDialogController : UiController
+public sealed partial class ChangeJobDialogController : UiController
 {
     public override string Movie => "uichangejobdialog";
     /// <summary>The CommonDepth layer of the movie: UIChangeJobDialog's ctor (@0x140bd7e10) sets m_2c to 0x23.</summary>
@@ -60,6 +60,7 @@ public sealed class ChangeJobDialogController : UiController
         JobCode = jobCode;
         var d = Table.Get(jobCode);
         if (d == null) return;
+        if (Native != null) { Fill(d); return; }
         Host.Invoke("setData", Host.Obj(("jobcode", d.ChangeSubJobCode), ("jobName", d.JobName), ("desc", d.Desc),
             ("skilldesc1", d.SkillDesc1), ("skilldesc2", d.SkillDesc2), ("moviepath", d.Movie),
             ("skills1", Skills(d.Skills1)), ("skills2", Skills(d.Skills2))));
@@ -84,6 +85,7 @@ public sealed class ChangeJobDialogController : UiController
     public override bool OnCallback(string name, object[] args)
     {
         if (!string.Equals(name, "onChangeJob", StringComparison.OrdinalIgnoreCase)) return false;
+        if (IsClosed) return true;      // the second press of a double click while the window goes: the talk begins once
         Close();
         JobChangeNotice?.Invoke(Table.GetStartQuestId(JobCode));
         return true;

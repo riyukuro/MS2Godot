@@ -112,6 +112,12 @@ public partial class LiveSession
             ReturnToLoginScene();
             Ms2.Ui.Hud.MessageBoxQueue.Show(said);   // after the return's reset, which closes the open boxes
         }
+        catch (ServerDataHeldException e)
+        {
+            if (Stale()) return;
+            GD.PushWarning($"live: return to character select failed: {e.Message}");
+            LoginSceneForData(e);
+        }
         catch (ReconnectGaveUpException)
         {
             if (!Stale()) GiveUp();

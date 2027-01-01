@@ -1580,6 +1580,84 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_server_web_goes" xml:space="preserve">
     <value>Beim Speichern vergessen</value>
   </data>
+  <data name="$s_ms2godot_server_pack" xml:space="preserve">
+    <value>Serverdaten</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_goes" xml:space="preserve">
+    <value>Beim Speichern gelöscht</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_refused" xml:space="preserve">
+    <value>Von dir abgelehnt</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_asks" xml:space="preserve">
+    <value>Du wirst wieder gefragt</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_ask_again" xml:space="preserve">
+    <value>Wieder fragen</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_needed" xml:space="preserve">
+    <value>„{0}“ nutzt eigene Spieldaten. Ohne sie kannst du dort nicht spielen.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_offered" xml:space="preserve">
+    <value>„{0}“ bietet eigene Spieldaten an. Du kannst dort auch ohne sie spielen.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_changed" xml:space="preserve">
+    <value>Die Spieldaten von „{0}“ haben sich geändert.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_size" xml:space="preserve">
+    <value>Downloadgröße: {0}</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_what" xml:space="preserve">
+    <value>Sie ändern Texte, Bilder, Gegenstände und Karten nur auf diesem Server. Deine eigenen Spieldateien bleiben, wie sie sind.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_mobile" xml:space="preserve">
+    <value>Du bist über mobile Daten verbunden. Trotzdem {0} herunterladen?</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_load" xml:space="preserve">
+    <value>Herunterladen</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_without" xml:space="preserve">
+    <value>Ohne sie spielen</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_try" xml:space="preserve">
+    <value>Noch einmal</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_looking" xml:space="preserve">
+    <value>Es wird ermittelt, was zu laden ist...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_loading" xml:space="preserve">
+    <value>Serverdaten werden heruntergeladen...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_testing" xml:space="preserve">
+    <value>Serverdaten werden geprüft...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_stays" xml:space="preserve">
+    <value>Brichst du ab, geht der nächste Download von dort weiter.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_bad_address" xml:space="preserve">
+    <value>Die Adresse der Serverdaten ist nicht zulässig. Das kann nur der Betreiber des Servers ändern.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_unreachable" xml:space="preserve">
+    <value>Die Serverdaten sind nicht erreichbar. Prüfe deine Verbindung.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_moved" xml:space="preserve">
+    <value>Die Serverdaten passen nicht zu dem, was der Server angekündigt hat. Vielleicht wurden sie gerade geändert.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_broken" xml:space="preserve">
+    <value>Die Serverdaten lassen sich mit deinen Spieldateien nicht verwenden.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_newer" xml:space="preserve">
+    <value>Die Serverdaten brauchen eine neuere Version dieses Clients. Aktualisiere ihn zuerst.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_larger" xml:space="preserve">
+    <value>Die Serverdaten sind größer, als der Server angab. Es wurde nichts weiter heruntergeladen.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_no_space" xml:space="preserve">
+    <value>Es ist nicht genug Speicherplatz frei. Nötig sind {0}.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_disk" xml:space="preserve">
+    <value>Die Serverdaten konnten auf diesem Gerät nicht gespeichert werden.</value>
+  </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve">
     <value>Konto erstellen</value>
   </data>

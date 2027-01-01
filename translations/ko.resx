@@ -1578,6 +1578,84 @@
   <data name="$s_ms2godot_server_web_goes" xml:space="preserve">
     <value>저장하면 지워짐</value>
   </data>
+  <data name="$s_ms2godot_server_pack" xml:space="preserve">
+    <value>서버 데이터</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_goes" xml:space="preserve">
+    <value>저장하면 삭제됨</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_refused" xml:space="preserve">
+    <value>받지 않기로 함</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_asks" xml:space="preserve">
+    <value>다음에 다시 물어봄</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_ask_again" xml:space="preserve">
+    <value>다시 묻기</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_needed" xml:space="preserve">
+    <value>"{0}" 서버는 자체 게임 데이터를 사용합니다. 이 서버에서 플레이하려면 필요합니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_offered" xml:space="preserve">
+    <value>"{0}" 서버가 자체 게임 데이터를 제공합니다. 없어도 플레이할 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_changed" xml:space="preserve">
+    <value>"{0}" 서버의 게임 데이터가 변경되었습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_size" xml:space="preserve">
+    <value>다운로드 크기: {0}</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_what" xml:space="preserve">
+    <value>이 서버에서만 텍스트, 그림, 아이템, 맵이 바뀝니다. 가지고 있는 게임 파일은 그대로 유지됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_mobile" xml:space="preserve">
+    <value>모바일 데이터에 연결되어 있습니다. 그래도 {0}를 다운로드할까요?</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_load" xml:space="preserve">
+    <value>다운로드</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_without" xml:space="preserve">
+    <value>없이 플레이</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_try" xml:space="preserve">
+    <value>다시 시도</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_looking" xml:space="preserve">
+    <value>다운로드할 내용 확인 중...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_loading" xml:space="preserve">
+    <value>서버 데이터 다운로드 중...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_testing" xml:space="preserve">
+    <value>서버 데이터 확인 중...</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_stays" xml:space="preserve">
+    <value>중단해도 다음에 이어서 다운로드합니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_bad_address" xml:space="preserve">
+    <value>허용되지 않는 서버 데이터 주소입니다. 서버 운영자만 바꿀 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_unreachable" xml:space="preserve">
+    <value>서버 데이터에 연결하지 못했습니다. 연결 상태를 확인해 주세요.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_moved" xml:space="preserve">
+    <value>서버 데이터가 서버에서 알린 내용과 다릅니다. 방금 변경되었을 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_broken" xml:space="preserve">
+    <value>서버 데이터를 현재 게임 파일과 함께 사용할 수 없습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_newer" xml:space="preserve">
+    <value>서버 데이터를 사용하려면 이 클라이언트의 최신 버전이 필요합니다. 먼저 업데이트해 주세요.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_larger" xml:space="preserve">
+    <value>서버 데이터가 서버에서 알린 크기보다 커서 다운로드를 중단했습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_no_space" xml:space="preserve">
+    <value>저장 공간이 부족합니다. {0}의 여유 공간이 필요합니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_pack_disk" xml:space="preserve">
+    <value>서버 데이터를 이 기기에 저장하지 못했습니다.</value>
+  </data>
   <data name="$s_ms2godot_register_title" xml:space="preserve">
     <value>계정 만들기</value>
   </data>

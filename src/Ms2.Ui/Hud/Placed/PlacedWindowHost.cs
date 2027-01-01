@@ -132,7 +132,7 @@ public abstract class PlacedWindowHost : NativeWindowHost
                 into.Begin(bar is { First: > 0 }, bar != null && bar.First < bar.Last);
             }
             if (!p.Pad || p.Off) continue;
-            var (x, y, width, height) = (p.X, p.Y, p.Width, p.Height);
+            var (x, y, width, height) = window.PadBox(p);
             if (p.List >= 0 && window.Lists[p.List] is { Sideways: true } side)
             {
                 (x, width) = (Math.Max(p.X, side.X), Math.Min(p.Right, side.X + side.Width) - Math.Max(p.X, side.X));

@@ -160,6 +160,8 @@ public partial class PhoneWindows
     {
         if (talkBehind == null || Gone(talkBehind) || front == null || Gone(front) || front == talkBehind || !MessageBoxQueue.IsIdle) return false;
         var c = front.Host.Controller;
+        // the talk waits for what the box says: it cannot go without the talk
+        if (c is GambleDialogController) return c.EscapeKey();
         if (!c.EscapeKey()) c.Close();
         return true;
     }
@@ -172,6 +174,7 @@ public partial class PhoneWindows
     {
         if (OwnWindow.GoBack(GetTree().Root)) return;
         if (CloseMenu()) return;
+        if (ServerDataLayer.GoBack()) return;
         if (GetTree().CurrentScene is LauncherScene page && page.GoBack() || GetTree().CurrentScene is LoginScene login && login.GoBack()) return;
         if (As3View.FocusedInputField(out var view) != null)
         {

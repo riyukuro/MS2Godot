@@ -234,12 +234,17 @@ public partial class GameFlow : Node
     /// <summary>The front end's session ends: its caches reset, the login scene, then the one box that says why.</summary>
     void LoginSceneWithBox(Ms2.Ui.Hud.MessageBoxData box)
     {
+        LoginSceneAgain();
+        Ui.MessageBoxLayer.Ensure(this);
+        Ms2.Ui.Hud.MessageBoxQueue.Show(box);
+    }
+
+    void LoginSceneAgain()
+    {
         losingLogin = true;   // the reset closes the shown boxes, and a failed start's box answers its close (StartAgain)
         try { Net.LiveSession.Instance?.ResetSessionCaches(); }
         finally { losingLogin = false; }
         if (Current != State.Login) Go(State.Login);
-        Ui.MessageBoxLayer.Ensure(this);
-        Ms2.Ui.Hud.MessageBoxQueue.Show(box);
     }
 
     /// <summary>GFxSceneService::GetSceneId of the scene a state shows.</summary>
@@ -370,6 +375,7 @@ public partial class GameFlow : Node
         // the login audio's music goes on into the next scene's audio (FieldAudio.HandOverMusic); only the launcher, which is
         // not a client scene and loads no map, stops it
         if (next != State.Login) StopLoginAudio(handOver: next != State.Launcher);
+        if (next != State.Login) Ui.ServerDataLayer.Drop();   // the question about a server's data belongs to its login
         // every other screen loads a map, which cuts the voices; the character list stands where the job page did
         if (next != State.Lobby) FieldAudio.StopCarriedLine();
         Current = next;
@@ -726,7 +732,7 @@ public partial class GameFlow : Node
                             return;
                         }
                         if (live.LastVersionMismatch) return;
-                        if (live.LastWaitingTicketCancelled || live.LastPasswordHeld) { ls.ServerList?.FailConnect(); return; }
+                        if (live.LastWaitingTicketCancelled || live.LastPasswordHeld || live.LastDataHeld) { ls.ServerList?.FailConnect(); return; }
                         if (live.LastLoginRefusal is { } refusal)
                         {
                             Ui.MessageBoxLayer.Ensure(this);
@@ -764,7 +770,7 @@ public partial class GameFlow : Node
         }
         var scene = GetTree().CurrentScene as Ui.LoginScene;
         if (live.LastVersionMismatch) return;
-        if (live.LastWaitingTicketCancelled || live.LastPasswordHeld)   // the player's own no: no box
+        if (live.LastWaitingTicketCancelled || live.LastPasswordHeld || live.LastDataHeld)   // the player's own no: no box
         {
             if (scene is { } waitScene && waitScene.Controller != null)
                 Ms2.Ui.LoginConnectFailure.Run(waitScene.DialogOpen ? waitScene.Controller.ShowConnectFailure : null, waitScene.Scene.FailConnect);
@@ -906,7 +912,7 @@ public partial class GameFlow : Node
             case ServerListConnectEnd.Failed:
                 GD.Print("lobby: the server list's login failed; back to the login scene");
                 Go(State.Login);
-                if (live.LastPasswordHeld) break;   // the player's own no
+                if (live.LastPasswordHeld || live.LastDataHeld) break;   // the player's own no
                 Ui.MessageBoxLayer.Ensure(this);
                 if (live.LastLoginRefusal is { } r) FrontEndBoxes.LoginRefused(r);
                 else Ms2.Ui.Hud.MessageBoxQueue.ShowMessageBox(Ms2.Ui.FrontEndConnection.ConnectFailedWithHint(live.LastConnectError, Ms2.Ui.Hud.MessageBoxData.Common), 0, null, "");
@@ -1004,6 +1010,11 @@ public partial class GameFlow : Node
                 if (r.Code == 5 || r.Box.Extra.Length > 0) { LoginSceneWithBox(r.Box); return; }
                 Ui.MessageBoxLayer.Ensure(this);
                 Ms2.Ui.Hud.MessageBoxQueue.ShowWithCallback(r.Box.Msg, 0, (_, _) => { StartAgain(live); return true; });
+                return;
+            case Net.LiveSession.EnterEnd.DataHeld:
+                if (Current is not (State.Lobby or State.Create)) return;
+                LoginSceneAgain();
+                Net.LiveSession.AskDataAgain(this, r.Data);
                 return;
             default:
                 StartAgain(live, r.Code);

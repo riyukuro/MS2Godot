@@ -1,3 +1,4 @@
+using Ms2.Formats.World;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 using Ms2.Ui;
@@ -15,6 +16,25 @@ namespace Ms2.Ui.Tests;
 [DataFixture]
 public class VipGoodsShopDialogTests
 {
+    /// <summary>The coins whose page is read ahead are those the price texts of the data name: a text's image by another name
+    /// would be decoded by the main thread at the first open.</summary>
+    [Test, GameData]
+    public void PriceTextsShowOnlyTheCoinsReadAhead()
+    {
+        var packs = TestData.Packs(DataSets.Dir());
+        foreach (string language in new GameStrings(packs, "en").Languages)
+        {
+            var model = new UiModel(GameTables.Shared(packs, language));
+            foreach (int kind in new[] { 3, 9 })
+                foreach (string text in new[] { MeratMarketRows.MeratLarge(model, kind, 1234), ShopController.FormatCurrencyPrice(model.Tables, false, kind, 1234) })
+                {
+                    var name = System.Text.RegularExpressions.Regex.Match(text, "src=['\"]([^'\"]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    Assert.That(name.Success, $"{language} {kind}: {text}");
+                    Assert.That(MeratMarketRows.PriceCoins, Does.Contain(name.Groups[1].Value), $"{language} {kind}");
+                }
+        }
+    }
+
     [Test, GameData]
     public void VipGoodsShopOpensRequestsLimitsChecksCapAndOpensBill()
     {

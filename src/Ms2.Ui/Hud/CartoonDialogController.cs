@@ -9,11 +9,12 @@ namespace Ms2.Ui.Hud;
 /// outlasts the movie; this is the open movie's side. The ctor (@0x1418df4e0, :601) turns the tween on and registers the
 /// packet handler (the host's).
 /// </summary>
-public sealed class CartoonDialogController : UiController, ICartoonPages
+public sealed partial class CartoonDialogController : UiController, ICartoonPages
 {
     public const int UiId = CartoonBook.UiId;
 
     readonly CartoonBook book;
+    bool keysTaken;
 
     public CartoonDialogController(CartoonBook book) { this.book = book; }
 
@@ -36,9 +37,13 @@ public sealed class CartoonDialogController : UiController, ICartoonPages
     public override void OnLoadComplete()
     {
         base.OnLoadComplete();
-        Model.Keys.AddShortKey(CartoonBook.NextKey);
-        Model.Keys.AddShortKey(CartoonBook.PrevKey);
-        book.Show(this);
+        if (!keysTaken)     // the other form of an open viewer loads too
+        {
+            keysTaken = true;
+            Model.Keys.AddShortKey(CartoonBook.NextKey);
+            Model.Keys.AddShortKey(CartoonBook.PrevKey);
+        }
+        book.Again(this);
     }
 
     /// <summary>vfunc_67 (@0x1418df710, :621): UIDialog's close, the book state reset and the short keys given back.</summary>
@@ -46,6 +51,8 @@ public sealed class CartoonDialogController : UiController, ICartoonPages
     {
         base.Close();
         book.Reset();
+        if (!keysTaken) return;
+        keysTaken = false;
         Model.Keys.RemoveShortKey(CartoonBook.NextKey);
         Model.Keys.RemoveShortKey(CartoonBook.PrevKey);
     }
@@ -63,7 +70,7 @@ public sealed class CartoonDialogController : UiController, ICartoonPages
     public override bool EscapeKey()
     {
         if (base.EscapeKey()) return true;
-        if (Host?.Entity != null) Host.Invoke("handleEscDown");   // the client passes a bool the method does not declare
+        if (Native == null && Host?.Entity != null) Host.Invoke("handleEscDown");   // the client passes a bool the method does not declare
         return false;
     }
 
@@ -75,8 +82,8 @@ public sealed class CartoonDialogController : UiController, ICartoonPages
     public bool KeyDown(int key)
     {
         if (Host?.Entity == null) return false;
-        if (key == CartoonBook.PrevKey) { book.Prev(this); Host.Invoke("handleKeyDown", true); return true; }
-        if (key == CartoonBook.NextKey) { book.Next(this); Host.Invoke("handleKeyDown", false); return true; }
+        if (key == CartoonBook.PrevKey) { book.Prev(this); HoldKey(true, true); return true; }
+        if (key == CartoonBook.NextKey) { book.Next(this); HoldKey(false, true); return true; }
         return false;
     }
 
@@ -85,27 +92,38 @@ public sealed class CartoonDialogController : UiController, ICartoonPages
     public void KeyUp(int key)
     {
         if (Host?.Entity == null) return;
-        if (key == CartoonBook.PrevKey) Host.Invoke("handleKeyUp", true);
-        else if (key == CartoonBook.NextKey) Host.Invoke("handleKeyUp", false);
-        else if (key == CartoonBook.EscKey) Host.Invoke("handleEscUp");
+        if (key == CartoonBook.PrevKey) HoldKey(true, false);
+        else if (key == CartoonBook.NextKey) HoldKey(false, false);
+        else if (key == CartoonBook.EscKey && Native == null) Host.Invoke("handleEscUp");
+    }
+
+    void HoldKey(bool prev, bool down)
+    {
+        if (Native is { } n)
+        {
+            n.Hold(prev, down);
+            // as the movie's button: heard while it can still be pressed after the turn, so not at the turn to the last page or the first
+            if (down && (prev ? n.PrevOn : n.NextOn)) UiSound.Play(UiSound.ButtonClick);
+        }
+        else Host.Invoke(down ? "handleKeyDown" : "handleKeyUp", prev);
     }
 
     bool ICartoonPages.HasDialog => Host?.Entity != null;
 
-    void ICartoonPages.RemoveAll() => Host.Invoke("removeAll");
+    void ICartoonPages.RemoveAll() { if (Native is { } n) n.Clear(); else Host.Invoke("removeAll"); }
 
-    void ICartoonPages.SetType(int type) => Host.Invoke("setType", (uint)type);
+    void ICartoonPages.SetType(int type) { if (Native is { } n) NativeType(n, type); else Host.Invoke("setType", (uint)type); }
 
-    void ICartoonPages.SetLeftPage(StoryBookTable.Page page) => Host.Invoke("setLeftPage", PageObject(page));
+    void ICartoonPages.SetLeftPage(StoryBookTable.Page page) { if (Native is { } n) n.SetLeft(page); else Host.Invoke("setLeftPage", PageObject(page)); }
 
-    void ICartoonPages.SetRightPage(StoryBookTable.Page page) => Host.Invoke("setRightPage", PageObject(page));
+    void ICartoonPages.SetRightPage(StoryBookTable.Page page) { if (Native is { } n) n.SetRight(page); else Host.Invoke("setRightPage", PageObject(page)); }
 
     /// <summary>FUN_1418e0070: the page as { img, str, valign }.</summary>
     object PageObject(StoryBookTable.Page p) => Host.Obj(("img", p.Image), ("str", p.Text), ("valign", p.VAlign));
 
-    void ICartoonPages.SetPrev(bool enabled) => SetButton("m_prev", enabled);
+    void ICartoonPages.SetPrev(bool enabled) { if (Native is { } n) n.SetPrev(enabled); else SetButton("m_prev", enabled); }
 
-    void ICartoonPages.SetNext(bool enabled) => SetButton("m_next", enabled);
+    void ICartoonPages.SetNext(bool enabled) { if (Native is { } n) n.SetNext(enabled); else SetButton("m_next", enabled); }
 
     /// <summary>FUN_1418e0230's button: enabled, alpha 100 on and 30 off (ASDisplayObject::SetAlpha in percent, the AS alpha
     /// 0 to 1). Before the movie is loaded there is no button to set (a packet during the load: OnLoadComplete draws).</summary>
