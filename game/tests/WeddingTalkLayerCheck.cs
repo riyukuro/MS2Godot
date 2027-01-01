@@ -26,7 +26,7 @@ namespace Ms2Godot.Tests;
 /// </list>
 /// Each is whole on the screen; the windows drawn by the engine are above the talk's line, or over the talk on a screen without that room. The bill
 /// of the reservation is over both. <c>--shot &lt;dir&gt;</c> saves the screen at each step, <c>--size WxH</c> is the screen's size,
-/// <c>--interface PERCENT</c> the option's size of the interface. Quits with 0 when all hold, else 1.
+/// <c>--interface PERCENT</c> the option's size of the interface, <c>--tablet</c> lays the windows out as on a tablet. Quits with 0 when all hold, else 1.
 /// </summary>
 public partial class WeddingTalkLayerCheck : Node
 {
@@ -41,6 +41,12 @@ public partial class WeddingTalkLayerCheck : Node
             if (args[i] == "--interface") driver.InterfaceSize = int.Parse(args[i + 1]) / 100f;
             if (args[i] == "--size" && args[i + 1].Split('x') is [var w, var h]) GetTree().Root.Size = new Vector2I(int.Parse(w), int.Parse(h));
         }
+        if (System.Array.IndexOf(args, "--tablet") >= 0)
+        {
+            driver.Tablet = TouchDisplay.TestDevice = true;
+            TouchDisplay.TestDpi = GetTree().Root.Size.Y * 25.4f / 150;     // its short side is 150 mm
+            Settings.TouchWindows = Ms2.Formats.Options.TouchOptions.Mode.Auto;
+        }
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, driver);
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
     }
@@ -52,6 +58,7 @@ public partial class WeddingTalkLayerDriver : Node
     /// <summary>A wedding planner of the data (table weddingpackage) whose talk opens the reservation.</summary>
     const int Planner = 11004707;
     public string ShotDir;
+    public bool Tablet;
     public float InterfaceSize = 1;
     readonly ulong startMs = Time.GetTicksMsec();
     HudScene hud;
@@ -121,6 +128,7 @@ public partial class WeddingTalkLayerDriver : Node
     async Task Run()
     {
         if (InterfaceSize != 1) { UiScale.SetOptionScale(InterfaceSize); await Frames(10); }
+        if (Tablet) Check(await Until(() => PhoneWindows.Form == Ms2.Ui.Touch.WindowForm.Tablet, 300), $"the windows are a tablet's ({PhoneWindows.Form})");
         typeof(HudScene).GetMethod("ToggleInventory", Private)!.Invoke(hud, null);
         Check(await Until(() => Drawn(Movie("inventoryMovie")), 600), "the inventory is open before the talk");
         var talk = NpcTalk.Current;

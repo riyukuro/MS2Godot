@@ -203,7 +203,9 @@ public sealed partial class NpcTalk : Node
         if (!(stands ? over.Add(window) : over.Remove(window)) || layer == null) return;
         layer.Layer = CanvasPlace;
     }
-    int CanvasPlace => over.Count > 0 ? Ms2Godot.Ui.UiCanvasOrder.TalkBehind : Ms2Godot.Ui.UiCanvasOrder.Talk;
+    /// <summary>A window stands over the talk now.</summary>
+    public bool StoodOver => over.Count > 0;
+    int CanvasPlace => StoodOver ? Ms2Godot.Ui.UiCanvasOrder.TalkBehind : Ms2Godot.Ui.UiCanvasOrder.Talk;
     /// <summary>The height of the talk window's stage, which that line is on: 0 without the window.</summary>
     public double StageH => window?.Player.StageH ?? 0;
     /// <summary>The talk window's GetIllustGlobalX (uitalkcinematic.cpp:739): -1 without the window.</summary>
