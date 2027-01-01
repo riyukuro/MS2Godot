@@ -3,6 +3,7 @@ using Ms2.Audio;
 using Ms2.Ui.Extended;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Shop;
+using Ms2.Ui.ServerWindows;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -20,6 +21,7 @@ public class NativeWindowSoundTests
         [nameof(FieldRewardsWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Track", "Slot", "Info" },
         [nameof(WantedBoardWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Item" },
         [nameof(DamageCountWindow)] = new[] { "None", "Body", "Bar" },
+        [nameof(ServerWindow)] = new[] { "None", "Body", "Bar", "Item", "Cut", "Line" },
         [nameof(DungeonSearchWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Slot" },
         [nameof(RoomPickWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Track" },
         [nameof(PopupRewardWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Slot" },

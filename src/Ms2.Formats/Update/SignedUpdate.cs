@@ -87,7 +87,8 @@ public sealed class SignedUpdate
         if (line.Length < 7 || line[0] != Head || line[^1].Length != 0) return null;
         var s = new SignedUpdate { Repository = After(line[1], "repository "), Tag = After(line[2], "tag "), Commit = After(line[3], "commit ") };
         if (!UpdateCheck.IsValidRepoSlug(s.Repository) || !UpdateCheck.IsClientReleaseTag(s.Tag)) return null;
-        if (s.Commit is not { Length: 40 } || !s.Commit.All(char.IsAsciiHexDigitLower) || s.Tag != "client-" + s.Commit[..Math.Clamp(s.Tag.Length - 7, 0, 40)]) return null;
+        if (s.Commit is not { Length: 40 } || !s.Commit.All(char.IsAsciiHexDigitLower)
+            || ReleaseName.CommitOf(s.Tag) is string named && !s.Commit.StartsWith(named, StringComparison.Ordinal)) return null;
         if (!Number(After(line[4], "time "), out long time)) return null;
         s.Time = time;
         foreach (string l in line[5..^1])

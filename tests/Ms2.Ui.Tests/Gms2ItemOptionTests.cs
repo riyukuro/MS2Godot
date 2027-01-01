@@ -60,11 +60,14 @@ public class Gms2ItemOptionTests
     {
         const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
         var options = new GameTables(Packs(), "en").ItemOptions;
-        var rows = (System.Collections.IDictionary)options.GetType().GetMethod("Randoms", Any).Invoke(options, null);
+        var randoms = options.GetType().GetMethod("Randoms", Any).Invoke(options, null);
+        // null for the KMS data: its rows are read one item at a time
+        var rows = (System.Collections.IDictionary)randoms.GetType().GetField("Gms2", Any).GetValue(randoms);
+        Assert.That(rows != null, Is.EqualTo(Packs().Exists("Xml", "table/itemoptionpick.xml")));
         var lists = new List<object>();
-        foreach (var row in rows.Values)
-            if (row.GetType().GetField("Grades", Any).GetValue(row) is System.Collections.IDictionary grades)
-                foreach (var grade in grades.Values) lists.Add(grade.GetType().GetField("Item2").GetValue(grade));
+        foreach (var row in rows?.Values ?? Array.Empty<object>())
+            if (row.GetType().GetProperty("Grades", Any).GetValue(row) is Array grades)
+                foreach (var grade in grades) lists.Add(grade.GetType().GetProperty("Values", Any).GetValue(grade));
         var kept = new HashSet<object>(lists, ReferenceEqualityComparer.Instance);
         var different = kept.Select(l => string.Join('|', ((System.Collections.IEnumerable)l).Cast<object>())).ToHashSet();
         Assert.That(kept, Has.Count.EqualTo(different.Count));

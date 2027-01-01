@@ -97,6 +97,16 @@ public partial class HudScene
         return other > id ? other : id;
     }
 
+    /// <summary>The key with the held Ctrl, Shift and Alt as one id (<see cref="Ms2.Formats.Options.KeyCombo"/>); 0 without one held. A
+    /// letter goes by what the player's keyboard layout prints on it, so Ctrl+Z is where that keyboard has its Z; any other key goes
+    /// by its place, like the single keys.</summary>
+    internal static int ComboOfKey(InputEventKey k) => Ms2.Formats.Options.KeyCombo.Of(k.CtrlPressed, k.ShiftPressed, k.AltPressed,
+        IdOfGodotKey(k.Keycode is >= Key.A and <= Key.Z ? k.Keycode : k.PhysicalKeycode));
+
+    /// <summary>What a key edit of the options gets for a pressed key: the combination where the edited action takes one.</summary>
+    internal static int EditIdOfKey(Ms2.Formats.Options.GameOptionDialog d, InputEventKey k) =>
+        d.EditTakesCombo && ComboOfKey(k) is var combo and not 0 ? combo : IdOfKey(k);
+
     /// <summary>The window's keys: while its hot key field reads a key (vfunc_13 @0x140f9e700), every press goes to it.</summary>
     bool SkillCompactKeys(InputEventKey k)
     {
@@ -120,7 +130,7 @@ public partial class HudScene
     bool OptionKeys(InputEventKey k)
     {
         if (!ViewShown(optionMovie) || optionDialog is not { IsEditingKey: true } d) return false;
-        int id = IdOfKey(k);
+        int id = EditIdOfKey(d, k);
         return id == 0 || d.OnKeyId(id) || k.Keycode != Key.Escape && MessageBoxLayer.Instance?.Shown == true;
     }
 

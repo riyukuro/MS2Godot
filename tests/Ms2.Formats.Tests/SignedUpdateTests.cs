@@ -140,7 +140,7 @@ public class SignedUpdateTests
     static readonly string[] WrongForms =
     [
         Body().Replace("update 1", "update 2"), Body().Replace("time", "date"), Body(time: 0), Body().Replace("time 17", "time -17"), Body().Replace("time 1", "time  1"),
-        Body(commit: Commit[..39]), Body(commit: Commit.ToUpperInvariant()), Body(commit: "f" + Commit[1..]), Body(tag: "v1.2"), Body(repository: "someone"),
+        Body(commit: Commit[..39]), Body(commit: Commit.ToUpperInvariant()), Body(commit: "f" + Commit[1..]), Body(tag: "version-0.0826"), Body(repository: "someone"),
         Body(sha: Sha[1..]), Body(sha: Sha.ToUpperInvariant()), Body(size: 0), Body(size: UpdateDownload.MostArchiveBytes + 1), Body(name: "../x.zip"), Body(name: "a/x.zip"), Body(name: "a b.zip"),
         Body() + $"file {new string('b', 64)} 1 {Name}\n", Body() + "note x\n", Body() + "\n", Body() + $"tag {Tag}\n", Body()[(SignedUpdate.Head.Length + 1)..],
         Body()[..Body().IndexOf("file", StringComparison.Ordinal)],
@@ -148,5 +148,19 @@ public class SignedUpdateTests
 
     /// <summary>A text of our key that is not exactly of this form is not guessed at.</summary>
     [TestCaseSource(nameof(WrongForms))]
-    public void ASignedTextOfAnotherFormIsRefused(string body) => Refused(Sign(body, Right), "not of the form", tag: body.Contains("v1.2") ? "v1.2" : Tag);
+    public void ASignedTextOfAnotherFormIsRefused(string body) => Refused(Sign(body, Right), "not of the form", tag: body.Contains("0.0826") ? "version-0.0826" : Tag);
+
+    /// <summary>The name of a release by number says nothing of its commit: the signed text does, and it is for that one number.</summary>
+    [Test]
+    public void AReleaseByNumberIsBoundToItsTag()
+    {
+        const string tag = "version-0.827", name = "MS2Godot-0.827-linux-x86_64.tar.xz";
+        var text = Sign(Body(tag: tag, commit: "f" + Commit[1..], name: name), Right);
+        var s = Check(text, tag: tag);
+        Assert.That((s.Tag, s.Commit), Is.EqualTo((tag, "f" + Commit[1..])));
+        Assert.That(s.TryGet(UpdateDownload.ArchiveName(tag, false), out _, out _), Is.True);
+        foreach (string other in new[] { "version-0.828", "v0.827", "version-0.8270", Tag })
+            Assert.Throws<UnsignedUpdateException>(() => Check(text, tag: other), other);
+        Assert.Throws<UpdateRefusedException>(() => Check(text, tag: tag, running: Time), "not after the running game");
+    }
 }

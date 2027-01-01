@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using Ms2.Formats.Pixels;
 using NUnit.Framework;
 
@@ -171,4 +172,38 @@ public class Etc2FromBcTests
 
     [Test]
     public void PartBlocksAreRefused() => Assert.Throws<ArgumentException>(() => Etc2FromBc.Convert(new byte[12], Etc2FromBc.Source.Bc1));
+
+    /// <summary>Blocks as pictures have them and wild ones, the same on every machine: two end colours near or far, four, two or one of them used, alpha of both kinds.</summary>
+    static byte[] Blocks(int n, int size)
+    {
+        uint seed = 1;
+        int Next(int below) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return (int)(seed % (uint)below); }
+        var bc = new byte[n * size];
+        for (int i = 0; i < n; i++)
+        {
+            var c = bc.AsSpan(i * size + size - 8, 8);
+            int r = Next(32), g = Next(64), b = Next(32), spread = new[] { 2, 6, 14, 64 }[i & 3];
+            int Near(int v, int max) => Math.Clamp(v + Next(2 * spread + 1) - spread, 0, max);
+            BinaryPrimitives.WriteUInt16LittleEndian(c, (ushort)(r << 11 | g << 5 | b));
+            BinaryPrimitives.WriteUInt16LittleEndian(c[2..], (ushort)(Near(r, 31) << 11 | Near(g, 63) << 5 | Near(b, 31)));
+            uint use = Next(8) switch { 0 => 0u, 1 or 2 => 0x55555555u, _ => 0xFFFFFFFFu };
+            BinaryPrimitives.WriteUInt32LittleEndian(c[4..], ((uint)Next(1 << 16) << 16 | (uint)Next(1 << 16)) & use);
+            if (size == 8) continue;
+            var a = bc.AsSpan(i * size, 8);
+            for (int k = 0; k < 8; k++) a[k] = (byte)Next(256);
+            if ((i & 4) != 0) a[1] = (byte)Math.Clamp(a[0] + Next(61) - 30, 0, 255);
+            if ((i & 24) == 24) a[0] = 255;
+        }
+        return bc;
+    }
+
+    /// <summary>
+    /// The blocks made are these, bit for bit: a device keeps what it converted (TextureStore), so a converter that makes others needs a new
+    /// TextureStore.Version and a look at the pictures. The sums are those of the converter before it was made faster.
+    /// </summary>
+    [TestCase(Etc2FromBc.Source.Bc1, 8, "EC4EB07E4CD493ED953CEB97A89D2D3F71D5DEF9")]
+    [TestCase(Etc2FromBc.Source.Bc2, 16, "B4D8877D488ABBF75FA264B5DAA87C6E06ACBF63")]
+    [TestCase(Etc2FromBc.Source.Bc3, 16, "982FAE7D119A1018F3D7C1FBEA113B99BAED307E")]
+    public void TheBlocksAreTheSameAsEver(Etc2FromBc.Source from, int size, string sum) =>
+        Assert.That(Convert.ToHexString(SHA1.HashData(Etc2FromBc.Convert(Blocks(60_000, size), from))), Is.EqualTo(sum));
 }

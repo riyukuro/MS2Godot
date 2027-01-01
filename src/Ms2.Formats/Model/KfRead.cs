@@ -14,6 +14,7 @@ public sealed partial class KfAnimation
     /// </summary>
     public static KfAnimation Read(NifSpec spec, byte[] bytes, string sequenceName = null)
     {
+        using var step = Cache.LoadTrace.In("kf parse", null, bytes.Length);
         var kf = ReadDirect(spec, bytes, sequenceName) ?? Load(NifFile.Load(spec, bytes), sequenceName);
         kf.Source = new KfSource { File = bytes, Sequence = sequenceName };
         return kf;

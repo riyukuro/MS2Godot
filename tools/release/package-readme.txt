@@ -1,4 +1,4 @@
-MS2Godot @SHA@ (@PLATFORM@ x86_64), a test build of the MS2Godot client.
+MS2Godot @NAME@ (@PLATFORM@ x86_64), a test build of the MS2Godot client.
 Source: https://github.com/riyukuro/MS2Godot/tree/@SHA@
 
 It needs your own KMS2 or GMS2 game install: the build holds no game files.

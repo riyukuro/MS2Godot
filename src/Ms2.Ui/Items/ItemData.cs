@@ -1081,7 +1081,7 @@ public sealed class ItemDataTable
         this.packs = packs;
         if (packs != null) pictures = new ItemPictures(packs);
         musicScores = new(LoadMusicScores, System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
-        perItemIndex = new(() => PerItemIndex(packs.List("Xml")), System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
+        perItemIndex = new(() => PerItemFiles.Of(packs), System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     /// <summary>CItemDataTable::LoadMusicScore (@0x14055ad50, itemdatatable.cpp:1186): the &lt;MusicScore id&gt; rows of
@@ -1139,11 +1139,11 @@ public sealed class ItemDataTable
             foreach (int id in rows.Ids.Order()) yield return id;
         }
         if (any) yield break;
-        foreach (var id in perItemIndex.Value.Keys.Order()) yield return id;
+        foreach (var id in perItemIndex.Value.Keys.Order()) yield return (int)id;
     }
 
     /// <summary>LoadItemDataFile: the root's &lt;item&gt; rows with an available environment, the first row of an id kept.</summary>
-    internal LazyRows<ItemData> ParseFile(string entry) => Rows(new PackedRows(TableXml.Read(packs, "Xml", entry), "item"));
+    internal LazyRows<ItemData> ParseFile(string entry) => Rows(PackedRows.Read(packs, "Xml", entry, "item"));
 
     LazyRows<ItemData> Rows(PackedRows file) => new(file, e => FeatureElements.SelectEnvironment(packs, e), Row);
 
@@ -1195,8 +1195,8 @@ public sealed class ItemDataTable
     ItemData PerItem(int id)
     {
         // an id without a file is answered by the index and not kept: a lookup over an id range would otherwise keep one row per id
-        if (!perItemIndex.Value.TryGetValue(id, out var entry)) return null;
         if (perItemRows.TryGetValue(id, out var d)) return d;
+        if (!perItemIndex.Value.TryGetValue(id, out var entry)) return null;
         d = ReadPerItem(id, entry);
         if (d != null) d.Pictures = pictures;
         d?.FillGms2File();
@@ -1228,7 +1228,8 @@ public sealed class ItemDataTable
     internal int[] SweepPerItem(IReadOnlySet<int> wanted, Func<ItemData, bool> rule)
     {
         if (packs == null) return Array.Empty<int>();
-        var files = perItemIndex.Value.Where(e => wanted.Contains(e.Key)).OrderBy(e => e.Value, StringComparer.Ordinal).ToArray();
+        var index = perItemIndex.Value;
+        var files = index.Keys.Where(id => wanted.Contains((int)id)).Select(id => (Key: (int)id, Value: index[id])).OrderBy(e => e.Value, StringComparer.Ordinal).ToArray();
         var passed = new bool[files.Length];
         GlobalTransferType(); GlobalTransferTypeNA();
         PerFileTable.ForEach(files.Length, i =>
@@ -1249,7 +1250,7 @@ public sealed class ItemDataTable
     /// <see cref="ItemOptionTables.SingleGrade"/>); null leaves the rank 0.</summary>
     public Func<int, int> Gms2RankOf;
     // indexed once, on the first thread that asks; another that asks meanwhile waits for it
-    readonly Lazy<Dictionary<int, string>> perItemIndex;
+    readonly Lazy<IReadOnlyDictionary<long, string>> perItemIndex;
     readonly System.Collections.Concurrent.ConcurrentDictionary<int, ItemData> perItemRows = new();
 
     Dictionary<int, uint> textColors;

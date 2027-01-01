@@ -210,7 +210,10 @@ public sealed class UpdatePackageTests : IDisposable
     {
         Assert.AreEqual(Name, UpdateDownload.ArchiveName(Tag, false));
         Assert.AreEqual("MS2Godot-0123abcde-windows-x86_64.zip", UpdateDownload.ArchiveName(Tag, true));
-        Assert.IsNull(UpdateDownload.ArchiveName("v1.2", false));
+        Assert.AreEqual("MS2Godot-0.826-linux-x86_64.tar.xz", UpdateDownload.ArchiveName("version-0.826", false));
+        Assert.AreEqual("MS2Godot-1.0-windows-x86_64.zip", UpdateDownload.ArchiveName("version-1.0", true));
+        Assert.IsNull(UpdateDownload.ArchiveName("version-0.0826", false));
+        Assert.IsNull(UpdateDownload.ArchiveName("engine-4.8-stable-ms19", false));
         Assert.IsNull(UpdateDownload.ArchiveName("client-../../x", false));
     }
 

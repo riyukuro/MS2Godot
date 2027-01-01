@@ -8,9 +8,13 @@ namespace Ms2Godot.Ui;
 /// <summary>
 /// MS2_PERF_GATE_DUMP=1 (a diagnostic, not part of the gate's counts; it adds work outside the marks, so not for a baseline
 /// run): what a window's counts are made of. Each idle, live, move and remotes window gets a "dump" object (an object, so
-/// PerfGate's metrics skip it), each dialog's open one with the first part only:
+/// PerfGate's metrics skip it) with jit, alloc, nodes and orphans; the one-shot windows (the field load, the first tooltip,
+/// the other players' spawn, every dialog's open) one with jit, alloc and wrapper_types:
 /// - jit: the methods the main thread JIT-compiled inside the window, by name (the runtime's MethodJittingStarted events,
 ///   IL stubs included, which is what <see cref="System.Runtime.JitInfo.GetCompiledMethodCount"/> counts);
+/// - alloc: the main thread's allocations inside the window by type (the runtime's sampled AllocationTick events, one per
+///   about 100 KB: shares, not exact bytes);
+/// - wrapper_types: the C# wrappers of engine objects still registered at the end read, by type, that grew since the start;
 /// - nodes: the tree's nodes by class (and C# type) that grew between the window's start and its end read;
 /// - orphans: the nodes outside the tree at the end read, by class and name, and the object, resource and orphan monitors at
 ///   both reads (objects = nodes + resources + other objects).
@@ -24,6 +28,7 @@ public partial class HudScene
     double gateDumpRes, gateDumpOrphans;
     DateTime gateDumpFrom;
     long[] gateDumpBakes;
+    Dictionary<Type, int> gateDumpWraps;
     List<(string Name, DateTime From, DateTime To, JsonObject Dump)> gateDumps;   // made by the first dump: no list compiled without one
 
     [DllImport("libc", EntryPoint = "gettid")] static extern int GateTid();
@@ -53,15 +58,21 @@ public partial class HudScene
         Net.RemotePoses.ItemsWaited, Net.RemotePoses.BodiesMade,
     };
 
-    /// <summary>A dialog's open gets the JIT names only.</summary>
-    void GateDumpOpen() { if (GateDumpOn) gateDumpFrom = DateTime.UtcNow; }
+    /// <summary>A dialog's open gets the JIT names, the types allocated and the wrappers made by type.</summary>
+    void GateDumpOpen()
+    {
+        if (!GateDumpOn) return;
+        gateDumpWraps = GateCensus();
+        gateDumpFrom = DateTime.UtcNow;
+    }
 
     void GateDumpOpened(JsonObject o, string dialog)
     {
         if (!GateDumpOn) return;
-        var d = new JsonObject();
+        var to = DateTime.UtcNow;
+        var d = new JsonObject { ["wrapper_types"] = GateGrowth(gateDumpWraps, GateCensus(), 60) };
         o["dump"] = d;
-        (gateDumps ??= new()).Add((dialog, gateDumpFrom, DateTime.UtcNow, d));
+        (gateDumps ??= new()).Add((dialog, gateDumpFrom, to, d));
     }
 
     /// <summary>At the window's end mark: the time the JIT names are cut at.</summary>
@@ -110,6 +121,7 @@ public partial class HudScene
             foreach (var (at, m) in all) if (at >= from && at <= to) jit.Add(m);
             d["jit"] = jit;
             d["jit_count"] = jit.Count;
+            d["alloc"] = gateJit.Allocated(from, to);
         }
     }
 
@@ -145,17 +157,30 @@ public partial class HudScene
     {
         readonly long tid;
         readonly List<(DateTime, string)> got = new();
+        readonly List<(DateTime, string, long)> ticks = new();
         readonly object gate = new();
         public GateJitListener(int tid) { this.tid = tid; }
 
         protected override void OnEventSourceCreated(EventSource src)
         {
-            if (src.Name == "Microsoft-Windows-DotNETRuntime") EnableEvents(src, EventLevel.Verbose, (EventKeywords)0x10);   // JitKeyword
+            if (src.Name == "Microsoft-Windows-DotNETRuntime") EnableEvents(src, EventLevel.Verbose, (EventKeywords)0x11);   // JitKeyword, GCKeyword (AllocationTick)
         }
 
         protected override void OnEventWritten(EventWrittenEventArgs e)
         {
-            if (e.EventName == null || !e.EventName.StartsWith("MethodJittingStarted", StringComparison.Ordinal) || e.OSThreadId != tid) return;
+            if (e.EventName == null || e.OSThreadId != tid) return;
+            if (e.EventName.StartsWith("GCAllocationTick", StringComparison.Ordinal))
+            {
+                string type = ""; long size = 0;
+                for (int i = 0; i < e.PayloadNames.Count; i++)
+                {
+                    if (e.PayloadNames[i] == "TypeName") type = e.Payload[i]?.ToString();
+                    else if (e.PayloadNames[i] == "AllocationAmount64") size = Convert.ToInt64(e.Payload[i]);
+                }
+                lock (gate) ticks.Add((e.TimeStamp.ToUniversalTime(), type, size));
+                return;
+            }
+            if (!e.EventName.StartsWith("MethodJittingStarted", StringComparison.Ordinal)) return;
             string ns = "", name = "", sig = "";
             for (int i = 0; i < e.PayloadNames.Count; i++)
             {
@@ -167,5 +192,15 @@ public partial class HudScene
         }
 
         public List<(DateTime, string)> Take() { lock (gate) return new(got); }
+
+        /// <summary>The main thread's allocations inside a window by type: the runtime names one object about every 100 KB, with the bytes since the last.</summary>
+        public JsonObject Allocated(DateTime from, DateTime to)
+        {
+            var by = new Dictionary<string, long>();
+            lock (gate) foreach (var (at, type, size) in ticks) if (at >= from && at <= to) by[type] = by.GetValueOrDefault(type) + size;
+            var o = new JsonObject();
+            foreach (var (k, n) in by.OrderByDescending(x => x.Value)) o[k] = n;
+            return o;
+        }
     }
 }

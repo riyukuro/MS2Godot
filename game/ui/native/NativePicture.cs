@@ -538,6 +538,9 @@ public sealed partial class NativePictures
         return t;
     }
 
+    /// <summary>Takes a page before a picture asks for it.</summary>
+    internal void TakePage(string file) => Page(file);
+
     /// <summary>How many times a symbol was walked into a picture so far (for the cost check).</summary>
     internal int Flattened { get; private set; }
 
@@ -1334,11 +1337,13 @@ public sealed partial class NativePictures
             var back = inGrid.AffineInverse();
             float[] xs = { Math.Min(box.Position.X, g.Position.X) - 1, g.Position.X, g.End.X, Math.Max(box.End.X, g.End.X) + 1 };
             float[] ys = { Math.Min(box.Position.Y, g.Position.Y) - 1, g.Position.Y, g.End.Y, Math.Max(box.End.Y, g.End.Y) + 1 };
+            var near = box.Grow(0.01f);        // a cell outside it has nothing of the bitmap
             for (int i = 0; i < 3; i++)
                 for (int j = 0; j < 3; j++)
                 {
+                    if (!near.Intersects(new Rect2(xs[i], ys[j], xs[i + 1] - xs[i], ys[j + 1] - ys[j]))) continue;
                     var cell = new Vector2[] { new(xs[i], ys[j]), new(xs[i + 1], ys[j]), new(xs[i + 1], ys[j + 1]), new(xs[i], ys[j + 1]) };
-                    foreach (var piece in Geometry2D.IntersectPolygons(corners, cell))
+                    foreach (var piece in Polygons.Common(corners, cell))
                     {
                         if (piece.Length < 3) continue;
                         var uvs = new Vector2[piece.Length];
@@ -1385,7 +1390,7 @@ public sealed partial class NativePictures
             var scale = src.Size / local.Size;
             var corners = new[] { xf * local.Position, xf * new Vector2(local.End.X, local.Position.Y), xf * local.End, xf * new Vector2(local.Position.X, local.End.Y) };
             foreach (var hole in stencil ?? new[] { new[] { room.Position, new(room.End.X, room.Position.Y), room.End, new(room.Position.X, room.End.Y) } })
-                foreach (var piece in Geometry2D.IntersectPolygons(corners, hole))
+                foreach (var piece in Polygons.Common(corners, hole))
                 {
                     if (piece.Length < 3) continue;
                     var dst = new Rect2(piece[0], Vector2.Zero);

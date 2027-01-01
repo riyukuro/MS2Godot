@@ -9,6 +9,14 @@ public static partial class LayoutCodec
         /// <summary>The symbol whose bytes run from <paramref name="start"/> to <paramref name="end"/> as plain values; its JSON tree is <see cref="Symbol"/>.</summary>
         public LayoutSymbol Plain(int start, int end) => Part(start, end, static (Reader r, ref int p) => r.Plain(ref p));
 
+        /// <summary>A timeline that stands by itself (a movie's root) as the plain values of a clip without a class.</summary>
+        public LayoutSymbol Stage(int start, int end) => Part(start, end, static (Reader r, ref int p) =>
+        {
+            var s = new LayoutSymbol { Kind = LayoutSymbol.Kinds.Sprite };
+            r.Timeline(ref p, s);
+            return s;
+        });
+
         LayoutSymbol Plain(ref int p)
         {
             var s = new LayoutSymbol();

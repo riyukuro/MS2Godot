@@ -38,7 +38,7 @@ public partial class TextCaret : Node2D
     Rect2? compLine, clauseLine;
     Color color;
 
-    public TextCaret() { Name = "Caret"; }
+    public TextCaret() { ScriptKeep.Hold(this); Name = "Caret"; }
 
     /// <summary>Window-space caret rectangle for OS IME candidate window positioning, false when no caret box is visible.</summary>
     public bool TryGetScreenRect(out Rect2 rect)

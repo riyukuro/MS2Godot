@@ -783,6 +783,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
             }
             TilesQueued(images);
         }
+        NpcsAhead(queue.Select(t => (int)t.FieldId));          // each tile asks for all of its field's (TileShadowGate)
         if (Native != null)
         {
             // the movie makes a clip for each field and gets five a frame; the window takes them all at once
@@ -1127,6 +1128,12 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
     /// (worldmapmanager.cpp:1063-1065, :1318-1320; uiworldmapdialog.cpp:1885-1886).</summary>
     string ShadowGateLine(uint target) =>
         Model.Tables.ReservedWords.ReplaceValueWords(Fill(Common("s_worldmap_tooltip_shadowgate_field"), MapName(target)), ShownName(PlayerName, true));
+
+    /// <summary>Makes the npc rows of these fields in one pass over each file (<see cref="Ms2.Formats.World.NpcTable.Ahead"/>).</summary>
+    void NpcsAhead(IEnumerable<int> fields)
+    {
+        if (Npcs != null && Meta != null) Npcs.Ahead(fields.SelectMany(f => Meta.FieldNpcs.TryGetValue(f, out var ids) ? ids : Enumerable.Empty<int>()));
+    }
 
     /// <summary>
     /// The shadow gate of a tile (WorldMapManager::BuildWorldTiles, worldmapmanager.cpp:451-473, m_54 / m_58): the last npc
@@ -1776,6 +1783,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         var npcs = new List<object>(); var gates = new List<object>();
         var connected = Meta?.ConnectedFields((int)id) ?? new List<int> { (int)id };
         var seen = new HashSet<string>();
+        NpcsAhead(connected);
         foreach (int c in connected)
         {
             if (!Table.Search.ContainsKey((uint)c) || Meta == null || !Meta.FieldNpcs.TryGetValue(c, out var ids)) continue;
@@ -1864,6 +1872,7 @@ public sealed class WorldMapController : UiController, IMessageBoxListener
         if (Npcs != null && Meta != null)
         {
             var seen = new HashSet<string>();
+            Npcs.Ahead(Meta.NpcFields.Keys);
             // m_npcFields holds the npcs with npc data (LoadFieldMetaData skips the others)
             foreach (int npc in FieldMeta.AtlMapOrder(Meta.NpcFields.Keys.Where(n => Npcs.Find(n) != null)))
             {

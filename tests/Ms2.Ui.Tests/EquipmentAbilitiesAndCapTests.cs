@@ -59,7 +59,7 @@ public class EquipmentAbilitiesAndCapTests
         var pieceData = new List<ItemData>();
         foreach (var set in tables.SetItems.All)
         {
-            foreach (var part in set.Parts.Values.OrderBy(p => p.Count))
+            foreach (var part in set.Parts.OrderBy(p => p.Count))
             {
                 if (part.Specials.Count == 0) continue;
                 pieceData.Clear();

@@ -44,6 +44,41 @@ public class PackedRowsTests
         Assert.That(rows.Get(1)["n"], Is.EqualTo("a"));
     }
 
+    /// <summary>The rows taken from the pack's file one by one are those of the file listed as a whole: a plain file, rows of other names and
+    /// without a number between them, text between them and a file the byte reader does not take (both are listed), one longer than the reader's window.</summary>
+    [Test]
+    public void TheRowsOfAPackFileAreTheListedOnes([Values] bool last, [Values("id", "code")] string key)
+    {
+        string many = string.Concat(Enumerable.Range(0, 4000).Select(i => $"<item id=\"{i * 7 % 900}\" code=\"{i % 1300}\" n=\"{i}\"><in>{new string('x', i % 90)}</in></item>\n"));
+        string[] files =
+        {
+            "<ms2/>", "<ms2></ms2>",
+            "<?xml version=\"1.0\"?>\n<ms2 a=\"b\">\n<item id=\"7\" code=\"1\" n=\"a\"/><!-- c --><other id=\"8\" code=\"8\"/>\n<item id=\"3\" code=\"1\" n=\"b\"><in>t &amp; u</in></item><item id=\"7\" code=\"-2\" n=\"c\"/><item n=\"d\"/><item id=\"x\" code=\"\"/></ms2>\n",
+            "<ms2><item id=\"1\" code=\"4\" n=\"a\"/>text<item id=\"2\" code=\"4\" n=\"b\"/><item id=\"1\" code=\"5\" n=\"c\"/></ms2>",
+            "<!DOCTYPE ms2><ms2><item id=\"1\" code=\"4\" n=\"a\"/><item id=\"1\" code=\"5\" n=\"c\"/></ms2>",
+            "<ms2>" + many + "</ms2>",
+            "<ms2>" + many + "text<item id=\"1\" code=\"5\" n=\"last\"/></ms2>",
+        };
+        using var small = new SmallPack(files.Select((f, i) => ($"t/{i}.xml", f)).ToArray());
+        using var packs = small.Open();
+        for (int i = 0; i < files.Length; i++)
+        {
+            var want = new PackedRows(TableXml.Read(packs, "Xml", $"t/{i}.xml"), "item", last, key);
+            var got = PackedRows.Read(packs, "Xml", $"t/{i}.xml", "item", last, key);
+            Assert.That(got.Ids, Is.EquivalentTo(want.Ids), $"file {i}");
+            foreach (int id in want.Ids.Distinct()) Assert.That(All(got, id), Is.EqualTo(All(want, id)), $"file {i} row {id}");
+        }
+        Assert.That(PackedRows.Read(packs, "Xml", "t/5.xml", "item").Ids.Distinct().Count(), Is.EqualTo(900));
+    }
+
+    // every row of the id, in the order they are asked
+    static List<string> All(PackedRows rows, int id)
+    {
+        var all = new List<string>();
+        rows.Read<object>(id, n => { all.Add(n.ToXElement().ToString(System.Xml.Linq.SaveOptions.DisableFormatting)); return null; });
+        return all;
+    }
+
     [Test, NonParallelizable]
     [GameData]
     public void EveryItemAndModelRowIsTheListedOne()
@@ -75,6 +110,7 @@ public class PackedRowsTests
         {
             using var file = TableXml.Read(texts[i]);
             var some = (PackedRows)held[i];
+            var read = PackedRows.Read(packs, "Xml", files[i], files[i].StartsWith("itemdata/", StringComparison.Ordinal) ? "item" : "ItemModel");
             var seen = new HashSet<int>();
             foreach (var e in file.Root.Elements())
             {
@@ -84,9 +120,10 @@ public class PackedRowsTests
                 var got = some.Get(id);
                 long t = Stopwatch.GetTimestamp() - at;
                 took += t; worst = Math.Max(worst, t);
-                if (got.ToXElement().ToString() != e.ToXElement().ToString()) bad++;
+                string want = e.ToXElement().ToString();
+                if (got.ToXElement().ToString() != want || read.Get(id).ToXElement().ToString() != want) bad++;
             }
-            if (!some.Ids.ToHashSet().SetEquals(seen)) bad++;
+            if (!some.Ids.ToHashSet().SetEquals(seen) || !read.Ids.SequenceEqual(some.Ids)) bad++;
         }
         TestContext.Out.WriteLine($"{files.Count} files, {rows} rows: listed {listed / 1e6:0.0} MB, packed {packed / 1e6:0.0} MB; the slowest file {slowest:0.0} ms ({most / 1024} KB); a row {took * 1e6 / Stopwatch.Frequency / rows:0.0} us");
         Assert.That(bad, Is.Zero);

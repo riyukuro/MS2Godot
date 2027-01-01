@@ -10,8 +10,8 @@
 # and the Windows build could not compile its per-install UI code. The editor and the release template come from the
 # engine release in engine/release.txt, checked against the hashes there; the engine is never rebuilt here. The Satori
 # GC files follow the rules of ci.yml. tools/release/package-check.py checks every archive against the list of what we
-# ship, and a failed check stops the release. The release is client-<short sha>, marked Latest, and only the
-# newest 5 are kept (tools/release/publish.sh).
+# ship, and a failed check stops the release. The release has the number in tools/release/version.txt, which each push raises
+# (tools/release/release_name.py), is marked Latest, and only the newest 5 are kept (tools/release/publish.sh).
 #
 # The Android app (docs/android.md) never holds up the other two: when its job or its signing fails, or while the engine release has
 # no Android template, Linux and Windows are published without it and the notes say so. Its export knows no secret and makes
@@ -45,7 +45,36 @@ env:
   SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
 
 jobs:
+  version:
+    # Asked before anything is built: may this commit be published? Not when a release of another commit has its number already.
+    # The release job asks again. The same runs as export
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (vars.CLIENT_AUTO_PUBLISH == 'true' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262    # v4.4.0
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0    # which release is a newer one
+          persist-credentials: false
+      - name: Version
+        run: python3 -I tools/release/release_name.py title "$SHA"
+      - name: It can be published
+        # the runs that publish, as in the ci job
+        if: >-
+          github.event_name == 'workflow_run' || (inputs.publish && github.ref == 'refs/heads/main')
+        run: tools/release/publish.sh check
+
   export:
+    needs: version
     # a CI run counts only when it passed on a push to main of this repository (never a pull request or a fork)
     if: >-
       github.event_name == 'workflow_dispatch' ||
@@ -140,7 +169,7 @@ jobs:
           # whose release the package's own list names: a build with it looks for a new version once a day and can install one
           MS2_RELEASE_REPOSITORY: ${{ github.repository }}
         run: |
-          python -I tools/release/package.py ${{ matrix.platform }} "$RUNNER_TEMP/export" dist "${SHA:0:9}"
+          python -I tools/release/package.py ${{ matrix.platform }} "$RUNNER_TEMP/export" dist "$SHA"
           echo "${{ steps.satori.outputs.gc }}" > "dist/gc-${{ matrix.platform }}.txt"
       - name: Package check
         run: |
@@ -162,6 +191,7 @@ jobs:
           retention-days: 7
 
   android:
+    needs: version
     # the same runs as export. The long steps have a limit of their own: a step that runs into it fails, and the release goes on without
     # the APK, while a job that runs into its limit counts as cancelled
     if: >-
@@ -223,7 +253,7 @@ jobs:
         if: steps.template.outputs.made == 'true'
         env:
           MS2_RELEASE_REPOSITORY: ${{ github.repository }}
-        run: python -I tools/release/package.py android "$RUNNER_TEMP/export" dist "${SHA:0:9}"
+        run: python -I tools/release/package.py android "$RUNNER_TEMP/export" dist "$SHA"
       # the sign job takes the file with this hash and no other
       - name: Package check
         id: check

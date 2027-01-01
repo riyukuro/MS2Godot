@@ -64,7 +64,7 @@ CoupleDanceEventDialog	movie	bar
 CubeBillDialog	CubeBillWindowHost	kept
 CubeUgcHead	movie	fixed
 CutSceneCinematic	NativeCutScene	fixed
-CutSceneMovie	movie	fixed
+CutSceneMovie	NativeCutSceneFilm	fixed
 DailyMission	DailyMissionWindowHost	bar
 DarkStreamResultDialog	movie	fixed
 DarkStreamScoreDialog	movie	fixed
@@ -323,6 +323,8 @@ WatchAGameDialog	movie	forgets
 WebBrowserDialog	movie	bar
 WantedBoardDialog	WantedBoardWindowHost	bar
 DamageCountDialog	DamageCountWindowHost	bar
+ServerWindowDialog	ServerWindowHost	bar
+ServerNotice	NativeServerNotice	fixed
 WebBrowserPopup	movie	bar
 WeddingAffinityDialog	movie	bar
 WeddingBillboardDialog	movie	forgets

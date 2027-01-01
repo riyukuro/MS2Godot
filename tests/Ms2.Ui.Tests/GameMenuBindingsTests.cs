@@ -46,7 +46,7 @@ public class GameMenuBindingsTests
     [Test]
     public void EveryBoundActionBelongsToAnEntry()
     {
-        foreach (var a in GameMenuBindings.BoundActions)
+        foreach (var a in GameMenuBindings.BoundActions.Where(a => a != GameMenuActions.AskServerWindow))      // its entries come from a server
             Assert.That(GameMenuTable.Defs.Any(d => d.Action == a), Is.True, a);
     }
 
@@ -166,6 +166,8 @@ public class GameMenuBindingsTests
         // the entries of an extended server go to that section's own hook
         names.UnionWith(Regex.Matches(Body("game/ui/Extended/HudScene.Extended.cs", "bool ExtendedMenuAction(GameMenuDef def)"), @"def\.Action [!=]= ExtendedMenu\.(\w+)")
             .Select(m => (string)typeof(ExtendedMenu).GetField(m.Groups[1].Value).GetValue(null)));
+        names.UnionWith(Regex.Matches(Body("game/ui/ServerWindows/HudScene.ServerWindows.cs", "bool ServerMenuAction(GameMenuDef def)"), @"def\.Action [!=]= GameMenuActions\.(\w+)")
+            .Select(m => (string)typeof(GameMenuActions).GetField(m.Groups[1].Value).GetValue(null)));
         Assert.That(names.Order(), Is.EqualTo(GameMenuBindings.BoundActions.Order()), "GameMenuAction's handlers against BoundActions");
     }
 

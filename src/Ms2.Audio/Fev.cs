@@ -2,17 +2,17 @@ using System.Text;
 
 namespace Ms2.Audio;
 
-/// <summary>One wave entry of a sound definition: the wave's file stem, its bank and sample index, and its weight.</summary>
+/// <summary>One wave entry of a sound definition: its bank and sample index, its weight and the place of the wave's file stem
+/// (<see cref="FevProject.WaveStem"/>).</summary>
 public struct DefEntry
 {
-    public int Kind;         // 0 wave, 2 silence, 3 programmer sound
     public int Weight;       // out of the sum of the definition's weights (100, or 10000 for an authored share)
-    /// <summary>The wave's file name in the FEV without its folder and extension: the name its FSB sample carries.</summary>
-    public string WaveStem;
-    public int Type;         // bank index in FevProject.Banks (0..Banks.Count-1)
-    public int Bank => Type;
     public int BankIndex;    // index of the sample in its FSB bank
     public int Length;       // length in ms
+    internal int StemAt;     // the stem's place in the project's stems
+    internal ushort StemLength;
+    public short Bank;       // index in FevProject.Banks (0..Banks.Count-1), -1 for a number no bank can have
+    public byte Kind;        // 0 wave, 2 silence, 3 programmer sound
 
     /// <summary>A silence: a definition's entry that plays nothing when it is picked.</summary>
     public bool IsSilence => Kind == 2;
@@ -198,6 +198,8 @@ public sealed class FevEvent
     /// example 5 / 5 for the meso pickup event (MS2Sound/Sound/Item/09200002). The fade-in is baked into the sound's start
     /// (<see cref="EventFadeIn"/>). The fade-out is unused because the client's stops are immediate.</summary>
     public int FadeIn, FadeOut;
+    /// <summary>The next event of the project with the same name, in another group; null for nearly every one.</summary>
+    internal FevEvent NextNamed;
 }
 
 /// <summary>
@@ -238,8 +240,13 @@ public sealed class FevProject
     FevCategory rootCategory;
     readonly List<string> groups = new();
     readonly Dictionary<string, List<FevEvent>> eventsByGroup = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<(string Group, string Name), FevEvent> eventsByGroupAndName = new(PairIgnoreCase.Instance);
-    readonly Dictionary<string, FevEvent[]> events = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Every event by group and name while parsing; <see cref="allEvents"/> once read.</summary>
+    Dictionary<(string Group, string Name), FevEvent> eventsByGroupAndName = new(PairIgnoreCase.Instance);
+    FevEvent[] allEvents = Array.Empty<FevEvent>();
+    /// <summary>The first event of each name, the others behind it (<see cref="FevEvent.NextNamed"/>).</summary>
+    readonly Dictionary<string, FevEvent> events = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The stems of the definitions' waves, one after the other (ASCII, each distinct one once).</summary>
+    byte[] stems = Array.Empty<byte>();
 
     public IReadOnlyList<string> Languages => languages;
     public int DefaultLanguageIndex => defaultLanguageIndex;
@@ -249,7 +256,7 @@ public sealed class FevProject
     public IReadOnlyList<MusicParameterDef> MusicParameters => musicParameters;
     public IReadOnlyCollection<int> CueIds => cueToTheme.Keys;
     public IReadOnlyList<string> Groups => groups;
-    public int EventCount => eventsByGroupAndName.Count;
+    public int EventCount => allEvents.Length;
     /// <summary>The project's event category tree (the root is FMOD's "master").</summary>
     public FevCategory RootCategory => rootCategory;
     /// <summary>The category at <paramref name="path"/> ("npcVoice/npcMaidVoiceMonologue/Arita"), from the root's
@@ -275,9 +282,18 @@ public sealed class FevProject
     }
 
     /// <summary>Every event of the project, in group order.</summary>
-    public IEnumerable<FevEvent> AllEvents => eventsByGroupAndName.Values;
+    public IReadOnlyList<FevEvent> AllEvents => allEvents;
     public IEnumerable<string> EventNames => events.Keys;
-    public IReadOnlyList<FevEvent> EventsNamed(string name) => events.TryGetValue(name, out var l) ? l : Array.Empty<FevEvent>();
+    public IReadOnlyList<FevEvent> EventsNamed(string name)
+    {
+        var named = new List<FevEvent>();
+        for (var ev = events.GetValueOrDefault(name); ev != null; ev = ev.NextNamed) named.Add(ev);
+        return named;
+    }
+
+    /// <summary>The wave's file name in the FEV without its folder and extension: the name its FSB sample carries. Null for an entry
+    /// that is no wave.</summary>
+    public string WaveStem(in DefEntry e) => e.Kind == 0 ? Encoding.ASCII.GetString(stems, e.StemAt, e.StemLength) : null;
 
     public static FevProject Load(string path)
     {
@@ -288,6 +304,10 @@ public sealed class FevProject
         p.strr = null;
         p.pool = null;
         p.rolloffs = null;
+        p.stemPlaces = null;
+        p.eventsByGroupAndName = null;
+        p.sameLoops = null;
+        p.anyStarts = null;
         return p;
     }
 
@@ -397,6 +417,8 @@ public sealed class FevProject
         if (eprpOff >= 0) ReadEnvelopePoints(eprpOff);
         int groupsStart = ReadCategoryTree(afterBanks, null);
         ReadEventGroups(groupsStart);
+        allEvents = new FevEvent[eventsByGroupAndName.Count];
+        eventsByGroupAndName.Values.CopyTo(allEvents, 0);
     }
 
     /// <summary>The effect id of an event's volume envelope.</summary>
@@ -585,7 +607,7 @@ public sealed class FevProject
     /// <summary>A fade time from the record (ms); 0 for anything past a minute, which no event has.</summary>
     static int Ms(int v) => v is > 0 and <= 60000 ? v : 0;
 
-    /// <summary>One instance per distinct string of the project (categories, wave stems) while parsing.</summary>
+    /// <summary>One instance per distinct category of the project while parsing.</summary>
     Dictionary<string, string> pool = new(StringComparer.Ordinal);
     string Pooled(string v)
     {
@@ -617,9 +639,22 @@ public sealed class FevProject
     {
         if (evDefs.Count == 0) return;
         ev.Defs = evDefs.ToArray();
-        ev.DefLoops = evLoops.ToArray();
-        ev.DefStartDistances = evStarts.ToArray();
+        bool loops = evLoops[0], oneKind = true, anywhere = true;
+        foreach (bool l in evLoops) oneKind &= l == loops;
+        foreach (var (from, to) in evStarts) anywhere &= from == float.NegativeInfinity && to == float.PositiveInfinity;
+        int size = evLoops.Count * 2 + (loops ? 1 : 0);
+        if (!oneKind) ev.DefLoops = evLoops.ToArray();
+        else if (sameLoops.TryGetValue(size, out var have)) ev.DefLoops = have;
+        else sameLoops[size] = ev.DefLoops = evLoops.ToArray();
+        if (!anywhere) ev.DefStartDistances = evStarts.ToArray();
+        else if (anyStarts.TryGetValue(evStarts.Count, out var any)) ev.DefStartDistances = any;
+        else anyStarts[evStarts.Count] = ev.DefStartDistances = evStarts.ToArray();
     }
+
+    /// <summary>While parsing, the arrays nearly every event has: all its sounds loop or none does, and each starts at any distance. One
+    /// array of each length stands for all of them (the loops by twice the length, one more when they loop); nobody writes to an event's arrays.</summary>
+    Dictionary<int, bool[]> sameLoops = new();
+    Dictionary<int, (float From, float To)[]> anyStarts = new();
 
     const int OneShotFlag = 0x80000;
 
@@ -774,8 +809,12 @@ public sealed class FevProject
         ev.Category = cat;
         groupList.Add(ev);
         eventsByGroupAndName[(groupPath, name)] = ev;
-        // nearly every name is one event's: an array of one, grown on the few shared names
-        events[ev.Name] = events.TryGetValue(ev.Name, out var named) ? [.. named, ev] : [ev];
+        if (!events.TryAdd(ev.Name, ev))
+        {
+            var last = events[ev.Name];
+            while (last.NextNamed != null) last = last.NextNamed;
+            last.NextNamed = ev;
+        }
         return p;
     }
 
@@ -847,6 +886,7 @@ public sealed class FevProject
                 if (highest < n) { ReadProperties((int)start, highest); return; }
             }
             defs.Clear();
+            stemPlaces.Clear();
         }
         throw new InvalidDataException("FEV: sound definition table not found");
     }
@@ -879,11 +919,15 @@ public sealed class FevProject
         return r;
     }
 
+    /// <summary>The place in <see cref="stems"/> of each stem while parsing.</summary>
+    Dictionary<string, int> stemPlaces = new(StringComparer.Ordinal);
+
     bool TryDefs(int p, int count, out int end)
     {
         end = 0;
         // the parse's scratch: a local, so the largest definition's run is not kept once the table is read
         var defEntries = new List<DefEntry>();
+        var stemBytes = new List<byte>();
         try
         {
             for (int i = 0; i < count; i++)
@@ -896,18 +940,25 @@ public sealed class FevProject
                 for (int k = 0; k < cnt; k++)
                 {
                     int kind = U32(p);
-                    var e = new DefEntry { Kind = kind, Weight = 100 };
+                    var e = new DefEntry { Weight = 100 };
                     if (kind == 0)
                     {
                         e.Weight = U32(p + 4);
                         if (!PlainName(p, out int l)) return false;
-                        e.WaveStem = Pooled(Path.GetFileNameWithoutExtension(Encoding.ASCII.GetString(d, p + 12, l - 1)));
+                        string stem = Path.GetFileNameWithoutExtension(Encoding.ASCII.GetString(d, p + 12, l - 1));
+                        if (!stemPlaces.TryGetValue(stem, out e.StemAt))
+                        {
+                            stemPlaces[stem] = e.StemAt = stemBytes.Count;
+                            stemBytes.AddRange(Encoding.ASCII.GetBytes(stem));
+                        }
+                        e.StemLength = (ushort)stem.Length;     // a name has 400 letters at most (PlainName)
                         int q = p + 12 + l;
-                        e.Type = U32(q); e.BankIndex = U32(q + 4); e.Length = U32(q + 8);
+                        e.Bank = U32(q) is >= 0 and <= short.MaxValue and var bank ? (short)bank : (short)-1; e.BankIndex = U32(q + 4); e.Length = U32(q + 8);
                         p = q + 12;
                     }
                     else if (kind is 2 or 3) { e.Weight = U32(p + 4); p += 8; }
                     else return false;
+                    e.Kind = (byte)kind;
                     defEntries.Add(e);
                 }
                 if (defEntries.Count > 0) df.Entries = defEntries.ToArray();
@@ -915,6 +966,7 @@ public sealed class FevProject
             }
         }
         catch (ArgumentException) { return false; }
+        stems = stemBytes.ToArray();
         end = p;
         return true;
     }
@@ -1188,21 +1240,26 @@ public sealed class FevProject
             if (cut >= 0) { group = name[..cut]; name = name[(cut + 1)..]; }
         }
         group = NormalizePath(group);
+        if (!events.TryGetValue(name, out var first)) return null;
         if (!string.IsNullOrEmpty(group))
         {
-            if (eventsByGroupAndName.TryGetValue((group, name), out var exact)) return exact;
-            if (!events.TryGetValue(name, out var candidates)) return null;
-            string suffix = "/" + group;
-            foreach (var ev in candidates)
-                if (ev.Group.Equals(group, StringComparison.OrdinalIgnoreCase) || ev.Group.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-                    return ev;
-            // Fallback for callers that pass an informal category hint rather than an FEV group path.
-            string want = CategoryHint(group);
-            return candidates.FirstOrDefault(e => e.Category.StartsWith(want, StringComparison.OrdinalIgnoreCase)) ?? candidates[0];
+            FevEvent exact = null, below = null;
+            for (var ev = first; ev != null; ev = ev.NextNamed)
+                if (ev.Group.Equals(group, StringComparison.OrdinalIgnoreCase)) exact = ev;     // of two in one group the last read stands
+                else if (below == null && ev.Group.Length > group.Length && ev.Group[^(group.Length + 1)] == '/' && ev.Group.EndsWith(group, StringComparison.OrdinalIgnoreCase))
+                    below = ev;
+            // the fallback is for callers that pass an informal category hint rather than an FEV group path
+            return exact ?? below ?? OfCategory(first, CategoryHint(group));
         }
-        if (!events.TryGetValue(name, out var l)) return null;
-        if (l.Length == 1) return l[0];
-        return l.FirstOrDefault(e => e.Category.StartsWith("effect", StringComparison.OrdinalIgnoreCase)) ?? l[0];
+        return first.NextNamed == null ? first : OfCategory(first, "effect");
+    }
+
+    /// <summary>The first event of the name whose category starts with <paramref name="category"/>, else the first of all.</summary>
+    static FevEvent OfCategory(FevEvent first, string category)
+    {
+        for (var ev = first; ev != null; ev = ev.NextNamed)
+            if (ev.Category.StartsWith(category, StringComparison.OrdinalIgnoreCase)) return ev;
+        return first;
     }
 
     static string NormalizePath(string path) => string.IsNullOrEmpty(path) ? "" : path.Replace('\\', '/').Trim('/');

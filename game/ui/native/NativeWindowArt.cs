@@ -78,11 +78,12 @@ public sealed class NativeWindowArt
     /// <summary>What each finished art took on its worker.</summary>
     public static (string Movie, int Pictures, long Bytes, double Ms)[] Work => work.ToArray();
 
-    /// <summary>The art for the window that opens now: the worker's (waited for, or made here when none has begun it). What kept
+    /// <summary>The art for the window that opens now: the worker's (waited for, or made here when none has begun it or nobody asked for it before). What kept
     /// it from being made is thrown; what it lacks is <see cref="NativePictures.Broken"/>.</summary>
     public static NativeWindowArt Finish(Task<NativeWindowArt> started, UiAssets assets, string movie, Action<NativePictures> ask)
     {
-        var art = AheadTask.Take(started ?? Start(assets, movie, ask));
+        if (started == null) CountWindow();
+        var art = started != null ? AheadTask.Take(started) : new NativeWindowArt(assets, movie, ask);
         foreach (var f in art.files)
             if (assets.Packs.FindByFileName("Resource/Gfx", f) == null) art.Pictures.Fail("no atlas " + f);
         art.reads ??= assets.ReadAtlases(art.files, movie);
@@ -99,6 +100,32 @@ public sealed class NativeWindowArt
     /// <summary>Begins to read the pages again that went with the last window (<see cref="Closed"/>); whether the next one would wait
     /// for none now.</summary>
     internal bool PagesRead() => windows > 0 && reads == null || AtlasesRead(firstDrawn ?? files);
+
+    /// <summary>The same for a part with more atlases than are read ahead at a time (<see cref="UiAssets.AtlasesWaiting"/>): each frame
+    /// takes the next ones that are read and the readers go on; whether it has every one.</summary>
+    internal static bool AtlasesTaken(Task<NativeWindowArt> made, UiAssets assets)
+    {
+        if (!made.IsCompletedSuccessfully) return made.IsCompleted;
+        var art = made.Result;
+        if (art.reads == null && art.taken == 0)
+        {
+            if (assets.AnyOnItsWay(art.files)) return false;       // begun by another part, and left out of this one's
+            art.reads = assets.ReadAtlases(art.files, art.movie);
+        }
+        long from = Stopwatch.GetTimestamp();
+        while (art.taken < art.files.Count)
+        {
+            string file = art.files[art.taken];
+            // one that another part named, and reads only when a frame takes its others, is read here: nobody may ever take those
+            if (assets.ComesByItself(file) || Stopwatch.GetElapsedTime(from).TotalMilliseconds >= TakeMs) return false;
+            art.Pictures.TakePage(file);
+            art.taken++;
+        }
+        return true;
+    }
+    int taken;
+    /// <summary>A frame takes no further atlas after so long.</summary>
+    const double TakeMs = 1;
 
     // what another part of the HUD has begun to read is waited for first: the read-ahead leaves out what is on its way
     bool AtlasesRead(IReadOnlyList<string> wanted)

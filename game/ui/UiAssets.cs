@@ -766,10 +766,13 @@ public sealed class UiAssets
                 double waited = 0;
                 var ahead = TakeAtlasRead(file, ref waited, out bool named);
                 var entry = ahead?.Entry ?? Packs.FindByFileName("Resource/Gfx", file);
-                if (ahead == null && entry != null) { AtlasMainReads++; if (!named) { AtlasMainUnnamed++; AtlasMainUnnamedLast = file; } }
+                bool self = ahead == null && entry != null;
+                long before = self ? GC.GetAllocatedBytesForCurrentThread() : 0;
+                if (self) { AtlasMainReads++; AtlasMainLast = file; if (!named) { AtlasMainUnnamed++; AtlasMainUnnamedLast = file; } }
                 // the texture holds its own copy: the image's pixels are let go now, not at a later collection
                 if (entry != null && AtlasCache.Load(Packs, entry, ahead, waited) is { } img)
                     using (img) { bytes = img.GetDataSize(); tex = ImageTexture.CreateFromImage(img); }
+                if (self) AtlasMainBytes += GC.GetAllocatedBytesForCurrentThread() - before;
             }
             catch (Exception e) { GD.PushWarning($"UI atlas {file}: {e.Message}"); }
             if (tex == null) GD.PushWarning($"UI atlas {file} not available");
@@ -947,10 +950,12 @@ public sealed class UiAssets
     /// <summary>The atlases <see cref="Atlas"/> read on the main thread (none read ahead), and the ones of them no dialog had
     /// named to read ahead (<see cref="AtlasMainUnnamed"/>): the read-ahead check and the perf gate count them.</summary>
     public static int AtlasMainReads, AtlasMainUnnamed;
+    /// <summary>The managed bytes of <see cref="AtlasMainReads"/> (the perf gate).</summary>
+    internal static long AtlasMainBytes;
     /// <summary>The atlases a frame waited for, because a reader was not done with them (the checks).</summary>
     internal static int AtlasWaits;
-    /// <summary>The last of <see cref="AtlasMainUnnamed"/>, for the check's message.</summary>
-    public static string AtlasMainUnnamedLast = "";
+    /// <summary>The last of <see cref="AtlasMainReads"/> and of <see cref="AtlasMainUnnamed"/>, for the checks' messages.</summary>
+    public static string AtlasMainLast = "", AtlasMainUnnamedLast = "";
 
     /// <summary>The atlases named to read ahead, the ones of them read and no frame took (let go, their read wasted), and the
     /// most read at once: the read-ahead check counts them.</summary>
@@ -975,6 +980,8 @@ public sealed class UiAssets
     /// As3View.DrawnAtlases) that this pack set has not made yet, on the shared readers: the read and the decode
     /// leave the main thread (see <see cref="AtlasReads"/>). Null when there is none to read, or with MS2_UICACHE off or check
     /// (each atlas is read when it is asked for). <paramref name="name"/> names the dialog in the perf line.
+    /// An atlas queued behind the <see cref="AtlasesWaiting"/> another dialog holds becomes this one's: a window made ahead and
+    /// not opened holds them until it is drawn, and no reader comes to what stands behind them before that.
     /// </summary>
     public AtlasReads ReadAtlases(IReadOnlyList<string> files, string name)
     {
@@ -985,15 +992,22 @@ public sealed class UiAssets
             lock (readGate)
             {
                 var pending = pendingReads.GetOrCreateValue(Packs);
+                int moved = 0;
                 foreach (var f in files)
                 {
-                    if (string.IsNullOrEmpty(f) || Known(shared, f, out _) || pending.ContainsKey(f) || Packs.FindByFileName("Resource/Gfx", f) is not { } entry) continue;
+                    if (string.IsNullOrEmpty(f) || Known(shared, f, out _) || Packs.FindByFileName("Resource/Gfx", f) is not { } entry) continue;
+                    if (pending.TryGetValue(f, out var had))
+                    {
+                        if (had.State != 0 || had.Owner == reads || had.Owner.Waiting + had.Owner.Reading < AtlasesWaiting) continue;
+                        had.State = 3;      // its dialog's readers pass over it
+                        moved++;
+                    }
                     var r = new AtlasRead { File = f, Entry = entry, Owner = reads };
                     reads.Files.Add(r);
                     pending[f] = r;
                 }
                 if (reads.Files.Count == 0) return null;
-                AtlasReadsNamed += reads.Files.Count;
+                AtlasReadsNamed += reads.Files.Count - moved;
                 StartReads(reads);
             }
         return reads;
@@ -1084,10 +1098,19 @@ public sealed class UiAssets
         {
             if (!pendingReads.TryGetValue(Packs, out var pending) || pending.Count == 0) return false;
             foreach (var f in files)
-                if (pending.TryGetValue(f, out var r) && (r.State == 1 || r.State == 0 && Readable(r.Owner))) return true;
+                if (pending.TryGetValue(f, out var r) && Comes(r)) return true;
             return false;
         }
     }
+
+    /// <summary>The same for one atlas.</summary>
+    internal bool ComesByItself(string file)
+    {
+        lock (readGate) return pendingReads.TryGetValue(Packs, out var pending) && pending.TryGetValue(file, out var r) && Comes(r);
+    }
+
+    // under readGate
+    static bool Comes(AtlasRead r) => r.State == 1 || r.State == 0 && Readable(r.Owner);
 
     // under readGate
     static void Forget(PackSet packs, AtlasRead r)

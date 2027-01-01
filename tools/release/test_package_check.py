@@ -20,7 +20,7 @@ sys.dont_write_bytecode = True
 _spec = importlib.util.spec_from_file_location("package_check", os.path.join(os.path.dirname(__file__), "package-check.py"))
 pc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(pc)
-up = pc.update_pack
+up, release_name = pc.update_pack, pc.release_name
 
 PE = b"MZ" + b"\0" * 62
 ELF = b"\x7fELF" + b"\0" * 60
@@ -521,8 +521,9 @@ class PackageCheckTest(unittest.TestCase):
 
     def test_the_package_lists_itself(self):
         here = os.path.dirname(os.path.abspath(__file__))
-        sha, made = subprocess.run(["git", "-C", here, "show", "-s", "--format=%h %ct", "--abbrev=9"], capture_output=True, text=True, check=True).stdout.split()
-        for platform in ("linux", "windows"):
+        full, made = subprocess.run(["git", "-C", here, "show", "-s", "--format=%H %ct"], capture_output=True, text=True, check=True).stdout.split()
+        # the full commit gives the release's own name; the short one is a trial of that name
+        for platform, sha, tag in (("linux", full, release_name.tag_at(full)), ("windows", full[:9], f"client-{full[:9]}")):
             exe = "MS2Godot.exe" if platform == "windows" else "MS2Godot.x86_64"
             exp = os.path.join(self.root, platform)
             os.mkdir(exp)
@@ -544,8 +545,9 @@ class PackageCheckTest(unittest.TestCase):
                 es = {e.path: e for e in pc.entries(r.stdout.strip())}
                 text = es.pop(up.LIST).data()
                 self.assertEqual([], pc.list_findings(text, es))
-                tag, named, files, time = up.read_list(text.decode())
-                self.assertEqual((f"client-{sha}", repository, int(made)), (tag, named, time))
+                listed, named, files, time = up.read_list(text.decode())
+                self.assertEqual((tag, repository, int(made)), (listed, named, time))
+                self.assertTrue(os.path.basename(r.stdout.strip()).startswith(f"MS2Godot-{release_name.in_files(tag)}-{platform}-"))
                 self.assertEqual(platform == "linux", files[exe][2])
 
     def test_package_needs_nifxml(self):
