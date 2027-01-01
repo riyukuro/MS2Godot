@@ -142,8 +142,25 @@ public partial class NoticeLookDriver
             Own(part);
         });
         hud.SetProcess(false);
-        await Case(part, "rank-301" + how, Rank(301), all ? [2, 6, 10, 14, 17, 18, 19, 20, 21, 22, 26, 30, 36, 42, 50, 60, 80, 100, 140, 170, 200, 220, 240, 260, 280, 290, 294, 296, 299] : [60, 200]);
+        await Case(part, "rank-301" + how, Rank(301), all ? [2, 6, 10, 14, 17, 18, 19, 20, 21, 22, 26, 30, 36, 42, 50, 60, 80, 100, 140, 170, 200, 210, 212, 220, 240, 260, 280, 290, 294, 296, 299] : [60, 200]);
         if (all) foreach (int job in new[] { 101, 201, 401, 501, 601, 701, 801, 901, 1001 }) await Case(part, $"rank-{job}", Rank(job), 36, 200);
+        if (all && Asked("rank-flash"))
+        {
+            // the movie has its light sweep over the whole screen for a single frame while its sign goes: ours has no such frame
+            Fresh(part, false);
+            await Frames(1);
+            Rank(301)(0);
+            Step(part, 200);
+            int widest = int.MaxValue;
+            for (int f = 200; f < 225; f++)
+            {
+                using var seen = await Drawn(part);
+                int width = Ink(seen.GetData(), seen.GetWidth(), seen.GetHeight()).Size.X;
+                if (width > widest) Fail($"rank-flash: {width} pixels wide on frame {C().Native.Frame}, {widest} on the one before");
+                widest = width;
+                Step(part, 1);
+            }
+        }
         if (all && Asked("rank-1101"))
         {
             // the movie does not find the last job's sign and shows the first job's

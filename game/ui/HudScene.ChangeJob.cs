@@ -163,7 +163,14 @@ public partial class HudScene
             GD.Print("change job: effect hidden");
         }).CallDeferred();
         changeJobEffectMovie = NewChangeJobEffect();
-        uiRoot.AddChild(changeJobEffectMovie);
+        changeJobEffectFit = default;       // one that still played had its size; this one has none yet
+        if (PhoneHelps && touchLayer != null)
+        {
+            // as large as a phone has it, it reaches the nearest buttons for a moment: they are drawn over it
+            touchLayer.AddChild(changeJobEffectMovie);
+            touchLayer.MoveChild(changeJobEffectMovie, 0);
+        }
+        else uiRoot.AddChild(changeJobEffectMovie);
         GD.Print($"change job: effect for sub job {subJob}");
     }
 
