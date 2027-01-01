@@ -88,7 +88,7 @@ public sealed class PhoneWeddingWindow : PhoneProgressWindow
         double grade = Kit.Put(love, PhoneMarkup.Text(View.Love.Grade), M.S(42), Rose, c.Right - 2 * g, y + M.S(50), c.W / 3, align: PhoneAlign.Right);
         Kit.Put(love, PhoneMarkup.Text(View.Love.Exp), M.S(40), PhoneKit.White, c.X + 2 * g, y + M.S(50), c.W - 6 * g - Math.Max(grade, c.W / 4));
         couple.Parts.Add(love);
-        Gauge(couple.Parts, "intimacy", new PhoneRect(c.X + 2 * g, y + M.S(94), c.W - 4 * g, M.S(46)), View.Love.Part, Whole(View.Love.Current) + " / " + Whole(View.Love.Range));
+        Gauge(couple.Parts, "intimacy", new PhoneRect(c.X + 2 * g, y + M.S(94), c.W - 4 * g, M.S(46)), View.Love.Part, "");   // the line above says the numbers
         y += high + g;
 
         if (View.Head.Divorce)
@@ -159,7 +159,9 @@ public sealed class PhoneWeddingWindow : PhoneProgressWindow
         NoteBox = words;
         if (View.Writing)
         {
-            page.Parts.Add(new PhonePart { Name = "words", Kind = PhoneKind.Field, Look = PhoneLook.Clear, Box = words, Tap = () => NoteTapped(LastTap.X - words.X, LastTap.Y - words.Y) });
+            // the field's paper stands out around the words, which stay where they were read
+            var paper = new PhoneRect(words.X - g, words.Y - M.S(16), words.W + 2 * g, words.H + M.S(16) + g / 2);
+            page.Parts.Add(new PhonePart { Name = "words", Kind = PhoneKind.Field, Look = PhoneLook.Clear, Box = paper, Tap = () => NoteTapped(LastTap.X - words.X, LastTap.Y - words.Y) });
             FieldDue();
         }
         else if (View.Mine.Length > 0) Words(name, View.Mine, PhoneKit.White, words);
