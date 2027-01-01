@@ -1,4 +1,5 @@
 using Ms2.Ui.Items;
+using Ms2.Ui.Shop;
 
 namespace Ms2.Ui.Hud;
 
@@ -64,6 +65,14 @@ public sealed class WeddingBookingView : WindowView
 
     public bool OnSummary => Page >= WeddingBookingPage.Confirm;
 
+    readonly RestedPress press = new();
+    /// <summary>The button of the open page that asks the server at once: the change of a booking, or the end of it.</summary>
+    WeddingBookingSpot sending;
+    /// <summary>That button is off: the booking in words has just come, and the press that opened it may have been one of a quick two.</summary>
+    public bool Waits(WeddingBookingSpot button) => sending == button && Counting;
+    public bool Counting => sending != WeddingBookingSpot.None && press.Waits;
+    public void Run(double dt) { if (press.Run(dt) && sending != WeddingBookingSpot.None) Moved(); }
+
     public void ShowTabs(IReadOnlyList<string> labels)
     {
         Tabs = labels;
@@ -86,7 +95,7 @@ public sealed class WeddingBookingView : WindowView
 
     public void ShowHalls(IReadOnlyList<WeddingHallRow> rows)
     {
-        (Page, Halls, Hall) = (WeddingBookingPage.Halls, rows, null);
+        (Page, Halls, Hall, sending) = (WeddingBookingPage.Halls, rows, null, WeddingBookingSpot.None);
         Moved();
     }
 
@@ -98,13 +107,15 @@ public sealed class WeddingBookingView : WindowView
 
     public void ShowDay(WeddingDay day, int hour, bool isPublic)
     {
-        (Page, Day, Hour, Public) = (WeddingBookingPage.Day, day, hour, isPublic);
+        (Page, Day, Hour, Public, sending) = (WeddingBookingPage.Day, day, hour, isPublic, WeddingBookingSpot.None);
         Moved();
     }
 
-    public void ShowSummary(WeddingBookingPage page, WeddingSummary summary)
+    /// <summary>A booking in words. <paramref name="sends"/> is the button that asks the server without another question.</summary>
+    public void ShowSummary(WeddingBookingPage page, WeddingSummary summary, WeddingBookingSpot sends = WeddingBookingSpot.None)
     {
-        (Page, Summary) = (page, summary);
+        if ((page, summary, sends) != (Page, Summary, sending)) press.Shown();
+        (Page, Summary, sending) = (page, summary, sends);
         Moved();
     }
 
@@ -119,6 +130,7 @@ public sealed class WeddingBookingView : WindowView
     public void PickHour(int hour) { if (Page == WeddingBookingPage.Day && hour != Hour && hour is >= 0 and < Hours && Day.Open(hour)) HourAsked(hour); }
     public void PickPublic(bool on) { if (Page == WeddingBookingPage.Day && on != Public) PublicAsked(on); }
     public void PickDay(int by) { if (Page == WeddingBookingPage.Day && (by < 0 ? Day.Earlier : Day.Later)) DayAsked(by); }
-    public void PickLeft() { if (LeftOn) LeftAsked(); }
-    public void PickRight() => RightAsked();
+    public void PickLeft() { if (LeftOn && Meant(WeddingBookingSpot.Left)) LeftAsked(); }
+    public void PickRight() { if (Meant(WeddingBookingSpot.Right)) RightAsked(); }
+    bool Meant(WeddingBookingSpot button) => sending != button || press.Meant();
 }

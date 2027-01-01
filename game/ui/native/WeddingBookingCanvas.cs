@@ -269,8 +269,8 @@ public sealed partial class WeddingBookingCanvas : PlacedCanvas
         WeddingBookingSpot.Later => new(After),
         WeddingBookingSpot.Info => new(Info),
         WeddingBookingSpot.Public => new(Radio) { Selected = view.Public == (p.Index == 0) },
-        WeddingBookingSpot.Left => new(Foot, view.Left) { Broken = footLines, Least = 0.85f },
-        WeddingBookingSpot.Right => new(Foot, view.Right) { Broken = footLines, Least = 0.85f },
+        WeddingBookingSpot.Left => new(Foot, view.Left) { Broken = footLines, Least = 0.85f, State = view.Waits(WeddingBookingSpot.Left) ? "disabled" : null },
+        WeddingBookingSpot.Right => new(Foot, view.Right) { Broken = footLines, Least = 0.85f, State = view.Waits(WeddingBookingSpot.Right) ? "disabled" : null },
         _ => null,
     };
 }

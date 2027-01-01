@@ -201,6 +201,7 @@ public class WeddingBookingWindowTests
         r.Press(WeddingBookingSpot.Public, 0);
         r.Press(WeddingBookingSpot.Right);
         Assert.That((r.V.Summary.Hall, r.V.Summary.Public), Is.EqualTo(("Hall 2000006", true)));
+        r.Hand.Run(0.2);
         r.Press(WeddingBookingSpot.Right);
         Assert.That((r.Bills.Count, r.Sent.Count, r.Ended), Is.EqualTo((0, 1, 1)));
         Assert.That((r.Sent[0].Ticket.HallId, r.Sent[0].Ticket.Time), Is.EqualTo((3, Tomorrow(12))));
@@ -211,12 +212,72 @@ public class WeddingBookingWindowTests
     {
         var r = new Rig(phone, mode: 2, booked: 2);
         Assert.That((r.V.Page, r.V.Tabs.Count), Is.EqualTo((WeddingBookingPage.Cancel, 1)));
+        r.Hand.Run(0.7);
         if (phone) r.Hand.Tap("left"); else r.Hand.Click(WeddingBookingSpot.Left, 0);
         if (!r.Closes) r.Press(WeddingBookingSpot.Left);
         Assert.That((r.Sent.Count, r.Sent[0].Mode, r.Ended), Is.EqualTo((1, (byte)0x10, 1)));
         var kept = new Rig(phone, mode: 2, booked: 2);
         kept.Press(WeddingBookingSpot.Right);
         Assert.That((kept.Sent.Count, kept.Ended), Is.EqualTo((0, 1)), "the other button leaves it as it is");
+    }
+
+    /// <summary>The button goes on at the same place on every step, and the last one of a change asks the server without a bill.</summary>
+    [GameData, Test]
+    public void QuickPressesNeverSendAChangeThatWasNotSeen([Values] bool phone, [Values(2, 3, 6)] int presses, [Values(0.05, 0.3)] double apart)
+    {
+        var r = new Rig(phone, mode: 1, booked: 1);
+        r.Press(WeddingBookingSpot.Left);
+        r.Press(WeddingBookingSpot.Hall, 1);
+        r.Press(WeddingBookingSpot.Right);
+        r.Press(WeddingBookingSpot.Later);
+        r.Press(WeddingBookingSpot.Hour, 10);
+        for (int i = 0; i < presses; i++)
+        {
+            if (phone) r.Hand.Tap("right"); else r.Hand.Click(WeddingBookingSpot.Right);
+            r.Hand.Run(apart);
+        }
+        Assert.That((r.V.Page, r.Sent.Count, r.Closes), Is.EqualTo((WeddingBookingPage.Confirm, 0, false)), "the change and its price are only shown");
+        r.Hand.Run(0.7);
+        Assert.That(r.V.Counting, Is.False);
+        if (phone) r.Hand.Tap("right"); else r.Hand.Click(WeddingBookingSpot.Right);
+        if (!r.Closes) r.Press(WeddingBookingSpot.Right);
+        Assert.That(r.Sent.Select(s => s.Mode), Is.EqualTo(new byte[] { 0x14 }), "a press of its own sends it once");
+    }
+
+    /// <summary>The press that chose the cancelling in the talk may be one of two.</summary>
+    [GameData, Test]
+    public void TheEndOfABookingIsNotAskedByThePressThatOpenedIt([Values] bool phone)
+    {
+        var r = new Rig(phone, mode: 2, booked: 2);
+        for (int i = 0; i < 3; i++)
+        {
+            if (phone) r.Hand.Tap("left"); else r.Hand.Click(WeddingBookingSpot.Left);
+            r.Hand.Run(0.1);
+        }
+        Assert.That((r.Sent.Count, r.Closes), Is.EqualTo((0, false)));
+        r.Hand.Run(0.7);
+        r.Press(WeddingBookingSpot.Left);
+        Assert.That(r.Sent.Select(s => s.Mode), Is.EqualTo(new byte[] { 0x10 }));
+    }
+
+    /// <summary>Another price on the open page has to be seen too; the same booking told again keeps nobody waiting.</summary>
+    [GameData, Test]
+    public void AnotherPriceKeepsTheChangeBackForAMoment([Values] bool phone)
+    {
+        var r = new Rig(phone, mode: 1, booked: 1);
+        r.Press(WeddingBookingSpot.Left);
+        r.Choose();
+        r.Hand.Run(0.2);
+        Assert.That(r.V.Counting, Is.False);
+        r.C.OnStreamerModeChanged();
+        Assert.That(r.V.Counting, Is.False, "the same words");
+        r.Book(2);
+        r.C.OnManagerChanged();
+        r.Press(WeddingBookingSpot.Right);
+        Assert.That(r.Sent, Is.Empty);
+        r.Hand.Run(0.7);
+        r.Press(WeddingBookingSpot.Right);
+        Assert.That(r.Sent, Has.Count.EqualTo(1));
     }
 
     [GameData, Test]

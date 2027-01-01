@@ -665,7 +665,8 @@ public sealed partial class WeddingHallReservationDialogController : UiControlle
         string hallName = HallName(Halls.FieldId(pkg, hall, WeddingHallTable.IsNight(time)));
         if (Native is { } view)
         {
-            view.ShowSummary(PageOf(CurrentPage), new WeddingSummary(groom, groomPicture, bride, bridePicture, hallName, YearMonthDayHour(time), night, MeratText(price)));
+            view.ShowSummary(PageOf(CurrentPage), new WeddingSummary(groom, groomPicture, bride, bridePicture, hallName, YearMonthDayHour(time), night, MeratText(price)),
+                CurrentPage == PageCancel ? WeddingBookingSpot.Left : CurrentPage == PageConfirm && Mode == ModeChange ? WeddingBookingSpot.Right : WeddingBookingSpot.None);
             return;
         }
         Host.Invoke(clip, "setData", Host.Obj(

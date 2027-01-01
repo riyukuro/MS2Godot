@@ -73,6 +73,10 @@ public sealed class WeddingBookingWindow : PlacedWindow
     }
     bool shown;
 
+    protected override bool Runs => View.Counting;
+    protected override void Run(double dt) => View.Run(dt);
+    public override string PressSound(double x, double y) => View.Waits((WeddingBookingSpot)HitTest(x, y).Part) ? null : base.PressSound(x, y);
+
     protected override void Lay(PlaceList into)
     {
         into.Begin();
@@ -84,8 +88,8 @@ public sealed class WeddingBookingWindow : PlacedWindow
         }
         into.Begin();
         if (View.Page != WeddingBookingPage.Halls) into.Add((int)WeddingBookingSpot.Info, 0, InfoAt.X, InfoAt.Y, InfoSize, InfoSize);
-        into.Add((int)WeddingBookingSpot.Left, 0, LeftX, FootY, FootWide, FootHigh, off: !View.LeftOn);
-        into.Add((int)WeddingBookingSpot.Right, 0, RightX, FootY, FootWide, FootHigh);
+        into.Add((int)WeddingBookingSpot.Left, 0, LeftX, FootY, FootWide, FootHigh, View.Waits(WeddingBookingSpot.Left) ? 1 : 0, !View.LeftOn);
+        into.Add((int)WeddingBookingSpot.Right, 0, RightX, FootY, FootWide, FootHigh, View.Waits(WeddingBookingSpot.Right) ? 1 : 0);
         into.Begin();       // by itself: with the last step shut nothing of the page lies under it
         into.Add((int)WeddingBookingSpot.Close, 0, 782, 15, 24, 24);
     }

@@ -31,6 +31,9 @@ public sealed class PhoneWeddingBookingWindow : PhoneProgressWindow
 
     public override void Start() { SetTitle(T(WeddingBookingView.Title), PhoneWeddingWindow.TitlePicture); MarkAll(); }
 
+    public override bool Counting => View.Counting || base.Counting;
+    public override void Advance(double dt) { base.Advance(dt); View.Run(dt); }
+
     IReadOnlyList<WeddingHallRow> listed;
     WeddingHallCard told;
     WeddingBookingPage open;
@@ -149,8 +152,12 @@ public sealed class PhoneWeddingBookingWindow : PhoneProgressWindow
             default: if (View.Summary != null) BuildSummary(View.Summary, c); break;
         }
         Barred(about);
+        bool left = View.Waits(WeddingBookingSpot.Left), right = View.Waits(WeddingBookingSpot.Right);
         Kit.ButtonRow(about.Parts, "foot", FootOf(about),
-            [new("left", View.Left, View.PickLeft, View.LeftOn ? null : View.Tabs.Count > 0 ? View.Tabs[View.Tab] : ""), new("right", View.Right, View.PickRight, Look: PhoneLook.Yellow)], M.S(46));
+        [
+            new("left", View.Left, View.PickLeft, View.LeftOn ? null : View.Tabs.Count > 0 ? View.Tabs[View.Tab] : "", Look: left ? PhoneLook.Off : PhoneLook.Grey, Key: left ? "late" : null, Again: left),
+            new("right", View.Right, View.PickRight, Look: right ? PhoneLook.Off : PhoneLook.Yellow, Key: right ? "late" : null, Again: right),
+        ], M.S(46));
     }
 
     void BuildHall(WeddingHallCard hall, PhoneRect c)
