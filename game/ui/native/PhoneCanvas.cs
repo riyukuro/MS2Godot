@@ -348,6 +348,7 @@ public abstract partial class PhoneCanvas : NativeWindowCanvas
         foreach (var i in p.Icons)
         {
             if (PhonePainter.IsTick(i.Name)) { painter.Tick(l, i with { Box = i.Box.Moved((int)at.X, (int)at.Y) }); continue; }
+            if (i.Name == Ms2.Ui.ServerWindows.PhoneServerWindow.SignPicture) { ServerMarkArt.Boxes(l, PhonePainter.R(i.Box.Moved((int)at.X, (int)at.Y)), PhoneArt.Rgb(i.Color)); continue; }
             if (i.WhenRead && As3View.PackImage(i.Name) is { } entry && !assets.ImageReady(entry, true))
             {
                 if (!unread.Contains(entry)) unread.Add(entry);

@@ -14,6 +14,7 @@ public sealed class ServerWindowHost : PlacedWindowHost
         Window = window;
         Join(window.View, () => { if (controller.Native == window.View) controller.Native = null; });
         controller.Native = window.View;
+        window.SignAsked = () => { if (window.PlaceOf(new((int) ServerSpot.From, 0)) is { } at) Sign(at, 0); };
     }
 
     protected override bool Fits => true;
@@ -29,6 +30,7 @@ public sealed class ServerWindowHost : PlacedWindowHost
         var view = Window.View;
         switch ((ServerSpot) at.Part)
         {
+            case ServerSpot.From: Sign(at); break;
             case ServerSpot.Tab when !Window.Column.Layout.Fits(view.TabTitle(at.Index), ServerInk.Button, at.Width - ServerWindow.LinePad): Text(at, view.TabTitle(at.Index)); break;
             case ServerSpot.Foot: Button(at, WindowDescription.FootName, "", Window.Foot[at.Index]); break;
             case ServerSpot.Item when Window.PieceOf(at.Hit) is { Piece.Item: { } item } && view.TipOf(view.SlotOf(item)) is { } tip: Tooltip(Host.ToAs(tip), at.X, at.Y, at.Width, at.Height); break;
@@ -44,5 +46,6 @@ public sealed class ServerWindowHost : PlacedWindowHost
         if (text != null || why != null) Text(at, text != null && why != null ? text + "\n" + why : text ?? why);
     }
 
+    void Sign(in Place at, int wait = 300) => TextTooltip(Window.View.SignWords, at.X, at.Y, at.Width, at.Height, 0, onDelay: wait);
     void Text(in Place at, string text) => TextTooltip(text, at.X, at.Y, at.Width, at.Height, 0);
 }

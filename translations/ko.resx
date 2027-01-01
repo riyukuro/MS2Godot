@@ -4557,6 +4557,12 @@
   <data name="$s_ms2godot_server_window_password" xml:space="preserve">
     <value>여기에 비밀번호나 PIN을 입력하지 마세요.</value>
   </data>
+  <data name="$s_ms2godot_server_window_never" xml:space="preserve">
+    <value>MS2Godot는 게임 안에서 로그인 비밀번호를 묻거나 다운로드를 권하지 않습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_sign" xml:space="preserve">
+    <value>이 표시는 서버가 보낸 것이라는 뜻입니다.</value>
+  </data>
   <data name="$s_ms2godot_server_window_part" xml:space="preserve">
     <value>이 부분을 보려면 새 버전의 클라이언트가 필요합니다.</value>
   </data>

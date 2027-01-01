@@ -35,6 +35,9 @@ public sealed class ServerWindowDialogController : UiController
     public PressGate Gate;
     /// <summary>The name of the server the player is on, as the player's own list has it.</summary>
     public Func<string> Server = static () => "";
+    /// <summary>Whether the sign of this server was never explained to the player, and that it is now.</summary>
+    public Func<bool> SignIsNew = static () => false;
+    public Action SignSeen = static () => { };
     /// <summary>Whether the window is in the picture; false behind a cut scene or with the whole display put away.</summary>
     public Func<bool> Drawn = static () => true;
 
@@ -56,6 +59,7 @@ public sealed class ServerWindowDialogController : UiController
             value.PictureOf = PictureOf;
             value.Gate = Gate;
             value.Server = Server;
+            (value.Bubble.IsNew, value.Bubble.Seen) = (SignIsNew, SignSeen);
         }
     }
     ServerWindowView native;

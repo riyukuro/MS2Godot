@@ -4599,6 +4599,12 @@
   <data name="$s_ms2godot_server_window_password" xml:space="preserve">
     <value>请勿在此输入密码或PIN码。</value>
   </data>
+  <data name="$s_ms2godot_server_window_never" xml:space="preserve">
+    <value>MS2Godot绝不会在游戏中询问您的登录密码或提供下载。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_sign" xml:space="preserve">
+    <value>此标志表示：来自服务器。</value>
+  </data>
   <data name="$s_ms2godot_server_window_part" xml:space="preserve">
     <value>需要更新客户端才能查看此部分。</value>
   </data>

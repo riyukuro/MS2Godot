@@ -449,7 +449,7 @@ public partial class ServerWindowTests
     {
         int Size(Rig r, string says) => r.Hand.Page.Areas.SelectMany(a => a.List == null ? a.Parts : a.Parts.Concat(a.List.Parts)).SelectMany(p => p.Texts).First(t => t.Text == says).Size;
         Rig plain = new(true, Full, screens[screen]), large = new(true, Full, screens[screen], 1.5);
-        foreach (string says in new[] { "Goals of the day", "All goals", "Hunt", "Defeat ten", "Points", "First", plain.View.From })
+        foreach (string says in new[] { "Goals of the day", "All goals", "Hunt", "Defeat ten", "Points", "First" })
             Assert.That((double) Size(large, says) / Size(plain, says), Is.EqualTo(1.5).Within(.06), says);
         Assert.That(Size(large, "Help"), Is.EqualTo(Size(plain, "Help")), "a button's text keeps its button");
     }

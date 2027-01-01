@@ -37,6 +37,13 @@ public sealed class ServerWindowView : WindowView
     /// <summary>The name the player's own list has for the server this is from; "" when nothing is known.</summary>
     public Func<string> Server = static () => "";
     public string From => FromLine(Words, Server());
+    /// <summary>What the client's sign beside the cross says.</summary>
+    public string SignWords => ServerMark.Words(Words, Server());
+    public readonly ServerMarkBubble Bubble = new();
+    /// <summary>The bubble's text while it is there, or "".</summary>
+    public string BubbleText => Bubble.Shows ? Words(ServerMark.MeansKey) : "";
+    /// <summary>The bubble came or went.</summary>
+    public Action Bubbled = static () => { };
     /// <summary>The client's own line over everything a server drew: that it is a server's, and the name of that server.</summary>
     public static string FromLine(Func<string, string> words, string server) =>
         server is { Length: > 0 } && ServerBlockMessage.IsLine(server) ? words(FromKey) + ": " + server : words(FromKey);
@@ -58,7 +65,7 @@ public sealed class ServerWindowView : WindowView
     {
         bool other = held != Held;
         (Held, Names) = (held, names);
-        if (other) open = null;
+        if (other) { open = null; Bubble.Another(); }
         Follow(other);
     }
 
@@ -69,7 +76,9 @@ public sealed class ServerWindowView : WindowView
     public void Tick()
     {
         Follow();
-        if (Held != null) Ticked();
+        if (Held == null) return;
+        Ticked();
+        if (!hidden && Bubble.Tick(Clock())) Bubbled();
     }
 
     /// <summary>Takes over what changed since the last time.</summary>
@@ -160,7 +169,11 @@ public sealed class ServerWindowView : WindowView
     bool hidden;
 
     /// <summary>A finger or the mouse goes down on the window, or the pad's button: the next press began now.</summary>
-    public void Begins() => began = Gate?.Now ?? 0;
+    public void Begins()
+    {
+        began = Gate?.Now ?? 0;
+        Bubble.Press();
+    }
 
     /// <summary>After each layout, and when what is on the screen moved without one.</summary>
     public void Look()

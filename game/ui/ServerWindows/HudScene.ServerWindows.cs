@@ -76,6 +76,7 @@ public partial class HudScene
         {
             State = state, Names = ServerTextNames, Npcs = World.FieldContents.Npcs(assets.Packs), Reads = ServerItems,
             Gate = ServerPressesNow, Server = ServerNameNow, Drawn = () => serverWindowMovie is not { } m || MovieDialog.IsViewShown(m),
+            SignIsNew = () => Net.LiveSession.ServerSignIsNew, SignSeen = Net.LiveSession.ServerSignSeen,
         };
         c.Unloaded += CloseServerWindowMovie;
         serverWindow = c;

@@ -14,8 +14,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
     /// <summary>The widest a line of text gets, the least width of a row beside another, and a button of the foot, in the page's own pixels.</summary>
     const double Widest = 1700, RowLeast = 1000, FootButton = 560;
     const double NormalText = 42, HeadingText = 48, SmallText = 38, GaugeText = 34;
-    /// <summary>The colour of the client's own words about the window, which a server cannot write in.</summary>
-    const uint OwnWords = 0x8fc8ff;
+    const double TitleSign = 56;
 
     /// <summary>The page's letters. A text is broken into lines once, not again with every change around it.</summary>
     sealed class Letters(PhoneKit kit) : IServerWindowInk
@@ -52,7 +51,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
     /// <summary>The clock is made of several pieces, which a page has as one picture.</summary>
     static string Drawn(string picture) => picture == ServerSigns.Clock ? picture + ":all" : picture;
 
-    readonly PhoneArea main;
+    readonly PhoneArea main, bubble;
     readonly Letters letters;
     int wide;       // the column's width: the page's for a window with rows that share it, else a text's
     public ServerWindowView View { get; } = new();
@@ -63,13 +62,19 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
     public PhoneServerWindow(PhoneKit kit) : base(kit)
     {
         main = AddArea("main", Inside.X, Inside.W, true);
+        bubble = AddArea("bubble", Inside.X, Inside.W);
+        (bubble.Airy, bubble.Hidden, bubble.Look) = (true, true, PhoneLook.None);
         letters = new(kit);
         Column = new(SizesOf(M), letters);
         View.Moved = Moved;
         View.Ticked = Ticked;
         View.Tell = Tell;
         View.Settled = Settled;
+        View.Bubbled = () => { bubble.Hidden = !View.Bubble.Shows; Mark(bubble); };
         Take(View);
+        // the sign and the cross are two buttons of one size
+        CloseEdges = new PhoneRect(Inside.Right - M.Button, 0, M.Button, M.Button);
+        OwnEdges = new PhoneRect(CloseEdges.X - M.Gap - M.Button, 0, M.Button, M.Button);
         View.Back = () => View.CloseChoice() || StepBack();
     }
 
@@ -90,6 +95,41 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
         if (!other) return;
         ClosePopup();
         main.List.Scroll.Jump(0);
+    }
+
+    // ---- the client's own sign
+
+    /// <summary>The name the sign's picture has, which the canvas draws itself.</summary>
+    public const string SignPicture = "server sign";
+
+    /// <summary>The sign beside the cross, in the title bar: nothing of the server's comes there.</summary>
+    protected override void BuildOwn(PhoneRect box)
+    {
+        var p = Kit.Button("from", box, null, () => Say(View.SignWords), row: "title bar");
+        p.Label = View.SignWords;
+        int edge = Math.Max(1, M.S(3)), side = M.S(TitleSign);
+        p.Icons.Add(new(PhoneIcon.Fill, box, ServerMark.Color));
+        p.Icons.Add(new(PhoneIcon.Fill, new PhoneRect(box.X + edge, box.Y + edge, box.W - 2 * edge, box.H - 2 * edge), ServerMark.Ground));
+        p.Icons.Add(new(SignPicture, new PhoneRect(box.X + (box.W - side) / 2, box.Y + (box.H - side) / 2, side, side), ServerMark.Color));
+        Bar.Parts.Add(p);
+    }
+
+    void BuildBubble()
+    {
+        string text = View.BubbleText;
+        if (text.Length == 0) return;
+        int size = M.Text(44), pad = 2 * M.Gap, most = (int) (Inside.W * 0.6), pitch = PhoneKit.LinePitch(size);
+        var lines = Kit.Wrap([new PhoneRun(text, ServerMark.Color)], size, most);
+        int w = 2 * pad, edge = Math.Max(1, M.S(3));
+        foreach (var line in lines) w = Math.Max(w, 2 * pad + (int) Math.Ceiling(Kit.Width(line[0].Text, size)));
+        int h = lines.Count * pitch + 2 * M.Gap, right = Math.Min(OwnEdges.Right + M.Button / 2, Inside.Right);
+        var box = bubble.Box = new PhoneRect(right - w, TitleBar.Bottom - M.Gap / 2, w, h);
+        var p = new PhonePart { Name = "bubble", Kind = PhoneKind.Panel, Look = PhoneLook.None, Box = box, Label = text, LabelSize = size };
+        p.Icons.Add(new(PhoneIcon.Fill, box, ServerMark.Color));
+        p.Icons.Add(new(PhoneIcon.Fill, new PhoneRect(box.X + edge, box.Y + edge, box.W - 2 * edge, box.H - 2 * edge), ServerMark.Ground));
+        for (int i = 0; i < lines.Count; i++)
+            p.Texts.Add(new PhoneText(lines[i][0].Text, size, ServerMark.Color, box.X + w / 2, box.Y + M.Gap + pitch / 2 + i * pitch, PhoneAlign.Middle));
+        bubble.Parts.Add(p);
     }
 
     // ---- the buttons, as the player sees them
@@ -153,6 +193,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
 
     protected override void Build(PhoneArea area)
     {
+        if (area == bubble) { BuildBubble(); return; }
         buttons.Clear();
         BuildPage();
         View.Look();
@@ -167,8 +208,6 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
         var c = ContentOf(main);
         wide = Column.Layout.Pairs(View.Held, c.W) ? c.W : Math.Min(c.W, M.Text(Widest));
         int g = M.Gap, x = c.X + (c.W - wide) / 2, y = c.Y, own = M.Text(56), bottom = FootTop + M.Foot;
-        main.Parts.Add(Kit.Text("from", View.From, M.Text(SmallText), OwnWords, x + wide / 2, y + own / 2, PhoneAlign.Middle, width: wide));
-        y += own;
         if (View.Tabs > 0)
         {
             var tabs = new PhoneKit.Cell[View.Tabs];
@@ -192,7 +231,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
         if (View.Warning is { Length: > 0 } warning)
         {
             bottom -= own;
-            main.Parts.Add(Kit.Text("warning", warning, M.Text(SmallText), OwnWords, x + wide / 2, bottom + own / 2, PhoneAlign.Middle, width: wide));
+            main.Parts.Add(Kit.Text("warning", warning, M.Text(SmallText), ServerMark.Color, x + wide / 2, bottom + own / 2, PhoneAlign.Middle, width: wide));
         }
         if (View.Line is { Length: > 0 } line) bottom = BuildLine(line, x, bottom) - g;
         l.View = new PhoneRect(x, y, wide, bottom - y);

@@ -6174,11 +6174,19 @@ It can be returned for 7 days while they have not taken it out.</value>
   </data>
   <data name="$s_ms2godot_server_window_from" xml:space="preserve">
     <value>From the server</value>
-    <comment>A window whose contents the server the player is on describes: the client's own line under the title, which the server cannot change, so that nobody takes the window for one of the game's.</comment>
+    <comment>A window whose contents the server the player is on describes: the client's own words in the note at the server sign beside the cross, and above its questions and notices. The server cannot change them, so that nobody takes the window for one of the game's.</comment>
   </data>
   <data name="$s_ms2godot_server_window_password" xml:space="preserve">
     <value>Never enter a password or PIN here.</value>
     <comment>The same window: a warning of the client's under a field for a number.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_never" xml:space="preserve">
+    <value>MS2Godot never asks for your login password or offers a download in the game.</value>
+    <comment>The same window: the second line of the note at the server sign beside the cross, under "From the server". MS2Godot is the client's name.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_sign" xml:space="preserve">
+    <value>This sign means: from the server.</value>
+    <comment>The same window: a small bubble at the server sign beside the cross, shown once for each server.</comment>
   </data>
   <data name="$s_ms2godot_server_window_part" xml:space="preserve">
     <value>A newer client is needed to see this part.</value>

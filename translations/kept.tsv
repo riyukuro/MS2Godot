@@ -1514,6 +1514,8 @@ $s_ms2godot_meter_per_second	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_meter_empty	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_window_from	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_window_password	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_window_never	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_window_sign	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_window_part	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_window_newer	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_window_refused	de es fr ja ko pt_BR zh_Hans

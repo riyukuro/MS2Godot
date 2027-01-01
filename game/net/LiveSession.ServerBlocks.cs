@@ -41,6 +41,28 @@ public partial class LiveSession
         }
     }
 
+    /// <summary>Servers that are not in the list, which the player was told about in this run.</summary>
+    static readonly HashSet<(string Host, int Port)> signsSeen = new();
+
+    /// <summary>The player was never told at a window of this server what the sign of a server means.</summary>
+    public static bool ServerSignIsNew
+    {
+        get
+        {
+            var (host, port) = LoginAddress();
+            return host != null && !signsSeen.Contains((host, port)) && !ServerList.Load(ServerDataFiles.ListPath).SignSeenAt(host, port);
+        }
+    }
+
+    /// <summary>The player was told: kept with the saved server.</summary>
+    public static void ServerSignSeen()
+    {
+        var (host, port) = LoginAddress();
+        if (host == null || !signsSeen.Add((host, port))) return;
+        var list = ServerList.Load(ServerDataFiles.ListPath);
+        if (!list.Lost && list.SeeSign(host, port)) list.Save(ServerDataFiles.ListPath, out _);
+    }
+
     static ServerEntry KnownServer(string host, int port) => ServerList.Load(ServerDataFiles.ListPath).Entries
         .FirstOrDefault(e => e.Port == port && string.Equals(e.Host, host, StringComparison.OrdinalIgnoreCase));
 

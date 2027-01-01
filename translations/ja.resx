@@ -4600,6 +4600,12 @@
   <data name="$s_ms2godot_server_window_password" xml:space="preserve">
     <value>ここにパスワードやPINを入力しないでください。</value>
   </data>
+  <data name="$s_ms2godot_server_window_never" xml:space="preserve">
+    <value>MS2Godotがゲーム内でログインパスワードを尋ねたり、ダウンロードを勧めたりすることはありません。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_sign" xml:space="preserve">
+    <value>このマークは「サーバーからの表示」という意味です。</value>
+  </data>
   <data name="$s_ms2godot_server_window_part" xml:space="preserve">
     <value>この部分を表示するには新しいクライアントが必要です。</value>
   </data>

@@ -393,7 +393,7 @@ public abstract partial class PhoneWindow : IDrawnWindow
         for (int i = areas.Count - 1; i >= 0; i--)
         {
             var a = areas[i];
-            if (a.Hidden || a == Frame || a == Note) continue;
+            if (a.Hidden || a.Airy || a == Frame || a == Note) continue;
             if (a.Box.Has(x, y)) return a;
             if (a.Popup) return null;
         }

@@ -4601,6 +4601,12 @@ Es kann 7 Tage lang zurückgegeben werden, solange es dort liegt.</value>
   <data name="$s_ms2godot_server_window_password" xml:space="preserve">
     <value>Gib hier nie ein Passwort oder eine PIN ein.</value>
   </data>
+  <data name="$s_ms2godot_server_window_never" xml:space="preserve">
+    <value>MS2Godot fragt im Spiel nie nach deinem Login-Passwort und bietet nie einen Download an.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_sign" xml:space="preserve">
+    <value>Dieses Zeichen bedeutet: vom Server.</value>
+  </data>
   <data name="$s_ms2godot_server_window_part" xml:space="preserve">
     <value>Dieser Teil braucht einen neueren Client.</value>
   </data>

@@ -148,12 +148,16 @@ public sealed partial class ServerWindowCanvas : PlacedCanvas, IServerWindowInk
 
     static void Fill(DrawLayer l, double x, double y, double w, double h, Color c) => RenderingServer.CanvasItemAddRect(l.Id, Box(x, y, w, h), c, false);
 
-    DrawLayer texts, lines;
+    DrawLayer texts, lines, sign, bubble;
     protected override void Make()
     {
         base.Make();
         texts = NewLayer();
         lines = NewLayer();
+        // the sign and what explains it lie over everything of the server's
+        sign = NewLayer();
+        ServerMarkArt.Sign(sign, Box(ServerWindow.FromX, ServerWindow.CloseY, ServerMark.Wide, ServerMark.High), (float) ServerMark.Side, 1);
+        bubble = NewLayer();
     }
 
     public override void TextChanged()
@@ -178,9 +182,8 @@ public sealed partial class ServerWindowCanvas : PlacedCanvas, IServerWindowInk
     {
         DrawPicture(back, Panel, Vector2.Zero);
         DrawPicture(back, Ground, At(ServerWindow.FieldX, ServerWindow.FieldY));
-        // who speaks here stands beside the title, whatever the server calls its window
-        double from = Math.Min(240, Math.Ceiling(TextWidth(Written(ServerInk.Small), view.From))), room = ServerWindow.CloseX - ServerWindow.Edge - from - 16;
-        Say(back, view.From, ServerInk.Small, ServerWindow.CloseX - from - 8, ServerWindow.CloseY, from, 27, ServerSide.Right, own);
+        // who speaks here is said by the sign beside the cross, whatever the server calls its window
+        const double room = ServerWindow.TitleEnd - ServerWindow.Edge;
         var title = Named(Title(pics), TextField);
         title = title with { Rect = new Rect2(At(ServerWindow.Edge - 2, 0) with { Y = title.Rect.Position.Y }, At(room + 4, 0) with { Y = title.Rect.Size.Y }) };
         DrawText(back, title, Cut(title, view.Title, room), Vector2.Zero);
@@ -191,6 +194,8 @@ public sealed partial class ServerWindowCanvas : PlacedCanvas, IServerWindowInk
         if ((marks & PlacedMarks.Content) == 0) return;
         texts.Clear();
         lines.Clear();
+        bubble.Clear();
+        if (view.BubbleText is { Length: > 0 } means) DrawBubble(means);
         if (win.Warning is { H: > 0 } w) Tell(texts, view.Warning, ServerInk.Small, ServerWindow.Edge, w.Y, ServerWindow.W - 2 * ServerWindow.Edge, w.H, ServerSide.Middle, own);
         if (win.LineBox is { H: > 0 } b)
         {
@@ -201,6 +206,15 @@ public sealed partial class ServerWindowCanvas : PlacedCanvas, IServerWindowInk
         }
     }
 
+    void DrawBubble(string s)
+    {
+        const double Pad = ServerWindow.LinePad, Most = 260;
+        double wide = Math.Min(Most, Math.Ceiling(TextWidth(Written(ServerInk.Normal), s)) + 2), high = ((IServerWindowInk) this).Height(s, ServerInk.Normal, wide);
+        double right = ServerWindow.FromX + ServerMark.Wide, x = right - wide - 2 * Pad, y = ServerWindow.CloseY + ServerMark.High + 4;
+        ServerMarkArt.Plate(bubble, Box(x, y, wide + 2 * Pad, high + 2 * Pad), 1);
+        Tell(bubble, s, ServerInk.Normal, x + Pad, y + Pad, wide, high, ServerSide.Left, own);
+    }
+
     static void Outline(DrawLayer l, Rect2 r, Color c) => ServerCanvas.Outline(l, r, 1, c);
 
     protected override Face? FaceOf(in Place p)
@@ -208,6 +222,7 @@ public sealed partial class ServerWindowCanvas : PlacedCanvas, IServerWindowInk
         switch ((ServerSpot)p.Part)
         {
             case ServerSpot.Close: return new(Exit);
+            case ServerSpot.From: return null;
             case ServerSpot.Tab:
             {
                 var t = Named(pics.Part(Tab, "face", tabParts, 0, Transform2D.Identity), TextField);

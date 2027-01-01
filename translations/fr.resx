@@ -4601,6 +4601,12 @@ Il peut être rendu pendant 7 jours tant qu'il n'en est pas sorti.</value>
   <data name="$s_ms2godot_server_window_password" xml:space="preserve">
     <value>Ne saisissez jamais de mot de passe ni de code PIN ici.</value>
   </data>
+  <data name="$s_ms2godot_server_window_never" xml:space="preserve">
+    <value>MS2Godot ne demande jamais votre mot de passe de connexion et ne propose jamais de téléchargement en jeu.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_sign" xml:space="preserve">
+    <value>Ce signe signifie : envoyé par le serveur.</value>
+  </data>
   <data name="$s_ms2godot_server_window_part" xml:space="preserve">
     <value>Un client plus récent est nécessaire pour voir cette partie.</value>
   </data>

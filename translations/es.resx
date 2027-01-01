@@ -4601,6 +4601,12 @@ Se puede devolver durante 7 días mientras no lo haya sacado.</value>
   <data name="$s_ms2godot_server_window_password" xml:space="preserve">
     <value>No escribas aquí ninguna contraseña ni PIN.</value>
   </data>
+  <data name="$s_ms2godot_server_window_never" xml:space="preserve">
+    <value>MS2Godot nunca pide tu contraseña de acceso ni ofrece descargas dentro del juego.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_sign" xml:space="preserve">
+    <value>Este símbolo significa: del servidor.</value>
+  </data>
   <data name="$s_ms2godot_server_window_part" xml:space="preserve">
     <value>Hace falta un cliente más reciente para ver esta parte.</value>
   </data>
