@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "file": "table/fielddata.xml",
+      "add": "<fieldData id='90099901'><environment><xblock name='server_example_meadow' /><property continentCode='102' mapType='1' revivalreturnid='90099901' capacity='50' /></environment></fieldData>",
+      "key": [
+        "id"
+      ]
+    }
+  ]
+}

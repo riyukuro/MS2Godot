@@ -54,7 +54,7 @@ public partial class LauncherScene : Control, ILanguageScene
         if (ahead != null || string.IsNullOrEmpty(Settings.DataDir)) return;
         try
         {
-            var assets = new UiAssets(PackSet.Shared(Settings.DataDir));
+            var assets = new UiAssets(PackSet.Shared(Settings.DataDir).Plain);
             AtlasCache.ReadsAhead(assets.Packs);        // opens the cache here, before the workers read in it
             string movie = Flow.GameFlow.SelectedLoginBgDay is { Length: > 0 } url ? LoginBackground.MovieName(url) : null;
             var backdrop = LoginPicture.Of(assets, movie);

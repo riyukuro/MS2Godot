@@ -17,8 +17,10 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/Alloc.cs" Link="Alloc.cs" />
+    <Compile Include="../Shared/Damaged.cs" Link="Damaged.cs" />
     <Compile Include="../Shared/DataSets.cs" Link="DataSets.cs" />
     <Compile Include="../Shared/UnreadFiles.cs" Link="UnreadFiles.cs" />
+    <Compile Include="../Ms2.Formats.Tests/PackFolder.cs" Link="PackFolder.cs" />
     <Using Include="Ms2Godot.Tests" />
   </ItemGroup>
 </Project>

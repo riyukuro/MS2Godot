@@ -18,6 +18,9 @@ namespace Ms2.Formats.Model;
 /// </summary>
 public static class KfCompanionKeys
 {
+    /// <summary>The most keys an element gives its sequence; the rest are left out. The largest of the game's own files has 94.</summary>
+    public const int MaxKeys = 512;
+
     /// <summary>The companion xml's entry for a kfm entry (the kf and its kfm share the folder): the kfm's name with .xml.</summary>
     public static string XmlEntry(string kfmEntry)
     {
@@ -42,6 +45,7 @@ public static class KfCompanionKeys
             {
                 string text = (string)k.Attribute("text");
                 if (string.IsNullOrEmpty(text)) continue;
+                if (list?.Count == MaxKeys) break;
                 (list ??= new()).Add((Time((string)k.Attribute("time")), text));
             }
             if (list != null) map[el.Name.LocalName] = list;
@@ -84,6 +88,7 @@ public static class KfCompanionKeys
             {
                 string key = x.GetAttribute("text");
                 if (string.IsNullOrEmpty(key)) continue;
+                if (list?.Count == MaxKeys) continue;
                 if (list == null) map[name] = list = new();
                 list.Add((Time(x.GetAttribute("time")), key));
             }
