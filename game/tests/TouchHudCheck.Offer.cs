@@ -121,6 +121,26 @@ public partial class TouchHudDriver
             if (Get("smartRecommendBilling") is SmartRecommendBillingDialogController bill) bill.CloseAtOnce();
             yield return Settle(1500);
             Check(OfferBox() != null, $"{hand}: it does not come after the window");
+            // what is bought from a bill takes its own offer away, whether that stands there or waits, and no other
+            var other = item with { Code = 2 };
+            hud.OpenSmartRecommendNotifyItem(other);
+            yield return Settle(800);
+            Call("SmartRecommendBought", item);
+            yield return Settle(800);
+            Check(OfferBox() != null, $"{hand}: what was bought takes the offer of something else away");
+            Call("SmartRecommendBought", other);
+            yield return Settle(800);
+            Check(OfferBox() == null, $"{hand}: the offer stays after it was bought");
+            hud.OpenSmartRecommendBilling(item);
+            yield return Settle(800);
+            hud.OpenSmartRecommendNotifyItem(item);
+            yield return 2;
+            Call("SmartRecommendBought", item);
+            (Get("smartRecommendBilling") as SmartRecommendBillingDialogController)?.CloseAtOnce();
+            yield return Settle(1500);
+            Check(OfferBox() == null, $"{hand}: an offer that waited comes after it was bought");
+            hud.OpenSmartRecommendNotifyItem(item);
+            yield return Settle(1500);
             // and a tap on its button opens the bill
             if (Get("phoneOffer") is PhoneOfferWindow page && page.Offer.Parts.FirstOrDefault(p => p.Name == "buy") is { } buy)
             {

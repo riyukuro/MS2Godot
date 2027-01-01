@@ -135,11 +135,12 @@ public partial class HudScene
     }
 
     /// <summary>UISmartRecommendBillingDialog::vfunc_79 (@0x14134cbd0, uismartrecommendbillingdialog.cpp:152-157): the notice of the item, and
-    /// the offer goes.</summary>
+    /// the offer goes, also while it waits for a place. An offer of something else that came meanwhile stays.</summary>
     void SmartRecommendBought(SmartRecommendItem item)
     {
         EnsureRewardNotify().ShowItemReward(item.ItemId, item.ItemRank);
-        if (SmartRecommendNotifyOpen) smartRecommendNotify.Close();
+        if (offerWaits?.Code == item.Code) offerWaits = null;
+        if (SmartRecommendNotifyOpen && smartRecommendNotify.Item?.Code == item.Code) smartRecommendNotify.Close();
     }
 
     void SmartRecommendTick()
