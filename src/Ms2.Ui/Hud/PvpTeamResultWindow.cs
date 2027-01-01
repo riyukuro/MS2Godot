@@ -49,7 +49,7 @@ public enum PvpTeamResultSpot { None, Body, Bar, Close, Up, Down, Thumb, Track, 
 public sealed class PvpTeamResultWindow : PlacedWindow
 {
     public const double Wide = 1126, High = 762, RedX = 15, BlueX = 564, ListY = 249, ListWide = 546, ListHigh = 320, RowHigh = 32,
-        BarIn = 526, BarWide = 20, Arrow = 20, LeaveX = 470, LeaveY = 678, LeaveWide = 186, LeaveHigh = 42, ItemY = 590, ItemSize = 60, TextIn = 152, RewardOff = 4;
+        BarIn = 526, BarWide = 20, Arrow = 20, LeaveX = 470, LeaveY = 678, LeaveWide = 186, LeaveHigh = 42, ItemY = 590, ItemSize = 60, TextIn = 152, RewardOff = 3;
     static readonly PressSounds sounds = PressSounds.Of((PvpTeamResultSpot.None, "nothing"), (PvpTeamResultSpot.Body, "the panel"),
         (PvpTeamResultSpot.Track, "the bar's groove"), (PvpTeamResultSpot.Item, "an item's tooltip"));
 
@@ -62,7 +62,7 @@ public sealed class PvpTeamResultWindow : PlacedWindow
     public PvpTeamResultWindow(PvpTeamResultView view) : base(2)
     {
         View = view;
-        (view.CentredSize, view.LeftOfMiddle) = ((Wide, High), 104);
+        (view.CentredSize, view.UnseenWide) = ((Wide, High), 209);
         view.Moved = () => Relay(PlacedMarks.All & ~PlacedMarks.Own);
         for (int i = 0; i < 2; i++)
         {

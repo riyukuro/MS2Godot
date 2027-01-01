@@ -144,6 +144,11 @@ public sealed class PvpTeamResultBehaviour : PvpBehaviour<PvPTeamResultDialogCon
     public override void Server(string what)
     {
         if (C is not { IsClosed: false } c) return;
+        if (what.Split(' ') is [var end, var count])        // the reward's count makes its line longer or shorter
+        {
+            c.SetResult(end == "won" ? PvpTeamTables.RedTeam : PvpTeamTables.BlueTeam, int.Parse(count, System.Globalization.CultureInfo.InvariantCulture));
+            return;
+        }
         switch (what)
         {
             case "own": c.SetMyTeam(); break;
@@ -165,6 +170,7 @@ public sealed class PvpTeamResultBehaviour : PvpBehaviour<PvPTeamResultDialogCon
         "over leave; out; server own; press leave; out; release; server won; over any item; out; click leave; reopen",
         "server own; server lost; over any item; reopen; server own; server even; click leave; reopen; click leave; reopen",
         "server own; server nothing; out; click leave; reopen",
+        "server own; " + string.Join("; out; ", new[] { "won 1", "won 7", "won 40", "won 123", "won 1111", "won 7777", "lost 1", "lost 12", "lost 444", "lost 7777" }.Select(static x => $"server {x}; over any item")),
     };
     public override string Wander(Random r) => Pick(r, "over any leave", "over any item", "out", "server own", "server won", "server lost", "server even", "server nothing", "reopen", "click any leave", "click any close");
 }

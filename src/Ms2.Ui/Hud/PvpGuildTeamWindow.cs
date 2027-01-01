@@ -145,7 +145,7 @@ public sealed class PvpGuildTeamWindow : PlacedWindow
     public PvpGuildTeamWindow(PvpGuildTeamView view)
     {
         View = view;
-        (view.CentredSize, view.LeftOfMiddle) = ((Wide, High), 61);
+        (view.CentredSize, view.UnseenWide) = ((Wide, High), 122);
         view.Moved = () => Relay(PlacedMarks.Content);
         view.Ran = Follow;
         Clock.Stand(view.Time);

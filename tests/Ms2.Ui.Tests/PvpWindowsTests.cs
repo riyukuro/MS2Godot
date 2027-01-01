@@ -267,8 +267,12 @@ public class PvpWindowsTests
     {
         var hand = Open(what, false);
         double X() => hand.PcHost.Entity.x;
-        double left = what == Shown.TeamResult ? 104 : 61;
-        Assert.That(X(), Is.EqualTo((1920 - hand.Pc.Width) / 2 - left).Within(1));
+        int wide = what == Shown.TeamResult ? 1335 : 1196;      // as the original counts it
+        foreach (int stage in new[] { 1920, 1921, 2560 })
+        {
+            hand.Stage(stage, 1080);
+            Assert.That(X(), Is.EqualTo((stage - wide) / 2), $"a screen of {stage}");
+        }
         hand.Stage(1180, 860);
         Assert.That(X(), Is.InRange(0, (1180 - hand.Pc.Width) / 2), "a small screen");
     }
