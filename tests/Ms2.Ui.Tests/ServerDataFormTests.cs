@@ -149,6 +149,27 @@ public class ServerDataFormTests
     // ---- a pack the player knows
 
     [Test]
+    public async Task ALineThatBecomesMobileDataDuringTheLoadIsAskedAbout()
+    {
+        var held = new TaskCompletionSource();
+        int files = 0;
+        server.Answer = async (path, _) => { if (path.StartsWith("files") && Interlocked.Increment(ref files) == 3) await held.Task; return false; };
+        var f = Form(Offer());
+        await f.StartAsync();
+        var run = f.YesAsync();
+        for (int i = 0; i < 500 && f.Part < 0.4; i++) { await Task.Delay(10); f.Look(); }
+        Assert.That(f.Step, Is.EqualTo(ServerDataStep.Loading));
+        metered = true;
+        for (int i = 0; i < 100 && !run.IsCompleted; i++) { await Task.Delay(10); f.Look(); }
+        held.SetResult();
+        await run.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.That((f.Step, f.Works, done[^1]), Is.EqualTo((ServerDataStep.Mobile, false, $"keep /{H}/")));
+        Assert.That(f.Line, Does.StartWith(LaunchText.PackMobile).And.Not.EndsWith(" " + ByteText.Of(0)));
+        await f.YesAsync();
+        Assert.That(done[^1], Is.EqualTo("Restart"), "the player has said yes to it: not asked a second time");
+    }
+
+    [Test]
     public async Task ASmallChangeLoadsByItself()
     {
         kept = new KeptPack(A, "Garden", 5);

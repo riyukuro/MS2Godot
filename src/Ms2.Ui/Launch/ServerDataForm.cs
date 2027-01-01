@@ -62,6 +62,8 @@ public sealed class ServerDataForm(ServerDataOffer offer, KeptPack kept, ServerD
     public const long QuietChange = 50L << 20;
     /// <summary>A press this soon after a step came up was meant for the one before it.</summary>
     public const int PressMs = 350;
+    /// <summary>So often a load looks whether the line has become one that is paid by the byte.</summary>
+    const int LineMs = 2000;
 
     // ---- what it is told and what it tells
 
@@ -159,6 +161,9 @@ public sealed class ServerDataForm(ServerDataOffer offer, KeptPack kept, ServerD
     bool stopped;
     bool stale;             // the files were not those of the offer: it is asked for again
     bool closed;
+    bool paidYes;           // the player has said yes to a line that is paid by the byte, for this load
+    bool toMobile;          // the load is stopped to ask that
+    long lineSeen;
     long shown;
     PackDownload load;
     CancellationTokenSource work;
@@ -198,14 +203,14 @@ public sealed class ServerDataForm(ServerDataOffer offer, KeptPack kept, ServerD
         switch (Step)
         {
             case ServerDataStep.Ask:
-                if (!Metered()) return LoadAsync(true, true);
+                if (!Metered()) return LoadAsync(true, false);
                 Show(ServerDataStep.Mobile);
                 break;
             case ServerDataStep.Mobile: return LoadAsync(true, true);
             case ServerDataStep.Failed when again:
                 if (startFailed) { Go(next); break; }
                 if (Offer == null) return DecideAsync();
-                return stale && Again != null ? AskAgainAsync() : LoadAsync(true, !Metered());
+                return stale && Again != null ? AskAgainAsync() : LoadAsync(true, false);
             case ServerDataStep.Close:
                 if (EndFor(next)) { Show(ServerDataStep.Restarting); End(ServerDataEnd.Restart); }
                 else Fail(LaunchText.NotStarted, true, start: true);
@@ -250,11 +255,12 @@ public sealed class ServerDataForm(ServerDataOffer offer, KeptPack kept, ServerD
     }
 
     /// <param name="yes">The player has just said yes; else to an earlier state of the pack.</param>
-    /// <param name="paid">And knows that the line is paid by the byte, or it is not.</param>
+    /// <param name="paid">And knows that the line is paid by the byte.</param>
     async Task LoadAsync(bool yes, bool paid)
     {
         using var stop = work = new CancellationTokenSource();
         (got, of, tested, stopped, stale, startFailed) = (0, 0, 0, false, false, false);
+        (paidYes, toMobile, lineSeen) = (paid, false, Clock());
         Show(ServerDataStep.Looking);
         try
         {
@@ -286,7 +292,7 @@ public sealed class ServerDataForm(ServerDataOffer offer, KeptPack kept, ServerD
         {
             if (closed) return;
             stopped = of > 0;
-            Show(ServerDataStep.Ask);
+            Show(toMobile ? ServerDataStep.Mobile : ServerDataStep.Ask);
         }
         catch (PackLoadException e)
         {
@@ -320,7 +326,7 @@ public sealed class ServerDataForm(ServerDataOffer offer, KeptPack kept, ServerD
         bool same = word.Offer?.List == Offer.List;
         Offer = word.Offer;
         if (Offer != null && Offer.List == rule.Laid) { End(ServerDataEnd.Without); return; }       // back to what this run has
-        if (same) await LoadAsync(true, !Metered());
+        if (same) await LoadAsync(true, false);
         else if (Offer == null && rule.Laid == null) End(ServerDataEnd.Without);
         else await DecideAsync();
     }
@@ -381,6 +387,17 @@ public sealed class ServerDataForm(ServerDataOffer offer, KeptPack kept, ServerD
         var step = of > 0 && got < of ? ServerDataStep.Loading : ServerDataStep.Testing;
         if (step != Step) Show(step);
         else if (had != (got, of, tested)) Changed?.Invoke();
+        if (step == ServerDataStep.Loading) LookAtLine();
+    }
+
+    /// <summary>A phone that leaves the Wi-Fi in the middle of the load: the rest is asked about, and what came stays.</summary>
+    void LookAtLine()
+    {
+        if (paidYes || toMobile || work is not { IsCancellationRequested: false } || Clock() - lineSeen < LineMs) return;
+        lineSeen = Clock();
+        if (!Metered()) return;
+        (toMobile, size) = (true, of - got);
+        work.Cancel();
     }
 
     string Filled(string key, string with) => string.Format(CultureInfo.InvariantCulture, Text(key), with);
