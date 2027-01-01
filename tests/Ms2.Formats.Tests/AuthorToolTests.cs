@@ -39,9 +39,22 @@ public class AuthorToolTests
 
     static (int Code, string Text) Run(params string[] args)
     {
+        if (Environment.GetEnvironmentVariable("MS2_SERVER_DATA_TOOL") is { Length: > 0 } program) return Published(program, args);
         var to = new StringWriter();
         int code = Tool.Run(args, to);
         return (code, to.ToString());
+    }
+
+    /// <summary>The same with the program of a release, which MS2_SERVER_DATA_TOOL names: tools/release/package-tool.py makes it.</summary>
+    static (int Code, string Text) Published(string program, string[] args)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, StandardOutputEncoding = System.Text.Encoding.UTF8 };
+        foreach (string a in args) start.ArgumentList.Add(a);
+        using var p = System.Diagnostics.Process.Start(start);
+        var errors = p.StandardError.ReadToEndAsync();
+        string text = p.StandardOutput.ReadToEnd();
+        p.WaitForExit();
+        return (p.ExitCode, text.Replace("\r\n", "\n") + errors.Result);
     }
 
     [Test]
