@@ -31,7 +31,7 @@ public sealed partial class PvPTeamResultDialogController : UiController
 
     public PvpTeamTables Teams { get; }
     /// <summary>The ClientConstants reward item, the item and string tables and the common strings.</summary>
-    public GameTables Tables { get; }
+    public GameTables Tables { get; set; }
 
     /// <summary>The local PC's character id (PCBase::FUN_141656a80), null without a local PC.</summary>
     public Func<long?> OwnCharacterId = () => null;

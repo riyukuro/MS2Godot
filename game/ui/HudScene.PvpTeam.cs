@@ -39,8 +39,9 @@ public partial class HudScene
             ShownName = name => hudModel.ShownName(name),
             Common = id => hudModel?.Tables?.Common(id) ?? "",
             Notice = text => ChatLog.ShowSystemNotice?.Invoke(text, PvpTeamDialogs.NoticeType, true),
-            // GetDialog(0x4ed2) is the made dialog, open or not; OpenDialog(0x4ed2) loads it when it is not open
-            ResultDialog = open => open ? OpenTeamResult(live) : teamResult,
+            // GetDialog(0x4ed2) finds the dialog, open or not: it is there before its first open, for the first battle's team and result;
+            // OpenDialog(0x4ed2) loads it when it is not open
+            ResultDialog = open => open ? OpenTeamResult(live) : TeamResult(live),
             ScoreDialog = () => TeamScoreDialog,
             CloseScoreAndTimer = () => { CloseTeamScore(); CloseTriggerTimer(); },
             FlagGauge = () => OpenTeamFlagGauge(),
@@ -96,17 +97,22 @@ public partial class HudScene
         if (TeamScoreDialog is { } s) s.Close();
     }
 
-    /// <summary>OpenDialog(0x4ed2): the made dialog, its movie loaded when it is not open.</summary>
-    PvPTeamResultDialogController OpenTeamResult(Net.LiveSession live)
-    {
-        teamResult ??= new PvPTeamResultDialogController(live.PvpManager.Teams, hudModel.Tables)
+    /// <summary>CUIService::FindObject(0x4ed2): the result dialog object, made once (RegisterDialog, uiservice.cpp:2522).</summary>
+    PvPTeamResultDialogController TeamResult(Net.LiveSession live) =>
+        teamResult ??= new PvPTeamResultDialogController(live.PvpManager.Teams, hudModel?.Tables)
         {
             OwnCharacterId = () => live.OwnFieldCharacterId,
             OwnPvpPoint = () => live.OwnFieldCharacterId != null ? live.Me.PvpPoint : null,
             Send = live.SendTalk,
             Sound = key => FieldAudio.Instance?.PlayUi(key),
         };
-        return HostTeamResult(teamResult);
+
+    /// <summary>OpenDialog(0x4ed2): the made dialog, its movie loaded when it is not open.</summary>
+    PvPTeamResultDialogController OpenTeamResult(Net.LiveSession live)
+    {
+        var c = TeamResult(live);
+        c.Tables ??= hudModel.Tables;       // made by a packet before the HUD had them
+        return HostTeamResult(c);
     }
 
     /// <summary>OpenDialog(0x4ed4) when it is closed (Unk_PvpEntryBlock::OnMessage 0x6f).</summary>

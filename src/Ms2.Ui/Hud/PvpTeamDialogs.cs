@@ -6,8 +6,8 @@ namespace Ms2.Ui.Hud;
 
 /// <summary>
 /// The team PvP's dialog part of Unk_PvpEntryBlock::OnMessage (@0x14101b830, unit_14101b7f0_pvpteammembertables.cpp:71-160), after
-/// <see cref="PvpTeamTables.Apply"/> took 0x6c and 0x6d. The host gives the dialogs: the result dialog 0x4ed2 once made, open or
-/// closed (CUIService keeps a dialog object after its close; FUN_14101c850 finds it), or with <c>open</c> set opened first when it
+/// <see cref="PvpTeamTables.Apply"/> took 0x6c and 0x6d. The host gives the dialogs: the result dialog 0x4ed2, open or
+/// closed (CUIService has the dialog object from its start and after each close; FUN_14101c850 finds it), or with <c>open</c> set opened first when it
 /// is closed; the score dialog 0x4ed3 when it is there (FUN_14101c8f0); the flag gauge 0x4ed4 opened when closed (FUN_14101c7b0).
 /// </summary>
 public sealed class PvpTeamDialogs
@@ -27,8 +27,7 @@ public sealed class PvpTeamDialogs
     public Func<string, string> ShownName = name => name;
     /// <summary>ShowSystemNotice(text, 4, 1).</summary>
     public Action<string> Notice = _ => { };
-    /// <summary>The result dialog 0x4ed2: the made one (open or closed), opened first with <c>open</c>; null before it was made
-    /// without <c>open</c>.</summary>
+    /// <summary>The result dialog 0x4ed2, open or closed, before its first open too; opened first with <c>open</c>.</summary>
     public Func<bool, PvPTeamResultDialogController> ResultDialog = _ => null;
     /// <summary>The score dialog 0x4ed3 when it is open.</summary>
     public Func<PvPTeamScoreDialogController> ScoreDialog = () => null;
@@ -41,9 +40,9 @@ public sealed class PvpTeamDialogs
     public string LastNotice { get; private set; }
 
     /// <summary>
-    /// 0x6b: a made result dialog resets and takes the own team; 0x6c (scores already held): the score dialog and the result
+    /// 0x6b: the result dialog resets and takes the own team; 0x6c (scores already held): the score dialog and the result
     /// dialog show them; 0x6d (the row already held): the result dialog's members; 0x6e: the score dialog and the trigger timer
-    /// close, a made result dialog takes the result, then it opens when closed; 0x6f: the flag gauge opens when closed and takes the
+    /// close, the result dialog takes the result, then it opens when closed; 0x6f: the flag gauge opens when closed and takes the
     /// value / 10; 0x70: kind 1 / 2 and outcome 0-2 make common 0xb1a(kind, outcome) as a type 4 system notice, any other value
     /// nothing; 0x71: kind 1 / 2 makes common 0xb1b / 0xb1c(name) as a type 4 notice.
     /// </summary>
