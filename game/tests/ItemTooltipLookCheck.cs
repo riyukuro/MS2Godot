@@ -95,6 +95,10 @@ public partial class ItemTooltipLookCheck : Node
         // each flag of the header
         foreach (var key in new[] { "itemCash", "itemSkin", "itemPcBang", "itemVIP", "itemWedding", "itemPet", "itemPiece", "itemPetSkin", "ugctag", "itemIconLock", "itemIconUnLock", "dropShadowDisable" })
             Add("flag_" + key, With(Bare(), (key, key == "itemPcBang" ? 1 : true)));
+        // the internet cafe mark on one side of a comparison, and on one row of a list
+        Add("mark_compare", new Dictionary<string, object> { ["tooltip"] = "export_common_tooltip_tooltipCompare", ["rhsTooltip"] = With(Bare(), ("itemPcBang", 1)), ["lhsTooltip"] = Bare() });
+        Dictionary<string, object> MarkRow(bool marked) => With(new Dictionary<string, object> { ["itemName"] = "Row", ["itemGrade"] = 1, ["itemCount"] = 1, ["iconPath"] = Bare()["iconPath"] }, marked ? new[] { ("itemPcBang", (object)1) } : Array.Empty<(string, object)>());
+        Add("mark_row", With(Bare(), ("tooltip", "export_common_tooltip_kindsItemPackage"), ("itemPackageList", new List<object> { MarkRow(true), MarkRow(false) })));
         foreach (int r in new[] { 1, 2, 3, 4, 5, 6 }) Add("petrank" + r, With(Bare(), ("itemPetRank", r)));
         Add("quest_begin", With(Bare(), ("questBeginAble", 1), ("itemQuestInfo", Common("s_msg_tooltip_equip_quest_info"))));
         Add("quest_progress", With(Bare(), ("questProgress", 1), ("itemQuestInfo", Common("s_msg_tooltip_equip_quest_info"))));
