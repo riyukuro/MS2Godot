@@ -125,14 +125,16 @@ public class ServerPackStoreTests
         {
             using var other = new ServerPackStore(root).Use();
             Assert.That(other, Is.Not.Null, "two clients use it together");
-            Assert.That(store.Clean(new HashSet<string>()), Is.False);
+            Assert.That(store.Clean(() => throw new InvalidOperationException("asked while another client may write a name")), Is.False);
             Assert.That(File.Exists(part), Is.True);
         }
-        Assert.That(store.Clean(new HashSet<string> { b }), Is.True);
+        store.Clean(() => null);
+        Assert.That((store.HasList(a), store.HasList(b)), Is.EqualTo((true, true)), "no list to go by");
+        Assert.That(store.Clean(() => new HashSet<string> { b }), Is.True);
         Assert.That((store.HasList(a), store.WasChecked(a), store.HasList(b), store.WasChecked(b)), Is.EqualTo((false, false, true, true)));
         Assert.That(Directory.GetFiles(Path.Combine(root, "files")), Is.EquivalentTo(new[] { FileOf("<both/>"), FileOf("<two/>") }));
         store.Open(b);
-        store.Clean(new HashSet<string>());
+        store.Clean(() => new HashSet<string>());
         Assert.That(Directory.GetFiles(Path.Combine(root, "files")), Is.Empty);
         Assert.That(Directory.GetFiles(Path.Combine(root, "lists")), Is.Empty);
     }

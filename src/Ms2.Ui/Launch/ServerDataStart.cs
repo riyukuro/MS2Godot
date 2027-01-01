@@ -3,8 +3,8 @@ using Ms2.Formats.Pack;
 namespace Ms2.Ui.Launch;
 
 /// <summary>
-/// A start with a server's data pack from a folder of this computer (docs/server-data.md): a setting of the command line, for who
-/// makes a pack. It is in no menu.
+/// A start with a server's data pack (docs/server-data.md): the one kept of the server the run goes to, or one from a folder of this
+/// computer. The folder is a setting of the command line, for who makes a pack. It is in no menu.
 /// </summary>
 public static class ServerDataStart
 {
@@ -23,12 +23,39 @@ public static class ServerDataStart
     /// when it is done, else why not: the run is then with the files alone.</summary>
     /// <param name="log">gets one line for each thing of the pack that does not fit the files, on any thread</param>
     /// <param name="nifXml">gives the path of nif.xml, asked for a pack with models only</param>
-    public static string Lay(string folder, string dataDir, Action<string> log, Func<string> nifXml = null)
+    public static string Lay(string folder, string dataDir, Action<string> log, Func<string> nifXml = null) => Lay(() => ServerPack.Open(folder, log, nifXml), dataDir, log);
+
+    static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(50);
+    const int Waits = 40;
+
+    /// <summary>The same with a pack of the store, which was checked when it was loaded. <paramref name="held"/> keeps its files from being
+    /// cleaned away for as long as the run reads them; null when the pack is not laid.</summary>
+    public static string LayKept(ServerPackStore store, string hash, string dataDir, Action<string> log, Func<string> nifXml, out IDisposable held)
+    {
+        held = null;
+        if (!ServerPackStore.IsHash(hash)) return "no hash";
+        try
+        {
+            for (int i = 0; (held = store.Use()) == null; i++)
+            {
+                if (i == Waits) return "another client is at the store";      // it cleans, which is a moment
+                Thread.Sleep(Pause);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return e.Message; }
+        string wrong = Lay(() => store.Open(hash, log, nifXml), dataDir, log);
+        if (wrong == null) return null;
+        held.Dispose();
+        held = null;
+        return wrong;
+    }
+
+    static string Lay(Func<ServerPack> open, string dataDir, Action<string> log)
     {
         if (string.IsNullOrEmpty(dataDir)) return "there are no game files yet";
         try
         {
-            var pack = ServerPack.Open(folder, log, nifXml);
+            var pack = open();
             using (var plain = new PackSet(dataDir))
                 if (pack.Fits(plain) is { } wrong) return wrong;
             PackSet.Lay(pack, dataDir);

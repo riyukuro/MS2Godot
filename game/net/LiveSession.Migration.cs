@@ -150,6 +150,14 @@ public partial class LiveSession
                 Ms2.Ui.Hud.MessageBoxQueue.Show(said);   // after the return's reset, which closes the open boxes
                 return;
             }
+            catch (ServerDataHeldException e)
+            {
+                if (Stale()) return;
+                DropKeptField(m.FieldId, ticket);
+                GD.PushWarning($"live: GameToGame entry failed: {e.Message}");
+                LoginSceneForData(e);
+                return;
+            }
             catch (System.Net.Sockets.SocketException e) when (attempt < ReconnectRetries)
             {
                 if (Stale()) return;

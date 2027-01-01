@@ -132,14 +132,16 @@ public sealed class ServerPackStore(string root)
     }
 
     /// <summary>
-    /// Deletes every pack but those <paramref name="named"/> by a server of the player's list, every file that no remaining pack names, and
-    /// what broken downloads left. Does nothing and returns false while any client, this one too, holds the store.
+    /// Deletes every pack but those <paramref name="names"/> gives (the servers of the player's list name them), every file that no remaining
+    /// pack names, and what broken downloads left. The names are asked for once nobody else holds the store: a pack that another client has just
+    /// loaded is among them. Null: they are not known, and nothing goes. Does nothing and returns false while any client, this one too, holds the store.
     /// </summary>
-    public bool Clean(IReadOnlySet<string> named)
+    public bool Clean(Func<IReadOnlySet<string>> names)
     {
         if (!Directory.Exists(Root)) return true;
         using var alone = Lock(FileAccess.ReadWrite, FileShare.None);
         if (alone == null) return false;
+        if (names() is not { } named) return true;
         try
         {
             var kept = new HashSet<string>(StringComparer.Ordinal);

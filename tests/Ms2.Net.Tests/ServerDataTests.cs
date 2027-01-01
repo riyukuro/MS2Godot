@@ -133,6 +133,53 @@ public class ServerDataTests {
         Assert.That((login, answers.Count), Is.EqualTo((true, 0)), "a server that did not offer the bit");
     }
 
+    /// <summary>What the ask before the login hears from a server that sends these after its hello; null packets: the line ends there.</summary>
+    static async Task<(ServerDataWord word, byte[] heard)> Ask(ExtensionSet? offer, Func<FakeServer, NetworkStream, Task> says, int timeoutMs = 5000) {
+        var srv = new FakeServer(1, 2, offer: offer);
+        var l = new TcpListener(IPAddress.Loopback, 0); l.Start();
+        try {
+            var accept = l.AcceptTcpClientAsync();
+            var ask = ServerDataClient.AskAsync("127.0.0.1", ((IPEndPoint) l.LocalEndpoint).Port, default, timeoutMs);
+            using var client = await accept;
+            var s = client.GetStream();
+            await s.WriteAsync(srv.HelloFrame);
+            await ReadFrame(s, srv);
+            try { await says(srv, s); } catch (IOException) { }
+            var word = await ask.WaitAsync(TimeSpan.FromSeconds(10));
+            client.Client.Shutdown(SocketShutdown.Send);
+            var rest = new MemoryStream();
+            try { await s.CopyToAsync(rest).WaitAsync(TimeSpan.FromSeconds(10)); } catch (IOException) { }
+            return (word, rest.ToArray());
+        } finally { l.Stop(); }
+    }
+
+    [Test] public async Task TheAskBeforeTheLoginSaysNothingButItsVersion() {
+        ServerDataRule.Current = new(B);
+        var (word, heard) = await Ask(Offered, (srv, s) => s.WriteAsync(srv.Frame(Inbound.Extension, w => w.WriteBytes(Offer(A, true)))).AsTask());
+        Assert.That((word.Offer.List, word.Host, word.Connected, heard.Length), Is.EqualTo((A, "127.0.0.1", IPAddress.Loopback, 0)));
+        (word, _) = await Ask(Offered, (srv, s) => s.WriteAsync(srv.Frame(Inbound.RequestLogin)).AsTask());
+        Assert.That((word != null, word?.Offer), Is.EqualTo((true, (ServerDataOffer) null)), "it has none");
+        (word, _) = await Ask(null, async (srv, s) => { await s.WriteAsync(srv.Frame(Inbound.Extension, w => w.WriteBytes(Offer(A, true)))); await s.WriteAsync(srv.Frame(Inbound.RequestLogin)); });
+        Assert.That((word != null, word?.Offer), Is.EqualTo((true, (ServerDataOffer) null)), "the bit was not agreed");
+    }
+
+    [Test] public async Task AServerThatTalksOnOrStopsGivesNoWord() {
+        var (word, _) = await Ask(Offered, (_, _) => Task.CompletedTask, 300);
+        Assert.That(word, Is.Null, "silent");
+        (word, _) = await Ask(Offered, (srv, s) => s.WriteAsync(srv.Frame(Inbound.Extension, w => w.WriteBytes(Offer(A, true)[..^1]))).AsTask(), 300);
+        Assert.That(word, Is.Null, "broken");
+        (word, _) = await Ask(Offered, async (srv, s) => {
+            for (long end = Environment.TickCount64 + 3000; Environment.TickCount64 < end; await Task.Delay(20)) await s.WriteAsync(srv.Frame(Inbound.Extension, w => w.WriteByte(99)));
+        }, 300);
+        Assert.That(word, Is.Null, "endless");
+        var gone = new TcpListener(IPAddress.Loopback, 0); gone.Start();
+        int port = ((IPEndPoint) gone.LocalEndpoint).Port;
+        gone.Stop();
+        Assert.That(await ServerDataClient.AskAsync("127.0.0.1", port, default, 2000), Is.Null, "nobody there");
+        using var stop = new CancellationTokenSource(0);
+        Assert.CatchAsync<OperationCanceledException>(() => ServerDataClient.AskAsync("127.0.0.1", port, stop.Token));
+    }
+
     [Test] public async Task AMoveStopsForANeededPackOnly([Values] bool needed) {
         var srv = new FakeServer(5, 6, offer: Offered);
         var l = new TcpListener(IPAddress.Loopback, 0); l.Start();

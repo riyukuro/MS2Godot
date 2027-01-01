@@ -33,4 +33,27 @@ public class ServerDataStartTests
     [Test]
     public void The_next_start_keeps_the_pack() =>
         Assert.That(ServerStart.Arguments(["--", ServerDataStart.Argument + "/packs/one"], "w"), Does.Contain(ServerDataStart.Argument + "/packs/one"));
+
+    [Test]
+    public void A_kept_pack_that_is_not_whole_leaves_the_store_free()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "ms2-start-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var game = new SmallPack(("table/a.xml", "<ms2/>"));
+            var store = new ServerPackStore(root);
+            Assert.That(ServerDataStart.LayKept(store, new string('a', 64), game.Dir, null, null, out var held), Is.Not.Null.And.Not.Empty);
+            Assert.That(held, Is.Null);
+            Assert.That(store.Clean(() => new HashSet<string>()), Is.True, "nobody holds it");
+            Assert.That(ServerDataStart.LayKept(store, "../x", game.Dir, null, null, out _), Is.Not.Null.And.Not.Empty);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [TestCase(0, "0 KB")]
+    [TestCase(1, "1 KB")]
+    [TestCase(1 << 20, "1 MB")]
+    [TestCase((1 << 20) + 1, "2 MB")]
+    [TestCase(1L << 30, "1.0 GB")]
+    public void A_size_reads_short(long bytes, string text) => Assert.That(ByteText.Of(bytes), Is.EqualTo(text));
 }

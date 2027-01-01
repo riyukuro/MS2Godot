@@ -32,6 +32,7 @@ public class GameFilesTests
         public string Loaded = Korean, Common = Korean;
         public RestartAnswer Restart = RestartAnswer.Goes;
         public bool Ends = true;
+        public string Pack;
     }
 
     /// <summary>Two servers of the common, Korean files and one with the global files as its own.</summary>
@@ -57,7 +58,8 @@ public class GameFilesTests
             Connecting = (h, port) => p.Done.Add($"connect {h}:{port}"), SinglePlayer = () => p.Done.Add("single"),
             LoadedFiles = () => p.Loaded, CommonFiles = () => p.Common, LoadedGame = () => p.Folders[p.Loaded].Kind, PickFiles = () => p.Done.Add("pick"),
             ReadFiles = d => p.Waiting != null ? (p.Waiting[d] = new()).Task : Task.FromResult(p.Folders.GetValueOrDefault(d, new(LaunchText.FilesGone, ServerKind.Unknown))),
-            Restart = (e, d) => { p.Done.Add($"restart {e.Address} {d ?? "common"}"); return p.Restart; },
+            LoadedPack = pack => pack == p.Pack, PackGone = () => p.Done.Add("clean"),
+            Restart = (e, d) => { p.Done.Add($"restart {e.Address} {d ?? "common"}" + (e.Data?.List is { } pack ? " " + pack[..4] : "")); return p.Restart; },
             EndFor = (e, d) => { p.Done.Add($"end {e.Address} {d ?? "common"}"); return p.Ends; },
         };
         return p;
@@ -425,6 +427,111 @@ public class GameFilesTests
         Assert.That(ServerList.Load(StorePath).WebLoginOf("192.0.2.1", 6553), Is.Null);
     }
 
+    static readonly string PackA = new('a', 64), PackB = new('b', 64);
+
+    /// <summary>A server is played with its pack and no other one with it: each change is a start of the game.</summary>
+    [Test]
+    public void AServersDataIsForThatServerOnly()
+    {
+        var p = Open(l => { l.KeepData("192.0.2.1", 6553, new KeptPack(PackA, "Garden", 5)); l.KeepData("192.0.2.2", 6553, new KeptPack(Refused: PackA)); l.KeepData("192.0.2.3", 6553, new KeptPack(PackB, "Global one", 5)); });
+        Go(p, "S0");
+        Assert.That(p.Done, Is.EqualTo(new[] { "restart 192.0.2.1:6553 common aaaa" }));
+        p = Again();
+        p.Pack = PackA;
+        Go(p, "S0");
+        Assert.That(p.Done, Is.EqualTo(new[] { "connect 192.0.2.1:6553" }));
+        p = Again();
+        p.Pack = PackA;
+        Go(p, "S1");
+        Assert.That(p.Done, Is.EqualTo(new[] { "restart 192.0.2.2:6553 common" }), "back to the plain game");
+        p = Again();
+        Go(p, "S1");
+        Assert.That(p.Done, Is.EqualTo(new[] { "connect 192.0.2.2:6553" }));
+        p = Again();
+        Go(p, "S2");
+        Assert.That(p.Done, Is.EqualTo(new[] { $"restart 192.0.2.3:6553 {Global} bbbb" }), "with files of its own too");
+    }
+
+    [Test]
+    public void TheEditDialogLetsAServersDataGo()
+    {
+        var pack = new KeptPack(PackA, "Garden", 3 << 20);
+        var p = Open(l => { l.KeepData("192.0.2.1", 6553, pack); l.KeepData("192.0.2.2", 6553, new KeptPack(Refused: PackA)); });
+        p.Pack = PackA;
+        void Edit(string name)
+        {
+            p.B.Choose(Enumerable.Range(0, p.B.Count).First(i => p.B.NameOf(i) == name));
+            p.B.AskEdit();
+        }
+        p.B.AskAdd();
+        Assert.That((p.B.HasPack, p.B.Lines), Is.EqualTo((false, 3)));
+        p.B.No();
+        Edit("S0");
+        Assert.That((p.B.HasPack, p.B.Lines, p.B.PackText, p.B.PackButton), Is.EqualTo((true, 4, "3 MB \u00b7 Garden", LaunchText.Remove)));
+        p.B.ForgetPack();
+        Assert.That(p.B.PackText, Is.EqualTo(LaunchText.PackGoes));
+        p.B.No();
+        Assert.That((ServerList.Load(StorePath).DataOf("192.0.2.1", 6553), p.Done.Count), Is.EqualTo((pack, 0)), "Cancel keeps it");
+        Edit("S0");
+        p.B.ForgetPack();
+        p.B.Yes();
+        Assert.That(ServerList.Load(StorePath).DataOf("192.0.2.1", 6553), Is.Null);
+        Assert.That(p.Done, Is.EqualTo(new[] { "clean" }));
+        Edit("S1");
+        Assert.That((p.B.PackText, p.B.PackButton), Is.EqualTo((LaunchText.PackRefused, LaunchText.PackAskAgain)));
+        p.B.ForgetPack();
+        Assert.That(p.B.PackText, Is.EqualTo(LaunchText.PackAsks));
+        p.B.Yes();
+        Assert.That(ServerList.Load(StorePath).DataOf("192.0.2.2", 6553), Is.Null);
+    }
+
+    /// <summary>The data's row stands under the web login's, in line with it, and its button goes to the data only.</summary>
+    [Test]
+    public void TheRowOfAServersDataStandsUnderTheOthers([Values] bool web)
+    {
+        var p = Open(l => { l.KeepData("192.0.2.1", 6553, new KeptPack(PackA, "Garden", 5)); if (web) l.LearnWebLogin("192.0.2.1", 6553); });
+        var w = new ServerWindow(p.B) { Sound = _ => { } };
+        p.B.AskAdd();
+        double before = w.AskHeight;
+        p.B.No();
+        p.B.Choose(Enumerable.Range(0, p.B.Count).First(i => p.B.NameOf(i) == "S0"));
+        p.B.AskEdit();
+        Assert.That(w.AskHeight, Is.EqualTo(before + (web ? 2 : 1) * ServerWindow.FieldStep));
+        var (set, forget, yes) = (w.BoxOf(ServerSpot.FilesSet), w.BoxOf(ServerSpot.PackForget), w.BoxOf(ServerSpot.Yes));
+        Assert.That((forget.X, forget.Right, forget.H, forget.Y), Is.EqualTo((set.X, set.Right, set.H, set.Y + (web ? 2 : 1) * ServerWindow.FieldStep)));
+        Assert.That(yes.Y, Is.GreaterThan(forget.Bottom + ServerWindow.ErrorHeight));
+        Assert.That(w.Parts.Contains(ServerSpot.WebForget), Is.EqualTo(web));
+        w.MouseDown(forget.X + 5, forget.Y + 5);
+        w.MouseUp(forget.X + 5, forget.Y + 5);
+        Assert.That(p.B.PackText, Is.EqualTo(LaunchText.PackGoes));
+        if (web) Assert.That(p.B.WebText, Is.EqualTo(LaunchText.WebKnown));
+    }
+
+    static readonly PhoneScreen[] PhoneScreens = [PhonePartsTests.Phone, new(2400, 1080, 400, Left: 100, Bottom: 48), new(1280, 720, 300), new(1280, 720, 300, Left: 80, Right: 80)];
+
+    /// <summary>With all its rows the dialog still fits the smallest screen, and nothing in it lies on something else.</summary>
+    [Test]
+    public void ThePageForFingersHasTheDatasRow([ValueSource(nameof(PhoneScreens))] PhoneScreen on, [Values(1, 1.5)] double text)
+    {
+        var p = Open(l => { l.KeepData("192.0.2.1", 6553, new KeptPack(PackA, "Garden", 5)); l.LearnWebLogin("192.0.2.1", 6553); });
+        var w = new ServerPhoneWindow(p.B, new PhoneKit(new PhoneMetrics(on, ServerPhoneWindow.Width, text), new PhonePartsTests.Letters())) { Click = () => { } };
+        p.B.Choose(Enumerable.Range(0, p.B.Count).First(i => p.B.NameOf(i) == "S0"));
+        p.B.AskEdit();
+        w.Settle();
+        PhonePart Part(string name) => w.Popup.Parts.Single(x => x.Name == name);
+        Assert.That((Part("pack forget").Box.Right, Part("pack forget").Box.Y > Part("web forget").Box.Bottom), Is.EqualTo((w.AddressField.Right, true)));
+        var pressed = w.Popup.Parts.Where(static x => x.Name is "yes" or "no" or "files" or "files set" or "web forget" or "pack forget").ToArray();
+        Assert.That(pressed.Length, Is.EqualTo(6));
+        foreach (var a in pressed)
+        {
+            Assert.That(a.Box.X >= w.M.SafeLeft && a.Box.Right <= w.M.SafeRight && a.Box.Y >= 0 && a.Box.Bottom <= w.M.SafeBottom, Is.True, $"{a.Name} at {a.Box} leaves the screen");
+            foreach (var b in pressed) if (a != b) Assert.That(a.Box.X < b.Box.Right && b.Box.X < a.Box.Right && a.Box.Y < b.Box.Bottom && b.Box.Y < a.Box.Bottom, Is.False, $"{a.Name} lies on {b.Name}");
+        }
+        Part("pack forget").Tap();
+        w.Settle();
+        Assert.That((p.B.PackText, p.B.WebGoes), Is.EqualTo((LaunchText.PackGoes, false)));
+    }
+
     /// <summary>The row comes with the dialog: an answer of the server while it is open moves nothing. The run forgets with the last entry of an address.</summary>
     [Test]
     public void TheWebLoginsRowStaysAsTheDialogOpened()
@@ -534,6 +641,17 @@ public class GameFilesTests
         Assert.That(ServerStart.Take(dir, new[] { ServerStart.Argument + "../servers" }, Now), Is.Null);
     }
 
+    /// <summary>A pack goes into the word as its hash; what comes from the question about it says so.</summary>
+    [Test]
+    public void TheNextStartIsToldTheServersData()
+    {
+        var left = new ServerStart { Name = "S", Address = "192.0.2.1:6553", Pack = PackA, Asked = true };
+        var start = ServerStart.Take(dir, new[] { ServerStart.Argument + left.Leave(dir) }, Now);
+        Assert.That((start.Pack, start.Asked, start.Folder), Is.EqualTo((PackA, true, (string)null)));
+        start = ServerStart.Take(dir, new[] { ServerStart.Argument + Left().Leave(dir) }, Now);
+        Assert.That((start.Pack, start.Asked), Is.EqualTo(((string)null, false)));
+    }
+
     [Test]
     public void ATicketStaysBehind()
     {
@@ -588,6 +706,12 @@ public class GameFilesTests
         Assert.That(Files(null, "--ip=game.example", "--port=6554"), Is.Null, "an address alone");
         Assert.That(Files(null, "--ip=game.example", "--port=6553", "--ticket=t"), Is.Null, "no files of its own");
         Assert.That(Files("id:pw"), Is.Null, "no address");
+
+        // and its data in the same way
+        list.KeepData("game.example", 6554, new KeptPack(PackA, "Garden", 1));
+        string Pack(string account, params string[] args) => LaunchRoute.LivePack(Ms2.Net.LauncherArgs.Parse(args), account, () => list);
+        Assert.That((Pack(null, "--ip=game.example", "--port=6554", "--ticket=t"), Pack("id:pw", "--ip=GAME.example", "--port=6554")), Is.EqualTo((PackA, PackA)));
+        Assert.That((Pack(null, "--ip=game.example", "--port=6554"), Pack(null, "--ip=game.example", "--port=6553", "--ticket=t")), Is.EqualTo(((string)null, (string)null)));
     }
 
     /// <summary>The line a Windows program gets, cut as the system cuts it (CommandLineToArgvW).</summary>

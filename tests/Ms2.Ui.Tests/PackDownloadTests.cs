@@ -15,64 +15,9 @@ namespace Ms2.Ui.Tests;
 [TestFixture]
 public class PackDownloadTests
 {
-    /// <summary>Serves a pack's folder; <see cref="Answer"/> may write something else to the line and say so.</summary>
-    sealed class FileServer : IDisposable
-    {
-        readonly TcpListener listener = new(IPAddress.Loopback, 0);
-        readonly CancellationTokenSource end = new();
-        public readonly ConcurrentQueue<string> Asked = new();
-        public readonly ConcurrentQueue<string> Heads = new();
-        public Func<string, NetworkStream, Task<bool>> Answer = (_, _) => Task.FromResult(false);
-        readonly string folder;
-
-        public FileServer(string folder)
-        {
-            this.folder = folder;
-            listener.Start();
-            _ = Task.Run(async () =>
-            {
-                try { while (true) _ = Serve(await listener.AcceptTcpClientAsync(end.Token)); }
-                catch (Exception) { }
-            });
-        }
-
-        public string Url => $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/pack";
-
-        async Task Serve(TcpClient client)
-        {
-            using var _ = client;
-            try
-            {
-                var s = client.GetStream();
-                using var read = new StreamReader(s, Encoding.ASCII, false, 1024, true);
-                while (await read.ReadLineAsync(end.Token) is { Length: > 0 } line)
-                {
-                    string path = line.Split(' ')[1], head = line;
-                    while (await read.ReadLineAsync(end.Token) is { Length: > 0 } more) head += "\n" + more;
-                    Heads.Enqueue(head);
-                    path = path["/pack/".Length..];
-                    Asked.Enqueue(path);
-                    if (await Answer(path, s)) return;
-                    string file = Path.Combine(folder, path);
-                    if (File.Exists(file)) await Send(s, File.ReadAllBytes(file));
-                    else await s.WriteAsync("HTTP/1.1 404 No\r\nContent-Length: 0\r\n\r\n"u8.ToArray());
-                }
-            }
-            catch (Exception) { }     // the client has closed the line
-        }
-
-        public static async Task Send(NetworkStream s, byte[] body, int? told = null)
-        {
-            await s.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Length: {told ?? body.Length}\r\n\r\n"));
-            await s.WriteAsync(body);
-        }
-
-        public void Dispose() { end.Cancel(); listener.Stop(); }
-    }
-
     string root;
     PackFolder folder;
-    FileServer server;
+    PackFileServer server;
     ServerPackStore store;
     string hash;
 
@@ -177,7 +122,7 @@ public class PackDownloadTests
         {
             if (!seen.TryAdd(path, true)) return false;
             if (path == "list.json") return true;       // closed without a word
-            await FileServer.Send(s, [1, 2, 3], new FileInfo(Path.Combine(folder.Dir, path)).Length is var l ? (int)l : 0);
+            await PackFileServer.Send(s, [1, 2, 3], new FileInfo(Path.Combine(folder.Dir, path)).Length is var l ? (int)l : 0);
             return true;
         };
         using var load = Load();
@@ -193,7 +138,7 @@ public class PackDownloadTests
             if (path == "list.json") return false;
             var b = File.ReadAllBytes(Path.Combine(folder.Dir, path));
             b[^1] ^= 1;
-            await FileServer.Send(s, b);
+            await PackFileServer.Send(s, b);
             return true;
         };
         Assert.That(Fails(Load()), Is.EqualTo(PackFault.Changed));
@@ -208,7 +153,7 @@ public class PackDownloadTests
         server.Answer = async (path, s) =>
         {
             if (path == "list.json") return false;
-            if (told) await FileServer.Send(s, [], 2_000_000_000);
+            if (told) await PackFileServer.Send(s, [], 2_000_000_000);
             else
             {
                 await s.WriteAsync("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n"u8.ToArray());
@@ -238,7 +183,7 @@ public class PackDownloadTests
     {
         server.Answer = async (path, s) =>
         {
-            if (afterTheHead) await FileServer.Send(s, [32], 500);
+            if (afterTheHead) await PackFileServer.Send(s, [32], 500);
             await Task.Delay(Timeout.Infinite);
             return true;
         };
@@ -251,7 +196,7 @@ public class PackDownloadTests
     {
         server.Answer = async (path, s) =>
         {
-            await FileServer.Send(s, [], 100_000);
+            await PackFileServer.Send(s, [], 100_000);
             while (true) { await s.WriteAsync(new byte[] { 32 }); await Task.Delay(20); }
         };
         Assert.That(Fails(Load(window: 0.3)), Is.EqualTo(PackFault.Unreachable));
@@ -274,7 +219,7 @@ public class PackDownloadTests
         server.Answer = (path, s) =>
         {
             if (path != "list.json") return Task.FromResult(false);
-            var answer = FileServer.Send(s, File.ReadAllBytes(Path.Combine(folder.Dir, path)));
+            var answer = PackFileServer.Send(s, File.ReadAllBytes(Path.Combine(folder.Dir, path)));
             foreach (string f in Directory.GetFiles(Path.Combine(folder.Dir, "files"))) File.Delete(f);
             return answer.ContinueWith(_ => true);
         };
@@ -361,9 +306,9 @@ public class PackDownloadTests
         using (var load = Load())
         {
             await load.LoadAsync(null, null, default);
-            Assert.That(store.Clean(new HashSet<string>()), Is.False);
+            Assert.That(store.Clean(() => new HashSet<string>()), Is.False);
         }
-        Assert.That(store.Clean(new HashSet<string>()), Is.True);
+        Assert.That(store.Clean(() => new HashSet<string>()), Is.True);
         Assert.That(Kept, Is.Empty);
     }
 }

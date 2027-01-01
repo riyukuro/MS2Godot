@@ -5,6 +5,7 @@ using Ms2.Ui.Hud;
 using Ms2.Ui.Shop;
 using Ms2.Ui.ServerWindows;
 using NUnit.Framework;
+using ServerDataWindow = Ms2.Ui.Launch.ServerDataWindow;
 
 namespace Ms2.Ui.Tests;
 
@@ -22,6 +23,7 @@ public class NativeWindowSoundTests
         [nameof(WantedBoardWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Item" },
         [nameof(DamageCountWindow)] = new[] { "None", "Body", "Bar" },
         [nameof(ServerWindow)] = new[] { "None", "Body", "Bar", "Item", "Cut", "Line" },
+        [nameof(ServerDataWindow)] = new[] { "None", "Body", "Bar" },
         [nameof(DungeonSearchWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Slot" },
         [nameof(RoomPickWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Track" },
         [nameof(PopupRewardWindow)] = new[] { "None", "Body", "Bar", "Up", "Down", "Thumb", "Track", "Slot" },

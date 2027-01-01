@@ -5,8 +5,8 @@ of the game folder for that. A **server data pack** holds only what the server c
 player's own game files while the player is on that server. The player's files are never written to.
 
 State: this page is the design. The reader, the layer, the checks and the author's tool come first, switched on by a local folder.
-The client's side of the offer, the download and the store of loaded packs are there too; the question to the player, the tool's `merge` and
-the server's side come after (each section says which).
+The client's side of the offer is there too: the download, the store of loaded packs, the question to the player and the restart. The tool's `merge`
+and the server's side come after (each section says which).
 
 ## In short
 
@@ -251,8 +251,9 @@ own words go through the game's own function. The names are checked by the rules
 
 ## The offer
 
-Extension bit 12, command 11 ([server-extensions.md](server-extensions.md)). The login server and the game servers have it. Built so far: the
-packets, the address rule, the download and the store (`ServerDataTalk`, `ServerDataPlace`, `PackDownload`, `ServerPackStore`). Not yet: the windows and the restart.
+Extension bit 12, command 11 ([server-extensions.md](server-extensions.md)). The login server and the game servers have it. In the
+client: the packets, the address rule, the download and the store (`ServerDataTalk`, `ServerDataPlace`, `PackDownload`, `ServerPackStore`), the question
+(`ServerDataForm`) and the start with a pack (`ServerDataStart`, `LiveSession.ServerData.cs`).
 
 1. In the hello, the server offers bit 12. A client that knows packs asks for it. Original clients and older ones see nothing new.
 2. The server sends command 11, kind 0, before it asks for the login or the key: the list's SHA-256 (32 bytes), `u8` needed, `i64` size of all
@@ -282,20 +283,30 @@ not loaded. 1 GB must stay free on the disk. What was loaded stays, so a broken 
 When a needed pack is another one after a restart, the next channel or map change ends in the same question as the login.
 
 **The question.** Before the first download the player sees the server's name from the player's own list, the pack's name, the size to fetch, and that
-the pack changes how the game looks and reads on this server only. Yes or no.
+the pack changes how the game looks and reads on this server only. Yes or no. Esc, the back button of a phone and the cancel button of a pad never
+say yes or no for good: they go back to the login screen, and a download that runs stops.
 
-- **No** to a needed pack: back to the server list. It is asked again at the next try.
+It is asked as soon as the login screen of a server opens, before anything is typed, so that the restart does not cost the player a second typing of
+the password. For that the client opens one short connection, reads the offer and closes it without a login; only to a server whose hello offers bit 12. A pack
+that changes between that and the login is asked about while the login waits. After a restart for a pack the client does not restart by itself again for the same
+question, so a server that offers another pack every time cannot keep a client restarting.
+
+One set of rules (`ServerDataForm`) and two windows: `ServerDataWindow` on a desktop, `ServerDataPhoneWindow` on a phone. Check: `server_data_window` (no
+server; `--looks` measures every step in every language), and `server_list` for the lines of the edit window.
+
+- **No** to a needed pack: back to the login screen, from which the server list opens. It is asked again at the next try.
 - **No** to an optional pack: the game goes on without it. Asked again when the pack changes, not before.
 - **Yes** also covers later changes of this server's pack up to 50 MB each. A larger one is asked about, with its size.
 
 **Phones.** The size is shown. Over mobile data the download needs a second yes, also for changes. A stopped download goes on where it was, file by
-file. The screen may go off.
+file. The screen stays on while it loads.
 
 **Checking.** After the download each file is checked as in "Safety", once. The result is kept beside the list by its hash. At each start only names
 and sizes are compared; a read checks the hash of a file the first time it is used in a run. A file that is found damaged is deleted and loaded again at the next
 start. Loose files (`Sound/`) are given to the sound engine by their path, so for them it stays at the check after the download and the sizes.
 
-**Removing.** The server's edit window shows the pack's name and size, with a button to remove it. Removing the server removes its pack. Files that another
+**Removing.** The server's edit window shows the pack's size and name, with a button to remove it; after a no the same line has a button to be asked again. Both
+take effect when the dialog is saved. Removing the server removes its pack. Files that another
 server's pack also names stay. Several clients may share one store: the one that loads or uses a pack holds it, and only a client that has it alone deletes.
 Anything a later version of the client makes from a pack and keeps goes with that pack.
 

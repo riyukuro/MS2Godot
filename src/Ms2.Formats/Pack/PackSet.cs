@@ -58,6 +58,17 @@ public sealed class PackSet : IDisposable
 
     static (ServerPack Pack, string DataDir) offered;
 
+    /// <summary>Takes back <see cref="Lay"/>, before the first <see cref="Shared"/>: the run is with other files after all.</summary>
+    public static bool LayNone()
+    {
+        lock (sessionLock)
+        {
+            if (session != null) return false;
+            offered = default;
+            return true;
+        }
+    }
+
     /// <summary>From here on <see cref="Shared"/> gives the set of <paramref name="dataDir"/> with the pack laid over it. It comes before
     /// the first <see cref="Shared"/> of the run: what was read before it would stay the plain game's.</summary>
     public static void Lay(ServerPack pack, string dataDir)

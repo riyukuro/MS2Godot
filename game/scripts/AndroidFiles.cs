@@ -127,6 +127,23 @@ static partial class AndroidFiles
     public static double TextScale => textScale ??= ReadTextScale();
     static double? textScale;
 
+    /// <summary>The connection in use is one the player pays by its size, as Android sees it: mobile data, or a hotspot marked so. False when it does not say.</summary>
+    public static bool Metered()
+    {
+        if (!OperatingSystem.IsAndroid()) return false;
+        try
+        {
+            return Java.Ask(() =>
+            {
+                using var app = App();
+                using var connections = app.Call("getSystemService", "connectivity").AsGodotObject();
+                bool metered = connections.Call("isActiveNetworkMetered").AsBool();
+                return Thrown() == null && metered;
+            });
+        }
+        catch (IOException) { return false; }
+    }
+
     static double ReadTextScale()
     {
         try
