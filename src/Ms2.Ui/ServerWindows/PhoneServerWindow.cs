@@ -86,11 +86,12 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
 
     public override void Start() { SetTitle(View.Title, null); MarkAll(); }
 
-    string titled;
+    string titled, signed;
     bool opens;     // a choice was opened: its options come into sight
     void Moved(bool other)
     {
-        if (titled != View.Title) SetTitle(titled = View.Title, null);
+        string sign = View.SignWords;       // others in another language
+        if (titled != View.Title || signed != sign) { signed = sign; SetTitle(titled = View.Title, null); }
         Mark(main);
         if (!other) return;
         ClosePopup();
