@@ -108,6 +108,7 @@ public sealed partial class BalloonLookCheck : Node
             await Both(s + "-effects", window, Effects);
             await Held();
         }
+        await Again();
     }
 
     const float Wide = 250, High = 230;
@@ -342,6 +343,43 @@ public sealed partial class BalloonLookCheck : Node
         layer.QueueFree();
         await Frames(2);
     }
+
+    // the balloons after a skin's first one: its pictures are there, so a balloon makes its own nodes and text and nothing else
+    async Task Again()
+    {
+        const int Said = 50;
+        var layer = new CanvasLayer();
+        AddChild(layer);
+        var signs = new BalloonSigns(layer, assets, _ => { });
+        signs.Start();
+        while (signs.Unread) await Frames(1);
+        foreach (string skin in new[] { "", skins.First(k => k.Length > 0 && signs.Art.Named(k)) })
+        {
+            if (skin.Length > 0) signs.Worn(skin);
+            for (int i = 0; i < 600 && skin.Length > 0 && signs.Art.MadeOf(skin) == null; i++) await Frames(1);
+            void Say()
+            {
+                var sign = signs.New();
+                ((Ms2.Ui.Hud.IBalloonSign)sign).Open(Texts[1], "", skin);
+                sign.SetVisible(true);
+            }
+            for (int i = 0; i < 3; i++) Say();
+            await Frames(30);
+            int flattened = signs.Art.Flattened;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < Said; i++) Say();
+            long each = (GC.GetAllocatedBytesForCurrentThread() - before) / Said;
+            int made = signs.Art.Flattened - flattened;
+            GD.Print($"balloon look: skin \"{skin}\": a balloon after the first allocates {each} B, {made} pictures made for {Said}");
+            if (made > 0) fails.Add($"skin \"{skin}\": {made} pictures made again for balloons after the first");
+            if (each > MostEach) fails.Add($"skin \"{skin}\": a balloon after the first allocates {each} B");
+        }
+        layer.QueueFree();
+        await Frames(2);
+    }
+
+    // measured: 3.9 KB with Korean text, 1.8 KB with English
+    const long MostEach = 6 << 10;
 
     async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
 

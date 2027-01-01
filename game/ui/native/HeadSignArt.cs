@@ -50,6 +50,8 @@ public abstract class HeadSignArt
     internal static readonly System.Collections.Generic.List<string> TakenUnread = new();
 
     protected NativeWindowArt Art { get; private set; }
+    /// <summary>How many pictures were made so far (for the cost check).</summary>
+    internal int Flattened => Art.Pictures.Flattened;
 
     /// <summary>Whether the packs hold what the signs are drawn from. Waits for the worker the first time.</summary>
     public bool Usable
