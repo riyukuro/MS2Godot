@@ -59,7 +59,7 @@ public sealed class ServerPackStore(string root)
         try
         {
             File.WriteAllBytes(part, list);
-            File.Move(part, ListOf(hash), true);
+            Put(part, ListOf(hash));
         }
         finally { Drop(part); }
     }
@@ -84,7 +84,18 @@ public sealed class ServerPackStore(string root)
     static string Part(string path) => $"{path}.{Guid.NewGuid():N}{PartEnd}";
 
     /// <summary>Takes a file written under <see cref="PartOf"/> whose content the caller has found to be that of the hash.</summary>
-    public void Keep(string part, string hash) => File.Move(part, FileOf(hash), true);
+    public void Keep(string part, string hash) => Put(part, FileOf(hash));
+
+    /// <summary>Another client that loads the same pack may have put the file there and read it just now, and Windows replaces no file that
+    /// is open. Its name is its hash, so the other one is as good; the check of the pack reads it in any case.</summary>
+    static void Put(string part, string to)
+    {
+        try { File.Move(part, to, true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            if (new FileInfo(to) is not { Exists: true } there || there.Length != new FileInfo(part).Length) throw;
+        }
+    }
 
     public static void Drop(string path)
     {

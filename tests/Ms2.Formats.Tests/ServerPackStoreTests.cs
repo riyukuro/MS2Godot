@@ -52,6 +52,26 @@ public class ServerPackStoreTests
         }
     }
 
+    /// <summary>Two clients that load the same pack: the file of the other one may be open when this one's comes.</summary>
+    [Test]
+    public void A_file_another_client_has_put_there_is_as_good()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Ignore("the folder's rights are set the Unix way");
+        using var folder = new PackFolder().Add("Xml", "table/b.xml", "<new/>");
+        string hash = Keep(folder), there = FileOf("<new/>"), files = Path.Combine(root, "files"), part = Path.Combine(root, "x.part");
+        var before = File.GetUnixFileMode(files);
+        try
+        {
+            File.WriteAllText(part, "<new/>");
+            File.SetUnixFileMode(files, UnixFileMode.UserRead | UnixFileMode.UserExecute);      // no file can be replaced in there
+            Assert.DoesNotThrow(() => store.Keep(part, Path.GetFileName(there)));
+            File.WriteAllText(there, "<other/>");
+            Assert.Throws(Is.InstanceOf<IOException>().Or.InstanceOf<UnauthorizedAccessException>(), () => store.Keep(part, Path.GetFileName(there)));
+        }
+        finally { File.SetUnixFileMode(files, before); }
+        Assert.That(store.HasList(hash), Is.True);
+    }
+
     [Test]
     public void A_stopped_check_is_done_again()
     {
