@@ -200,6 +200,9 @@ public abstract class UiController
     /// <summary>m_78: the dialog was placed from its settings file (LoadTransform), for a subclass's own vfunc_43.</summary>
     protected bool PlacedFromFile => placedFromFile;
 
+    /// <summary>m_78 = 1, for a subclass whose place is kept elsewhere than in a settings file of its own.</summary>
+    protected void MarkPlaced() => placedFromFile = true;
+
     /// <summary>m_60 = 1 (UISwfEntity): the next layout re-aligns the dialog (<see cref="KeepsPlace"/> false) until
     /// <see cref="LayoutAndClear"/> clears it.</summary>
     protected void MarkRealign() => realign = true;
