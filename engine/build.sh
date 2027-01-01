@@ -155,7 +155,7 @@ if [ "$what" = glue ] || [ "$what" = all ]; then
     [ -d "$glue/GodotSharp/Generated" ] && [ -d "$glue/GodotSharpEditor/Generated" ] ||
         { echo "build.sh: no C# glue; build PLATFORM=linuxbsd first or set GLUE_DIR" >&2; exit 1; }
     ./modules/mono/build_scripts/build_assemblies.py --godot-output-dir=./bin --godot-platform="$platform"
-    for c in Debug Release; do python3 -I "$here/check-sharp.py" "$glue/extension_api.json" "bin/GodotSharp/Api/$c"; done
+    for c in Debug Release; do python3 -I "$here/check-sharp.py" "$glue/extension_api.json" "bin/GodotSharp/Api/$c" AudioStreamMPEGFrames; done
 fi
 if [ "$what" = templates ] || [ "$what" = all ]; then
     for t in "${templates[@]}"; do
