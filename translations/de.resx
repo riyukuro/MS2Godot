@@ -348,7 +348,7 @@ Komm und feiere mit uns.</value>
     <value>Deine Einladungen sind unterwegs.</value>
   </data>
   <data name="s_wedding_invitation_send" xml:space="preserve">
-    <value>{0} Gäste für {1} Mesos einladen?</value>
+    <value>{0} Gäste für {1} Taler einladen?</value>
   </data>
   <data name="s_wedding_reservation_cancel" xml:space="preserve">
     <value>Absagen</value>

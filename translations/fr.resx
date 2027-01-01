@@ -265,10 +265,10 @@ au Tableau des mariages</value>
     <value>[+{0}] Mission accomplie par la mariée</value>
   </data>
   <data name="s_wedding_dialog_page_message" xml:space="preserve">
-    <value>Messages</value>
+    <value>Petits mots</value>
   </data>
   <data name="s_wedding_dialog_page_mission" xml:space="preserve">
-    <value>Missions</value>
+    <value>Missions à deux</value>
   </data>
   <data name="s_wedding_dialog_page_skill" xml:space="preserve">
     <value>Compétences</value>
@@ -277,10 +277,10 @@ au Tableau des mariages</value>
     <value>Tu l'as déjà.</value>
   </data>
   <data name="s_wedding_dialog_page_wedding_exp_tooltip" xml:space="preserve">
-    <value>Affection +{0}</value>
+    <value>Affection gagnée : +{0}</value>
   </data>
   <data name="s_wedding_dialog_wedding_exp" xml:space="preserve">
-    <value>Affection {0}/{1}</value>
+    <value>Affection : {0}/{1}</value>
   </data>
   <data name="s_wedding_dialog_wedding_grade" xml:space="preserve">
     <value>Rang {0}</value>

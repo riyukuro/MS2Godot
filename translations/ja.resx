@@ -319,7 +319,7 @@
     <value>名前で</value>
   </data>
   <data name="s_wedding_guest_user" xml:space="preserve">
-    <value>Lv. {0} {1}</value>
+    <value>レベル{0} {1}</value>
   </data>
   <data name="s_wedding_hall_list_name" xml:space="preserve">
     <value>{0} ♥ {1}</value>
