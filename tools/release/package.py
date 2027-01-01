@@ -174,7 +174,7 @@ def main():
         programs.update(rel for _, rel in setup if rel.endswith((".sh", "/ms2-webhost")))
     if release_repository() and commit_time(sha) is not None:
         # a game without the time of its commit is never signed (update_text.py), so its release would have no Update button
-        dll = os.path.join(export, f"data_MS2Godot_{platform}_x86_64", "MS2Godot.dll")
+        dll = os.path.join(export, update_pack.DATA_DIR[platform], "MS2Godot.dll")
         with open(dll, "rb") as f:
             if update_pack.stamp(commit_time(sha)) not in f.read():
                 print(f"package.py: {dll} does not name the time of commit {sha} (game/MS2Godot.csproj, Ms2UpdateMetadata)", file=sys.stderr)
