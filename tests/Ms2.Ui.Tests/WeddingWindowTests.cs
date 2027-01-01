@@ -22,6 +22,8 @@ public class WeddingWindowTests
 
     sealed class Rig
     {
+        /// <summary>The window is closed or on its way.</summary>
+        public bool Closes => C.IsClosed || C.CloseRuns;
         public WeddingProxyState Proxy;
         public readonly WeddingDialogController C;
         public readonly List<string> Sent = new(), Notices = new();
@@ -100,6 +102,17 @@ public class WeddingWindowTests
         r.Server(0, mine: "Bring the lanterns");
         r.Write();
         Assert.That((r.V.Writing, r.V.Mine), Is.EqualTo((true, "Bring the lanterns")));
+    }
+
+    [GameData, Test]
+    public void EscapeEndsTheWritingBeforeItShutsTheWindow([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Write(); r.V.Type("One");
+        Assert.That(r.C.EscapeKey(), Is.True);
+        Assert.That((r.V.Writing, r.V.Mine, r.Closes, r.Boxes.Count), Is.EqualTo((false, "Dinner tonight?", false, 0)));
+        Assert.That(r.C.EscapeKey(), Is.True);
+        Assert.That((r.Closes, r.Sent.Count), Is.EqualTo((true, 0)));
     }
 
     [GameData, Test]
@@ -219,7 +232,7 @@ public class WeddingWindowTests
         r.C.Close();
         r.Hand.Run(1);
         r.Answer(0, 0);
-        Assert.That((r.C.IsClosed, r.Sent.Count), Is.EqualTo((true, 0)));
+        Assert.That((r.Closes, r.Sent.Count), Is.EqualTo((true, 0)));
     }
 
     [GameData, Test]

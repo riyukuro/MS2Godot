@@ -18,6 +18,8 @@ public class WeddingBookingWindowTests
 
     sealed class Rig
     {
+        /// <summary>The window is closed or on its way.</summary>
+        public bool Closes => C.IsClosed || C.CloseRuns;
         public readonly WeddingManagerState Manager = new();
         public readonly WeddingHallReservationDialogController C;
         public readonly Hand Hand;
@@ -89,7 +91,7 @@ public class WeddingBookingWindowTests
         Assert.That(r.Sent, Is.Empty);
         r.Press(WeddingBookingSpot.Right);
         r.Bills[^1].Answer(1, false);
-        Assert.That((r.Sent.Count, r.C.IsClosed, r.Ended), Is.EqualTo((0, false, 0)), "a bill not paid books nothing and the window stays");
+        Assert.That((r.Sent.Count, r.Closes, r.Ended), Is.EqualTo((0, false, 0)), "a bill not paid books nothing and the window stays");
         r.Press(WeddingBookingSpot.Right);
         Assert.That(r.Bills, Has.Count.EqualTo(2));
         r.Bills[0].Answer(0, false);
@@ -158,7 +160,7 @@ public class WeddingBookingWindowTests
         var r = new Rig(phone, mode: 2, booked: 2);
         Assert.That((r.V.Page, r.V.Tabs.Count), Is.EqualTo((WeddingBookingPage.Cancel, 1)));
         if (phone) r.Hand.Tap("left"); else r.Hand.Click(WeddingBookingSpot.Left, 0);
-        if (!r.C.IsClosed) r.Press(WeddingBookingSpot.Left);
+        if (!r.Closes) r.Press(WeddingBookingSpot.Left);
         Assert.That((r.Sent.Count, r.Sent[0].Mode, r.Ended), Is.EqualTo((1, (byte)0x10, 1)));
         var kept = new Rig(phone, mode: 2, booked: 2);
         kept.Press(WeddingBookingSpot.Right);

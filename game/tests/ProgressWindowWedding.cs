@@ -572,7 +572,10 @@ sealed class WedBookingCase : WeddingCase
         D.Check(C.Native.Page == WeddingBookingPage.Confirm, $"the last page ({C.Native.Page})");
         await D.Look("confirm");
         await press(WeddingBookingSpot.Right, 0, 2);
-        D.Check(Stock.Bills.Count == 1 && Stock.Sent.Count == 0, $"two presses show one bill and send nothing ({Stock.Bills.Count}, {Stock.Sent.Count})");
+        // the HUD's bill covers the button; here nothing does, so a mouse opens a second bill, which takes the place of the first
+        D.Check(Stock.Bills.Count is 1 or 2 && Stock.Sent.Count == 0, $"two presses show a bill and send nothing ({Stock.Bills.Count}, {Stock.Sent.Count})");
+        if (Stock.Bills.Count == 2) Stock.Bills[0].Answer(0, false);
+        Nothing("the bill another one took the place of");
         var bill = Stock.Bills[^1];
         bill.Answer(1, false);
         Nothing("a bill not paid");

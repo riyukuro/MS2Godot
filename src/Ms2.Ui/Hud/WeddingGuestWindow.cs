@@ -41,6 +41,7 @@ public sealed class WeddingGuestWindow : PlacedWindow
         View = view;
         view.CentredSize = (372, 601.95);     // the movie counts the shade of its frame
         view.Moved = Moved;
+        view.Back = Back;
         People.Place(ListX, PeopleY, ListWidth, PeopleShown * PersonStep);
         People.Bar.Place(BarX, PageY + 40, BarWide, Arrow, PeopleTrack);
         Strangers.Place(ListX, StrangersY, ListWidth, StrangersShown * NameStep);

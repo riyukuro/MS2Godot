@@ -45,6 +45,7 @@ public sealed class WeddingWindow : PlacedWindow
         View = view;
         view.CentredSize = (817.05, 768);     // the movie counts the sign over its edge
         view.Moved = Moved;
+        view.Back = Back;
         MissionList.Place(PageX, PageY + RowsY, RowWidth, RowHigh * RowsShown);
         SkillList.Place(PageX, PageY, RowWidth, SkillsHigh);
         Slim(MissionList, BarX);

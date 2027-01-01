@@ -19,6 +19,8 @@ public class WeddingGuestWindowTests
 
     sealed class Rig
     {
+        /// <summary>The window is closed or on its way.</summary>
+        public bool Closes => C.IsClosed || C.CloseRuns;
         public readonly WeddingManagerState Manager;
         public readonly WeddingGuestDialogController C;
         public readonly Hand Hand;
@@ -79,7 +81,7 @@ public class WeddingGuestWindowTests
         Assert.That(r.Picks, Is.EqualTo(new[] { second }));
         r.Add();
         Assert.That(r.Added.Select(g => g.Name), Is.EqualTo(new[] { second }));
-        Assert.That((r.C.IsClosed, r.Sent.Count), Is.EqualTo((true, 0)), "nothing is sent by the list itself");
+        Assert.That((r.Closes, r.Sent.Count), Is.EqualTo((true, 0)), "nothing is sent by the list itself");
     }
 
     [GameData, Test]
@@ -154,7 +156,9 @@ public class WeddingGuestWindowTests
         r.V.Line.Focus(true);
         r.Hand.Run(0.1);
         Assert.That(r.C.EscapeKey(), Is.True);
-        Assert.That((r.V.Line.Focused, r.C.IsClosed), Is.EqualTo((false, false)));
+        Assert.That((r.V.Line.Focused, r.Closes), Is.EqualTo((false, false)));
+        Assert.That(r.C.EscapeKey(), Is.True);
+        Assert.That(r.Closes, Is.True);
     }
 
     [GameData, Test]
