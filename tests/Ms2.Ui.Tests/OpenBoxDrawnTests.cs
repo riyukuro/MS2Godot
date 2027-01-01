@@ -177,6 +177,29 @@ public class OpenBoxDrawnTests
         public int Stacks => First(Model.Tables, "stack", static d => d.SlotMax >= 100);
     }
 
+    /// <summary>The canvas draws a page again only when it says that something changed: each frame of the film has to.</summary>
+    [GameData]
+    [Test]
+    public void EachFrameOfThePagesFilmIsDrawn([ValueSource(nameof(Kinds))] OpenBoxKind kind)
+    {
+        var r = new Rig(kind, BoardLook.Phone);
+        var w = r.Page.Window;
+        r.Press(OpenBoxWindow.One);
+        int drawn = 0, ran = 0;
+        for (int i = 0; i < 90; i++)
+        {
+            int before = r.Film.Ran;
+            foreach (var a in w.Areas) (a.Stale, a.Dirty, a.Reframed) = (false, false, false);
+            w.TakeFilm();
+            r.Frames(1);
+            if (r.Film.Ran == before) continue;
+            ran++;
+            if (w.Dirty) drawn++;
+        }
+        Assert.That(ran, Is.GreaterThan(30));
+        Assert.That(drawn, Is.EqualTo(ran));
+    }
+
     [GameData]
     [Test]
     public void APressOpensOneBoxAndIsSentOnceAtTheEndOfTheOpening([ValueSource(nameof(Kinds))] OpenBoxKind kind, [ValueSource(nameof(Looks))] BoardLook look, [Values] bool ten)

@@ -90,7 +90,6 @@ sealed partial class PhoneOpenBoxCanvas : PhoneUpgradeCanvas
     readonly NativePictures boxPictures;
     readonly PetCards cards;
     OpenBoxBoard drawn;
-    int frame = -1;
 
     /// <param name="pictures">The box's own, those of the desktop's window.</param>
     public PhoneOpenBoxCanvas(PhoneOpenBoxHost host, object owner, UiAssets assets, PhoneSet set, NativePictures pictures, Func<string, Texture2D> image, Action<string> missing)
@@ -113,9 +112,9 @@ sealed partial class PhoneOpenBoxCanvas : PhoneUpgradeCanvas
     protected override bool SlotMembers(string binding, List<(string Name, object Value)> members) => host.Members(binding, members);
     protected override (bool Moved, bool Shown) TakeFilm()
     {
-        var was = (Moved: frame != Window.Film.Ran, Shown: !ReferenceEquals(drawn, Window.Board));
-        (frame, drawn) = (Window.Film.Ran, Window.Board);
-        return was;
+        bool shown = !ReferenceEquals(drawn, Window.Board);
+        drawn = Window.Board;
+        return (Window.TakeFilm(), shown);
     }
 
     protected override void DrawPicture(PhoneArea area, DrawLayer layer)
