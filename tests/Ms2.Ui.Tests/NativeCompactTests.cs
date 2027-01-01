@@ -422,6 +422,27 @@ public partial class HudTests
         Assert.That(t.All, Is.EqualTo(plain.All));
     }
 
+    /// <summary>With the original windows chosen the movies take the places of the drawn parts. Drawn ones that go on listening to the
+    /// panel answer the new ones, those answer them, and the client ends in that.</summary>
+    [Test, GameData]
+    public void CompactParts_ThatTheMovieReplacedNoLongerListen()
+    {
+        var (t, below) = CompactTracker();
+        Six(t);
+        var tracker = t.C.Part;
+        t.Switch();
+        tracker.TakeMarks();
+        (below.HasQuest, below.Mission) = (false, 60);
+        Assert.That(tracker.TakeMarks(), Is.EqualTo(NativeQuestGuide.Marks.None), "the tracker");
+
+        var (r, above) = CompactParty(3);
+        var party = r.C.Part;
+        r.Switch();
+        party.TakeMarks();
+        (above.Members, above.Room) = (8, 120);
+        Assert.That(party.TakeMarks(), Is.EqualTo(NativeParty.Marks.None), "the party");
+    }
+
     // ---- the party
 
     static (PartyRig Rig, CompactPanel Panel) CompactParty(int members, double room = 254)
