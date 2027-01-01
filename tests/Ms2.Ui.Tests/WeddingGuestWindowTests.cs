@@ -137,7 +137,11 @@ public class WeddingGuestWindowTests
         r.Pick(2);
         r.Tab(WeddingGuestView.Stranger);
         r.Find("Zed");
-        r.Hand.Switch(!phone, r.C.Keep);
+        r.Hand.Switch(!phone, () =>
+        {
+            r.C.Keep();
+            r.C.OnCallback("onRemovePage", new object[] { WeddingGuestDialogController.Pages[WeddingGuestView.Stranger] });   // the original's window says so as it goes
+        });
         Assert.That((r.Phone, r.V.Tab, r.C.Guests.Count, r.V.Waits()), Is.EqualTo((!phone, WeddingGuestView.Stranger, 1, true)));
         r.V.Find();
         Assert.That(r.Sent, Has.Count.EqualTo(1));

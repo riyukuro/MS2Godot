@@ -133,7 +133,7 @@ public sealed partial class WeddingGuestDialogController : UiController
                 if (args is { Length: > 0 }) AddPage(Arg(args, 0));
                 return true;
             case "onremovepage":
-                if (args is { Length: > 0 }) page = null;
+                if (args is { Length: > 0 } && !Keeps) page = null;     // the movie that goes for our own window leaves the page chosen
                 return true;
             case "onadd":
                 Add();
