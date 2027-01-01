@@ -58,7 +58,8 @@ class PublishTest(unittest.TestCase):
             self.write(f"run/{n.replace('symbols-', '').split('.tar')[0].split('.zip')[0]}/{n}", "bytes of " + n)
         self.write("run/engine-sums/SHA256SUMS.txt", "".join(f"{self.sum(n)}  {n}\n" for n in FILES))
         self.write("calls", "")
-        self.state(run={"workflowName": "Engine", "status": "completed", "conclusion": "success", "headBranch": "main", "headSha": SHA}, leads=COMMIT,
+        self.state(run={"workflowName": "Engine", "status": "completed", "conclusion": "success", "headBranch": "main", "headSha": SHA,
+                        "event": "push"}, leads=COMMIT,
                    source=f"# x\nrepository https://github.com/riyukuro/godot-ms2.git\ntag {TAG}\ncommit {COMMIT}\nstart {'c' * 40}\n", draft=None, spoil="", seen="")
 
     @staticmethod
@@ -120,6 +121,9 @@ class PublishTest(unittest.TestCase):
         for key, value in {"workflowName": "Client", "status": "in_progress", "conclusion": "failure", "headBranch": "other"}.items():
             self.state(run={**run, key: value})
             self.refused(f"its {key} is {value}")
+        # somebody's pull request can come from a branch called main and bring a workflow of this name with it
+        self.state(run={**run, "event": "pull_request"})
+        self.refused("its event is pull_request")
 
     def test_a_tag_that_leads_elsewhere(self):
         self.state(leads="d" * 40)

@@ -97,10 +97,12 @@ def main(argv):
         print(__doc__, file=sys.stderr)
         return 2
     run_id, folder = argv[0], os.path.abspath(argv[1])
-    about = json.loads(run("gh", "run", "view", run_id, "--repo", GAME, "--json", "workflowName,status,conclusion,headBranch,headSha"))
+    about = json.loads(run("gh", "run", "view", run_id, "--repo", GAME, "--json", "workflowName,status,conclusion,event,headBranch,headSha"))
     for key, value in {"workflowName": "Engine", "status": "completed", "conclusion": "success", "headBranch": "main"}.items():
         if about[key] != value:
             stop(f"run {run_id} is no finished build of main: its {key} is {about[key] or 'empty'}, not {value}")
+    if about["event"] not in ("push", "workflow_dispatch"):    # a pull request's branch can be called main too, with a workflow of its own
+        stop(f"run {run_id} is no build of main: its event is {about['event']}")
     sha = about["headSha"]
     text = run("gh", "api", "-H", "Accept: application/vnd.github.raw", f"repos/{GAME}/contents/engine/source.txt?ref={sha}")
     source = dict(line.split() for line in text.splitlines() if line.strip() and not line.startswith("#"))
