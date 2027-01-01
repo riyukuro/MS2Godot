@@ -685,6 +685,8 @@ the thread that closes a window to answer its messages meanwhile. This gap is op
 Repro: `engine/repro/subwindow` opens and closes a second window for 10 s (on the PC, for the open gap). On Mesa's software Vulkan
 an engine with the gap failed in 10 of 10 runs with the separate render thread (9 stood still, 1 crashed) and in none of 5 with the
 safe one.
+`VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json engine/repro/run.sh <godot> subwindow separate 10 <out dir>`
+Without that variable it runs on the real GPU, where it was not tried.
 
 ### Results
 

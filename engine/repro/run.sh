@@ -11,6 +11,7 @@
 # resize needs no GPU: VK_DRIVER_FILES=<lvp_icd.json> runs it on Mesa's software Vulkan, where the fault crashes the process
 # only. On an NVIDIA GPU it is a lost device (Xid 13), which other programs on that GPU can notice.
 # Mesa can hang in its own swap chain wait there (hang=1), on every engine; see docs/render-thread.md, bug 10.
+# subwindow was only run on that software Vulkan too; what it does to a real GPU is not known. A run that stands still is a hang=1.
 # handles is a C# project: it needs the .NET build of Godot and the dotnet SDK (it is built once per run, before Godot
 # starts), and its run line adds the count of wrong reads from its HANDLES line ("none" when it crashed first).
 # nandepth runs on an editor binary (a template takes no --path) and adds the count of sort errors, which does not change rc.
