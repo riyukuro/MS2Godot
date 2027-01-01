@@ -20,7 +20,7 @@ using System.Text.Json.Nodes;
 // failure, as machine load moves it several times over (IsTime lists the other recorded-only metrics). Every other
 // metric is a count (bytes, objects, nodes, collections, main-thread JIT-compiled methods): its worst value is held
 // to a limit. The "gpu" session (run.sh's windowed one) adds only its render rows, gpu.<window>.* (see GpuRows).
-// The "level_up" session adds only its level ups' rows, level_up.<own|skills|other|adventure>.<first|second|repeat>.*.
+// The "level_up" session adds only its level ups' rows, level_up.<own|skills|other|adventure>.<first|repeat>.*.
 var opt = new JsonSerializerOptions { WriteIndented = true };
 if (args.Length < 3 && !(args.Length == 2 && args[0] == "images")) return Usage();
 try
@@ -157,7 +157,7 @@ static JsonObject Summarize(List<JsonObject> sessions)
             GpuRows(s, Add);
             continue;
         }
-        // the level_up session (game/tests/LevelUpCheck.cs) has no window but its level ups, each kind's first and the later ones (an own second apart: it opens a window)
+        // the level_up session (game/tests/LevelUpCheck.cs) has no window but its level ups, each kind's first and the later ones
         if (c == "level_up")
         {
             foreach (var e in s["level_ups"].AsArray()) AddAll($"level_up.{(string)e["kind"]}.{(string)e["time"]}", e.AsObject());

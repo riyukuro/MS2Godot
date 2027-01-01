@@ -84,7 +84,7 @@ for i in $(seq $n); do
   files+=("$scratch/s$i.json")
   echo "perfgate: session $i ($c) done, $((SECONDS - t0)) s"
 done
-timeout 300 "$godot" --headless --audio-driver Dummy --fixed-fps 60 --path . res://tests/level_up.tscn -- --gate "$scratch/level_up.json" ${PERFGATE_ARGS-} \
+MS2_PERF_GATE_CASE=level_up timeout 300 "$godot" --headless --audio-driver Dummy --fixed-fps 60 --path . res://tests/level_up.tscn -- --gate "$scratch/level_up.json" ${PERFGATE_ARGS-} \
   > "$scratch/level_up.log" 2>&1
 [ -s "$scratch/level_up.json" ] || { echo "perfgate: the level_up session wrote no result ($scratch/level_up.log)" >&2; exit 2; }
 got=$(grep -o -m1 'libraries: [0-9]* precompiled' "$scratch/level_up.log" | tr -dc 0-9)
