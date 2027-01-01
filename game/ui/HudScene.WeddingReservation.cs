@@ -69,6 +69,7 @@ public partial class HudScene
         c.EndTalk = world.EndTalk;
         c.HasCoupon = world.HasCoupon;
         c.ShowBill = world.ShowBill;
+        c.CloseBill = () => { if (BillOpen && billDialog.Data?.ShopKind == 3) billDialog.Close(); };
         c.Package = weddingResvPackage;
         c.Mode = weddingResvMode;
         weddingResvMovie = NewWeddingBookingView();

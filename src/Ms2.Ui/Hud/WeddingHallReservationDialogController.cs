@@ -63,6 +63,8 @@ public sealed partial class WeddingHallReservationDialogController : UiControlle
     public Func<int, bool> HasCoupon = _ => false;
     /// <summary>Opens the bill dialog (0x4e7b) with the data and this dialog as the owner.</summary>
     public Action<BillData> ShowBill = _ => { };
+    /// <summary>Takes back the bill that is still open when the dialog closes: nothing is paid for a booking that is gone from the screen.</summary>
+    public Action CloseBill = () => { };
     /// <summary>The character's user is in the own field (<see cref="WeddingReservationRules.InField"/>).</summary>
     public Func<long, bool> InField = _ => false;
     /// <summary>GetPartnerProfileIconPath @0x140fdab30 (weddinghallreservationdata.cpp:41-48): the partner's profile picture while their
@@ -133,14 +135,12 @@ public sealed partial class WeddingHallReservationDialogController : UiControlle
             ModifyLimitHour = Model?.Tables?.WeddingHallModifyLimitHour ?? 3, PromiseLimitDay = Model?.Tables?.WeddingPromiseLimitDay ?? 7,
         };
         (Rules.Manager, Rules.Halls) = (Manager, Halls);
+        shown = (Manager.Proxy, Manager.OwnTicket);
         FillTabs();
         UpdateTabEnable();
-        shown = (Manager.Proxy, Manager.OwnTicket);
         if (tab > 0) SelectTab(tab);      // the other form of an open window goes on where it was
     }
 
-    /// <summary>The tab bar (setupTabSize, one {page, label} row for each page, the first selected) of OnLoadComplete.</summary>
-    void FillTabs()
     /// <summary>The couple and the booking the pages were filled from.</summary>
     (WeddingProxyState Couple, WeddingHallTicket Booking) shown;
 
@@ -171,6 +171,8 @@ public sealed partial class WeddingHallReservationDialogController : UiControlle
         UpdateTabEnable();
     }
 
+    /// <summary>The tab bar (setupTabSize, one {page, label} row for each page, the first selected) of OnLoadComplete.</summary>
+    void FillTabs()
     {
         if (Host?.Entity == null) return;
         var pages = Pages;
@@ -437,12 +439,14 @@ public sealed partial class WeddingHallReservationDialogController : UiControlle
             bill.Warning = Str("s_wedding_reservation_coupon_warn");
             bill.Checked = true;
         }
+        billUp = true;
         ShowBill(bill);
         return true;
     }
 
     /// <summary>The bill's answer (OnMessage 0x4e7b): result 0 with the coupon check sends the reservation, then the dialog closes. What
-    /// is sent is what the bill named, whatever has been picked since; a bill answers once, and only the last one that was opened.</summary>
+    /// is sent is what the bill named, whatever has been picked since; a bill answers once, only the last one that was opened, and only
+    /// while the dialog is open.</summary>
     Action<int, bool> AnswerOf(int package, int hall, long time, bool night)
     {
         int bill = ++bills;
@@ -450,12 +454,14 @@ public sealed partial class WeddingHallReservationDialogController : UiControlle
         {
             if (bill != bills) return;
             bills++;
+            billUp = false;
             if (result != 0) return;
             Dispatch(WeddingAction.Reserve(package, hall, time, night, coupon));
-            if (!leaving) Close();
+            Close();
         };
     }
     int bills;
+    bool billUp;
 
     /// <summary>The dialog has begun to close: its buttons do nothing more.</summary>
     bool leaving;
@@ -464,7 +470,9 @@ public sealed partial class WeddingHallReservationDialogController : UiControlle
     public override void Close()
     {
         leaving = true;
+        bills++;
         base.Close();
+        if (billUp) { billUp = false; CloseBill(); }
         EndTalk();
     }
 

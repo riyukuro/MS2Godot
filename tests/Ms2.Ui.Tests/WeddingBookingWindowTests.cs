@@ -27,7 +27,7 @@ public class WeddingBookingWindowTests
         public readonly List<string> Notices = new();
         public readonly List<int> Errors = new();
         public readonly List<BillData> Bills = new();
-        public int Ended;
+        public int Ended, BillsBack;
         public WeddingBookingView V => C.Native;
         public bool Phone => Hand.Page != null;
 
@@ -40,7 +40,7 @@ public class WeddingBookingWindowTests
                 Manager = Manager, Halls = WeddingHallTable.Of(Enumerable.Range(1, halls).Select(i => (1, i, H(2000000 + i * 2, Math.Min(i, 3), 100 * i))).ToArray()),
                 Table = new WeddingTable(), Now = () => Now, CharacterId = () => Own, InField = id => id == Own || near && id == Partner,
                 HallName = id => "Hall " + id, Send = p => Sent.Add((WeddingAction)p), Notice = Notices.Add, ShowError = Errors.Add, EndTalk = () => Ended++,
-                HasCoupon = _ => false, ShowBill = Bills.Add, Package = 1, Mode = mode,
+                HasCoupon = _ => false, ShowBill = Bills.Add, CloseBill = () => BillsBack++, Package = 1, Mode = mode,
             };
             Hand = new Hand(C, ProgressData.Of.Model(50), phone, () => { var h = new WeddingBookingWindowHost(C); return (h, h.Window); },
                 kit => { var p = new PhoneWeddingBookingWindow(kit); return (p, new PhoneWeddingBookingHost(C, p)); }, screen, text, PhoneWeddingBookingWindow.LayoutWidth);
@@ -105,6 +105,32 @@ public class WeddingBookingWindowTests
         var t = r.Sent[0];
         Assert.That((t.Mode, t.Ticket.HallId, t.Ticket.Time, t.Coupon), Is.EqualTo(((byte)0xD, 2, Tomorrow(10), false)));
         Assert.That(r.Ended, Is.EqualTo(1), "the talk ends with the window");
+    }
+
+    [GameData, Test]
+    public void ABillWhoseWindowIsGonePaysForNothing([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Choose();
+        r.Press(WeddingBookingSpot.Right);
+        r.C.Close();
+        Assert.That((r.Bills.Count, r.BillsBack), Is.EqualTo((1, 1)), "the bill goes with its window");
+        r.Bills[0].Answer(0, false);
+        Assert.That(r.Sent, Is.Empty);
+        r.C.CloseAtOnce();
+        r.Hand.Close();
+        r.C.Mode = WeddingHallReservationDialogController.ModeCancel;
+        r.Hand.Reopen(phone);
+        r.Bills[0].Answer(0, false);
+        Assert.That((r.Sent.Count, r.Closes), Is.EqualTo((0, false)), "nor does it touch the next one");
+
+        var paid = new Rig(phone);
+        paid.Choose();
+        paid.Press(WeddingBookingSpot.Right);
+        paid.Hand.Switch(!phone, paid.C.Keep);
+        Assert.That(paid.BillsBack, Is.EqualTo(0), "the other form keeps the bill");
+        paid.Bills[0].Answer(0, false);
+        Assert.That((paid.Sent.Count, paid.BillsBack), Is.EqualTo((1, 0)));
     }
 
     [GameData, Test]
