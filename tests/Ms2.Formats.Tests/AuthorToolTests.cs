@@ -290,6 +290,32 @@ public class AuthorToolTests
     }
 
     [Test]
+    public void A_new_item_of_a_merge_for_the_import_has_its_slots()
+    {
+        const string hat = "<slots><slot name=\"CP\"><asset name=\"hat.nif\" /></slot></slots>", dye = "<customize colorPalette=\"2\" defaultColorIndex=\"4\" />";
+        using var game = MergeGame(("item/1/32/13200001.xml", $"<ms2><environment><property/>{hat}{dye}</environment></ms2>"), ("itempreset/1/32/13200002.xml", $"<ms2>{hat}</ms2>"));
+        using var a = new Author();
+        string Item(int id, string rows) => $"{{`file`:`itemdata/132.xml`,`add`:`<item id='{id}'>{rows}</item>`,`key`:[`id`]}}";
+        string Wears(int look) => $"<environment><tool itemPreset='{look}'/></environment>";
+        string Look(int id) => $"{{`file`:`itemmodel/132.xml`,`add`:`<ItemModel id='{id}'><slots><slot name='RH'/></slots><customize colorPalette='3' defaultColorIndex='7, 8'/></ItemModel>`,`key`:[`id`]}}";
+        a.Rows(Item(13299901, Wears(13299901)), Item(13299902, Wears(13200001)), Item(13299903, Wears(13200002)), Item(13299904, Wears(13299999)),
+            Item(13299905, "<environment feature='A'><tool itemPreset='13299901'/><slots/></environment>" + Wears(13299901)), Look(13299901), Look(13299902));
+        var (code, text) = Run("merge", a.Folder, "--data", game.Dir, "--out", a.Built, "--import");
+        TestContext.Out.WriteLine(text);
+        Assert.That(code, Is.Zero, text);
+        Assert.That(text, Does.Contain("has the look 13299999, so the server lets no one put the item on"));
+        Assert.That(text, Does.Contain("itemmodel/132.xml: 1 change left out"), "the look that no new item has");
+        using var merged = new PackSet(a.Built);
+        string Of(int id) => Text(merged, "Xml", $"item/1/32/{id}.xml");
+        const string own = "<slots><slot name=\"RH\" /></slots><customize colorPalette=\"3\" defaultColorIndex=\"7\" /></environment>";
+        Assert.That(Of(13299901), Is.EqualTo("<ms2><environment><tool itemPreset=\"13299901\" />" + own + "</ms2>"));
+        Assert.That(Of(13299902), Is.EqualTo($"<ms2><environment><tool itemPreset=\"13200001\" />{hat}{dye}</environment></ms2>"));
+        Assert.That(Of(13299903), Is.EqualTo($"<ms2><environment><tool itemPreset=\"13200002\" />{hat}</environment></ms2>"));
+        Assert.That(Of(13299904), Is.EqualTo("<ms2><environment><tool itemPreset=\"13299999\" /></environment></ms2>"));
+        Assert.That(Of(13299905), Is.EqualTo("<ms2><environment feature=\"A\"><tool itemPreset=\"13299901\" /><slots /></environment><environment><tool itemPreset=\"13299901\" />" + own + "</ms2>"));
+    }
+
+    [Test]
     public void A_merge_with_a_fault_leaves_nothing()
     {
         using var game = MergeGame();

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml;
+using System.Xml.Linq;
 using Ms2.Formats.Pack;
 
 namespace ServerData;
@@ -79,9 +80,10 @@ sealed partial class AuthorFolder
     /// <summary>The new rows of tables that the import's folder does not have: items and maps as the files it has in their place.</summary>
     void AddFiles(ServerPack pack, Dictionary<int, int> tables, Parts parts, Report report)
     {
-        foreach (var (table, of) in pack.Tables.OrderBy(t => t.Key, StringComparer.Ordinal))
+        var looks = Looks(pack);
+        foreach (var (table, of) in pack.Tables.OrderBy(t => t.Key, StringComparer.Ordinal))       // the items before their looks
         {
-            var missed = of.Where(c => !tables.ContainsKey(c.Order)).ToList();
+            var missed = of.Where(c => !tables.ContainsKey(c.Order) && !looks.Values.Any(l => l.Used && l.Change == c)).ToList();
             bool items = table.StartsWith("itemdata/", StringComparison.OrdinalIgnoreCase), maps = table.Equals("table/fielddata.xml", StringComparison.OrdinalIgnoreCase);
             int files = 0;
             foreach (var c in missed.ToList())
@@ -94,7 +96,7 @@ sealed partial class AuthorFolder
                 name = items ? $"item/{name[0]}/{name[1..3]}/{name}.xml" : $"map/{name}.xml";
                 missed.Remove(c);
                 if (parts.Has(Xml, name)) { report.Warning($"{changes[c.Order]}: {c}: there is a {name} already; it stays"); continue; }
-                byte[] file = Encoding.UTF8.GetBytes($"<ms2>{x.ReadInnerXml()}</ms2>");
+                byte[] file = Encoding.UTF8.GetBytes($"<ms2>{(items ? WithLook(c, looks, parts, report) : x.ReadInnerXml())}</ms2>");
                 parts.Put(Xml, name, () => file);
                 files++;
             }
@@ -103,6 +105,47 @@ sealed partial class AuthorFolder
                 report.Warning($"{table}: {Report.Count(missed.Count, "change")} left out, the import's folder has no such table. The import takes some of it from the played client's folder;"
                     + $" a new row may need a file in {Server}/Xml/, laid out as in the import's folder");
         }
+    }
+
+    /// <summary>An <c>ItemModel</c> row of the pack, and whether an item was written with it.</summary>
+    sealed class Look(RowChange change, XElement row) { public readonly RowChange Change = change; public readonly XElement Row = row; public bool Used; }
+
+    static Dictionary<int, Look> Looks(ServerPack pack)
+    {
+        var looks = new Dictionary<int, Look>();
+        foreach (var c in pack.Tables.Where(t => t.Key.StartsWith("itemmodel/", StringComparison.OrdinalIgnoreCase)).SelectMany(t => t.Value).Where(c => c.What == RowChange.Change.Add && c.In == null))
+        {
+            var row = Root(c.Row);
+            if (row.Name == "ItemModel" && int.TryParse((string)row.Attribute("id"), out int id)) looks[id] = new(c, row);
+        }
+        return looks;
+    }
+
+    static XElement Root(byte[] xml) { using var x = ServerPackRules.Reader(xml); return XElement.Load(x); }
+
+    /// <summary>What is in an item's row, with the slots and colours that the client's layout has in the row of its look and the import's in
+    /// the item's file: without a slot the server lets no one put the item on.</summary>
+    string WithLook(RowChange c, Dictionary<int, Look> looks, Parts parts, Report report)
+    {
+        var item = Root(c.Row);
+        var of = item.Elements("environment").ToList();
+        foreach (var e in of.Count > 0 ? of : [item])
+        {
+            if (e.Element("slots") != null || !int.TryParse((string)e.Element("tool")?.Attribute("itemPreset"), out int id) || id <= 0) continue;
+            XElement look = null;
+            if (looks.TryGetValue(id, out var own)) { look = own.Row; own.Used = true; }
+            string name = id.ToString("d8");
+            // a look of the game: an item that wears it has it in its file, as the import reads it
+            foreach (string at in (string[])["item", "itempreset"])
+                if (look == null && $"{at}/{name[0]}/{name[1..3]}/{name}.xml" is var file && parts.Has(Xml, file))
+                    look = Root(parts.Read(Xml, file)).DescendantsAndSelf().FirstOrDefault(n => n.Element("slots") != null);
+            if (look == null) { report.Warning($"{changes[c.Order]}: {c}: neither the pack nor the import's folder has the look {id}, so the server lets no one put the item on"); continue; }
+            foreach (string part in (string[])["slots", "customize"])
+                if (e.Element(part) == null && look.Element(part) is { } has) e.Add(has);
+            // the import reads one colour, where the newer rows may name several
+            if (e.Element("customize")?.Attribute("defaultColorIndex") is { } colour) colour.Value = colour.Value.Split(',')[0].Trim();
+        }
+        return string.Concat(item.Nodes().Select(n => n.ToString(SaveOptions.DisableFormatting)));
     }
 
     /// <summary><c>Server/</c> and <c>rows/server/</c>: for the archive that only a server has, and in their <c>Xml/</c> for the tables of the

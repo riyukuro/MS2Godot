@@ -356,7 +356,8 @@ is never written to, and a merge that fails leaves nothing. Each changed entry i
   `merged/client/Xml.m2d` and `merged/client/Resource/Exported.m2d` are then the played client's files for the import, `merged/import` its data folder.
 
 With `--import`, new rows of `itemdata/*.xml` and `table/fielddata.xml` are written as the files `item/.../<id>.xml` and `map/<id>.xml`, which stand in
-their place there. Changes for other tables that the older layout has as files of their own (npcs, skills, effects) are named and left out: what the server should
+their place there. That layout has an item's slots and colours in the item's own file, so they are taken from the `ItemModel` row that the item names (the
+pack's, else the look of the game with that number); without them the server would let no one put the item on. Changes for other tables that the older layout has as files of their own (npcs, skills, effects) are named and left out: what the server should
 know of them goes into `Server/Xml/`. Pictures and sounds are not merged, no server reads them.
 
 **For the server only.** `Server/...` and `rows/server/*.json` are files and row changes for the `Server` archive (drop tables, shops and other things only a server
