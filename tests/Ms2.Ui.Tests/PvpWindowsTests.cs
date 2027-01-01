@@ -283,6 +283,9 @@ public class PvpWindowsTests
     {
         var line = new Line();
         var hand = Open(what, true, line: line);
+        hand.Close();
+        hand.Waits = 0;
+        hand.Reopen(true);
         for (int i = 0; i < 4; i++) { hand.Tap("leave"); hand.Run(0.15); }
         Assert.That(line.C.IsClosed, Is.False, "the taps of the fight");
         Assert.That(line.Sent, Is.Empty);
