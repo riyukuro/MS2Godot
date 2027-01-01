@@ -46,6 +46,7 @@ public sealed class ServerWindowHost : PlacedWindowHost
         if (text != null || why != null) Text(at, text != null && why != null ? text + "\n" + why : text ?? why);
     }
 
-    void Sign(in Place at, int wait = 300) => TextTooltip(Window.View.SignWords, at.X, at.Y, at.Width, at.Height, 0, onDelay: wait);
+    // above the sign (ALIGN_BOTTOM): the hand of the mouse hangs below it and would cover the first words
+    void Sign(in Place at, int wait = 300) => TextTooltip(Window.View.SignWords, at.X, at.Y, at.Width, at.Height, 9, onDelay: wait);
     void Text(in Place at, string text) => TextTooltip(text, at.X, at.Y, at.Width, at.Height, 0);
 }

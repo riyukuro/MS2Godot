@@ -58,11 +58,11 @@ public partial class ServerWindowTests
     public void APressOnTheSignOnlySays([Values] bool phone)
     {
         var r = Marked(phone, gated: true);
-        var tips = new List<string>();
+        var tips = new List<string>(); var aligns = new List<int>();
         if (!phone)
         {
             var (player, rest) = (r.Hand.PcHost.Player, r.Hand.PcHost.Player.External);
-            player.External = (what, args) => { if (what == "Tooltip" && args[0] is "createTooltip") tips.Add(((Ms2.Avm2.AsObject) args[2]).GetDynamic("text") as string); return rest?.Invoke(what, args); };
+            player.External = (what, args) => { if (what == "Tooltip" && args[0] is "createTooltip") { var tip = (Ms2.Avm2.AsObject) args[2]; tips.Add(tip.GetDynamic("text") as string); aligns.Add(System.Convert.ToInt32(tip.GetDynamic("tooltipAlign"))); } return rest?.Invoke(what, args); };
         }
         r.Wait(1);
         for (int i = 0; i < 8; i++)
@@ -72,6 +72,7 @@ public partial class ServerWindowTests
         }
         // once for the mouse that came over it, and for each press
         if (!phone) Assert.That(tips, Has.Count.EqualTo(9).And.All.Contains("From the server: Our server").And.All.Contains(Never));
+        Assert.That(aligns, Has.All.EqualTo(9), "above the sign: the hand of the mouse hangs below it");
         Assert.That(r.Sent, Is.Empty);
         if (!phone) Assert.That(r.Try("l/a", "go"), Is.EqualTo(1), "the eight were none of the five a second");
         Assert.That(r.View.SignWords, Is.EqualTo("From the server: Our server\n" + Never));
