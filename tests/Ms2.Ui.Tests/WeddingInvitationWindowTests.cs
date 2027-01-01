@@ -140,6 +140,18 @@ public class WeddingInvitationWindowTests
         Assert.That((r.V.Count, r.V.Waits()), Is.EqualTo((0, true)), "closed for good it begins with no guests");
     }
 
+    /// <summary>The card still moves out when its guests are gone: a yes of that moment has nobody to invite.</summary>
+    [GameData, Test]
+    public void AClosingCardAsksNothingMore([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.C.SetGuests(Rig.People(2));
+        r.Send();
+        r.C.Close();
+        r.Answer(0);
+        Assert.That(r.Sent, Is.Empty);
+    }
+
     /// <summary>The guests can be picked again faster than a slow server answers.</summary>
     [GameData, Test]
     public void AClosedCardDoesNotPayTwice([Values] bool answered, [Values] bool phone)

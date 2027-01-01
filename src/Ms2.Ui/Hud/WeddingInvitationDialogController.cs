@@ -134,6 +134,7 @@ public sealed partial class WeddingInvitationDialogController : UiController
     /// <summary>vfunc_67 (@0x140fe58e0): the picks go, the open guest dialog clears, the NPC talk ends.</summary>
     public override void Close()
     {
+        question.Drop();        // the card moves out for a moment yet, its guests are gone at once
         base.Close();
         guests.Clear();
         ClearGuestDialog();
