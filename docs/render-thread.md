@@ -639,6 +639,27 @@ Repro: `engine/repro/arraylayers` makes and lets go arrays of 30 layers on two t
 counts errors without a crash, on a Radeon the unpatched engine crashes, and Mesa's software Vulkan is too slow to show it each
 time.
 
+### 20. A resource written in two frames in a row has no barrier between them (engine commits 9a128c3034 and 36dd9234e0)
+
+The render graph puts a barrier between two writes of one resource when it knows a command of this frame that wrote it before. It
+forgets the commands of a frame at the frame's end, so the first write of a frame got a barrier only when the kind of use had changed
+since the frame before. A resource written once a frame in the same way, and not read in between, had none: the graphics card may
+then run the two writes in any order, or at the same time. Vulkan gives no order between render passes either, also not within one
+command buffer.
+
+The graph does remember in which stages the frame before used the resource. When it did, the first write of a frame now gets its
+barrier as well, for buffers (9a128c3034) and for textures (36dd9234e0). The game meets the case some hundred times a frame with
+buffers and twice with depth targets; nearly all of it goes into barriers that were recorded anyway (town, fight and a boss: the same
+number of barrier calls, two more textures in them). The frame time did not change measurably.
+
+One case is left, by reading: a part of a texture written in the same way in two frames, when another part of it is read first in the
+second frame.
+
+Repro: `engine/repro/writewrite/run.sh <editor> <out dir> [gpu index]` writes a buffer or a texture once a frame for 200 frames in
+seven ways under the validation layer's synchronisation check. Without the barriers the layer reports 199 writes after a write for
+each of the seven, with the one for buffers alone still for four (a storage image, the slices of one, a colour target, a depth
+target), with both none. The layer needs two settings for this that are off by default, which the script sets.
+
 ### Results
 
 `engine/repro/run.sh` on Linux (X11, Vulkan), the official 4.8-rc2 build against the patched build. A run fails when it

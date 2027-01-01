@@ -169,3 +169,5 @@ Godot's own later work keep their authors and are marked so.
 | | [5faa614b3b](https://github.com/riyukuro/godot-ms2/commit/5faa614b3b) | Visibility notifiers: ids may be handed out on any thread |
 | | [f64c7a0281](https://github.com/riyukuro/godot-ms2/commit/f64c7a0281) | Visibility notifiers: the same thread-safe ids in the OpenGL renderer |
 | | [9a128c3034](https://github.com/riyukuro/godot-ms2/commit/9a128c3034) | RenderingDeviceGraph: a buffer written in two frames in a row gets its barrier |
+| | [4a27478f8e](https://github.com/riyukuro/godot-ms2/commit/4a27478f8e) | Occluders: ids may be handed out on any thread |
+| | [36dd9234e0](https://github.com/riyukuro/godot-ms2/commit/36dd9234e0) | RenderingDeviceGraph: a texture written in two frames in a row gets its barrier |
