@@ -1,10 +1,13 @@
 using Godot;
+using Ms2.Formats.Options;
 using Ms2.Formats.Pack;
 using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
+using Ms2.Ui.Launch;
 using Ms2.Ui.ServerBlocks;
 using Ms2.Ui.ServerWindows;
+using ServerList = Ms2.Ui.Launch.ServerList;
 
 namespace Ms2Godot.Net;
 
@@ -21,6 +24,25 @@ public partial class LiveSession
 
     /// <summary>The one gate for presses on everything a server draws, its windows and its blocks.</summary>
     public PressGate ServerPresses => serverPresses ??= new PressGate(GameAsks.Game);
+
+    (string Host, int Port, string Name, string Address) serverNamed;
+
+    /// <summary>The server as the player's own list names it, or its address when it is not in there; what is on the screen says so. No server
+    /// can say its own name here.</summary>
+    public string ServerName
+    {
+        get
+        {
+            var (host, port) = LoginAddress();
+            if (host == null) return "";
+            if (serverNamed.Host != host || serverNamed.Port != port)
+                serverNamed = (host, port, KnownServer(host, port)?.Name, new ServerEntry("", host, port).Address);
+            return serverNamed.Name is { Length: > 0 } name ? StreamerMode.WorldName(name, Settings.StreamerMode) : ShownAddress(serverNamed.Address);
+        }
+    }
+
+    static ServerEntry KnownServer(string host, int port) => ServerList.Load(ServerDataFiles.ListPath).Entries
+        .FirstOrDefault(e => e.Port == port && string.Equals(e.Host, host, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>What servers have given, or null while none has: nothing of it exists then.</summary>
     public ServerBlockState ServerBlocks => serverBlocks;
@@ -76,6 +98,7 @@ public partial class LiveSession
     {
         var state = ServerBlocksForSource();
         wireBlocks ??= new ServerBlockSource("server", Send) { PackPanel = name => wireBlocksPack?.Panel(name) };
+        wireBlocks.Name = ServerName;
         state.Opens(wireBlocks);
         return state;
     }

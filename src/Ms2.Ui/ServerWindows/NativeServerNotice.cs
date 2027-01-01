@@ -28,8 +28,18 @@ public sealed class NativeServerNotice : NativeHudPart
 
     /// <summary>The window's title, plain.</summary>
     public string Text { get; private set; } = "";
-    /// <summary>The client's own words above the title, which a server cannot change.</summary>
-    public string From { get; init; } = "";
+    /// <summary>The client's own words above the title, which a server cannot change, and the name the player's list has for it.</summary>
+    public string From
+    {
+        get => from;
+        set
+        {
+            if (from == value) return;
+            from = value;
+            MarkAll();
+        }
+    }
+    string from = "";
     /// <summary>What the mouse stands on.</summary>
     public ServerNoticeSpot Lit { get; private set; }
     /// <summary>The line, or its cross, was pressed.</summary>

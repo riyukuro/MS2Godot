@@ -50,12 +50,19 @@ public sealed class ServerNoticeController : UiController
         Place();
     }
 
-    string From => Words(ServerWindowView.FromKey);
+    /// <summary>The name of the server the player is on, as the player's own list has it.</summary>
+    public Func<string> Server = static () => "";
+
+    string From => ServerWindowView.FromLine(Words, Server());
     /// <summary>What is said aloud of a notice: whose it is, then its title.</summary>
     public string Spoken(HeldWindow window) => $"{From}. {TitleOf(window)}";
 
-    /// <summary>The players' names are drawn in another way: the title is written anew.</summary>
-    public void Again() => titled = null;
+    /// <summary>The players' names and the server's are drawn in another way: both lines are written anew.</summary>
+    public void Again()
+    {
+        titled = null;
+        if (Native is { } part) part.From = From;
+    }
 
     HeldWindow titled;
     int titledAt;

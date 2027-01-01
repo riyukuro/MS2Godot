@@ -114,6 +114,26 @@ sealed class ServerWindowCase : TableCase
     static bool IsPress(object sent, string part, string row, string button) =>
         sent is ServerWindowPress p && (p.Part, p.Row, p.Button) == (part, row, button);
 
+    /// <summary>A button takes no press in the first half second after it came, moved or changed (<see cref="PressGate"/>), counted in drawn frames.</summary>
+    static async Task Still(ProgressDriver d)
+    {
+        double from = GameAsks.Game.Seen;
+        for (int i = 0; i < 600 && GameAsks.Game.Seen < from + GameAsks.Still + 0.05; i++) await d.Frames(1);
+    }
+
+    /// <summary>Taps a button of the page, which the list brings into sight first.</summary>
+    static async Task Tap(ProgressDriver d, PhoneServerWindow w, string name, int times = 1)
+    {
+        w.Settle();
+        if (w.Main.List.Parts.FirstOrDefault(p => p.Name == name) is { } at)
+        {
+            w.Main.List.Show(at);
+            w.Mark(w.Main);
+        }
+        await Still(d);
+        await d.Tap(w.Main, name, times);
+    }
+
     /// <summary>Presses a button of a row, which the list brings into sight first.</summary>
     static async Task Press(ProgressDriver d, ServerWindow w, string part, string row, string button, int times = 1)
     {
@@ -126,6 +146,7 @@ sealed class ServerWindowCase : TableCase
                 {
                     w.List.Show(i, b.Height);
                     w.MarkAll();
+                    await Still(d);
                     await d.Click(ServerSpot.Button, ServerWindow.HitOf(ServerSpot.Button, i, j).Index, times);
                     return;
                 }
@@ -174,6 +195,7 @@ sealed class ServerWindowCase : TableCase
         await D.Look("scrolled");
         await D.Click(ServerSpot.Tab, 1);
         await D.Look("table");
+        await Still(D);
         await D.Click(ServerSpot.Foot, 0);
         D.Once<ServerWindowPress>("a button at the foot is sent once");
 
@@ -199,7 +221,7 @@ sealed class ServerWindowCase : TableCase
     {
         var w = (PhoneServerWindow)page;
         await D.Look("board");
-        await D.Tap(w.Main, "button goals/dungeon/claim", 2);
+        await Tap(D, w, "button goals/dungeon/claim", 2);
         D.Check(D.Sent.Count == 1 && IsPress(D.Sent[0], "goals", "dungeon", "claim"), "two taps on a reward ask for it once");
         ServerWindowFixture.Change(state, number, 2, DungeonTaken);
         ServerWindowFixture.Answer(state, number, Act, true, """{"text":"The reward is in your bag."}""");
@@ -223,7 +245,7 @@ sealed class ServerWindowCase : TableCase
         await D.Tap(w.Main, "more amount");
         await D.Seconds(0.7);
         D.Nothing("a choice and an amount wait for a press");
-        await D.Tap(w.Main, "button goods/g1/buy");
+        await Tap(D, w, "button goods/g1/buy");
         D.Nothing("a price asks first");
         state.Answer(true);
         D.Once<ServerWindowPress>("the player's yes buys once");

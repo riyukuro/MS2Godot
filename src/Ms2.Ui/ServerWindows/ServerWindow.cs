@@ -56,6 +56,8 @@ public sealed class ServerWindow : PlacedWindow
         view.Moved = Moved;
         view.Ticked = Ticked;
         view.Back = Back;
+        view.Tell = Tell;
+        view.Settled = Settled;
         List.Bar.MinThumb = 20;
         List.Place(Edge, TabY, WholeWidth, LeastH - TabY);
     }
@@ -112,8 +114,27 @@ public sealed class ServerWindow : PlacedWindow
     }
     HeldWindow opened;
 
+    // a list that scrolled, or a change, is laid out in the frame it came in: from then on its buttons stand where they are
+    void Settled() => _ = Places;
+
+    protected override void PressBegins(PlaceHit on) => View.Begins();
+
+    void Tell()
+    {
+        double low = List.Y + List.Height;
+        if (LineBox is { H: > 0 } line) low = Math.Min(low, line.Y);
+        for (int i = List.First; i < List.End && i < Column.Blocks.Count; i++)
+        {
+            var b = Column.Blocks[i];
+            foreach (var p in b.Pieces)
+                if (p.Kind == ServerPieceKind.Button) View.Button(b.Part, b.Row, p.Button, p.Text, List.X + p.X, List.YOf(i) + p.Y, p.W, p.H, List.Y, low);
+        }
+        foreach (var p in Foot) View.Button(WindowDescription.FootName, "", p.Button, p.Text, Edge + p.X, FootY, p.W, p.H);
+    }
+
     void Ticked()
     {
+        Settled();
         if (!Column.Counts) return;
         bool ended = Column.Tick(View);
         foreach (int i in Column.Ran) List.Mark(i);
@@ -183,6 +204,7 @@ public sealed class ServerWindow : PlacedWindow
         Close();
         // what lies under the answer takes no press
         if (LineBox is { H: > 0 } l) into.Add((int) ServerSpot.Line, 0, l.X, l.Y, l.W, l.H, off: true, pad: false);
+        View.Look();
 
         void Close() => into.Add((int) ServerSpot.Close, 0, CloseX, CloseY, 26, 27);
     }

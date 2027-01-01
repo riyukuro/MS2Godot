@@ -62,6 +62,22 @@ public class ServerNoticeTests
         r.Away();
     }
 
+    [Test, GameData]
+    public void TheServersNameStandsInTheLine()
+    {
+        var r = new Rig();
+        string name = "Our server";
+        r.C.Server = () => name;
+        r.Open(4);
+        r.C.Again();
+        Assert.That((r.C.Native.From, r.C.Spoken(r.State.Notice)), Is.EqualTo(("From the server: Our server", "From the server: Our server. Event board")));
+        r.C.Native.Drawn();
+        name = "Hidden";
+        r.C.Again();
+        Assert.That((r.C.Native.From, r.C.Native.Dirty), Is.EqualTo(("From the server: Hidden", true)), "streamer mode went on");
+        r.Away();
+    }
+
     /// <summary>The page promises it for each notice: a title like the game's own does not pass for a message of the game.</summary>
     [Test, GameData]
     public void TheClientsOwnWordsStandAboveTheTitleAndAreSaidFirst()

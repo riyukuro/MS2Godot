@@ -44,7 +44,9 @@ public sealed class PressGate(GameAsks asks)
 public sealed class ButtonLooks
 {
     public readonly record struct Key(uint Owner, string Part, string Row, string Button);
-    public readonly record struct Look(float X, float Y, float Width, float Height, string Text, bool On);
+    /// <summary>A button as the player sees it. <paramref name="Means"/>: what stands around it and says what it does, as its row's title, its
+    /// price and its question.</summary>
+    public readonly record struct Look(float X, float Y, float Width, float Height, string Text, bool On, string Means = null);
     record struct Seen(Look Look, double Since, int Pass);
 
     readonly Dictionary<Key, Seen> seen = [];

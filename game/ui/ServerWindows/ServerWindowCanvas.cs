@@ -179,7 +179,7 @@ public sealed partial class ServerWindowCanvas : PlacedCanvas, IServerWindowInk
         DrawPicture(back, Panel, Vector2.Zero);
         DrawPicture(back, Ground, At(ServerWindow.FieldX, ServerWindow.FieldY));
         // who speaks here stands beside the title, whatever the server calls its window
-        double from = Math.Min(200, Math.Ceiling(TextWidth(Written(ServerInk.Small), view.From))), room = ServerWindow.CloseX - ServerWindow.Edge - from - 16;
+        double from = Math.Min(240, Math.Ceiling(TextWidth(Written(ServerInk.Small), view.From))), room = ServerWindow.CloseX - ServerWindow.Edge - from - 16;
         Say(back, view.From, ServerInk.Small, ServerWindow.CloseX - from - 8, ServerWindow.CloseY, from, 27, ServerSide.Right, own);
         var title = Named(Title(pics), TextField);
         title = title with { Rect = new Rect2(At(ServerWindow.Edge - 2, 0) with { Y = title.Rect.Position.Y }, At(room + 4, 0) with { Y = title.Rect.Size.Y }) };

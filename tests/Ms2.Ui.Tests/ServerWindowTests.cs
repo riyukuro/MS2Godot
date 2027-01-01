@@ -11,11 +11,11 @@ namespace Ms2.Ui.Tests;
 
 /// <summary>The window a server describes, with a mouse and for fingers: every kind of part, what a press sends, and what the server changes.</summary>
 [DataFixture]
-public class ServerWindowTests
+public partial class ServerWindowTests
 {
     const int AnItem = 20000021, Another = 13000001, AnNpc = 11003520;
 
-    sealed class Rig
+    sealed partial class Rig
     {
         public double Now = 100;
         public readonly List<IOutPacket> Sent = [];
@@ -28,7 +28,7 @@ public class ServerWindowTests
         public ServerWindowView View => C.Native;
         public ServerWindowColumn Column => Pc != null ? Pc.Column : ((PhoneServerWindow) Hand.Page).Column;
 
-        public Rig(bool phone, string json, PhoneScreen? screen = null, double text = 1, Func<IReadOnlyList<int>, Task> prefetch = null, IPhoneInk letters = null)
+        public Rig(bool phone, string json, PhoneScreen? screen = null, double text = 1, Func<IReadOnlyList<int>, Task> prefetch = null, IPhoneInk letters = null, bool gated = false)
         {
             State = new(Sent.Add, () => "en", () => Now) { Covered = () => false, Engaged = () => false };
             State.Connected(ExtensionSet.Of(ServerExtension.ServerWindows));
@@ -42,13 +42,14 @@ public class ServerWindowTests
             {
                 State = State, Names = new ServerWindowNames(data.Tables), ShowBox = Boxes.Add, QuestionStands = _ => BoxStands, Npcs = data.Npcs, Reads = prefetch == null ? null : new(data.Tables, prefetch),
             };
+            if (gated) TakeGate();
             Hand = new(C, data.Model(60), phone, () => { var h = new ServerWindowHost(C); ((ServerWindow) h.Window).Measure(new ServerWindowLayoutTests.Ink()); return (h, h.Window); },
                 kit => { var page = new PhoneServerWindow(letters == null ? kit : new PhoneKit(kit.M, letters)); C.Native = page.View; return (page, new PhoneProgressHost(C, page, () => { if (C.Native == page.View) C.Native = null; })); }, screen, text);
             Hand.Each = Tick;
             Tick();
         }
 
-        public void Tick() { State.Tick(); C.Reads?.Follow(State.Shown, State.Notice); C.Tick(); }
+        public void Tick() { Asks?.Frame(Now + (Hand?.Now ?? 0)); State.Tick(); C.Reads?.Follow(State.Shown, State.Notice); C.Tick(); }
         public void Later(double seconds) { Now += seconds; Tick(); Hand.Page?.Settle(); }
         public void Change(uint revision, string json) { State.Take(new ServerWindowMessage.Change(1, revision, Encoding.UTF8.GetBytes(json))); Tick(); }
         public void Answer(uint act, bool done, string json) { State.Take(new ServerWindowMessage.Answer(1, act, done, Encoding.UTF8.GetBytes(json))); Tick(); }

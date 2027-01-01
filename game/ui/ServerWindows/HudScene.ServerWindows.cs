@@ -17,6 +17,10 @@ public partial class HudScene
     static ServerWindowState ServerWindowsNow => Net.LiveSession.Instance?.ServerWindows
         ?? (offlineServerWindows ??= new(static _ => { }, static () => GameOptions.StringLanguage, static () => Time.GetTicksMsec() / 1000.0));
 
+    static PressGate offlinePresses;
+    static PressGate ServerPressesNow => Net.LiveSession.Instance?.ServerPresses ?? (offlinePresses ??= new(GameAsks.Game));
+    static string ServerNameNow() => Net.LiveSession.Instance?.ServerName ?? "";
+
     ServerWindowDialogController serverWindow;
     MovieDialog serverWindowMovie;
     ServerWindowNames serverWindowNames;
@@ -71,6 +75,7 @@ public partial class HudScene
         var c = new ServerWindowDialogController
         {
             State = state, Names = ServerTextNames, Npcs = World.FieldContents.Npcs(assets.Packs), Reads = ServerItems,
+            Gate = ServerPressesNow, Server = ServerNameNow, Drawn = () => serverWindowMovie is not { } m || MovieDialog.IsViewShown(m),
         };
         c.Unloaded += CloseServerWindowMovie;
         serverWindow = c;
@@ -198,7 +203,7 @@ public partial class HudScene
     void LoadServerNotice(ServerWindowState state)
     {
         if (serverNoticeSlot == null || !IsInstanceValid(serverNoticeSlot) || BoardArt(serverNoticeLook) is not { } art) return;
-        var c = serverNotice = new ServerNoticeController { State = state, Names = ServerTextNames, Words = assets.Str, TickerShown = () => CommunityPopup is { IsOpen: true } };
+        var c = serverNotice = new ServerNoticeController { State = state, Names = ServerTextNames, Words = assets.Str, Server = ServerNameNow, TickerShown = () => CommunityPopup is { IsOpen: true } };
         var m = new MovieDialog(assets, c, NewModel(), ScreenMode.PixelSize(GetWindow()), native: NativeServerNotice.NewHost(c)) { PlacedByOwner = true };
         if (c.Native is { } part)
             m.View.AddNative(part.Root, () => new Native.ServerNoticeCanvas(part, assets, art, m.View.ResolveImage, what =>

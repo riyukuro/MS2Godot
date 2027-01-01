@@ -1,3 +1,5 @@
+using System.Text;
+using Ms2.Net.Packets;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Items;
 
@@ -32,7 +34,12 @@ public sealed class ServerWindowView : WindowView
     int tab = -1, version = -1;
 
     public string Title => Held?.Now.Title.Line(Names, WindowLimits.ShortText) ?? "";
-    public string From => Words(FromKey);
+    /// <summary>The name the player's own list has for the server this is from; "" when nothing is known.</summary>
+    public Func<string> Server = static () => "";
+    public string From => FromLine(Words, Server());
+    /// <summary>The client's own line over everything a server drew: that it is a server's, and the name of that server.</summary>
+    public static string FromLine(Func<string, string> words, string server) =>
+        server is { Length: > 0 } && ServerBlockMessage.IsLine(server) ? words(FromKey) + ": " + server : words(FromKey);
     /// <summary>The client's own line under the parts of a window that takes a number.</summary>
     public string Warning => Held is { Now.HasNumber: true } ? Words(PasswordKey) : "";
     /// <summary>What the client puts in place of the parts it does not draw.</summary>
@@ -72,12 +79,14 @@ public sealed class ServerWindowView : WindowView
         bool other = anew || tab != Held.Tab;
         (version, tab) = (Held.Version, Held.Tab);
         if (other || open != null && !Held.Has(open)) open = null;
+        means.Clear();
         Moved(other);
     }
 
     /// <summary>A name, a picture or the letters are others: everything is written anew at its place.</summary>
     public void Again()
     {
+        means.Clear();
         if (Held != null) Moved(false);
     }
 
@@ -136,11 +145,83 @@ public sealed class ServerWindowView : WindowView
         if (NumberOf(part) is { } n) Enter(part, ServerWindowLayout.At(n, share));
     }
 
-    /// <summary>A button is pressed; one that is off says why instead.</summary>
+    // ---- when a button takes a press
+
+    /// <summary>The rules every press on something of a server goes by. Without one (tests of other things) each press counts.</summary>
+    public PressGate Gate;
+    /// <summary>The window says each button that is on the screen with <see cref="Button"/>.</summary>
+    public Action Tell = static () => { };
+    /// <summary>What the window still has to lay out is laid out.</summary>
+    public Action Settled = static () => { };
+
+    readonly ButtonLooks looks = new();
+    readonly Dictionary<(string Part, string Row, string Button), string> means = [];
+    double began = double.NaN;
+    bool hidden;
+
+    /// <summary>A finger or the mouse goes down on the window, or the pad's button: the next press began now.</summary>
+    public void Begins() => began = Gate?.Now ?? 0;
+
+    /// <summary>After each layout, and when what is on the screen moved without one.</summary>
+    public void Look()
+    {
+        if (Gate == null || hidden) return;
+        looks.Begin();
+        if (Held != null) Tell();
+        looks.End();
+    }
+
+    /// <summary>The window as a whole stands somewhere else now: to the player every button of it is new.</summary>
+    public void Jumped()
+    {
+        looks.Clear();
+        Look();
+    }
+
+    /// <summary>The window is open, but not on the screen: behind a cut scene or with the whole display put away.</summary>
+    public bool Hidden
+    {
+        set
+        {
+            if (value == hidden) return;
+            hidden = value;
+            if (hidden) looks.Clear(); else Look();
+        }
+    }
+
+    /// <summary>A button at its place on the window, of which the part between <paramref name="top"/> and <paramref name="bottom"/> shows.</summary>
+    public void Button(string part, string row, string button, string text, double x, double y, double w, double h, double top = double.NegativeInfinity, double bottom = double.PositiveInfinity)
+    {
+        double from = Math.Max(y, top), to = Math.Min(y + h, bottom);
+        if (to <= from || Held?.Now.Button(part, row, button) is not { } b) return;
+        looks.Drawn(new(Held.Number, part, row, button), new((float) x, (float) from, (float) w, (float) (to - from), text, b.On, MeansOf(part, row, b)), Gate.Now);
+    }
+
+    /// <summary>What says to the player what the button does, besides its text. A number of its row that goes up, or a clock there, is not in it:
+    /// such a row could never be pressed.</summary>
+    string MeansOf(string part, string row, ServerButton b)
+    {
+        if (means.TryGetValue((part, row, b.Id), out string had)) return had;
+        var s = new StringBuilder();
+        s.Append(b.Cost).Append('\n').Append(b.Ask?.In(Names)).Append('\n').Append(b.Why?.In(Names));
+        if (row.Length > 0 && Held.Now.All.FirstOrDefault(e => e.Id == part) is ServerPart.List list && list.Rows.FirstOrDefault(r => r.Id == row) is { } of)
+            s.Append('\n').Append(of.Title?.In(Names)).Append('\n').Append(of.Picture);
+        return means[(part, row, b.Id)] = s.ToString();
+    }
+
+    /// <summary>A button is pressed; one that is off says why instead. A press that comes too soon after the button did, or while the game itself
+    /// asks something, is none.</summary>
     public void PressButton(string part, string row, string button)
     {
+        double from = began;
+        began = double.NaN;
+        Follow();
+        Settled();
         if (Held?.Now.Button(part, row, button) is not { } b) return;
-        if (Held.Takes(part, row, b)) Pressed(part, row, button);
+        if (Held.Takes(part, row, b))
+        {
+            if (Gate == null || Gate.Take(from, looks.Since(new(Held.Number, part, row, button)))) Pressed(part, row, button);
+        }
         else if (WhyOff(part, row, button) != null) Held.Say(new(b.Why, false), Clock() + ServerWindowState.LineStands);
         Follow();
     }

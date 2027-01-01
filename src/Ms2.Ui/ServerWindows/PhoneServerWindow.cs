@@ -67,6 +67,8 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
         Column = new(SizesOf(M), letters);
         View.Moved = Moved;
         View.Ticked = Ticked;
+        View.Tell = Tell;
+        View.Settled = Settled;
         Take(View);
         View.Back = () => View.CloseChoice() || StepBack();
     }
@@ -90,12 +92,39 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
         main.List.Scroll.Jump(0);
     }
 
+    // ---- the buttons, as the player sees them
+
+    readonly List<(string Part, string Row, string Button, string Text, PhonePart On)> buttons = new();
+    (double Scroll, bool Covered) told;
+
+    protected override void PressBegins() => View.Begins();
+
+    void Settled()
+    {
+        Settle();
+        if (told != (main.List.Scroll.Offset, !Popup.Hidden)) View.Look();
+    }
+
+    void Tell()
+    {
+        var l = main.List;
+        told = (l.Scroll.Offset, !Popup.Hidden);
+        if (told.Covered) return;
+        foreach (var (part, row, id, text, on) in buttons)
+        {
+            var box = on.Box;
+            if (part == WindowDescription.FootName) View.Button(part, row, id, text, box.X, box.Y, box.W, box.H);
+            else View.Button(part, row, id, text, l.View.X + box.X, l.View.Y + box.Y - told.Scroll, box.W, box.H, l.View.Y, l.View.Bottom);
+        }
+    }
+
     // ---- the clocks
 
     readonly List<(int Block, ServerPiece Piece, PhonePart Part)> clocks = new();
 
     void Ticked()
     {
+        if (!main.Stale) Settled();
         if (!Column.Counts || main.Stale) return;
         bool ended = Column.Tick(View);
         foreach (int block in Column.Ran) WriteClocks(block);
@@ -124,6 +153,13 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
 
     protected override void Build(PhoneArea area)
     {
+        buttons.Clear();
+        BuildPage();
+        View.Look();
+    }
+
+    void BuildPage()
+    {
         var l = main.List;
         l.Clear();
         clocks.Clear();
@@ -149,6 +185,8 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
             var foot = FootOf(main);
             int n = View.Foot.Count, across = Math.Min(wide, n * M.S(FootButton) + (n - 1) * g);
             Kit.ButtonRow(main.Parts, "foot", foot with { X = foot.X + (foot.W - across) / 2, W = across }, [.. View.Foot.Select(FootCell)], M.S(46));
+            foreach (var b in View.Foot)
+                if (main.Find("foot " + b.Id) is { } on) buttons.Add((WindowDescription.FootName, "", b.Id, b.Text.Line(View.Names, WindowLimits.ShortText), on));
             bottom = foot.Y - g;
         }
         if (View.Warning is { Length: > 0 } warning)
@@ -274,6 +312,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
                     var button = Kit.Button("button " + of + "/" + p.Button, box, p.Text, () => View.Press(b, p), b.Mark ? PhoneLook.Yellow : PhoneLook.Grey, why, letters.Size(p.Ink));
                     button.Key = p.Off ? "off" : "on";
                     parts.Add(button);
+                    buttons.Add((b.Part, b.Row, p.Button, p.Text, button));
                     break;
                 }
                 case ServerPieceKind.Field:

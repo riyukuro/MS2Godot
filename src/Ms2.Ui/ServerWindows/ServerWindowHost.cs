@@ -1,4 +1,5 @@
 using Ms2.Ui.Hud;
+using Ms2.Ui.Pad;
 
 namespace Ms2.Ui.ServerWindows;
 
@@ -16,6 +17,12 @@ public sealed class ServerWindowHost : PlacedWindowHost
     }
 
     protected override bool Fits => true;
+
+    protected override void PadPress(in PadPart place, PadMenu menu)
+    {
+        Window.View.Begins();
+        base.PadPress(place, menu);
+    }
 
     protected override void ShowTooltip(in Place at)
     {
