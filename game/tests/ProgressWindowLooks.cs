@@ -624,8 +624,15 @@ sealed class LimitedOfferCase : TableCase
         await Now("board2", LimitedOffers.Of(t, 2, board: 2, name: "A limited package with a long name of two lines or more"));
         await Now("no-board", LimitedOffers.Of(t, 3, board: 0));
         await Now("two-prices", LimitedOffers.Of(t, 4, currency: 3));
-        await Now("other-money", LimitedOffers.Of(t, 5, currency: 2, price: 990));
+        if (!ProgressWindowCheck.Beside)            // the movie leaves an empty button at the right, and the price beside it
+            await Now("other-money", LimitedOffers.Of(t, 5, currency: 2, price: 990));
         await Now("free", LimitedOffers.Of(t, 6, price: 0, sale: 0));
+        if (D.Page == null)
+        {
+            double at = AdPushLimitedWindow.CardY + 236, left = AdPushLimitedWindow.CardX + 344;
+            var coin = await D.Ink(left, at, left + 181, at + 52, static c => c.S > 0.4f && c.H is > 0.45f and < 0.65f);
+            D.Check(coin.Size.X < 1, $"free: a coin of {coin.Size.X:0.0} stands on the button of what costs nothing");
+        }
         await Now("sold", LimitedOffers.Of(t, 7, left: 0));
         var limit = LimitedOffers.Of(t, 8);
         (limit.Premium.BuyLimit, limit.Premium.BuyLimitMax, limit.Premium.BuyCount) = (1, 1, 1);

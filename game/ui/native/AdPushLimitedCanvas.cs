@@ -26,9 +26,14 @@ public sealed partial class AdPushLimitedCanvas : PlacedCanvas
 
     static NativePicture Paper(NativePictures p) => p.Part(Dialog, "paper", static (n, _) => n is null, 0, Transform2D.Identity);
 
+    /// <summary>The ground of an offer that brings no board: without the box that stands in the movie until a board is there.</summary>
+    static NativePicture Bare(NativePictures p) => p.Part(Ground, "default", static (n, _) => n == "m_defaultBg", 0, Transform2D.Identity);
+
+    string AskedOf(MarketRow r) => r.Free ? assets.Str(MarketRow.Receive) : r.SalePrice;
+
     public static void Ask(NativePictures p)
     {
-        Paper(p); Only(p, Dialog, Title); p.Get(Ground);
+        Paper(p); Only(p, Dialog, Title); Bare(p);
         foreach (string n in new[] { ItemName, About }) Only(p, Words, n);
         foreach (string n in new[] { LeftGround, Left, GoneGround, Gone, Cafe }) Only(p, Card, n);
         if (p.Global) Only(p, Card, Cover);
@@ -74,7 +79,7 @@ public sealed partial class AdPushLimitedCanvas : PlacedCanvas
     {
         if (view.InsteadOfPrice == null)
         {
-            DrawOffer(l, r.SalePrice, r.Price, PriceAt);
+            DrawOffer(l, AskedOf(r), r.Price, PriceAt);
             if (r.TwoPrices) DrawOffer(l, r.SalePrice2, r.Price2, PriceAt - At(MeratMarketWindow.SecondPrice, 0));
         }
         var cover = Only(pics, Card, Cover);
@@ -101,7 +106,7 @@ public sealed partial class AdPushLimitedCanvas : PlacedCanvas
         prices.Clear();
         if (view.Row is not { Gone: false } r) return;
         string look = view.CanBuy ? "up" : "disabled";
-        DrawPrice(prices, r.SalePrice, r.Price, PriceAt, look);
+        DrawPrice(prices, AskedOf(r), r.Price, PriceAt, look);
         if (r.TwoPrices) DrawPrice(prices, r.SalePrice2, r.Price2, PriceAt - At(MeratMarketWindow.SecondPrice, 0), look);
     }
 

@@ -462,7 +462,7 @@ public sealed partial class MeratMarketCanvas : PlacedCanvas
     /// <summary>A button's price and, struck through, the one before a sale.</summary>
     void DrawPrices(DrawLayer l, string button, MarketRow r, Vector2 at, bool off, bool second = false)
     {
-        var (asked, before) = second ? (r.SalePrice2, r.Price2) : (r.SalePrice, r.Price);
+        var (asked, before) = second ? (r.SalePrice2, r.Price2) : (r.Free ? assets.Str(MarketRow.Receive) : r.SalePrice, r.Price);
         var face = pics.Get(button, pics.State(button, off ? "disabled" : "up").End);
         DrawRich(l, Named(face, "m_salePrice"), asked, at, shrinks: true);
         if (before.Length == 0) return;
