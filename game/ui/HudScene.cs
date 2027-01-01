@@ -4211,15 +4211,23 @@ public partial class HudScene : Node, IUiStageHost
             perf?.Step("quest-table");
             perf?.Done();
             fieldCodes ??= QuestTable.FieldCodes(assets.Packs);
-            var live = Ms2Godot.Net.LiveSession.Instance;
-            IQuestState state = progressQuests ?? (questFixture ? new QuestShotState(questTable, data.Player.Level)
-                : live?.GameSession != null
-                    ? live.QuestStartState(assets.Packs, questTable)   // kept by the quest tracker across level-ups and job changes: asked again at each use
-                    : new NoQuestState(data.Player.Level));
-            return new QuestLog(questTable, state) { Meta = fieldMeta, FieldCodes = fieldCodes, CurrentField = () => xblockFieldId };
+            return new QuestLog(questTable, CurrentQuestState()) { Meta = fieldMeta, FieldCodes = fieldCodes, CurrentField = () => xblockFieldId };
         }
         catch (Exception e) { GD.PushWarning("quest log: " + e.Message); return null; }
     }
+
+    /// <summary>The state of <see cref="QuestLogSource"/> over the scene's quest tables.</summary>
+    IQuestState CurrentQuestState()
+    {
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        return progressQuests ?? (questFixture ? new QuestShotState(questTable, data.Player.Level)
+            : live?.GameSession != null
+                ? live.QuestStartState(assets.Packs, questTable)   // kept by the quest tracker across level-ups and job changes: asked again at each use
+                : new NoQuestState(data.Player.Level));
+    }
+
+    /// <summary>The state alone, for a count or a test of a few quests: no quest log is made for it. Null without quest tables.</summary>
+    IQuestState QuestStateSource() => questTable != null && fieldMeta != null && fieldCodes != null ? CurrentQuestState() : QuestLogSource()?.State;
 
     Ms2Godot.Net.LiveQuestState MakeItemQuestState(Ms2Godot.Net.LiveSession live) =>
         live.QuestStartState(assets.Packs, questTable);

@@ -44,6 +44,17 @@ public interface IQuestState
 
     /// <summary>FUN_1406fbb50 for an (npc, field) pair with a time window (FieldMeta.TimedNpcFields): the server time is inside it.</summary>
     bool NpcFieldOpen(int npcId, int fieldId);
+
+    /// <summary>The walk of CQuestManager::CountCompletedLevelGuideQuests and CountCompletedDailyMissionQuests (questmanager_2.cpp:1538-1568):
+    /// the type 3 quests whose IsComplete holds with a guideType from <paramref name="first"/> to <paramref name="last"/>. The game menu
+    /// asks it at every refresh, so a state with its own book counts there instead of making <see cref="Records"/>.</summary>
+    int CountCompleteGuideQuests(QuestTable table, int first, int last)
+    {
+        int count = 0;
+        foreach (var q in Records)
+            if (q.Complete && table.Quest(q.Id) is { Type: 3 } d && d.GuideType >= first && d.GuideType <= last) count++;
+        return count;
+    }
 }
 
 /// <summary>The offline quest state: no records, nothing can be accepted, the player level the HUD has.</summary>

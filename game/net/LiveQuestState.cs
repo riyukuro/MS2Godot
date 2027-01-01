@@ -47,6 +47,20 @@ public sealed class LiveQuestState : IQuestState, IQuestContext
 
     public IReadOnlyList<QuestRecord> Records => book.All.OrderBy(q => q.Id).Select(Map).ToList();
 
+    /// <summary>The same count over the book itself: a refresh of the game menu asks for two of them, and a record made for every quest
+    /// of the book each time was most of what a level up's refresh allocated.</summary>
+    public int CountCompleteGuideQuests(QuestTable table, int first, int last)
+    {
+        int count = 0;
+        foreach (var q in book.All)
+            if (q.State == 1 && table.Quest(q.Id) is { Type: 3 } d && d.GuideType >= first && d.GuideType <= last
+                && this.table.Quest(q.Id) is { } own && QuestRules.IsComplete(own, q.State, q.Progress)) count++;
+        return count;
+    }
+
+    /// <summary>The start rules over this state; they keep the group picks they made.</summary>
+    public QuestRules Rules => rules;
+
     public QuestRecord Get(int questId) => book.Get(questId) is { } q ? Map(q) : null;
 
     /// <summary>

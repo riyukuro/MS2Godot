@@ -44,7 +44,7 @@ public partial class HudScene
         || def.EnabledBy == "UIDailyMissionDialog::FUN_140bffff0" && DailyMissionController.CanOpen(hudModel)
         || def.EnabledBy == "UIMentoringDialog::IsAvailable" && Mentoring().IsAvailable()
         || def.EnabledBy == "UILevelUpPackageDialog::HasOpenPackageQuest" && Ms2Godot.Net.LiveSession.Instance is { } pk
-           && LevelUpPackageController.HasOpenPackageQuest(pk.LevelUpPackage, QuestLogSource()?.State)
+           && LevelUpPackageController.HasOpenPackageQuest(pk.LevelUpPackage, QuestStateSource())
         || def.EnabledBy == "UIPaybackDialog::IsPaybackAvailable" && PaybackAvailable()
         || def.EnabledBy == "UITimeRunEventDialog::FUN_140ee3290" && TimeRunClaimable()
         || def.EnabledBy == Ms2.Ui.Extended.ExtendedMenu.EnabledBy && ExtendedHost.MenuShows(def.Id);

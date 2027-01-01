@@ -148,6 +148,7 @@ public partial class LiveSession
             questExpiryState = null;
             questExpiryKey = default;
         });
+        r.Register(nameof(questStartState), () => (questStartState, questStartKey) = (null, default));
         r.Register(nameof(BattleRecords), () => BattleRecords.ClearAll());
         r.Register(nameof(OwnSkillSets), () => OwnSkillSets.Drop(null, KeyTable));
         r.Register(nameof(ownBuffSkillSets), () => ownBuffSkillSets?.Forget());

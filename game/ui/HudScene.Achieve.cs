@@ -52,8 +52,8 @@ public partial class HudScene
         0x4e4d => Ms2Godot.Net.LiveSession.Instance?.Buddies.ReceivedCount ?? 0,   // CBuddyManager::FUN_140ae5070, the requests from others
         0x4e4f => Ms2Godot.Net.LiveSession.Instance?.Guilds.NotificationCount ?? 0,   // CGuildManager::GetGuildNotificationCount
         0x4e73 => Ms2Godot.Net.LiveSession.Instance?.Achieves.GetRewardTotal(0) ?? 0,
-        0x4efa => QuestLogSource() is { } lq ? QuestCommon.CountCompletedLevelGuideQuests(questTable, lq.State) : 0,   // CQuestManager::CountCompletedLevelGuideQuests
-        0x4f53 => QuestLogSource() is { } dm ? QuestCommon.CountCompletedDailyMissionQuests(questTable, dm.State) : 0, // CQuestManager::CountCompletedDailyMissionQuests
+        0x4efa => QuestStateSource() is { } lq ? QuestCommon.CountCompletedLevelGuideQuests(questTable, lq) : 0,   // CQuestManager::CountCompletedLevelGuideQuests
+        0x4f53 => QuestStateSource() is { } dm ? QuestCommon.CountCompletedDailyMissionQuests(questTable, dm) : 0, // CQuestManager::CountCompletedDailyMissionQuests
         0x4f18 => learningQuest?.CountAvailable() ?? 0,                              // CQuestManager::CountAvailableLearningQuests
         0x4f1e => mastery?.TotalClaimableRewardLevels() ?? 0,      // CMasteryManager::GetTotalClaimableRewardLevels + FUN_140930e10
         0x4f67 or 0x4f87 => AdventureNotifyCount(id),             // CAdventureLevelTable::CountUnclaimedRewards (+ the missions)

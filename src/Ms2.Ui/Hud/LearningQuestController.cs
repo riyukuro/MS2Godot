@@ -162,7 +162,12 @@ public sealed partial class LearningQuestController : UiController
     }
 
     /// <summary>CountAvailableLearningQuests (questmanager_2.cpp:1630): the rows <see cref="CanTake"/> without the requirements.</summary>
-    public int CountAvailable() => Rows.Values.Count(r => CanTake(r, false));
+    public int CountAvailable()
+    {
+        int count = 0;
+        foreach (var (_, row) in Rows) if (CanTake(row, false)) count++;
+        return count;
+    }
 
     // ---- the notifies and listeners --------------------------------------------------------------------------------
 
