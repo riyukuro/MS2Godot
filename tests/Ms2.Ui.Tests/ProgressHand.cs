@@ -154,6 +154,17 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
         Run(0.1);
     }
 
+    /// <summary>A phone's page counts the screen's pixels: it lies at the corner of a stage that counts other units too.</summary>
+    public void LiesOnTheWholeScreen()
+    {
+        var (w, h) = (player.StageW, player.StageH);
+        foreach (double scale in new[] { 1, 1.135, 0.75 })
+        {
+            Stage(w * scale, h * scale);
+            Assert.That(controller.Position(), Is.EqualTo((0f, 0f)), $"on a stage of {w * scale:0} x {h * scale:0}");
+        }
+    }
+
     /// <summary>A window larger than the stage is drawn smaller: all of it is on the screen, and the mouse finds <paramref name="spot"/> where it is drawn.</summary>
     public void StaysWhole(double above, Func<double> fit, Enum spot)
     {

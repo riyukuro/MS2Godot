@@ -230,4 +230,8 @@ public class SmartBillWindowTests
     [Test]
     public void ThePageFits([ValueSource(nameof(Screens))] PhoneScreen screen, [Values(1, 1.5, 2)] double text, [Values] bool mesos) =>
         new Rig(true, mesos, screen: screen, text: text, about: string.Join(' ', Enumerable.Repeat("Five potions at once for a long fight.", 6))).Hand.PartsFit("the bill of an offer");
+
+    [GameData]
+    [Test]
+    public void ThePageLiesOnTheWholeScreen() => new Rig(true).Hand.LiesOnTheWholeScreen();
 }
