@@ -4,6 +4,7 @@ using Ms2.Ui.Hud;
 using Ms2.Ui.Launch;
 using Ms2.Ui.ServerWindows;
 using NUnit.Framework;
+using Ms2Godot.Tests;
 
 namespace Ms2.Ui.Tests;
 
@@ -136,9 +137,7 @@ public class RestartNoticeTests
         var r = new Rig();
         r.Plan(5 * Minute);
         r.C.Tick();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++) r.C.Tick();
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(200));
+        Assert.That(Alloc.Least(() => { for (int i = 0; i < 1000; i++) r.C.Tick(); }), Is.Zero);
         r.Away();
     }
 }
