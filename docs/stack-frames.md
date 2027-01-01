@@ -21,7 +21,7 @@ The compiler inlines more on the phone than ahead of time, so the frame there is
 | `Translator.InsnObj` (ActionScript to C#) | 36,240 | 5,856 |
 | `Decompiler.Simulate` | 23,072 | 6,848 |
 | `ExperimentalOptionPage` tables | 28,192 | 6,384 |
-| `CommonStringIds`, `Gms2CommonStringIds` | 27,520 | 6,976 |
+| `CommonStringIds`, `Gms2CommonStringIds` | 27,520 | 6,976, now one constant text and no method |
 | `Gms2SpecialAbilities` tables | 18,432 | 6,016 |
 | `TouchHudPlaces.Default` | 16,752 | 6,512 |
 
