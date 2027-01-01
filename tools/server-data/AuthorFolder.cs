@@ -427,7 +427,14 @@ sealed partial class AuthorFolder
         File.Move(list + ".new", list, true);
     }
 
-    static readonly JsonWriterOptions written = new() { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    /// <summary>The same folder is the same list on every system: no line ends of the system's own.</summary>
+    static readonly JsonWriterOptions written = new()
+    {
+        Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+#if NET9_0_OR_GREATER
+        NewLine = "\n",
+#endif
+    };
 
     void WriteList(Stream to)
     {

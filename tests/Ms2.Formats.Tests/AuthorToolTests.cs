@@ -79,6 +79,7 @@ public class AuthorToolTests
 
         // the same folder gives the same list, and a file that is no longer in it goes from the built one
         byte[] list = File.ReadAllBytes(Path.Combine(a.Built, "list.json"));
+        Assert.That(list, Does.Not.Contain((byte)'\r'), "the same on every system");
         Assert.That(Run("build", a.Folder, "--data", game.Dir, "--out", a.Built).Code, Is.Zero);
         Assert.That(File.ReadAllBytes(Path.Combine(a.Built, "list.json")), Is.EqualTo(list));
         File.Delete(Path.Combine(a.Folder, "Resource/image/server/mine/x.png"));
