@@ -175,6 +175,8 @@ public partial class HudScene
     }
 
     // the live run's steps
+    internal void WeddingProposeScripted(string name) => WeddingSendPropose(name);
+    internal void WeddingCoupleScripted() => ToggleWedding();
     internal bool WeddingHallListOpenScripted() { if (!WeddingHallListOpen) OpenWeddingHallList(); return WeddingHallListOpen; }
     internal string WeddingHallListState => weddingHallList == null ? "none" : $"loaded={weddingHallListMovie?.Loaded} open=[{string.Join(",", weddingHallList.Open)}] progress=[{string.Join(",", weddingHallList.Progress)}]";
     internal void WeddingHallListCloseScripted() { if (WeddingHallListOpen) weddingHallList.Close(); }

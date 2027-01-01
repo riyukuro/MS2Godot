@@ -428,7 +428,7 @@ public partial class LiveSession
             hud.SendMouseScripted(at - new Vector2(0, 200), null, false); await frames(4);
             return true;
         }
-        foreach (var stepListed in steps.Split(','))
+        await foreach (var stepListed in Listed(steps, frames))
         {
             // @<map id> <step>: the step only while the pc is in that map (a dungeon chain whose next room the server picks at random)
             var step = stepListed;
