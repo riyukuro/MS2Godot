@@ -48,7 +48,8 @@ public sealed partial class EffectInstance
         {
             if (pool?.Kept(part, scene, mb, duration, danger, opacityGroup) is { } kept) return kept;
             var made = new EffectInstance(scene, mb, duration, seed, part.UseLighting, true, part.Duration <= 0, danger: danger, opacityGroup: opacityGroup);
-            if (part.UseShadow) made.CastShadows();
+            try { if (part.UseShadow) made.CastShadows(); }
+            catch { made.Abandoned(); throw; }
             if (pool != null) pool.Built++;
             return made;
         }

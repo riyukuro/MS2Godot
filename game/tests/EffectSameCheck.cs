@@ -184,6 +184,7 @@ public partial class EffectSameCheck : Node3D
                 {
                     Fails(list[k], scene, builder);
                     FailsUnread(list[k], EffectScene.Load(NifFile.Load(spec, packs.Read(Archive, list[k]))), builder);
+                    FailsCast(list[k], scene, builder);
                     FailsWithTwin(list[k], scene, builder);
                 }
                 void Both(Action<EffectInstance> act) { Own(true, () => act(own)); act(same); }
@@ -224,12 +225,13 @@ public partial class EffectSameCheck : Node3D
             }
             if (gave < files / 20) fails.Add($"only {gave} of {files} effects were given a picture");
             if (failed < 4 / part[1]) fails.Add("too few builds that fail for the check");
+            if (uncast == 0) fails.Add("no shadow that fails");
             if (again > 0) fails.Add($"{again} of {first} materials set up again for a second copy");
             if (compared < 1000 / part[1] || moved < 1000 / part[1] || first < 100 / part[1]) fails.Add("too little for the check");
             if (want > 0 && (blank * 2 > shots || told * 3 < shots)) fails.Add($"of {shots} effects compared {blank} show nothing and only {told} show other values");
         }
         catch (Exception e) { fails.Add(e.ToString()); }
-        GD.Print($"effect same: {files} files; {first} materials of second copies, {again} of them set up again; {steps} steps, {compared} materials compared, {moved} values on instances; {gave} given a picture; {failed} builds that fail; "
+        GD.Print($"effect same: {files} files; {first} materials of second copies, {again} of them set up again; {steps} steps, {compared} materials compared, {moved} values on instances; {gave} given a picture; {failed} builds that fail ({uncast} of them shadows); "
             + $"{shots} pictures compared, {blank} blank, {told} show other values, largest difference {worst}");
         // by kind, one of each: a common failure hides no other
         foreach (var kind in fails.GroupBy(static f => System.Text.RegularExpressions.Regex.Replace(f, @"^.*?\.nif|\d+", "")).Take(40)) GD.PrintErr($"effect same: FAIL {kind.Count()} x {kind.First()}");
@@ -261,7 +263,7 @@ public partial class EffectSameCheck : Node3D
             if (Orphans() != orphans) fails.Add($"{at}: {Orphans() - orphans} nodes are left");
         }
     }
-    int failed;
+    int failed, uncast;
 
     static Dictionary<object, int> Users() => ((System.Collections.IDictionary)shares.GetValue(null)).Values.Cast<object>().ToDictionary(static d => d, static d => (int)d.GetType().GetField("Users").GetValue(d));
     static int Orphans() => (int)Performance.GetMonitor(Performance.Monitor.ObjectOrphanNodeCount);
@@ -283,6 +285,24 @@ public partial class EffectSameCheck : Node3D
     {
         scene.Nodes.Add(null);
         Throws(name + ", a node that cannot be read", () => new EffectInstance(scene, builder, 6, 1).Free());
+    }
+
+    /// <summary>A play whose shadow twins cannot be made, after its effect was built.</summary>
+    void FailsCast(string name, EffectScene scene, ModelBuilder builder)
+    {
+        var first = new EffectInstance(scene, builder, 6, 1);
+        first.CastShadows();   // the casters' materials are there
+        bool plain = false;
+        var casters = (Dictionary<Shader, ShaderMaterial>)typeof(EffectInstance).GetField("plainCasters", Any).GetValue(null);
+        foreach (var o in Meshes(first)) plain |= state.GetField("Shadow", Any).GetValue(o) is GeometryInstance3D { MaterialOverride: ShaderMaterial m } && casters.ContainsValue(m);
+        first.Free();
+        if (!plain) return;
+        uncast++;
+        var were = casters.ToArray();
+        var gone = new ShaderMaterial(); gone.Dispose();
+        foreach (var (shader, _) in were) casters[shader] = gone;
+        try { Throws(name + ", the shadows fail", () => EffectInstance.For(new EffectPart { UseShadow = true }, 0, scene, builder, 6, 1, false, EffectOpacityGroup.Full).Free()); }
+        finally { foreach (var (shader, m) in were) casters[shader] = m; }
     }
 
     /// <summary>A build that stops between a mesh's glow twin and the mesh's own place among the effect's children.</summary>
