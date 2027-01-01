@@ -30,12 +30,14 @@ public sealed class NativeWindowArt
     /// <summary>A notice of the field: its atlases stay read as long as it shows, not only up to its first draw, and none waits while it
     /// is away (<see cref="Shown"/>, <see cref="Hidden"/>).</summary>
     readonly bool whileShown;
+    /// <summary>A window made long before it shows: nothing is read ahead for it before it does (<see cref="Entered"/>).</summary>
+    readonly bool late;
     /// <summary>The atlases its pictures lie in (the checks).</summary>
     internal IReadOnlyList<string> Files => files;
 
-    NativeWindowArt(UiAssets assets, string movie, Action<NativePictures> ask, bool stays = false, bool whileShown = false)
+    NativeWindowArt(UiAssets assets, string movie, Action<NativePictures> ask, bool stays = false, bool whileShown = false, bool late = false)
     {
-        (this.assets, this.movie, this.stays, this.whileShown) = (assets, movie, stays, whileShown);
+        (this.assets, this.movie, this.stays, this.whileShown, this.late) = (assets, movie, stays, whileShown, late);
         long bytes = GC.GetAllocatedBytesForCurrentThread(), from = Stopwatch.GetTimestamp();
         var layouts = new NativeArt(assets);
         Pictures = new NativePictures(layouts, movie) { EveryFrame = stays };
@@ -52,16 +54,24 @@ public sealed class NativeWindowArt
         return AheadTask.Run(() => new NativeWindowArt(assets, movie, ask));
     }
 
-    /// <summary>The same for a notice that seldom comes and shows its parts one after the other. The readers read all it draws from when
-    /// it shows; what it has not drawn when it goes is let go.</summary>
+    /// <summary>The same for a notice of the field, which shows its parts one after the other. The readers read all it draws from when
+    /// it shows, and its canvas waits the few frames that takes; what it has not drawn when it goes is let go.</summary>
     internal static Task<NativeWindowArt> StartNotice(UiAssets assets, string movie, Action<NativePictures> ask)
     {
         CountWindow();
         return AheadTask.Run(() => new NativeWindowArt(assets, movie, ask, whileShown: true));
     }
 
+    /// <summary>The same for a window that is made long before it shows, the message box: no atlas waits for a box that may never come. They are
+    /// read when the first one opens, which is drawn a few frames later.</summary>
+    internal static Task<NativeWindowArt> StartLate(UiAssets assets, string movie, Action<NativePictures> ask)
+    {
+        CountWindow();
+        return AheadTask.Run(() => new NativeWindowArt(assets, movie, ask, late: true));
+    }
+
     /// <summary>The same for what opens again and again with other pictures, in a frame nobody can foresee: the item tooltip, a whisper's
-    /// note, a reward, the talk at the side. Its atlases are read at once and wait, the frame that shows it first cannot wait for them.</summary>
+    /// note. Its atlases are read at once and wait, the frame that shows it first cannot wait for them.</summary>
     internal static Task<NativeWindowArt> StartKept(UiAssets assets, string movie, Action<NativePictures> ask)
     {
         CountWindow();
@@ -116,7 +126,7 @@ public sealed class NativeWindowArt
         var art = started != null ? AheadTask.Take(started) : new NativeWindowArt(assets, movie, ask, stays);
         foreach (var f in art.files)
             if (assets.Packs.FindByFileName("Resource/Gfx", f) == null) art.Pictures.Fail("no atlas " + f);
-        art.ReadAhead(art.files);
+        if (!art.whileShown && !art.late) art.ReadAhead(art.files);
         return art;
     }
 
@@ -159,6 +169,20 @@ public sealed class NativeWindowArt
         if (windows++ == 0 && (stays || firstDrawn != null)) ReadAhead(firstDrawn ?? files);
         Shown();
     }
+
+    /// <summary>The canvas is on the screen for the first time. Whether it has to wait for its atlases (<see cref="Coming"/>).</summary>
+    internal bool Entered()
+    {
+        if (late && !drawn)
+        {
+            ReadAhead(files);
+            UiAssets.ReadRest(reads);
+        }
+        return Coming;
+    }
+
+    /// <summary>The readers are still on atlases of a notice or a window that began to read them only when it showed.</summary>
+    internal bool Coming => (whileShown || late && !drawn) && assets.AnyOnItsWay(files);
 
     /// <summary>A notice comes on the screen: the readers read all of its atlases that are not loaded.</summary>
     internal void Shown()

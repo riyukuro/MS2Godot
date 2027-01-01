@@ -499,8 +499,10 @@ public class PoolThreadEngineCallTests
             "the same for a part of the HUD (StartPart); it only notes for the main thread that the atlases stay read"),
         new("ui/native/NativeWindowArt.cs", "Task.Run(() => new NativeWindowArt(assets, movie, ask, whileShown: true))", null,
             "the same for a notice (StartNotice); it only notes for the main thread that the atlases stay read while it shows"),
+        new("ui/native/NativeWindowArt.cs", "Task.Run(() => new NativeWindowArt(assets, movie, ask, late: true))", null,
+            "the same for a window made long before it shows (StartLate); it only notes for the main thread that no atlas is read before that"),
         new("ui/native/NativeWindowArt.cs", "var art = new NativeWindowArt(assets, movie, ask, stays: true)", null,
-            "the same for the item tooltip and the notices that come often (StartKept), which gives the names of its atlases to the readers' queue as well " +
+            "the same for the item tooltip and the note of a whisper (StartKept), which gives the names of its atlases to the readers' queue as well " +
             "(ReadAtlases, ReadRest: pack lookups and lists under the readers' lock)"),
         new("ui/native/HeadSignArt.cs", "LayOut(pics)", null,
             "a gauge over the heads whose first one comes in a fight (tomb, shield, taming), laid out by the worker that read its movie: " +

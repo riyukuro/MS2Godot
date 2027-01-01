@@ -102,7 +102,56 @@ public partial class HudScene
 
     /// <summary>The canvas of what shows over the field, made with its pictures the first time something does.</summary>
     void AddShow<T>(MovieDialog dialog, NativeShow part, MailPictures pictures, Func<Native.NativeWindowArt, T> make, Action<string> failed) where T : Native.NativeWindowCanvas =>
-        dialog.View.AddNative(part.Root, () => make(pictures.Finish(assets) ?? throw new InvalidOperationException("its pictures are missing")), failed);
+        AddNotice(dialog, part, () => part.Root.visible, () => make(pictures.Finish(assets) ?? throw new InvalidOperationException("its pictures are missing")), failed);
+
+    /// <summary>A notice whose dialog stands empty in the field. Its canvas is made, and its atlases are read, when it shows; some time
+    /// after it is gone both go too.</summary>
+    sealed class FieldNotice(MovieDialog dialog, NativeHudPart part, Func<bool> shows, Action add)
+    {
+        const long StaysMs = 10_000;        // the next talk or reward often comes right behind the last
+        long goneAt = -1;
+        bool there;
+
+        public void Start() => part.OnceShown(shows, Add);
+
+        void Add()
+        {
+            (there, goneAt) = (true, -1);
+            add();
+        }
+
+        /// <summary>False when its dialog is gone.</summary>
+        public bool Tick(long now)
+        {
+            if (!IsInstanceValid(dialog) || dialog.Released) return false;
+            if (!there) return true;
+            if (shows()) goneAt = -1;
+            else if (goneAt < 0) goneAt = now;
+            else if (now - goneAt > StaysMs)
+            {
+                there = false;
+                dialog.View.RemoveNative(part.Root);
+                Start();
+            }
+            return true;
+        }
+    }
+
+    readonly List<FieldNotice> fieldNotices = [];
+
+    void AddNotice<T>(MovieDialog dialog, NativeHudPart part, Func<bool> shows, Func<T> make, Action<string> failed = null) where T : Native.NativeWindowCanvas
+    {
+        var notice = new FieldNotice(dialog, part, shows, () => dialog.View.AddNative(part.Root, make, failed));
+        fieldNotices.Add(notice);
+        notice.Start();
+    }
+
+    void TickFieldNotices()
+    {
+        if (fieldNotices.Count == 0) return;
+        long now = System.Environment.TickCount64;
+        for (int i = fieldNotices.Count - 1; i >= 0; i--) if (!fieldNotices[i].Tick(now)) fieldNotices.RemoveAt(i);
+    }
 
     (float By, Vector2I Screen) fameFit;
     /// <summary>The banner's motion, and its size on a phone: as large as its words can be read, and no larger than the screen holds. One that

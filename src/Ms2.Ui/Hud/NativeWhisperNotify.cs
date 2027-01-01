@@ -203,7 +203,7 @@ public sealed class NativeWhisperNotify : NativeHudPart
     public void Step()
     {
         if (rows.Count == 0) return;
-        for (int n = clock.Frames(now()); n > 0; n--) Turn();
+        for (int n = clock.Frames(now(), PicturesComing); n > 0; n--) Turn();
     }
 
     internal void Turn()

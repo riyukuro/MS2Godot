@@ -154,7 +154,7 @@ public sealed class NativeGamePadMenu : NativeHudPart
         var (w, h) = (Host.Player.StageW, Host.Player.StageH);
         if (w != width || h != height) { (width, height) = (w, h); MarkAll(); HitsChanged(); }
         if (!runs) return;
-        for (int n = clock.Frames(now()); n > 0 && runs; n--) Turn();
+        for (int n = clock.Frames(now(), PicturesComing); n > 0 && runs; n--) Turn();
     }
 
     void Turn()

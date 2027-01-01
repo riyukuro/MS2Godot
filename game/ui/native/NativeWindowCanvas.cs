@@ -100,8 +100,43 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     {
         if (made) return;
         made = true;
+        if (WaitsForPictures && art.Entered()) { Hold(); return; }
         try { Start(); }
         catch (Exception e) { Fails(e); }
+    }
+
+    /// <summary>What shows may come a few frames late when its atlases are only read now: better than one long frame. Not where the
+    /// picture under it must not be seen in between.</summary>
+    protected virtual bool WaitsForPictures => true;
+
+    const long LongestWait = 3000;      // ms; a disk this slow stops the frame after all
+    long heldSince = -1;
+
+    /// <summary>Nothing is drawn, and the notice's frames wait, until the readers are done.</summary>
+    void Hold()
+    {
+        heldSince = System.Environment.TickCount64;
+        if (drawn is NativeHudPart part) part.PicturesComing = true;
+        Modulate = Colors.Transparent;      // of what it drew when it showed last
+        SetProcess(true);
+    }
+
+    void EndHold()
+    {
+        if (heldSince < 0) return;
+        heldSince = -1;
+        if (drawn is NativeHudPart part) part.PicturesComing = false;
+        Modulate = Colors.White;
+    }
+
+    /// <summary>Whether it still waits. The first drawing comes with the end of the first wait.</summary>
+    bool Held()
+    {
+        if (heldSince < 0) return false;
+        if (art.Coming && System.Environment.TickCount64 - heldSince < LongestWait) return true;
+        EndHold();
+        if (!Filled) Start();
+        return false;
     }
 
     void Start()
@@ -125,6 +160,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         GD.PushError($"{movie}: its native drawing ends: {e}");
         Filled = false;
         if (drawn.Changed == Wake) drawn.Changed = null;
+        EndHold();
         art.EndReads();
         SetProcess(false);
         Visible = false;
@@ -178,8 +214,9 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         else if (what == NotificationVisibilityChanged)
         {
             if (!Filled) return;
-            if (!IsVisibleInTree()) { art.Hidden(); return; }
+            if (!IsVisibleInTree()) { EndHold(); art.Hidden(); return; }
             art.Shown();
+            if (WaitsForPictures && heldSince < 0 && art.Coming) Hold();
             Wake();
         }
         else if (what == NotificationPredelete) Free_();
@@ -188,6 +225,8 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     void Free_()
     {
         if (drawn != null && drawn.Changed == Wake) drawn.Changed = null;
+        if (drawn != null && heldSince >= 0 && drawn is NativeHudPart part) part.PicturesComing = false;
+        heldSince = -1;
         if (!closed) art?.Closed();
         closed = true;
         foreach (var f in fields) f.Free();
@@ -209,6 +248,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     {
         LetGo = true;
         Filled = false;
+        EndHold();
         if (drawn.Changed == Wake) drawn.Changed = null;
         SetProcess(false);
     }
@@ -237,6 +277,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
 
     void Run(double delta)
     {
+        if (Held()) return;
         if (Hosted) shell.Advance(delta);
         if (IsVisibleInTree())
         {

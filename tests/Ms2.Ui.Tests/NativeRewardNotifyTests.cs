@@ -399,6 +399,25 @@ public class NativeRewardNotifyTests
         Assert.That(n.Shown.Frame - first, Is.EqualTo(1));
     }
 
+    /// <summary>While its pictures are read nothing of a toast is seen, so none of its frames goes by; nor do they run after it then.</summary>
+    [Test, GameData]
+    public void AToastWaitsForItsPictures()
+    {
+        var rig = new Rig(native: true);
+        var n = rig.C.Native;
+        n.Step();
+        Item(20300327)(rig);
+        rig.C.Update();
+        int first = n.Shown.Frame;
+        ((NativeHudPart)n).PicturesComing = true;
+        for (int i = 0; i < 30; i++) { rig.Now += 17; n.Step(); }
+        Assert.That(n.Shown.Frame, Is.EqualTo(first));
+        ((NativeHudPart)n).PicturesComing = false;
+        rig.Now += 17;
+        n.Step();
+        Assert.That(n.Shown.Frame - first, Is.EqualTo(1));
+    }
+
     [Test, GameData]
     public void TheSameTitleAgainIsNotDrawnAgain()
     {

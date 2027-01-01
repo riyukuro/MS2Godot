@@ -14,11 +14,14 @@ public partial class HudScene
     void PrepareSidePopupArt()
     {
         if (!Settings.OriginalInventory && sidePopupArt == null && sidePopupArtStarted == null && !sidePopupArtBroken)
-            sidePopupArtStarted = Native.NativeWindowArt.StartKept(assets, Native.SidePopupCanvas.Movie, Native.SidePopupCanvas.Ask);
+            sidePopupArtStarted = Native.NativeWindowArt.StartNotice(assets, Native.SidePopupCanvas.Movie, Native.SidePopupCanvas.Ask);
     }
 
-    Native.NativeWindowArt SidePopupArt() =>
-        PartArt(ref sidePopupArt, ref sidePopupArtStarted, ref sidePopupArtBroken, Native.SidePopupCanvas.Movie, Native.SidePopupCanvas.Ask, "side talk");
+    Native.NativeWindowArt SidePopupArt()
+    {
+        PrepareSidePopupArt();      // a talk in the first frames of a field
+        return PartArt(ref sidePopupArt, ref sidePopupArtStarted, ref sidePopupArtBroken, Native.SidePopupCanvas.Movie, Native.SidePopupCanvas.Ask, "side talk");
+    }
 
     /// <summary>The dialog of the side talk: without a movie, or the movie with its video.</summary>
     MovieDialog NewSidePopup()
@@ -33,7 +36,7 @@ public partial class HudScene
         }
         var dialog = new MovieDialog(assets, sidePopup, hudModel, window, native: NativeSidePopup.NewHost(sidePopup));
         if (sidePopup.Native is not { } part) return dialog;
-        dialog.View.AddNative(part.Root, () => new Native.SidePopupCanvas(part, assets, sidePopupArt, dialog.View.ResolveImage, what =>
+        AddNotice(dialog, part, () => part.Any, () => new Native.SidePopupCanvas(part, assets, sidePopupArt, dialog.View.ResolveImage, what =>
         {
             RefusePart(ref sidePopupArt, ref sidePopupArtBroken, "side talk", what);
             if (IsInsideTree()) ShowSidePopup();
