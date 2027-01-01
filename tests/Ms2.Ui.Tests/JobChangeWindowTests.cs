@@ -50,6 +50,7 @@ public class JobChangeWindowTests
             Assert.That(new[] { v.Main, v.Sub, v.Specific, v.History }, Has.None.Empty, $"{job}");
             Assert.That(v.Skills.Select(s => s.Id), Is.EqualTo(row.Skills.Take(JobChangeWindow.Places).Select(s => (uint)s)), $"{job}");
             Assert.That(v.Skills.All(s => s.Name != "" && s.Icon != ""), Is.True, $"{job}");
+            if (phone) Assert.That(hand.Page.Areas.First(a => a.Name == "job").Parts.Select(p => p.Name), Is.SupersetOf(new[] { "job icon", "shape", "stars" }), $"{job}");
             if (phone) for (int i = 0; i < v.Skills.Count; i++) Assert.That(hand.Has("skill " + v.Skills[i].Place), Is.True, $"{job} skill {i}");
             else Assert.That(Enumerable.Range(0, hand.Pc.Places.Count).Count(i => hand.Pc.Places[i].Part == (int)JobChangeSpot.Skill), Is.EqualTo(v.Skills.Count), $"{job}");
             Assert.That(hand.Errors, Is.Empty);
