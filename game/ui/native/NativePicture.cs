@@ -1038,11 +1038,18 @@ public sealed partial class NativePictures
         /// <summary><see cref="Nested"/>: the clips play on their own (<see cref="NativePicture.Loops"/>).</summary>
         public const int Plays = -1;
 
+        // the mask of a playing clip mostly stands still: one set of points for all its frames
+        LayoutSymbol lastMask;
+        Transform2D lastMaskAt;
+        Vector2[][] lastOutlines;
+
         // apart from the walk, whose every child would make the lambda's object
         Vector2[][] Outlines(LayoutSymbol shape, Transform2D at)
         {
+            if (lastMask == shape && lastMaskAt == at) return lastOutlines;
             if (!Owner.maskPieces.TryGetValue(shape, out var pieces)) Owner.maskPieces[shape] = pieces = MaskShape.Pieces(Array.ConvertAll(shape.Paths, static path => Points(path)));
-            return Array.ConvertAll(pieces, piece => Array.ConvertAll(piece, v => at * v));
+            (lastMask, lastMaskAt) = (shape, at);
+            return lastOutlines = Array.ConvertAll(pieces, piece => Array.ConvertAll(piece, v => at * v));
         }
 
         /// <summary>Takes a clip that plays as a loop of the picture; false when it is none. The clips inside a loop step with it.</summary>

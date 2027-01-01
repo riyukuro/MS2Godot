@@ -85,7 +85,10 @@ public sealed partial class WeddingCanvas : PlacedCanvas
     }
 
     /// <summary>The movie's gauge has a hundred frames.</summary>
-    float Frame99 => (float)Math.Floor(view.Love.Part * Steps);
+    float Frame99 => FrameOf(view);
+    static float FrameOf(WeddingView v) => (float)Math.Floor(v.Love.Part * Steps);
+    /// <summary>What the heart on the gauge fills while it beats.</summary>
+    internal static Rect2 HeartBox(WeddingView v) => new(GaugeX + HeartStep * FrameOf(v) - 42, HeartY - 16, 90, 76);
 
     protected override void DrawGround(DrawLayer back, DrawLayer front)
     {

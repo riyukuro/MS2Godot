@@ -282,9 +282,11 @@ public partial class NativePictureCensusCheck : Node
         || movie == StanceBarCanvas.Movie && what.StartsWith("colour offset ", StringComparison.Ordinal);
 
     /// <summary>The lights of the boxes and of the machine's emblem, the colour of its rockets, and the words that flash up at the end of a survival
-    /// round: <see cref="NoticeFilm"/> and <see cref="LayerTrack"/> draw what they add to their colours.</summary>
+    /// round: <see cref="NoticeFilm"/> and <see cref="LayerTrack"/> draw what they add to their colours. The heart on the couple's gauge too:
+    /// its canvas has the material for it.</summary>
     static bool Lit(string movie, string what) => movie is OpenBoxArt.CapsuleMovie or OpenBoxArt.LulluMovie && what.StartsWith("colour offset at depth ", StringComparison.Ordinal)
-        || movie == SurvivalResultCanvas.Movie && what is "colour offset on m_survival_level_up_text" or "colour offset on m_messgeText";
+        || movie == SurvivalResultCanvas.Movie && what is "colour offset on m_survival_level_up_text" or "colour offset on m_messgeText"
+        || movie == WeddingCanvas.Movie && what == "colour offset at depth 1";
 
     /// <summary>The light over a pressed level tile of the dungeon finder: it adds 4 of 255 at an eighth of its strength, half a step
     /// of one colour, so nothing of it can be seen.</summary>
