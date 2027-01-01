@@ -169,6 +169,15 @@ public class WeddingInvitationWindowTests
     }
 
     [GameData, Test]
+    public void ThePageFillsTheScreenBesideTheTalkWindow([Values] bool talking)
+    {
+        var r = new Rig(true, screen: new PhoneScreen(1280, 720, 320));
+        if (talking) (r.C.LowerCutGlobalY, r.C.IllustGlobalX) = (() => 500, () => 400);
+        r.C.Layout(1280, 720);
+        Assert.That(r.C.Position(), Is.EqualTo((0f, 0f)));
+    }
+
+    [GameData, Test]
     public void ThePageFitsEveryPhone([ValueSource(nameof(Screens))] PhoneScreen screen, [Values(1, 1.5)] double text)
     {
         var r = new Rig(true, screen: screen, text: text);

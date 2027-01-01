@@ -85,6 +85,8 @@ public abstract class WindowView
         bool other = Fit != laidFit;
         laidFit = Fit;
         own(stageW, stageH);
+        // the original's place beside another window is not a page's that fills the screen
+        if (CoversStage && controller.Host is { Entity: not null } page) Put(page, 0, 0);
         if (CoversStage || controller.Host is not { Entity: not null } host || Fit == 1 && !other || controller.KeepsPlace(stageW, stageH)) return;
         var (x, y) = controller.Position();
         double top = Above * Fit;
