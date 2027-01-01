@@ -67,13 +67,13 @@ public sealed partial class ItemTooltip
                 }
                 pieces.Append(CommonF("s_tooltip_itemoption_setitem_name_row", color, Tables.ItemName(id)));
             }
-            int count = s.ItemIds.Count;
+            int count = s.ItemIds.Length;
             equipped = Math.Min(equipped, count);
             var text = new StringBuilder(CommonF("s_tooltip_itemoption_setitem_name", Tables.SetItemName(s.Id), equipped, count));
             text.Append(pieces);
             for (int n = 0; n <= count; n++)
             {
-                if (!s.Parts.TryGetValue(n, out var part)) continue;
+                if (s.PartOf(n) is not { } part) continue;
                 uint color = n <= equipped ? 0xd205u : 0x505050u;
                 var options = new StringBuilder();
                 foreach (var (k, v) in part.Stats) options.Append(CommonF("s_tooltip_itemoption_setitem_stat_row", color, StatValue(k, v)));

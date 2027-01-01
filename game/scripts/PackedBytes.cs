@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using Godot;
 using Godot.NativeInterop;
+using LoadTrace = Ms2.Formats.Cache.LoadTrace;
 
 namespace Ms2Godot;
 
@@ -27,9 +28,10 @@ public static class PackedBytes
     /// in place (DdsPixels.FixForGodotReader, the in-place ForGodotReader), so the caller hands over bytes it drops after.
     /// A DDS of a short mip chain goes over completed (DdsMipChain.Complete, a new array: Godot reads it as an empty image).
     /// An image that loads empty is <see cref="Error.FileCorrupt"/>, never Ok: CreateFromImage fails on an empty image.
-    /// On a device without BC formats a DDS image comes back in one it has (<see cref="DeviceTextures"/>).
+    /// On a device without BC formats a DDS image comes back in one it has (<see cref="DeviceTextures"/>), kept for the entry
+    /// <paramref name="origin"/> (<see cref="DeviceTextures.Fit"/>).
     /// </summary>
-    public static Error LoadTexture(Image image, Span<byte> bytes)
+    public static Error LoadTexture(Image image, Span<byte> bytes, in DeviceTextures.Origin origin = default, int dropped = 0)
     {
         bool png = bytes.Length >= 8 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47
             && bytes[4] == 0x0D && bytes[5] == 0x0A && bytes[6] == 0x1A && bytes[7] == 0x0A;
@@ -40,9 +42,10 @@ public static class PackedBytes
             if (Ms2.Formats.Pixels.DdsMipChain.IsShort(bytes)) full = Ms2.Formats.Pixels.DdsMipChain.Complete(bytes);
         }
         using var v = Of(full ?? (ReadOnlySpan<byte>)bytes);
-        var err = (Error)image.Call(png ? Image.MethodName.LoadPngFromBuffer : Image.MethodName.LoadDdsFromBuffer, v).AsInt32();
+        Error err;
+        using (LoadTrace.In("engine image", null, bytes.Length)) err = (Error)image.Call(png ? Image.MethodName.LoadPngFromBuffer : Image.MethodName.LoadDdsFromBuffer, v).AsInt32();
         if (err == Error.Ok && image.IsEmpty()) return Error.FileCorrupt;
-        if (err == Error.Ok && !png) DeviceTextures.Fit(image, bytes);
+        if (err == Error.Ok && !png) DeviceTextures.Fit(image, bytes, origin, dropped);
         return err;
     }
 

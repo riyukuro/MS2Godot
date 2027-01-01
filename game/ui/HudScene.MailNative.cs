@@ -10,7 +10,7 @@ namespace Ms2Godot.Ui;
 public partial class HudScene
 {
     /// <summary>The pictures of one of the two windows, from its movie. One whose movie lacks a part opens as the movie, the other stays.</summary>
-    sealed class MailPictures(string movie, Action<Native.NativePictures> ask)
+    sealed class MailPictures(string movie, Action<Native.NativePictures> ask, bool notice = false)
     {
         Native.NativeWindowArt art;                 // kept from the first open for the next ones
         Task<Native.NativeWindowArt> started;
@@ -19,8 +19,11 @@ public partial class HudScene
         public void Prepare(UiAssets assets)
         {
             if (art == null && started == null && !broken && !Settings.OriginalInventory && assets != null)
-                started = Native.NativeWindowArt.Start(assets, movie, ask);
+                started = Start(assets);
         }
+
+        Task<Native.NativeWindowArt> Start(UiAssets assets) =>
+            notice ? Native.NativeWindowArt.StartNotice(assets, movie, ask) : Native.NativeWindowArt.Start(assets, movie, ask);
 
         /// <summary>Drawn by the engine, as far as is known before its pictures are there.</summary>
         public bool Chosen => !Settings.OriginalInventory && !broken;
@@ -41,7 +44,7 @@ public partial class HudScene
         public Native.NativeWindowArt Finish(UiAssets assets)
         {
             if (Settings.OriginalInventory || broken) return null;
-            try { art ??= Native.NativeWindowArt.Finish(started, assets, movie, ask); }
+            try { art ??= Native.NativeWindowArt.Finish(started ?? Start(assets), assets, movie, ask); }
             catch (Exception e) { Refuse(e.Message); }
             started = null;
             if (art?.Pictures.Broken is { } what) Refuse(what);

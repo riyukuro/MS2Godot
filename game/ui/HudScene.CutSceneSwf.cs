@@ -6,8 +6,9 @@ namespace Ms2Godot.Ui;
 
 /// <summary>
 /// The cut scene movie pane's swf player (UICutSceneMovie::PlaySwf @0x141910110, uicutscenemovie.cpp:407-415): the pane's movie
-/// (uicutscenemovie, <see cref="CutSceneMovieController"/> on the generated route) loads the swf cut scene movie itself
-/// (playSwfMovie), plays it on its black backdrop and calls onSwfStop at its last frame. The pane is on UI layer 2 (vfunc_52
+/// (uicutscenemovie, <see cref="CutSceneMovieController"/>) shows the swf cut scene movie on its black backdrop and tells of its last
+/// frame (onSwfStop). The engine draws pane and film (HudScene.CutSceneFilmNative.cs); with the original windows chosen the pane's own
+/// movie loads the film (playSwfMovie). The pane is on UI layer 2 (vfunc_52
 /// :87), so it covers the HUD: it has its own canvas layer above the HUD's. The stop (vfunc_53) hides the movie and the pane goes
 /// when its onHideComplete comes.
 /// The movie's sound is the swf's own stream sound (SoundStreamHead + one SoundStreamBlock per frame, ADPCM or MP3: every shipped
@@ -64,8 +65,10 @@ public partial class HudScene
         if (cutSceneVideo != null && Ms2.Ui.Hud.CutSceneMovie.IsUsm(path)) cutSceneSwfPane.VideoTime(cutSceneVideo.Time);     // vfunc_15: the intro story's skip button
         bool playing = CutSceneSwfSoundPlaying;
         double heard = playing ? Math.Max(0, cutSceneSwfSound.GetPlaybackPosition() + AudioServer.GetTimeSinceLastMix() - cutSceneSwfSoundLatency) : -1;
+        TickNativeCutSceneFilm();
         cutSceneSwfPane.StepSwf(realDelta, heard);
-        if (cutSceneSwfSoundWaits) { if (cutSceneSwfPane.SwfContentUp) PlayCutSceneSwfSound(); }
+        if (cutSceneSwfPane == null) return;        // it was hidden, and is gone with this frame
+        if (cutSceneSwfSoundWaits) { if (cutSceneSwfPane is { SwfContentUp: true, Hiding: false }) PlayCutSceneSwfSound(); }
         else if (playing && cutSceneSwfPane.SwfDriven && cutSceneSwfPane.SwfClock - heard > 0.1 && cutSceneSwfPane.SwfClock + cutSceneSwfSoundLatency < cutSceneSwfSoundSeconds)
             cutSceneSwfSound.Seek((float)(cutSceneSwfPane.SwfClock + cutSceneSwfSoundLatency));     // heard = the picture's clock again
     }
@@ -88,7 +91,6 @@ public partial class HudScene
         {
             IntroSkipTime = World.FieldContents.Constants(assets.Packs).Float(Ms2.Ui.Hud.CutSceneMovie.IntroSkipTimeKey, Ms2.Ui.Hud.CutSceneMovie.DefaultIntroSkipTime),
         };
-        var size = ScreenMode.PixelSize(GetWindow());
         c.HideComplete += () => { if (cutSceneSwfPane == c) FreeCutSceneSwf(); };
         if (Ms2Godot.Net.LiveSession.LiveCheck)
         {
@@ -98,7 +100,7 @@ public partial class HudScene
         }
         cutSceneSwfPane = c;
         if (cutSceneSwfLayer == null) AddChild(cutSceneSwfLayer = new CanvasLayer { Layer = UiCanvasOrder.Dialogs });   // Cutscene (33): over the talk, under the message box
-        cutSceneSwfMovie = new MovieDialog(assets, c, hudModel, size);
+        cutSceneSwfMovie = NewCutSceneSwf(c, path);
         cutSceneSwfLayer.AddChild(cutSceneSwfMovie);
         bool usm = Ms2.Ui.Hud.CutSceneMovie.IsUsm(path);
         if (usm) MoveChild(cutSceneSwfLayer, GetChildCount() - 1);      // over the usm's video layer, which has the same layer number
@@ -120,6 +122,7 @@ public partial class HudScene
         Task.Run(() =>
         {
             Ms2.Audio.Pcm16 pcm = null;
+            byte[] samples = null;
             string note = null;
             try
             {
@@ -131,26 +134,27 @@ public partial class HudScene
                     double rate = movie.FrameRate;
                     cutSceneSwfSoundReady.Enqueue(() => { if (generation == cutSceneSwfSoundGeneration && cutSceneSwfPane != null) cutSceneSwfPane.SwfFrameRate = rate; });
                     pcm = Ms2.Audio.SwfStreamDecoder.Decode(movie);
+                    samples = pcm?.ToBytes();
                     if (pcm == null) note = "the movie has no stream sound";
                     else note = $"{(movie.SoundStream.Codec == 1 ? "ADPCM" : movie.SoundStream.Codec == 2 ? "MP3" : "PCM")} {pcm.Rate} Hz x{pcm.Channels} {pcm.Seconds:F2}s";
                 }
             }
             catch (Exception e) { note = $"cannot be decoded ({e.GetType().Name}: {e.Message})"; }
-            cutSceneSwfSoundReady.Enqueue(() => FinishCutSceneSwfSound(generation, cutSceneId, path, pcm, note, volume, live));
+            cutSceneSwfSoundReady.Enqueue(() => FinishCutSceneSwfSound(generation, cutSceneId, path, pcm, samples, note, volume, live));
         });
     }
 
     /// <summary>The main-thread end of <see cref="StartCutSceneSwfSound"/>: builds the player from the decoded PCM and starts it at the
     /// movie's own clock, or with the movie's first frame when that is not up yet (the client starts the stream with the content's
     /// first frame, sfr_gfx_08e.cpp:404-411). Volume 0 builds it without playing.</summary>
-    void FinishCutSceneSwfSound(int generation, int cutSceneId, string path, Ms2.Audio.Pcm16 pcm, string note, float volume, bool live)
+    void FinishCutSceneSwfSound(int generation, int cutSceneId, string path, Ms2.Audio.Pcm16 pcm, byte[] samples, string note, float volume, bool live)
     {
-        if (generation != cutSceneSwfSoundGeneration || cutSceneSwfPane == null) return;      // the movie stopped while it decoded
+        if (generation != cutSceneSwfSoundGeneration || cutSceneSwfPane is not { Hiding: false }) return;      // the movie stopped while it decoded
         if (pcm == null) { if (live) GD.Print($"cut scene movie {cutSceneId}: {path} sound: {note}"); return; }
         var player = new AudioStreamPlayer
         {
             Name = "CutSceneSwfSound",
-            Stream = new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format16Bits, Stereo = pcm.Channels == 2, MixRate = pcm.Rate, Data = pcm.ToBytes() },
+            Stream = new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format16Bits, Stereo = pcm.Channels == 2, MixRate = pcm.Rate, Data = samples },
             VolumeDb = volume <= 0f ? -80f : Mathf.LinearToDb(volume),
         };
         AddChild(player);
@@ -176,6 +180,7 @@ public partial class HudScene
     /// <summary>Harness: the 0-based frame of the loaded cut scene swf's main timeline, or -1 without one (a before/after shot at the same frame).</summary>
     public int CutSceneSwfFrame()
     {
+        if (cutSceneSwfPane?.Native is { } part) return cutSceneSwfPane.SwfContentUp ? part.Frame : -1;
         var host = cutSceneSwfPane?.Host;
         if (host == null) return -1;
         var content = host.Get(host.Get(host.Entity, "m_swfLoader"), "content");
@@ -186,6 +191,13 @@ public partial class HudScene
     /// onExit, which asks box 0x88c). False without a pane or a visible button.</summary>
     public bool CutSceneSwfExitClickScripted()
     {
+        if (cutSceneSwfPane?.Native is { } part)
+        {
+            if (!part.PromptOn) return false;
+            var p = part.PromptBox;
+            cutSceneSwfPane.Host.Player.Click(p.X + p.W / 2, p.Y + p.H / 2);
+            return true;
+        }
         var host = cutSceneSwfPane?.Host;
         if (host?.Child("m_exit") is not Ms2.Avm2.Flash.AsDisplayObject exit || !exit.IsVisible) return false;
         var b = exit.GetBounds(null);
@@ -197,6 +209,9 @@ public partial class HudScene
     /// null without a pane or a visible button.</summary>
     public Vector2? CutSceneSwfExitPointScripted()
     {
+        if (cutSceneSwfPane?.Native is { } part)
+            return !part.PromptOn || cutSceneSwfMovie?.View == null ? null
+                : cutSceneSwfMovie.View.GetGlobalTransformWithCanvas() * new Vector2((float)(part.PromptBox.X + part.PromptBox.W / 2), (float)(part.PromptBox.Y + part.PromptBox.H / 2));
         var host = cutSceneSwfPane?.Host;
         if (cutSceneSwfMovie?.View == null || host?.Child("m_exit") is not Ms2.Avm2.Flash.AsDisplayObject exit || !exit.IsVisible) return null;
         var b = exit.GetBounds(null);
@@ -220,6 +235,8 @@ public partial class HudScene
     {
         var host = cutSceneSwfPane?.Host;
         if (cutSceneSwfPane == null) return $"no pane (path {cutSceneSwfPath ?? "-"})";
+        if (cutSceneSwfPane.Native is { } part)
+            return $"pane drawn by the engine, hiding {cutSceneSwfPane.Hiding}, prompt {(part.PromptOn ? $"frame {part.PromptFrame}" : "none")}, film frame {part.Frame} of {part.FilmFrames}, layer {cutSceneSwfLayer?.Layer} index {cutSceneSwfLayer?.GetIndex()}";
         var exit = host?.Entity != null ? host.Child("m_exit") as Ms2.Avm2.Flash.AsDisplayObject : null;
         return $"pane loaded {host?.Entity != null}, hiding {cutSceneSwfPane.Hiding}, m_exit {(exit == null ? "none" : $"visible {exit.IsVisible} alpha {exit.alpha:0.00}")}, layer {cutSceneSwfLayer?.Layer} index {cutSceneSwfLayer?.GetIndex()}";
     }
@@ -240,6 +257,7 @@ public partial class HudScene
     void FreeCutSceneSwf()
     {
         StopCutSceneSwfSound();
+        LetGoCutSceneFilm();
         cutSceneSwfPane?.Detach();      // the state outlives the pane: its Esc and box answer go to the next pane
         if (cutSceneSwfMovie == null) { cutSceneSwfPane = null; return; }
         cutSceneSwfMovie.Host.Unload();

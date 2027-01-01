@@ -495,17 +495,21 @@ public sealed partial class KfAnimation
     /// offset + half range * value / SHRT_MAX.</summary>
     static double[] CompCps(long[] raw, long handle, int n, double off, double half)
     {
-        var cps = new double[n];
+        var cps = Points(raw, handle, n);
         for (int i = 0; i < cps.Length; i++) cps[i] = off + half * raw[handle + i] / 32767.0;
         return cps;
     }
 
     static double[] FloatCps(float[] raw, long handle, int n)
     {
-        var cps = new double[n];
+        var cps = Points(raw, handle, n);
         for (int i = 0; i < cps.Length; i++) cps[i] = raw[handle + i];
         return cps;
     }
+
+    // the array of n points, which the file has to have
+    static double[] Points(Array raw, long handle, int n) => n >= 0 && handle >= 0 && handle <= raw.Length - (long)n ? new double[n]
+        : throw new InvalidDataException($"control points {handle} to {handle + n} of {raw.Length}");
 
     static Quat QuatOf(NifStruct q) => new(q.Float("w"), q.Float("x"), q.Float("y"), q.Float("z"));
 
@@ -695,6 +699,7 @@ public sealed partial class KfAnimation
             ch.KeyBytes = path.Bytes;
         }
         else return null;
+        kf.Spend(ch.KeyBytes);
         return ch.T != null || ch.R != null || ch.S != null ? ch : null;
     }
 
@@ -991,6 +996,7 @@ public sealed partial class KfAnimation
         var src = grp.Structs("Keys");
         // NiBoolEvaluator::SetEvalChannelTypes (NiBoolEvaluator.cpp:370-373): a 1-key evaluator sets EVALPOSEDFLAG
         if (src.Length == 1) return new BoolTrack { Pose = Convert.ToInt64(src[0]["Value"]) != 0 };
+        kf.Spend(9L * src.Length);
         var times = new double[src.Length];
         var vals = new bool[src.Length];
         for (int i = 0; i < src.Length; i++)
@@ -1021,6 +1027,7 @@ public sealed partial class KfAnimation
                 long di = e.IntOr("Data", -1);
                 var keys = di >= 0 ? KeyGroup(B[(int)di].Struct("Data"), Scalar) : null;
                 if (keys == null) return null;
+                kf.Spend(Size(keys));
                 beginTime = keys.Time[0]; endTime = keys.Time[^1];
                 constant = IsConstant(keys);
                 // NiFloatEvaluator::SetEvalChannelTypes (NiFloatEvaluator.cpp:378-381): 1 key sets EVALPOSEDFLAG
@@ -1035,6 +1042,7 @@ public sealed partial class KfAnimation
                 var cp = new SplinePoints(e.Type == "NiBSplineCompFloatEvaluator"
                     ? CompCps(B[(int)di].Ints("Compact Control Points"), h, nq, e.Float("Offset"), e.Float("Half Range"))
                     : FloatCps(B[(int)di].Floats("Float Control Points"), h, nq));
+                kf.Spend(cp.Bytes);
                 beginTime = e.Float("Start Time"); endTime = e.Float("End Time");
                 return BSplineFloat(cp, nq, beginTime, endTime);
             }
@@ -1229,7 +1237,7 @@ public sealed partial class KfAnimation
             var ip = B[(int)c.Int("Interpolator")];
             var ch = new KfChannel();
             if (ip.Type == "NiPathInterpolator") ch = ChannelOf(nif, ip) ?? ch;
-            else KeyedChannel(B, ip.Struct("Transform"), ip.Int("Data"), ch, true, true, true);
+            else { KeyedChannel(B, ip.Struct("Transform"), ip.Int("Data"), ch, true, true, true); nif.Spend(ch.KeyBytes); }
             double freq = tc.Freq, phase = tc.Phase;
             // the key time for sequence time u (from the earliest start): (u + start) * frequency + phase, which a clamped
             // controller's key sampling holds at its ends; a looping one cycles on its own span (in a clip longer than one

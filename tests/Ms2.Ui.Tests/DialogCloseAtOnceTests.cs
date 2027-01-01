@@ -3,6 +3,7 @@ using System.Reflection;
 using Ms2.Formats.Options;
 using Ms2.Ui.Extended;
 using Ms2.Ui.Hud;
+using Ms2.Ui.ServerWindows;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -174,6 +175,15 @@ public class DialogCloseAtOnceTests
             {
                 (counts.Book, counts.Choices) = (new(), new());
                 player = new DamageCountWindowHost(counts).Player;
+            }
+            else if (c is ServerWindowDialogController described)      // drawn by the engine too, and closed as soon as no window is described
+            {
+                described.State = new(static _ => { }, static () => "en", static () => 0) { Covered = static () => false, Engaged = static () => false };
+                ServerWindowFixture.Connect(described.State);
+                ServerWindowFixture.Open(described.State, 1, ServerWindowFixture.Board);
+                described.State.TakeNotice();
+                described.Names = new ServerWindowNames(tables);
+                player = new ServerWindowHost(described).Player;
             }
             else
             {

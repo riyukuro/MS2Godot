@@ -177,16 +177,20 @@ public static unsafe class NativeMeshes
     /// for a rigid mesh that moves with a bone, null for a mesh with no bones. Null when the engine does not hold its arrays. A worker calls it under
     /// <see cref="EngineCalls.Gate"/>'s rule.</summary>
     /// <param name="shared">it may lie in buffers it shares with others (<see cref="DrawTables"/>)</param>
-    public static ArrayMesh Make(ModelMesh m, int[] jointMap, bool uv2, bool shared = false)
+    /// <param name="vertexColor">with its vertex colours also when its own material does not take them (<see cref="ModelBuilder.BuildMesh"/>)</param>
+    public static ArrayMesh Make(ModelMesh m, int[] jointMap, bool uv2, bool shared = false, bool vertexColor = false)
     {
         if (m.Geometry is not Held h) return null;
         var s = new Surface { Mesh = h.At, JointCount = jointMap?.Length ?? 0 };
-        s.Flags = (uv2 ? WithUv2 : 0) | (m.VertexColors.Any ? WithColor : 0) | (jointMap == null ? 0 : m.Skinned ? WithSkin : OnBone) | (shared && DrawTables.On ? SharedBuffers : 0);
+        s.Flags = (uv2 ? WithUv2 : 0) | (HasColor(m, vertexColor) ? WithColor : 0) | (jointMap == null ? 0 : m.Skinned ? WithSkin : OnBone) | (shared && DrawTables.On ? SharedBuffers : 0);
         ArrayMesh made;
         fixed (int* j = jointMap) { s.JointMap = j; made = ClassDB.ClassCallStatic(ClassName, MakeMesh, (long)(nint)(&s)).As<ArrayMesh>(); }
         GC.KeepAlive(h);
         return made;
     }
+
+    // the rule of ModelBuilder.MeshArrays and FormOf
+    static bool HasColor(ModelMesh m, bool vertexColor) => (vertexColor || m.VertexColors.Any) && m.HasColors;
 
     /// <summary>On the worker that read <paramref name="md"/>: the engine meshes its bodies will draw with, in the form
     /// <see cref="ModelBuilder.SharedMesh"/> makes, so that the main thread only gives them their materials.</summary>
@@ -200,7 +204,7 @@ public static unsafe class NativeMeshes
     public static void Ahead(ModelMesh m)
     {
         if (m.Geometry is not Held { Made: null } h || m.Shimmer || m.Lines || !EngineCalls.Enter()) return;
-        try { h.Made = Make(m, m.Skinned ? JointMapOf(m, null) : null, ModelBuilder.DetailOnUv2(m), shared: !m.Skinned); System.Threading.Interlocked.Increment(ref MadeAhead); }
+        try { h.Made = ModelBuilder.InTurn(m, static m => Make(m, m.Skinned ? JointMapOf(m, null) : null, ModelBuilder.DetailOnUv2(m), shared: !m.Skinned)); System.Threading.Interlocked.Increment(ref MadeAhead); }
         finally { EngineCalls.Leave(); }
     }
 
@@ -209,10 +213,10 @@ public static unsafe class NativeMeshes
 
     /// <summary>The engine mesh of <paramref name="m"/> with the skin's own list of bones: the one made ahead, or a new one (null as
     /// <see cref="Make"/>). Main thread.</summary>
-    public static ArrayMesh Take(ModelMesh m, bool skin, bool uv2, bool shared)
+    public static ArrayMesh Take(ModelMesh m, bool skin, bool uv2, bool shared, bool vertexColor = false)
     {
-        if (m.Geometry is Held { Made: { } made } h && (skin || !m.Skinned) && uv2 == ModelBuilder.DetailOnUv2(m) && shared == !m.Skinned) { h.Made = null; TakenAhead++; return made; }
-        return Make(m, m.Skinned && skin ? JointMapOf(m, null) : null, uv2, shared);
+        if (m.Geometry is Held { Made: { } made } h && (skin || !m.Skinned) && uv2 == ModelBuilder.DetailOnUv2(m) && shared == !m.Skinned && HasColor(m, vertexColor) == HasColor(m, false)) { h.Made = null; TakenAhead++; return made; }
+        return Make(m, m.Skinned && skin ? JointMapOf(m, null) : null, uv2, shared, vertexColor);
     }
 
     /// <summary>Grows the boxes (6 floats each: lowest, highest) of the entries <paramref name="m"/>'s vertices move with, by the map

@@ -1,4 +1,7 @@
+using System.Globalization;
+using System.Text;
 using System.Xml.Linq;
+using Ms2.Formats.Cache;
 
 namespace Ms2.Audio;
 
@@ -336,7 +339,7 @@ public sealed class GroundEffectTable
                     foreach (var e in eff.Elements("effect"))
                     {
                         b.Files.Add((string)e.Attribute("filePath") ?? "");
-                        b.Percents.Add((int?)e.Attribute("percent") ?? 0);
+                        b.Percents.Add(Ms2.Formats.World.ReservedWords.Atoi((string)e.Attribute("percent") ?? ""));
                     }
                     blocks.Add(b);
                 }
@@ -600,9 +603,19 @@ public sealed class TriggerVoiceTable
     /// <summary>TriggerVoiceProperty (soundproperty.cpp:357-428): byGender, byJob, defaultSound and Job10..Job110.</summary>
     public sealed class Property
     {
-        public bool ByGender, ByJob;
-        public readonly List<string> Sounds = new();
-        public readonly Dictionary<int, List<string>> JobSounds = new();
+        public readonly bool ByGender, ByJob;
+        public readonly IReadOnlyList<string> Sounds;
+        public readonly IReadOnlyDictionary<int, IReadOnlyList<string>> JobSounds;
+
+        // the row as Line writes it
+        internal Property(string line)
+        {
+            var parts = line.Split('\0');
+            (ByGender, ByJob, Sounds) = (parts[0][0] == '1', parts[0][1] == '1', Split(parts[1]));
+            var jobs = new Dictionary<int, IReadOnlyList<string>>();
+            for (int i = 2; i < parts.Length; i += 2) jobs[int.Parse(parts[i], CultureInfo.InvariantCulture)] = Split(parts[i + 1]);
+            JobSounds = jobs;
+        }
 
         /// <summary>
         /// TriggerVoiceProperty::GetVoice (@0x141791400, soundproperty.cpp:393-427): without byJob, a byGender voice needs exactly
@@ -629,34 +642,44 @@ public sealed class TriggerVoiceTable
     /// <summary>The job groups of TriggerVoiceProperty::Load's "Job%d" keys: DAT_142f67fe8[1..11] (soundproperty.cpp:374-376).</summary>
     public static readonly int[] JobGroups = { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110 };
 
-    readonly Dictionary<string, Property> voices = new();
+    readonly Dictionary<string, int> voices = new();
+    // the rows by their place: a cinematic names a few of the two thousand, so a row is taken apart for the one who asks
+    PackedTexts lines = new([], []);
 
     public int Count => voices.Count;
     public IEnumerable<string> Keys => voices.Keys;
 
     /// <summary>SoundPropertyMgr::FindTriggerVoice (@0x141793110, :697-706): the key's property (CAtlMap of CString, case kept), or null.</summary>
-    public Property Find(string key) => key != null && voices.TryGetValue(key, out var p) ? p : null;
+    public Property Find(string key) => key != null && voices.TryGetValue(key, out int row) ? new Property(lines.Get(row)) : null;
 
     /// <summary>Unk_SplitA (achievedata.cpp:491-512): CString::Tokenize over ",", so empty parts are dropped.</summary>
-    static List<string> Split(string s) => new((s ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries));
+    static string[] Split(string s) => (s ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
+
+    // a voice element as one text: the two switches, the default sounds, then number and sounds of each job; a zero, which no XML has, between
+    static string Line(XElement e)
+    {
+        static char Set(XAttribute a) => int.TryParse((string)a, out int n) && n != 0 ? '1' : '0';
+        var line = new StringBuilder().Append(Set(e.Attribute("byGender"))).Append(Set(e.Attribute("byJob"))).Append('\0').Append((string)e.Attribute("defaultSound"));
+        foreach (int job in JobGroups)
+            if (e.Attribute($"Job{job}") is { } a) line.Append('\0').Append(job).Append('\0').Append(a.Value);     // XmlQuery fails only for a missing attribute
+        return line.ToString();
+    }
 
     public static TriggerVoiceTable Parse(string xml)
     {
         var t = new TriggerVoiceTable();
         var root = XDocument.Parse(xml.TrimStart('﻿')).Root;
         if (root == null || root.Name.LocalName != "ms2") return t;
+        var rows = new List<string>();
         foreach (var e in root.Elements("voice"))
         {
-            var p = new Property
-            {
-                ByGender = int.TryParse((string)e.Attribute("byGender"), out int g) && g != 0,
-                ByJob = int.TryParse((string)e.Attribute("byJob"), out int j) && j != 0,
-            };
-            p.Sounds.AddRange(Split((string)e.Attribute("defaultSound")));
-            foreach (int job in JobGroups)
-                if (e.Attribute($"Job{job}") is { } a) p.JobSounds[job] = Split(a.Value);     // XmlQuery fails only for a missing attribute
-            t.voices[(string)e.Attribute("key") ?? ""] = p;      // CAtlMap::SetAt: a later row of the same key wins
+            string key = (string)e.Attribute("key") ?? "";
+            if (t.voices.TryAdd(key, rows.Count)) rows.Add(Line(e));
+            else rows[t.voices[key]] = Line(e);      // CAtlMap::SetAt: a later row of the same key wins
         }
+        var places = new long[rows.Count];
+        for (int i = 0; i < places.Length; i++) places[i] = i;
+        t.lines = new(places, rows.ToArray());
         return t;
     }
 }

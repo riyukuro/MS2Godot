@@ -2319,6 +2319,7 @@ public partial class LiveSession : Node
             (host, int port) = LoginAddress(args);
             if (string.IsNullOrEmpty(host) || port <= 0) { GD.PushWarning("live: no login server"); return null; }
             ResetBalance();
+            serverWindows?.Reset();
             NoteServer(host);
             Ms2.Net.ServerDialects.Current = Ms2.Net.ServerDialects.Select(host, args.Dialect);   // the login, game and reconnect hellos read in it
             if (Ms2.Net.ServerDialects.Current != Ms2.Net.ServerDialect.Stock) GD.Print($"live: server dialect {Ms2.Net.ServerDialects.Current}");
@@ -2430,6 +2431,7 @@ public partial class LiveSession : Node
             AdBanners.Clear();
             gameRanking?.Clear();
             ResetBalance();
+            serverWindows?.Reset();
             WebLoginOnFile();
             var word = Ms2.Ui.Launch.PasswordConsent.Last(ref consent, AskPlainPassword);
             // the same server under both names: the list may tell an address of its own
@@ -3438,6 +3440,7 @@ public partial class LiveSession : Node
         remote.OwnDamaged = () => OwnDamaged?.Invoke();
         remote.OwnLevel = () => Me.User?.Level ?? 0;
         remote.PcShown += pc => FieldPcShown?.Invoke(pc);
+        PrefetchOwnEmotions();
         remote.PcLeft += id => FieldPcLeft?.Invoke(id);
         remote.ChannelOf = id => Extended.Ghosts.ChannelOf(id);
         remote.PcRemoved += id => Extended.Ghosts.Forget(id);
@@ -3620,6 +3623,7 @@ public partial class LiveSession : Node
         ReleasePc.Clear();      // and a new ReleasePCAction with m_n18 0 (actionkeyobject.cpp:2383)
         EndOwnStateRecords();
         DropTreeWatering();     // the watering facts are the field's
+        DropBuildSteps();
         CubeNotices.DropOwnPc();   // a new MyPC starts with m_n15e4 0 (mypc.cpp:879)
         if (player != null && IsInstanceValid(player))
         {
@@ -3744,6 +3748,7 @@ public partial class LiveSession : Node
         // a trigger that moves the player with the cinematic key group on leaves it there
         Cinematic.FieldUnloaded();
         Movie.FieldLeft();      // the trigger that would answer the movie's skip or end stays behind
+        serverWindows?.FieldLeft();
         FishingFieldLeft();     // FUN_141bbc580 (worldservice_1.cpp:10132) → FUN_140cdac20: fishing ends with the old field
         ClearUgcBanners();      // FUN_141bbc580 empties the banner map m_708 (worldservice_1.cpp:10084)
         ClearQuestUserFind();   // drop polled user_find target, candidates, and caption on field leave / migration
@@ -3891,6 +3896,7 @@ public partial class LiveSession : Node
     {
         var g = game;
         if (g == null) return;
+        NoteWindowCause(pk);
 #if MS2_TESTHOOKS
         SendTap?.Invoke(pk);
 #endif
@@ -4114,6 +4120,7 @@ public partial class LiveSession : Node
         }
         player.EnterLoadFall();
         PrefetchOwnCasts(triggerFieldOf(this));   // the book listed before the body was built
+        PrefetchOwnEmotions();
         OwnPlayerBound?.Invoke();
     }
 
@@ -4170,6 +4177,7 @@ public partial class LiveSession : Node
         SendOwnGuideSync(delta);     // the own guides' records after the own pc's (scenestategame.cpp:1370-1375)
         FocusOwnGuideCamera();       // CGuideObject::vfunc_127 / vfunc_128: the camera on the own guide while it exists
         CubeCraft.Update();          // MyPC::vfunc_53 (mypc.cpp:2969-2970): the craft's Update while in cube mode
+        TickBuildSteps();            // the undo and redo steps on their way
         TickCubeGuideMark();
         TickConstructionGuides(delta);   // the guides' models (CConstructionGuideObject), every owner's
         Portals?.Tick((uint)game.Session.ServerTick);

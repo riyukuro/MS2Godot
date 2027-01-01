@@ -79,6 +79,7 @@ public partial class LiveSession
         if (step.StartsWith("cubeclick:", StringComparison.Ordinal)) { await CubeClickStep(step, hud, frames, until, shot, check); return true; }
         if (step.StartsWith("cubewheel:", StringComparison.Ordinal)) { await CubeWheelStep(step, hud, frames, until, shot, check); return true; }
         if (step.StartsWith("cubeesc:", StringComparison.Ordinal)) { await CubeEscStep(step, hud, frames, until, shot, check); return true; }
+        if (step.StartsWith("buildundo:", StringComparison.Ordinal)) { await BuildUndoStep(step, hud, frames, until, shot, check); return true; }
         if (step.StartsWith("cubeface:", StringComparison.Ordinal)) { await CubeFaceStep(step, hud, frames, until, shot, check); return true; }
         if (step.StartsWith("spaceplace:", StringComparison.Ordinal)) { await SpacePlaceStep(step, hud, frames, until, shot, check); return true; }
         if (step.StartsWith("cubetalk:", StringComparison.Ordinal)) { await CubeTalkStep(step, hud, frames, until, shot, check); return true; }

@@ -4,6 +4,7 @@ using Ms2.Avm2.Flash;
 using Ms2.Formats.Pack;
 using Ms2.Ui.Extended;
 using Ms2.Ui.Hud;
+using Ms2.Ui.ServerWindows;
 using NUnit.Framework;
 
 namespace Ms2.Ui.Tests;
@@ -143,8 +144,9 @@ public class DialogDepthLayerTests
     };
 
     /// <summary>The movie's ItemGetOptionDialog constructor calls setTopMostEnable(false): a click on it sends nothing. The breakdown of the
-    /// damage meters names that movie too, for its symbols alone: it is drawn by its own window only, which sends it.</summary>
-    static readonly HashSet<Type> TopMostOff = new() { typeof(ItemGetOptionDialogController), typeof(DamageCountDialogController) };
+    /// damage meters and the windows a server describes name that movie too, for its symbols alone: they are drawn by their own windows only,
+    /// which send it.</summary>
+    static readonly HashSet<Type> TopMostOff = new() { typeof(ItemGetOptionDialogController), typeof(DamageCountDialogController), typeof(ServerWindowDialogController) };
 
     /// <summary>
     /// The movie's BirthdayCardDialog.configUI overrides Window.configUI without calling base.configUI(), so the window never

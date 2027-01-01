@@ -46,7 +46,7 @@ public sealed class ServerListTable
         var list = new List<ServerListRow>();
         foreach (var el in doc.Root.Elements("server"))
         {
-            if ((int?)el.Attribute("id") is not int id) continue;
+            if (!int.TryParse((string)el.Attribute("id"), out int id)) continue;
             string nameKey = (string)el.Attribute("name") ?? "";
             string name = nameKey.Length > 0 ? (commonByKey?.Invoke(nameKey) ?? "") : "";
             string icon = (string)el.Attribute("icon") ?? "";

@@ -157,8 +157,25 @@ public sealed class BalloonSigns : PopupSigns
     protected override double Fps => art.Fps;
     protected override bool Usable => art.Usable;
     protected override bool Read => art.Read;
-    protected override void OpenArt() => art.Opened();
-    protected override void CloseArt() => art.Closed();
+    protected override void OpenArt()
+    {
+        art.Opened();
+        art.Came += Kept;
+    }
+    protected override void CloseArt()
+    {
+        art.Came -= Kept;
+        art.Closed();
+    }
+
+    // no balloon waits for a skin, but its pictures take their atlases only while somebody asks for them
+    static void Kept() { }
+
+    /// <summary>A player here wears this skin: its pictures are made on a worker now, not by the frame of the first balloon.</summary>
+    public void Worn(string skin)
+    {
+        if (Opened) art.Worn(skin);
+    }
 
     public BalloonSign New() => Take(new BalloonSign(this));
 }

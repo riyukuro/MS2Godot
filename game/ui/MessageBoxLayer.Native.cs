@@ -38,7 +38,7 @@ public partial class MessageBoxLayer
     public void PrepareArt()
     {
         if (native != null || window == null || Settings.OriginalInventory) return;
-        if (art == null && artStarted == null) artStarted = NativeWindowArt.Start(layerAssets, MessageBoxCanvas.Movie, MessageBoxCanvas.Ask);
+        if (art == null && artStarted == null) artStarted = NativeWindowArt.StartLate(layerAssets, MessageBoxCanvas.Movie, MessageBoxCanvas.Ask);
         else if (ArtThere) NativeReady();
     }
 

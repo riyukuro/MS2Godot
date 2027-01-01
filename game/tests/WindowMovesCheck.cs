@@ -188,6 +188,8 @@ public partial class WindowMovesDriver : Node
         if (tables.Tables.StoryBooks.Ids.Order().FirstOrDefault() is var book and not 0) yield return ("StoryBook", () => Call("StoryBookPacket", book));
         yield return ("ChangeJob", () => Call("ShowChangeJob", Call("NewChangeJob")));
         yield return ("OpenGameOption", () => typeof(HudScene).GetMethod("OpenGameOption", Any)!.Invoke(hud, new object[] { 0 }));
+        // only a server opens it: the board the other checks show
+        yield return ("ServerWindow", () => typeof(HudScene).GetMethod("ServerWindowShot", Any)!.Invoke(hud, null));
         object Call(string method, params object[] args) => typeof(HudScene).GetMethod(method, Any)!.Invoke(hud, args);
     }
 

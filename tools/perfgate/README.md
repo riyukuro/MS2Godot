@@ -53,6 +53,7 @@ Every window starts 15 frames after a full collection, and its object counts are
 
 - The HUD clock is fixed, so its once-a-minute redraw never lands in one.
 - AS3 `getTimer` reads each movie's frame clock (1000/60 ms a frame), not real time. A dialog's close tween times itself by `getTimer`; on real time it ended after ~100-390 ms of wall time, which was anywhere from 1 to 34 frames depending on how fast frames ran, and when the 35 frames before `kept_objects` ran faster than the tween, the whole dialog was still alive and counted as kept (a quest repeat read 408 for 0, a shop open 1475 for 33). On the frame clock every close ends on the same frame each run. Each open's JSON has `close` (not checked): `frames`, the frame after the close at which the dialog's nodes were gone (-1 if not before the read), `wall_ms` for the same, `window_wall_ms` for the 35 frames, and `kept_nodes`.
+- The world map's field pictures come from worker threads. The session stays on the frame before the first close for 120 frames, and longer while pictures are missing (at most 600; `close.art_frames` in the open's JSON says how many it waited). The number is the same each time because the field goes on meanwhile: a wait of 20 to 40 frames, as long as the pictures took, moved what runs in the field against every later window. Without that wait, the pictures that were late at the first open's close were kept by the first repeat instead, and the two rows moved against each other by up to 130 objects.
 - GodotSharp's wrapper tracker (`DisposablesTracker`, a `ConcurrentDictionary`) is grown past twice its size after the field load. Its one growth in a session rebuilds every entry, about 3.3 MB at the field's ~60,000 wrappers. Before this, that rebuild landed in one of the first 8 opens, whichever crossed the growth point. If the pre-grow fails (GodotSharp no longer has the tracker), the session quits without a result and `run.sh` exits 2.
 
 `run.sh` also pins the gen0 budget (`DOTNET_GCgen0size=0x3000000`, 48 MB). The runtime otherwise derives it from the CPU's cache size, so the collection counts would depend on the machine. 48 MB is the runtime's default cap (`GCGen0MaxBudget`), the value a large-cache CPU gets anyway.
@@ -86,24 +87,24 @@ Each window records:
 - `gpu_avg_ms`, `gpu_max_ms`: the GPU time of the viewport's frame. They are recorded only.
 - `render_cpu_avg_ms`, `render_cpu_max_ms`: the render thread's CPU time for culling and draw submission. They are recorded only.
 
-The baseline's 10 runs (one gpu session each, on an RTX 3060 shared with other jobs) gave the same count rows in every run: every draw call, primitive, object drawn and memory row is exact. The times move a lot. The GPU's own work is about 2.5 ms a frame when the GPU is free, and other jobs on the GPU add the rest. The rows below are from the 10 runs made after the opaque field meshes were split in compact groups (one MultiMesh per mesh before: 805 draw calls and 1,442,178 primitives in `idle`, 3.3-5.5 ms GPU); those runs shared the GPU with more jobs, so their worst times are higher. The times are recorded only. The `open.options` row (and the baseline's `open.options.*` and `gpu.open.options.*`) is from 3 `--full` runs made after the options dialog's own rows moved onto its side list; its draw calls, primitives and objects drawn were the same in all three (video memory was 307.6 MB in one).
+The baseline's 10 runs (one gpu session each, on an RTX 3060 shared with other jobs) gave the same texture and buffer memory in every run, and the same draw calls, objects drawn and primitives but for two runs (one with 1 draw call, 1 object and 2 primitives less in `open.skill`, one with 38 of 600,000 primitives more in `move`). Video memory has two or three values 4 MB apart in a window; the cause of that step is not known. The times move a lot, since other jobs use the GPU too, and are recorded only. The rows below are those runs' highest counts and the range of their times.
 
 | Window | Draw calls | Primitives | Objects drawn | Video / texture / buffer MB | GPU ms avg (worst frame) | Render CPU ms avg |
 |---|---|---|---|---|---|---|
-| `idle` | 828 | 1,111,870 | 2,443 | 318.9 / 195.7 / 52.8 | 2.7-12.2 (7.2-22.8) | 1.6-2.7 |
-| `idle_3_open` | 1,446 | 1,126,245 | 4,953 | 419.3 / 286.9 / 58.6 | 3.1-14.0 (8.0-43.9) | 2.1-7.2 |
-| `idle_live` | 906 | 1,112,918 | 3,052 | 409.3 / 279.3 / 56.2 | 2.6-11.6 (6.7-42.0) | 1.3-4.3 |
-| `move` | 941 | 1,152,732 | 3,064 | 409.5 / 279.5 / 56.2 | 2.8-11.9 (7.5-26.0) | 1.3-2.7 |
-| `remotes` | 1,434 | 1,269,120 | 3,817 | 415.9 / 280.3 / 61.7 | 2.8-13.3 (6.2-26.8) | 2.1-3.4 |
-| `open.inventory` | 1,069 | 1,114,192 | 3,298 | 321.1 / 197.8 / 52.8 | 2.4-16.8 (2.6-22.0) | 1.8-4.0 |
-| `open.myinfo` | 995 | 1,121,441 | 3,358 | 343.5 / 211.0 / 58.5 | 2.4-15.3 (2.6-23.1) | 1.5-2.7 |
-| `open.skill` | 1,028 | 1,113,710 | 3,077 | 351.8 / 221.7 / 56.2 | 2.4-10.8 (2.5-20.5) | 1.9-2.8 |
-| `open.quest` | 905 | 1,113,375 | 2,929 | 359.2 / 229.1 / 56.2 | 2.4-11.8 (2.6-20.9) | 1.6-2.3 |
-| `open.worldmap` | 1,527 | 1,126,453 | 7,868 | 397.2 / 267.0 / 56.4 | 2.5-14.3 (2.7-25.7) | 2.6-4.3 |
-| `open.shop` | 1,029 | 1,115,539 | 3,903 | 409.2 / 279.1 / 56.2 | 2.4-12.7 (2.9-22.5) | 1.2-2.9 |
-| `open.options` | 995 | 1,115,958 | 3,378 | 311.6 / 197.2 / 56.3 | 3.3-3.5 (5.7-6.8) | 1.4-1.7 |
+| `idle` | 632 | 578,069 | 2,219 | 277.2 / 165.0 / 52.2 | 1.7-5.6 (3.3-18.4) | 1.2-2.7 |
+| `idle_3_open` | 959 | 589,415 | 4,360 | 337.0 / 215.8 / 56.0 | 1.5-2.6 (3.9-16.4) | 1.2-2.7 |
+| `idle_live` | 651 | 578,815 | 2,661 | 307.8 / 189.1 / 53.6 | 1.4-2.5 (4.1-13.9) | 0.8-2.6 |
+| `move` | 669 | 599,758 | 2,678 | 307.8 / 189.1 / 53.6 | 1.5-2.3 (4.3-15.1) | 0.9-2.7 |
+| `remotes` | 1,074 | 738,486 | 3,343 | 313.5 / 191.9 / 56.4 | 1.6-2.5 (4.0-19.2) | 1.2-2.9 |
+| `open.inventory` | 707 | 579,357 | 2,956 | 279.4 / 167.1 / 52.2 | 1.2-4.9 (2.3-14.4) | 1.2-1.8 |
+| `open.myinfo` | 736 | 586,689 | 3,028 | 297.0 / 175.9 / 56.0 | 1.7-3.3 (3.5-12.3) | 0.8-2.9 |
+| `open.skill` | 782 | 579,101 | 2,816 | 304.2 / 185.5 / 53.6 | 1.6-4.4 (3.5-12.9) | 0.7-3.0 |
+| `open.quest` | 673 | 578,683 | 2,618 | 289.2 / 170.5 / 53.6 | 1.3-6.3 (2.9-11.7) | 1.2-3.2 |
+| `open.worldmap` | 1,095 | 586,927 | 6,741 | 323.7 / 205.0 / 53.6 | 1.7-6.4 (3.4-21.1) | 0.7-3.9 |
+| `open.shop` | 843 | 581,605 | 4,074 | 319.6 / 200.8 / 53.6 | 1.3-2.7 (2.9-6.2) | 0.7-5.5 |
+| `open.options` | 737 | 579,765 | 2,998 | 307.8 / 189.1 / 53.6 | 1.4-4.5 (2.9-13.3) | 0.8-5.9 |
 
-The gpu rows were added to the baseline from their own 10 runs (`PerfGate baseline-add tools/perfgate/baseline.json gpu. RUN...`). That command makes only the rows that start with the prefix, and keeps every other row and its limit as it is. The runs' inputs must be the baseline's. It records the prefix and the run count under `added`, and the runs' device as `gpu_device`.
+`PerfGate baseline-add tools/perfgate/baseline.json gpu. RUN...` makes only the rows that start with the prefix, and keeps every other row and its limit as it is. The runs' inputs must be the baseline's. It records the prefix and the run count under `added`, and the runs' device as `gpu_device`.
 
 ## Limits (`PerfGate baseline`)
 
@@ -112,13 +113,15 @@ The baseline is built from several runs (`PerfGate baseline OUT RUN...`). A coun
 | Kind | Floor |
 |---|---|
 | bytes | 2% or 16 KB |
-| bytes per frame (idle windows) | 5% or 8 KB |
+| bytes per frame (300-frame windows, main thread) | 5% or 64 B |
 | bytes per effect frame | 5% or 8 B |
-| objects, nodes, the remotes spawn's wrappers | 3% or 16 |
+| objects, the remotes spawn's wrappers | 3% or 16 |
+| nodes | 4 |
 | kept objects: first opens, and each dialog's first repeat (`open.<dialog>.repeat1.kept_objects`) | 3% or 64 |
 | kept objects: the later repeats (`open.<dialog>.repeat.kept_objects`) | 3% or 16 |
 | JIT methods (main thread) | 2% or 8 |
-| collections | 2 |
+| collections, atlases the main thread read itself (`atlas_main_reads`) | 2 |
+| the ones of them nobody had named to read ahead (`atlas_main_unnamed`), the textures it decoded itself (`texture_main_decodes`), the window pictures it made itself (`pictures_unasked`) | 0 |
 | native windows whose pictures were started in the field load (`field.*.window_arts`) | 0 |
 | wrappers and finalized per frame (300-frame windows) | 5% or 0.1 a frame |
 | wrappers kept after a full collection per window (opens) | 5% or 16 |
@@ -126,31 +129,94 @@ The baseline is built from several runs (`PerfGate baseline OUT RUN...`). A coun
 | primitives (`gpu.*`) | 1% or 4,096 |
 | video, texture and buffer memory (`gpu.*`) | 2% or 4 MB |
 
-The idle windows' wrapper counts have one more rule. In an install session the idle window counts only a fraction of what a later session's does (0.2 to 4.4 wrappers a frame in the 10 baseline runs, all types in the same proportion, so the activity covers part of the window), and `PerfGate baseline` sets an install idle window's wrapper limits from the session case's worst plus the floor, not from the spread of that fraction. A leak of one wrapper a frame is over the limit in either case: the floor is 0.1 a frame, not a frame.
+The idle windows' wrapper counts have one more rule. In an install session the idle window can count only a fraction of what a later session's does (the present baseline has 0 to 0.06 a frame in both), and `PerfGate baseline` sets an install idle window's wrapper limits from the session case's worst plus the floor, not from the spread of that fraction. The floor is 0.1 a frame, but limits are rounded up to a whole number, so the limit is 1 a frame: a leak of one wrapper in every frame fails in `idle_3_open` and `idle_live` (0.02 and 0.06 without it), and can just pass in `idle`.
 
-The noise behind the floors comes from the baseline's 10 runs (26 sessions) of the same tree on a loaded machine:
+The noise behind the floors comes from the baseline's 10 runs (30 sessions, two runs at a time) of the same tree on a loaded machine:
 
-- **Main-thread bytes:** every dialog's first open stays within 0.4% of its median, and its repeats within 1.4%. No open was more than 300 KB above its dialog's median. The 3.3 MB tracker rebuild is the size of a regression the limits catch: the earlier runs, made before the pre-grow, fail on exactly that open. The idle windows' bytes per frame move the most, by up to 7% (idle with three dialogs open: 153 to 167 KB a frame).
-- **Atlases the main thread read itself** (`open.<dialog>.<kind>.atlas_main_reads`, and `atlas_main_unnamed`: the ones no dialog had named to read ahead): counts, checked like the rest. A first open reads every atlas it names on a reader, so a read-ahead that stopped working shows as more main-thread reads and fails here. The main thread's own reads use one buffer set it holds itself (`AtlasCache` `MainSet`), so their bytes in `main_bytes` do not depend on whether a full collection had cleared the shared spares.
+- **Main-thread bytes:** the first open of the inventory and of the quest window is the same to 1 KB. Four others have a second value in some sessions: options 53 KB less (2 of 30), the shop 64 KB less (2 of 30) and once 198 KB more, skill 18 KB more (18 of 30), my-info 49 KB more (5 of 30). The cause of these steps is not known. The world map moves by up to 101 KB of 18.3 MB. Repeats stay within 41 KB of their median (7% of the skill window's 246 KB, 1.6% of the world map's 2.5 MB), but for one of the shop's 90, which was 109 KB over its 607 KB, also with no known cause. The idle windows' bytes per frame move by up to 5%, the walk's (`move`) by up to 13% (860 to 969 bytes a frame).
+- **Atlases the main thread read itself** (`open.<dialog>.<kind>.atlas_main_reads`, and `atlas_main_unnamed`: the ones no dialog had named to read ahead): counts, checked like the rest. A first open reads every atlas it names on a reader, so a read-ahead that stopped working shows as more main-thread reads and fails here. The main thread's own reads use one buffer set it holds itself (`AtlasCache` `MainSet`), so their bytes in `main_bytes` do not depend on whether a full collection had cleared the shared spares. Where a reader has not come round yet (a loaded machine), the main thread reads the atlas itself: that is chance in one open, and the limit's 2 allow it. When every open of a row with several values reads more there than the baseline's ever did, a read-ahead lacks an atlas, and the row fails whatever its limit. An open that read more atlases there than the run's least open of that dialog and kind (first, repeat) gives `main_bytes` without those reads' own bytes: `atlas_main_reads` counts them. What every open reads there stays in `main_bytes`.
+- **Textures the main thread decoded itself** (`texture_main_decodes`, in every window): the models' and effects' files whose pixels no worker had made ready when the main thread needed them. The count is the same in every run (0), so one more fails. Such a read shows in `main_bytes` or `main_bytes_per_frame` too, but those rows do not say what it was. In every window the game log (`s<n>.log` in the run's folder) names the last atlas and the last texture the main thread read itself (`the main thread read ... atlases itself`, `the main thread decoded ... textures itself`).
+- **Pictures nobody asked for** (`pictures_unasked`, in every window): the native windows' and signs' pictures that a frame flattened, and the atlases it took for them, because the canvas's `Ask` does not name them. Each counts once in a session, at its first time, and the session's log names them (`pictures no worker was asked for`). The fix is a name in the `Ask`, not a wider limit.
 - **Tables parsed on first use** (`cache_parses`, in every window; the session's log names them): the limit is 0, whatever the baseline holds. The setup step, which `run.sh` runs first, writes every table of `CacheStore`; a window that parses one and writes its file means a table the setup does not build. `SetupBuildsEveryTableCensusTests` checks the same thing in the source. A session of `hud.tscn` with no setup before it (a new build on an old data folder) reads high in its first opens for that reason alone.
-- **JIT methods (main thread):** repeats compile 4 to 16 methods per open. First opens move by up to 14 (inventory 169 to 183), and the field load by up to 44 of 10,070.
-- **Objects and nodes:** first opens are the same in every run. Repeats stay within ±6.
-- **Kept objects:** first opens and first repeats are exact in every run. The later repeats move by up to 8, except shop's (−14 to 45). Skill's first repeat keeps 830 objects: that is a field NPC's emoticon balloon, which a gate session times from a fixed seed (`NpcEmoticons`), so it falls in that window every run. With the tick-count seed it fell in a random window (options' repeats moved by up to 129). Leaks the size of worldmap's first open (1,978 kept) fail either way.
-- **Collections:** most are exact. The checked ones move by up to 3, and the field load by up to 8.
+- **JIT methods (main thread):** a repeat compiles 0 to 6 methods. First opens move by up to 11 from their median (inventory 157 to 171), and the field load by up to 47 of 10,590.
+- **Objects:** a window's first open, its repeats and the other windows stay within 5 of their median, but for the world map's first open (65 to 87, median 75). The field load moves by 57 of 13,471.
+- **Nodes:** every window has the same number in every run of a build, but for the tooltips' (`hover`, 18 to 20). So the floor is 4, whatever the count: one more node for each monster and NPC of the field (65) fails, and so does a window that gets a new part of five nodes. The second is no loss, but it needs its reason in a renewed baseline.
+- **What does not follow the frames is held in a gate session.** A random effect part picks its child by a tick that the clock at the process start sets until the first cast: the gate sets it to 1 (`GateFrameClock`), so each session's steps make the same effect nodes. The field music keeps its segment (`FieldAudio.GateHoldMusic`). A 3D sound goes through all of the client's own work, but the engine does not play it, and it ends after its length by the game's clock (`FieldAudio.GateHold3d`): the engine's playback object lives as long as the audio thread mixes, which is wall time, and moved every window with a step or a hit in it by -10 to 33 objects. So the gate does not measure the engine's own playing of a 3D sound. The twenty other players are shown 8 frames after their add, and the main thread waits there for the workers that read their gear (`RemoteLayer.GateHoldFrames`): shown as soon as the workers were done, they landed up to 3 frames apart from session to session, and so did the ends of their steps' effects. An effect that has ended is used again and one that has not is not, so the character tab's window made one effect of 16 objects more in some sessions.
+- **Kept objects:** every open, first or repeat, stays within 5 of its median. A leak the size of worldmap's first open (443 kept) fails either way.
+- **Collections:** exact, except in the field load, which moves by up to 2.
 
-Leave-one-out over those 10 runs (a baseline from 9, compare the 10th) passes 10 of 10. The tightest is one install session's three-dialog idle window: 167 KB a frame, 5.4 KB (3.2%) under the other nine's limit, two thirds of its 8 KB floor. With the floor inside the spread instead of on top of it, and the idle windows' floor at 2% or 1 KB, it passed 9 of 10. Build a baseline from 10 runs, not fewer.
+Leave-one-out over those 10 runs (a baseline from 9, compare the 10th) passes 9 of 10. The other fails on one row, the shop's repeat of 715 KB named above (limit without it 631 KB). The baseline of all ten has seen it, so that row's limit (842 KB) is wider than its other 89 opens need. Build a baseline from 10 runs, not fewer: a step this rare is easily missed.
 
-**Runtime:** about 120 s for `run.sh` and about 170 to 190 s for `--full` (setup about 30 s, then about 45 s per session). The gpu session added 150 to 200 s in the baseline runs: it renders every frame in the window, and on the gate machine copying each frame to the `Xvnc` display is most of a frame's cost. So a plain run took 292 to 355 s. With the windows added since and other work on the machine the gpu session takes 230 to 570 s; it is stopped at 600 s. That excludes the build and any wait for a heavy slot.
+**Runtime:** a `--full` run took about 6 minutes in the baseline's runs, two at a time: setup about 40 s, 25 to 40 s per session, and the gpu session about 4 minutes. The gpu session renders every frame in the window, and on the gate machine copying each frame to the `Xvnc` display is most of a frame's cost. With other work on the machine it has taken up to 570 s; it is stopped at 600 s. That excludes the build and any wait for a heavy slot.
 
 ## Changing the baseline
 
-`tools/perfgate/baseline.json` changes only in a commit that carries a `Perf-baseline: <reason>` trailer, and the reviewer has to accept the reason. `tools/perfgate/check-trailer.sh RANGE` lists every commit in RANGE that touches the baseline, with its reason, and exits 1 if one has no reason. A merge whose baseline equals one of its parents' (it takes a baseline that already has its reason) is listed as such and needs no trailer; a merge that makes a new baseline does. It also checks the identity of every commit in RANGE: author and committer must both be `riyukuro <68317883+riyukuro@users.noreply.github.com>` (the merge gate and the push step refuse any other), and each offender is printed with both identities. Every commit of that identity must also carry a `Co-Authored-By` trailer that `git interpret-trailers --parse` finds: a trailer line glued under the prose, with no blank line before it, is prose to git and fails. Exit codes: 0 good, 1 a baseline commit lacks the reason, 2 missing or bad RANGE, 3 a commit has another identity, 4 a commit has no parsed `Co-Authored-By` trailer (3 wins over 4, 4 over 1). To make a new baseline, run the gate with `PERFGATE_BASELINE=` (empty) on the new tip several times (the current one has 10 runs; with fewer, the idle windows' spread is short) and build the baseline from those runs:
+`tools/perfgate/baseline.json` changes only in a commit that carries a `Perf-baseline: <reason>` trailer, and the reviewer has to accept the reason. `tools/perfgate/check-trailer.sh RANGE` lists every commit in RANGE that touches the baseline (or `spread.json`, the frame times' limits), with its reason, and exits 1 if one has no reason. A merge whose baseline equals one of its parents' (it takes a baseline that already has its reason) is listed as such and needs no trailer; a merge that makes a new baseline does. It also checks the identity of every commit in RANGE: author and committer must both be `riyukuro <68317883+riyukuro@users.noreply.github.com>` (the merge gate and the push step refuse any other), and each offender is printed with both identities. Every commit of that identity must also carry a `Co-Authored-By` trailer that `git interpret-trailers --parse` finds: a trailer line glued under the prose, with no blank line before it, is prose to git and fails. Exit codes: 0 good, 1 a baseline commit lacks the reason, 2 missing or bad RANGE, 3 a commit has another identity, 4 a commit has no parsed `Co-Authored-By` trailer (3 wins over 4, 4 over 1). To make a new baseline, run the gate with `PERFGATE_BASELINE=` (empty) on the new tip several times (the current one has 10 runs; with fewer, the idle windows' spread is short) and build the baseline from those runs:
 
 ```sh
 dotnet run --project tools/PerfGate -- baseline tools/perfgate/baseline.json R1/run.json R2/run.json R3/run.json
 ```
 
 Use `--full` runs, or mix them with plain runs: either way every metric gets values from both cases.
+
+**Reasons.** `baseline.json` has a `reasons` map: a name of rows (`*` stands for any text) and why their limit is as high as it is. It is written by hand, and a baseline made over the old file keeps it (a reason whose rows are gone is dropped, with a line that says so). Every limit that goes up by more than its own floor needs a named cause there. This lists them, and exits 1 when one has none:
+
+```sh
+git show origin/main:tools/perfgate/baseline.json > OLD.json
+dotnet run --project tools/PerfGate -- raised OLD.json tools/perfgate/baseline.json
+```
+
+"The runs measured more" is not a cause. Find what the rows count first: `MS2_PERF_GATE_DUMP=1` prints what each window allocated by type and which wrappers it made. Then remove the cost, or name the feature it pays for.
+
+## The spread of the frame times (`spread.sh`)
+
+The gate's counts say how much work a build does, not whether the work falls in one frame. `tools/perfgate/spread.sh` measures that: how far the mean of the worst 1 % and of the worst 0.1 % of the frames is over the median, in ms, in five cases: a town crowd (`town50`), 100 monsters under attack (`mobs100`), three bosses under attack (`bosshits`), 300 items on the ground (`drops300`), and the gate's windows opened and closed in turn (`windows`). The limits are in `tools/perfgate/spread.json`.
+
+```sh
+tools/perfgate/census.sh -o OUT none                                    # a release export in build/census/export
+tools/perfgate/spread.sh -e build/census/export -o OUT2                 # three rounds, about 5 minutes
+CENSUS_ARGS="--gpu-index 1" SPREAD_CPUS=8-13 tools/perfgate/spread.sh …  # another GPU, six cores
+```
+
+It is run by hand and is not part of the gate: these are times, so they need a quiet machine, and they need a real display, or a layer that leaves the present out (on a test X server the copy of the frame is most of its time).
+
+- Every run does the same work in the same frame (`--fixed-fps`): 900 frames to warm up, then 3,000 measured ones. Only the clock is read in a measured frame. The `census-spread-worst` line names the worst frames: the same ones in every run are the game's own work, others are the machine's.
+- `windows` measures repeat opens. The first opens' worst frames are in a line of their own (`census-spread-first`), without a limit.
+- A run's value is the median of its rounds. The limit is halfway between the highest value of the baseline's runs and the lowest one with 1 ms added, so a loss of 1 ms in the worst frames is over it. A value that moved by more than 0.4 ms between runs of the same build gets no limit and is printed only.
+- The limits belong to one device, window size and number of cores. On another machine, or when other programs use more than two cores, the script exits 2: that is no result, neither good nor bad.
+- The tool takes the values from the line with every frame's time (`census-spread-times`). A log with fewer times than frames, rounds of different lengths, or a run with another number of frames than the limits' (`MS2_CENSUS_FRAMES`) exit 2 too: the worst 1 % of another number of frames is another value.
+- With only some of the cases on the command line, those are held to their limits and the others are named as not measured. New limits need all the cases that have rows.
+- To see that a limit works, make a loss on purpose: `MS2_CENSUS_SPREAD_LOSS=1.5:20` makes every 20th frame wait 1.5 ms. A wait in frames that are not among the worst ones is hidden behind them: a limit on the worst frames cannot see it.
+
+**The numbers.** Five runs with all cores and five with six cores on the RTX 3060 (in turn), three on the Radeon, all of one build on a quiet machine; a run is three rounds. The table has the lowest and highest run, in ms over the median, and the limit in bold where there is one (15 of 30):
+
+| Value | RTX 3060, all cores | RTX 3060, 6 cores | Radeon, all cores |
+|---|---|---|---|
+| `town50.worst1` | 10.16-11.26 | 10.13-10.75 | 2.66-2.85, **3.26** |
+| `town50.worst01` | 16.97-20.10 | 18.24-19.48 | 4.69-5.66 |
+| `mobs100.worst1` | 0.54-0.74, **1.14** | 2.17-2.85 | 1.47-1.47, **1.97** |
+| `mobs100.worst01` | 1.03-2.09 | 3.87-6.34 | 1.66-1.71, **2.18** |
+| `bosshits.worst1` | 0.37-0.46, **0.91** | 0.69-0.90, **1.30** | 0.94-0.94, **1.44** |
+| `bosshits.worst01` | 0.96-1.34, **1.65** | 1.31-1.73 | 1.06-1.08, **1.57** |
+| `drops300.worst1` | 0.31-1.09 | 1.19-1.52, **1.86** | 0.68-0.70, **1.19** |
+| `drops300.worst01` | 0.44-1.32 | 2.28-3.16 | 0.87-1.00, **1.43** |
+| `windows.worst1` | 2.30-2.67, **2.98** | 2.87-3.26, **3.56** | 1.26-1.42, **1.84** |
+| `windows.worst01` | 5.47-6.84 | 6.22-7.48 | 2.68-3.54 |
+
+- With each run held to the limits of the others, none of 59 values was over. A single round is over its limit now and then (4 of 177), which is why a run needs three.
+- **What was tried with a loss made on purpose: one run, on the RTX 3060 with all cores** (1.5 ms in every 20th frame). Both limits of `bosshits` and the one of `mobs100` were exceeded. **`windows` missed it** (2.91, limit 2.98): the opens are slower than the frames that waited, and hide them. **The six-core and the Radeon limits have not been tried with a loss.**
+- What the limits should catch, calculated by adding a loss to the frame times in the logs of the baseline's runs (for the loss that was tried, the measured values of `bosshits` and `mobs100` lie inside the calculated ones):
+  - 1 ms in every 20th frame: both `worst1` limits of `bosshits` and `mobs100` on the RTX 3060 with all cores. With six cores none for certain. On the Radeon five of the eight, if the loss is in the drawing.
+  - 2 ms in every 20th frame: every limit but the Radeon's `town50.worst1`, which needs 3 ms.
+  - `windows`: 1 ms in the frames in which a window opens or closes and the ones after them, on all three.
+- On the Radeon the median frame is 7 to 18 ms against 1 to 2 ms on the RTX 3060, so the GPU sets it. A loss on the main thread should stay hidden there until it is longer than the GPU's frame: those limits are for the drawing, the RTX 3060's for the main thread.
+- The values without a limit have two causes. In `town50` the slow frames are the game's own and the same ones in every run: the first time another player's emotion plays (131 frames over 5 ms, the slowest about 20 ms), and their length varies. In the other cases some frames are slow in one round and not in the next.
+
+New limits come from at least three runs of one build, each made with `SPREAD_BASELINE=` (empty). The other machines' rows stay. The commit needs the same `Perf-baseline:` trailer:
+
+```sh
+dotnet run --project tools/PerfGate -- spread-baseline tools/perfgate/spread.json R1/run.json R2/run.json R3/run.json
+```
 
 ## Census on a desktop (`census.sh`)
 
@@ -179,6 +245,10 @@ Cases:
 | `slime5` | `02000290_bf` | five slimes |
 | `bf_empty` | `02000290_bf` | the field alone |
 | `tria_crowd` | Tria | 20 other players walking circles round the player on the ground, each with a normal attack every 2 s (not in the default list) |
+| `mobs100` | `02000290_bf` | 100 monsters, 4 skill effects on a loop, two hits a frame with their damage numbers (not in the default list) |
+| `bosshits` | `02200001_dg` | the three bosses of `boss3` with the same effects and hits (not in the default list) |
+| `drops300` | `02000290_bf` | 300 items of every grade lying where 25 monsters dropped them (not in the default list) |
+| `windows` | Tria | the gate's windows opened and closed in turn (not in the default list) |
 
 It writes `OUT_DIR/census.md` (default `build/census/<UTC time>/`), plus each case's log and a screenshot. It exits 1 when a case fails (no summary line in its log; the table leaves it out) and 2 when it cannot start. Ctrl-C stops the running case and the rest. The table has one row per case, as ms per frame:
 

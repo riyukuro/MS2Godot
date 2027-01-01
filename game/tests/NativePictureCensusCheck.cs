@@ -158,6 +158,8 @@ public partial class NativePictureCensusCheck : Node
         if (WantedBoardCanvas.In(assets))
             Walk(set, assets, WantedBoardCanvas.Movie, WantedBoardCanvas.Ask, typeof(WantedBoardCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, DamageCountCanvas.Movie, DamageCountCanvas.Ask, typeof(DamageCountCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, ServerWindowCanvas.Movie, ServerWindowCanvas.Ask, typeof(ServerWindowCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
+        Walk(set, assets, ServerNoticeCanvas.Movie, ServerNoticeCanvas.Ask, typeof(ServerNoticeCanvas));
         Walk(set, assets, RoomPickCanvas.Setting.Name, RoomPickCanvas.Setting.Ask, typeof(RoomPickCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, RoomPickCanvas.Select.Name, RoomPickCanvas.Select.Ask, typeof(RoomPickCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
         Walk(set, assets, BossRewardCanvas.Movie, BossRewardCanvas.Ask, typeof(BossRewardCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas));
@@ -263,6 +265,8 @@ public partial class NativePictureCensusCheck : Node
         Walk(set, assets, BirdSignArt.Movie, BirdSignArt.Ask, typeof(BirdSignArt));
         Walk(set, assets, PointerCanvas.Movie, PointerCanvas.Ask, typeof(PointerCanvas));
         Walk(set, assets, CutSceneCanvas.Movie, CutSceneCanvas.Ask, typeof(CutSceneCanvas));
+        Walk(set, assets, CutSceneFilmCanvas.Movie, CutSceneFilmCanvas.Ask, typeof(CutSceneFilmCanvas));
+        Walk(set, assets, "ProphecyofFall", CutSceneFilmCanvas.AskFilm, typeof(CutSceneFilmCanvas));
         foreach (string mask in new[] { "BG_mask_shadow", "BG_mask_shadow02" }) Walk(set, assets, mask, ScreenMaskCanvas.Ask, typeof(ScreenMaskCanvas));
         foreach (string feeling in new[] { "angry", "breakdown", "enjoy", "exclamation", "feelbad", "lovely", "panic", "question" })
             Walk(set, assets, "Emo_" + feeling, EmoteFilmArt.Ask, typeof(EmoteFilmArt));
@@ -376,6 +380,8 @@ public partial class NativePictureCensusCheck : Node
         int frames = 0, quads = 0, texts = 0;
         var seen = new HashSet<(string, int)>();
         var queue = new Queue<string>(symbols.Where(s => s.Length > 0).OrderBy(s => s, StringComparer.Ordinal));
+        // a film is asked for as a whole: its parts have no names
+        if (naming.Contains(typeof(CutSceneFilmCanvas))) queue.Enqueue(NativeArt.Stage);
         pics.Prepare(p =>
         {
             while (queue.TryDequeue(out string symbol))

@@ -145,6 +145,18 @@ public partial class ChaosLightCheck : Node3D
         ChaosLayers.Remove(b);
         Check(ChaosLayers.Top(glowing) == null && ChaosLayers.Meshes == 0 && F(glowing, ShaderParam.ChaosOn) == 0f && twin.Visible && !ChaosGlow(twin), "the last left: chaos is still on");
 
+        // a made twin shown again: the glow target, which rests while nothing glows, is woken in the same frame
+        if (bare != null)
+        {
+            int stirs = GlowPass.Stirs;
+            var hit = ChaosLayers.Add(bare, 0, Val(1));
+            Check(madeTwin is { Visible: true } && GlowPass.Stirs > stirs, $"the made twin is shown again ({madeTwin?.Visible}): the glow target was not woken");
+            stirs = GlowPass.Stirs;
+            ChaosLayers.Set(hit, Val(2));
+            ChaosLayers.Remove(hit);
+            Check(madeTwin is { Visible: false } && GlowPass.Stirs == stirs, "the made twin is hidden again: the glow target was woken for nothing");
+        }
+
         // a layer id below the base's: under the base, never shown; the base keeps the twin
         {
             var under = ChaosLayers.Add(glowing, -2, Val(7));

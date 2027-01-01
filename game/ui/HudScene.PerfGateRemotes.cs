@@ -59,7 +59,9 @@ public partial class HudScene
             GD.PushError("perf gate: no field or player for the remotes");
             return;
         }
-        var mb = new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), field.Packs);
+        // the field's builder, as a live session hands it over (LiveSession: remote = new RemoteLayer(field, builder, ..)): with
+        // one of its own the texture names resolve in another order, and the preload's textures are not the ones drawn
+        var mb = field.EffectPreloader?.Builder ?? new ModelBuilder(ModelBuilder.SharedSpec(Settings.NifXml), field.Packs);
         var player = gatePlayer;
         gateRemotes = new Net.RemoteLayer(field, mb, -1) { Viewer = () => player.GlobalPosition };
         gateRemotes.PcShown += pc => minimapSide?.AddOtherPlayer(MinimapPc(pc));
@@ -72,6 +74,7 @@ public partial class HudScene
         var jobs = GateRemoteJobs ? Ms2.Ui.Skills.JobTable.Load(field.Packs) : null;
         gateRemoteAt = new System.Numerics.Vector3[GateRemoteCount];
         GateCollect();
+        GateDumpOpen();
         gateSpawn = GateMark.Now();
         for (int i = 0; i < GateRemoteCount; i++)
         {
@@ -117,12 +120,15 @@ public partial class HudScene
     void GateRemotesSpawnEnd(int t)
     {
         gateSpawnDone = true;
-        var o = GateDelta(gateSpawn, GateMark.Now());
+        var end = GateMark.Now();
+        var o = GateDelta(gateSpawn, end);
         o["remotes"] = GateRemoteCount;
         o["shown"] = gateRemotes?.UserCount ?? 0;
         o["frames"] = t - GateRemotesAt;
         if ((gateRemotes?.UserCount ?? 0) < GateRemoteCount)
             GD.PushWarning($"perf gate: {gateRemotes?.UserCount ?? 0} of {GateRemoteCount} other players shown in {GateRemoteSpawnCap} frames");
+        GateDumpOpened(o, "remotes_spawn");
+        GateMainReads("remotes_spawn", gateSpawn, end);
         gateOut["remotes_spawn"] = o;
     }
 

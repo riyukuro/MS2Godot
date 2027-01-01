@@ -16,7 +16,7 @@ namespace Ms2Godot.World;
 /// </summary>
 public partial class RegionSkills
 {
-    /// <summary>The field's effect preload, once it is made; null (a view, a check, a replayed gate run) plays every effect in the frame that asks.</summary>
+    /// <summary>The field's effect preload, once it is made; null (a view, a check) plays every effect in the frame that asks.</summary>
     internal EffectPreload Preload;
     /// <summary>An effect let go of before it started is not started later than this after its ask: a hit's flash long after the hit.</summary>
     internal static double LateMs = 500;
@@ -50,9 +50,8 @@ public partial class RegionSkills
     /// <summary>Whether an effect waits for its files (<see cref="Preload"/>): not behind a loading screen, which waits for the preload itself.</summary>
     bool Waits(string effect, int kind)
     {
-        if (Preload is not { AtOnce: false } || string.IsNullOrEmpty(effect) || FieldContents.CoverOpaque || Preload.Ready(effect)) return false;
-        Preload.Urgent(effect, kind);
-        return true;
+        if (Preload is not { AtOnce: false } || string.IsNullOrEmpty(effect) || FieldContents.CoverOpaque) return false;
+        return !Preload.Here(effect, kind);
     }
 
     int Wait(string effect, Node3D actor, int kind, bool noCull, bool ownerHidden, EffectOpacityGroup group)

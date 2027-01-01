@@ -100,8 +100,46 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     {
         if (made) return;
         made = true;
+        if (WaitsForPictures && art.Entered()) { Hold(); return; }
         try { Start(); }
         catch (Exception e) { Fails(e); }
+    }
+
+    /// <summary>What shows may come a few frames late when its atlases are only read now: better than one long frame. Not where the
+    /// picture under it must not be seen in between.</summary>
+    protected virtual bool WaitsForPictures => true;
+
+    const long LongestWait = 3000;      // ms; a disk this slow stops the frame after all
+    long heldSince = -1;
+
+    /// <summary>It is not drawn yet: its pictures are still being read (the checks).</summary>
+    internal bool Waits => heldSince >= 0;
+
+    /// <summary>Nothing is drawn, and the notice's frames wait, until the readers are done.</summary>
+    void Hold()
+    {
+        heldSince = System.Environment.TickCount64;
+        if (drawn is NativeHudPart part) part.PicturesComing = true;
+        Modulate = Colors.Transparent;      // of what it drew when it showed last
+        SetProcess(true);
+    }
+
+    void EndHold()
+    {
+        if (heldSince < 0) return;
+        heldSince = -1;
+        if (drawn is NativeHudPart part) part.PicturesComing = false;
+        Modulate = Colors.White;
+    }
+
+    /// <summary>Whether it still waits. The first drawing comes with the end of the first wait.</summary>
+    bool Held()
+    {
+        if (heldSince < 0) return false;
+        if (art.Coming && System.Environment.TickCount64 - heldSince < LongestWait) return true;
+        EndHold();
+        if (!Filled) Start();
+        return false;
     }
 
     void Start()
@@ -125,6 +163,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         GD.PushError($"{movie}: its native drawing ends: {e}");
         Filled = false;
         if (drawn.Changed == Wake) drawn.Changed = null;
+        EndHold();
         art.EndReads();
         SetProcess(false);
         Visible = false;
@@ -175,13 +214,22 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     {
         // drawn again by the engine: also when the screen pixels per unit change without the canvas moving
         if (what == NotificationTransformChanged || what == NotificationDraw) { if (Filled && Follow()) DrawAgain(); }
-        else if (what == NotificationVisibilityChanged) { if (Filled && IsVisibleInTree()) Wake(); }
+        else if (what == NotificationVisibilityChanged)
+        {
+            if (!Filled) return;
+            if (!IsVisibleInTree()) { EndHold(); art.Hidden(); return; }
+            art.Shown();
+            if (WaitsForPictures && heldSince < 0 && art.Coming) Hold();
+            Wake();
+        }
         else if (what == NotificationPredelete) Free_();
     }
 
     void Free_()
     {
         if (drawn != null && drawn.Changed == Wake) drawn.Changed = null;
+        if (drawn != null && heldSince >= 0 && drawn is NativeHudPart part) part.PicturesComing = false;
+        heldSince = -1;
         if (!closed) art?.Closed();
         closed = true;
         foreach (var f in fields) f.Free();
@@ -191,7 +239,11 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
         running.Clear();
         add?.Dispose();
         add = null;
+        Freed();
     }
+
+    /// <summary>The canvas is freed, and its layers with it.</summary>
+    protected virtual void Freed() { }
 
     protected void Wake() { if (!LetGo) SetProcess(true); }
 
@@ -203,6 +255,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     {
         LetGo = true;
         Filled = false;
+        EndHold();
         if (drawn.Changed == Wake) drawn.Changed = null;
         SetProcess(false);
     }
@@ -231,6 +284,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
 
     void Run(double delta)
     {
+        if (Held()) return;
         if (Hosted) shell.Advance(delta);
         if (IsVisibleInTree())
         {
@@ -446,7 +500,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
     }
 
     /// <summary>A text without markup, for the calls that read markup.</summary>
-    protected static string Plain(string s) => (s ?? "").Replace("&", "&amp;").Replace("<", "&lt;");
+    protected internal static string Plain(string s) => (s ?? "").Replace("&", "&amp;").Replace("<", "&lt;");
 
     /// <summary><see cref="DrawText"/> for a field that breaks long lines: the words that find no room go to the next line, and only
     /// the lines the field has the height for show. <paramref name="whole"/>: a text the text size option made too high for its field
@@ -612,7 +666,7 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
 
     /// <summary>The width the movie's field says its text has, for what the movie places behind a text. It is measured finer than
     /// the drawn glyphs' pixels (<see cref="TextWidth"/>), up to half a pixel apart from them.</summary>
-    protected double FieldWidth(PictureText t, string s)
+    protected internal double FieldWidth(PictureText t, string s)
     {
         var style = StyleOf(t);
         return TextMeasure.Width(style.FontClass, style.Size * t.Scale.Y, s);
@@ -837,14 +891,21 @@ public abstract partial class NativeWindowCanvas : Node2D, INativeContent
 
     protected internal static NativePicture Only(NativePictures pics, string symbol, string child) => pics.Part(symbol, child, (n, _) => n == child, 0, Transform2D.Identity);
 
-    /// <summary>Asks for the frame each state of a part rests at (<see cref="NativeWindowArt.Start"/>).</summary>
+    /// <summary>Asks for the frame each state of a part rests at (<see cref="NativeWindowArt.Start"/>), and for what
+    /// <see cref="NativePictures.EveryFrame"/> also the frames on the way there and the first one, where it stands before any state.</summary>
     protected static void Rests(NativePictures pics, string symbol, Action<int> get = null)
     {
         var labels = pics.Timeline(symbol).Labels;
         if (labels.Count == 0) { if (get != null) get(0); else pics.Get(symbol, 0); return; }
+        if (pics.EveryFrame) Ask(0);
         foreach (var label in labels.Keys)
         {
-            int frame = pics.State(symbol, label).End;
+            var (first, end) = pics.State(symbol, label);
+            for (int frame = pics.EveryFrame ? first : end; frame <= end; frame++) Ask(frame);
+        }
+
+        void Ask(int frame)
+        {
             if (get != null) get(frame); else pics.Get(symbol, frame);
         }
     }

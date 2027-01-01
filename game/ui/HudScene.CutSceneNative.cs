@@ -16,7 +16,7 @@ public partial class HudScene
     void PrepareCinematicArt()
     {
         if (!Settings.OriginalInventory && cinematicArt == null && cinematicArtStarted == null && !cinematicArtBroken)
-            cinematicArtStarted = Native.NativeWindowArt.Start(assets, Native.CutSceneCanvas.Movie, Native.CutSceneCanvas.Ask);
+            cinematicArtStarted = Native.NativeWindowArt.StartNotice(assets, Native.CutSceneCanvas.Movie, Native.CutSceneCanvas.Ask);
     }
 
     Native.NativeWindowArt CinematicArt() =>

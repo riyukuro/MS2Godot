@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ms2>
+	<fog color="199,237,255" near="5276" far="20000" />
+	<clientProperty bgDay="BG_Tria.dds" />
+</ms2>

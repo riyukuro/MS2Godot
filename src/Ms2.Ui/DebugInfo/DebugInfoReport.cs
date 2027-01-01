@@ -11,6 +11,8 @@ namespace Ms2.Ui.DebugInfo;
 public sealed class DebugInfoReport
 {
     // build
+    /// <summary>The game's number, "0.826", with "source build" behind it when it is no release; empty = not told.</summary>
+    public string Version;
     /// <summary>The commit the game was built from, as the build embedded it (see <see cref="SplitBuildVersion"/>).</summary>
     public string Commit;
     /// <summary>The tree the game was built from had changes that were not committed.</summary>
@@ -86,7 +88,7 @@ public static class DebugInfoText
         : string.IsNullOrEmpty(locale) ? "" : locale;
 
     /// <summary>
-    /// The build's informational version "1.0.0+abc123-dirty" (the SDK appends "+" and the source revision; the build writes
+    /// The build's informational version "0.826+abc123-dirty" (the SDK appends "+" and the source revision; the build writes
     /// "-dirty" after the sha when the tree had changes): the sha and the dirty flag. Both empty/false when none was embedded.
     /// </summary>
     public static (string Commit, bool Dirty) SplitBuildVersion(string informational)
@@ -100,14 +102,19 @@ public static class DebugInfoText
         return (rev, isDirty);
     }
 
+    /// <summary>The version and the commit behind it: the number alone does not tell two source builds apart.</summary>
+    static string BuildName(DebugInfoReport r) => BuildName(r.Version, r.Commit, r.Dirty ? " (modified)" : "");
+
+    public static string BuildName(string version, string commit, string changed) =>
+        (string.IsNullOrEmpty(version) ? "" : version + ", commit ") + (string.IsNullOrEmpty(commit) ? "unknown" : commit + changed);
+
     /// <summary>The text block, one "key: value" per line, then the log's last lines.</summary>
     /// <param name="secrets">Values (the account name) that must not appear in the log lines: a line holding one is dropped.</param>
     /// <param name="servers">The addresses of the servers the game talked to (host names or addresses, with or without a port): each becomes <see cref="ServerMark"/> in the log lines.</param>
     public static string Build(DebugInfoReport r, IEnumerable<string> secrets = null, IEnumerable<string> servers = null)
     {
         var sb = new StringBuilder(2048);
-        string commit = string.IsNullOrEmpty(r.Commit) ? "unknown" : r.Commit + (r.Dirty ? " (modified)" : "");
-        Line(sb, "build", commit);
+        Line(sb, "build", BuildName(r));
         Line(sb, "godot", r.Engine);
         Line(sb, "os", r.Os);
         Line(sb, "renderer", r.Renderer);
@@ -146,8 +153,7 @@ public static class DebugInfoText
     public static string BuildSystem(DebugInfoReport r)
     {
         var sb = new StringBuilder(512);
-        string commit = string.IsNullOrEmpty(r.Commit) ? "unknown" : r.Commit + (r.Dirty ? " (modified)" : "");
-        SafeLine(sb, "build", commit);
+        SafeLine(sb, "build", BuildName(r));
         SafeLine(sb, "godot", r.Engine);
         SafeLine(sb, "os", r.Os);
         SafeLine(sb, "gpu", r.Renderer);

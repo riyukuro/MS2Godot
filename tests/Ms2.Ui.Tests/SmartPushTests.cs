@@ -77,6 +77,14 @@ public class SmartPushTests
         "<package content='AutoFishing' id='2' duration='60' merat='0' meso='0'/>" +
         "</ms2>";
 
+    [Test]
+    public void AWildPackageIdIsPassedOver()
+    {
+        var t = new SmartPushTable(null, _ => true, XDocument.Parse("<ms2><package content='AutoFishing' id='2147483647'/><package content='AutoFishing' id='-1'/>" +
+            "<package content='AutoFishing' id='1' merat='7'/></ms2>"));
+        Assert.That((t.GetPackageCount("AutoFishing"), t.GetPackageMerat("AutoFishing", 1)), Is.EqualTo((2, 7L)), "a damaged file does not size the list");
+    }
+
     /// <summary>CSmartPushAutoFishing::vfunc_4 (@0x140dd03e0, smartpush.cpp:491-499): after the base notice, mode 9 goes out when fishing is
     /// active and no bite is pending, and the push's package money type (FUN_140dd06b0) is saved to the etc option either way.</summary>
     static (SmartPushManager, SmartPushNotices, List<string>, List<int>) FishingResultSetup(bool fishing, bool biteNone)

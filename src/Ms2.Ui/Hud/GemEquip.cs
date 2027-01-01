@@ -164,7 +164,11 @@ public sealed class GemEquip
         if (!CanUse(gem)) return;
         if (!GemSystem()) return;
         if (type == ChatBalloonType && balloons.PcBalloon(owner) is { } e)
-            ChatBalloonController.SetSkin(e, ChatBalloonSkin(gem.GemId));
+        {
+            string skin = ChatBalloonSkin(gem.GemId);
+            ChatBalloonController.SetSkin(e, skin);
+            balloons.SkinWorn?.Invoke(skin);
+        }
         if (type == CharEffectType) CharEffect?.Apply(gem.Record, gem.GemId);
         if (type == NameTagType) NameTag?.Invoke(ChatBalloonSkin(gem.GemId));
         if (type == EffectType) ApplyEffect(gem);

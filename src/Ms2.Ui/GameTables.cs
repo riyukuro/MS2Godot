@@ -16,10 +16,11 @@ public sealed partial class GameTables
     readonly BalanceView<Dictionary<int, long>> nextExp;
     readonly IReadOnlyDictionary<string, string> jobNames = new Dictionary<string, string>();
     readonly IReadOnlyDictionary<string, string> mapNames = new Dictionary<string, string>();
-    readonly Dictionary<string, string> mapTileDescs = new(), interactNames = new(), raceNames = new();
+    readonly IReadOnlyDictionary<string, string> mapTileDescs = new Dictionary<string, string>(), interactNames = new Dictionary<string, string>();
+    readonly Dictionary<string, string> raceNames = new();
     readonly IReadOnlyDictionary<string, string> npcFunctionNames = new Dictionary<string, string>();
     readonly Func<string, string> common = _ => null;
-    readonly Dictionary<string, string> titleNames = new();
+    readonly IReadOnlyDictionary<string, string> titleNames = new Dictionary<string, string>();
     readonly IReadOnlyDictionary<string, string> itemNames = new Dictionary<string, string>();
     /// <summary>A table text with its object words replaced, by the text read: the rewrite is kept here and not written back
     /// into the table rows, which several threads may read at once (the Ui tests share one GameTables per data set).</summary>
@@ -60,9 +61,21 @@ public sealed partial class GameTables
     // is not kept, so the next caller reads again.
     static GameTables Read(System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<GameTables>> made, PackSet packs, string language)
     {
-        var t = made.GetOrAdd(language, l => new Lazy<GameTables>(() => new GameTables(packs, l)));
+        var t = made.GetOrAdd(language, l => new Lazy<GameTables>(() => Made(packs, p => new GameTables(p, l))));
         try { return t.Value; }
         catch { made.TryRemove(new(language, t)); throw; }
+    }
+
+    /// <summary>The tables, or those of the player's own files when a server's data pack makes them unreadable: a pack does not keep the
+    /// player out of the launcher.</summary>
+    internal static GameTables Made(PackSet packs, Func<PackSet, GameTables> make)
+    {
+        try { return make(packs); }
+        catch (Exception e) when (packs.PackId.Length > 0)
+        {
+            packs.PackFailed($"the game's tables can not be read, the player's own are used: {e.GetBaseException().Message}");
+            return make(packs.Plain);
+        }
     }
 
     // a table set made off the main thread while the server's numbers came could hold the constants of before
@@ -302,14 +315,14 @@ public sealed partial class GameTables
         // surface's own words (an npc's monologue, the loading tips) never parse them again in play
         jobNames = s.Adopt("jobname", r.JobNames);
         mapNames = s.Adopt("mapname", r.MapNames);   // the data set's one map name table (GameStrings.Shared)
-        mapTileDescs = r.MapTileDescs;
+        mapTileDescs = NumberedTexts.Of(r.MapTileDescs);
         commonResource = r.CommonResource;
         npcFunctionNames = s.Adopt("npcfunctionname", r.NpcFunctionNames);
-        interactNames = r.InteractNames;
+        interactNames = NumberedTexts.Of(r.InteractNames);
         s.Adopt("stringfieldenterance", r.FieldEnterances);   // FieldEnteranceName reads it by number (SharedIds)
         raceNames = r.RaceNames;
         common = GameStrings.Common(r.CommonStrings, r.KeyNames, s.KoreanGivesWay, OwnTexts.CommonOf(s.Languages[0]));
-        titleNames = r.TitleNames;
+        titleNames = NumberedTexts.Of(r.TitleNames);
         itemNames = s.Adopt("itemname", r.ItemNames);
         if (r.ItemNamesPlural != null) s.Adopt("itemnameplural", r.ItemNamesPlural);
         statNames = r.StatNames;
@@ -493,9 +506,8 @@ public sealed partial class GameTables
         public float EnchantScrollRecipeFactor = 1f;
         public Dictionary<int, long> NextExp = new();
         public Dictionary<string, string> CommonResource = new();
-        public Dictionary<string, string> JobNames, MapNames, MapTileDescs, NpcFunctionNames, InteractNames, FieldEnterances, RaceNames,
-            TitleNames, ItemNames;
-        public IReadOnlyDictionary<string, string> CommonStrings, KeyNames;
+        public Dictionary<string, string> JobNames, MapTileDescs, InteractNames, FieldEnterances, RaceNames, TitleNames;
+        public IReadOnlyDictionary<string, string> MapNames, NpcFunctionNames, ItemNames, CommonStrings, KeyNames;
         /// <summary>String table 62 (itemnameplural), the reserved word $itemPlural's in a language with plurals
         /// (<see cref="ReservedWords"/>); null in kr, jp and cn, where $itemPlural reads the item name.</summary>
         public Dictionary<string, string> ItemNamesPlural;
@@ -545,19 +557,19 @@ public sealed partial class GameTables
                 if (int.TryParse((string)e.Attribute("level"), out var lv) && long.TryParse((string)e.Attribute("value"), out var v))
                     r.NextExp.TryAdd(lv, v);
         r.JobNames = s.Table("jobname", "name");
-        r.MapNames = new(s.Shared("mapname"));
+        r.MapNames = s.Shared("mapname");
         r.MapTileDescs = s.Table("maptiledesc", "name");
         // CommonResource::LoadMembers (commonresource.cpp:91): Table/commonResource.xml, each member <KEY value="..."/>
         if (packs.Exists("Xml", "table/commonresource.xml"))
             foreach (var e in GameStrings.Parse(packs.Read("Xml", "table/commonresource.xml")).Root.Elements())
                 r.CommonResource.TryAdd(e.Name.LocalName, (string)e.Attribute("value") ?? "");
-        r.NpcFunctionNames = new(s.Shared("npcfunctionname"));   // the data set's one table, the npc rows' name tag text reads it too
+        r.NpcFunctionNames = s.Shared("npcfunctionname");   // the data set's one table, the npc rows' name tag text reads it too
         r.InteractNames = s.Table("interactname", "name");
         r.FieldEnterances = s.Table("stringfieldenterance", "name");
         r.RaceNames = s.Table("racename", "name");
         (r.CommonStrings, r.KeyNames) = s.CommonTables();
         r.TitleNames = s.Table("titlename", "name");
-        r.ItemNames = new(s.Shared("itemname"));   // the shared rows, so the plural names below read them warm
+        r.ItemNames = s.Shared("itemname");   // the shared rows, so the plural names below read them warm
         if (s.Languages.FirstOrDefault()?.ToLowerInvariant() is not ("kr" or "jp" or "cn")) r.ItemNamesPlural = s.Table("itemnameplural", "name");
         // the item option tables read the same two string tables (only looked up, as CommonTexts does)
         // The two are named by the rows of the table beside them only. The global data have neither table and their client's string
@@ -1499,24 +1511,9 @@ public sealed partial class GameTables
     /// </summary>
     public string AdditionalDescription(uint id, ushort level, string tag)
     {
-        LevelDescs().TryGetValue(id, out var byLevel);
-        byLevel = WithUpdatedLevels(id, byLevel);
-        string text = "";
-        if (byLevel != null)
-        {
-            Dictionary<string, string> d = null;
-            if (!byLevel.TryGetValue(level, out d))
-                foreach (var (lv, row) in byLevel)
-                {
-                    if (level < lv) break;
-                    d = row;
-                }
-            if (d != null && d.TryGetValue(tag, out var t))
-            {
-                if (t.Contains('$')) t = ObjectWords(t);
-                text = t;
-            }
-        }
+        int filed = LevelDescs().LevelOf(id, level), now = UpdatedLevel(id, level, out var updatedRow);
+        string text = (now >= 0 && now >= filed ? updatedRow.GetValueOrDefault(tag) : filed >= 0 ? levelDescs.Text(id, (ushort)filed, tag) : null) ?? "";
+        if (text.Contains('$')) text = ObjectWords(text);
         if (string.Equals(tag, "tooltipDescription", StringComparison.OrdinalIgnoreCase)
             && Additional.GetLevel(id, level) is { StringParam.Length: > 0 } lvData)
             text = Ms2.Quest.ClientFormat.Format(text, lvData.StringParam.Split(',').Cast<object>().ToArray());
@@ -1525,17 +1522,17 @@ public sealed partial class GameTables
         return text;
     }
     /// <summary>ParseSkillDesc (stringtable.cpp:1289): "name" (read first by FUN_141815650) and its tags.</summary>
-    static readonly string[] SkillDescTags = { "name", "uiDescription", "mainDescription", "functionDescription", "tooltipDescription", "guideDescription" };
-    Dictionary<uint, SortedDictionary<ushort, Dictionary<string, string>>> levelDescs;
+    internal static readonly string[] SkillDescTags = { "name", "uiDescription", "mainDescription", "functionDescription", "tooltipDescription", "guideDescription" };
+    LevelTexts levelDescs;
 
     // built whole, then published by one write: a thread that finds the field set reads every row (GameTables.Shared)
-    Dictionary<uint, SortedDictionary<ushort, Dictionary<string, string>>> LevelDescs() => Once(ref levelDescs, () =>
+    LevelTexts LevelDescs() => Once(ref levelDescs, () =>
     {
         var built = new Dictionary<uint, SortedDictionary<ushort, Dictionary<string, string>>>();
         foreach (var lang in strings?.Languages ?? Array.Empty<string>())
             if (LevelDescFile(packs, lang) is { } file)
                 foreach (var (k, v) in file) built.TryAdd(k, v);
-        return built;
+        return new LevelTexts(built);
     });
 
     /// <summary>CStringTable::FUN_141811980(4, id): the skill's name (string table 4 "skillName"); "" when unknown.</summary>
@@ -1725,12 +1722,15 @@ public sealed partial class GameTables
                     }
                     foreach (var (k, v) in file) built.TryAdd(k, v);    // the first language that has the skill
                 }
-            gms2SkillDescs = built;
+            var keys = new List<long>();
+            var texts = new List<string>();
+            foreach (var (skill, levels) in built)
+                foreach (var (l, text) in levels) { keys.Add((long)skill << 16 | l); texts.Add(text); }
+            gms2SkillDescs = new(keys.ToArray(), texts.ToArray(), inBlocks: true);
         }
-        if (!gms2SkillDescs.TryGetValue(id, out var byLevel)) return null;
-        return byLevel.GetValueOrDefault(level);
+        return gms2SkillDescs.Get((long)id << 16 | level);
     }
-    Dictionary<uint, Dictionary<ushort, string>> gms2SkillDescs;
+    PackedTexts gms2SkillDescs;      // by skill and level
 
     /// <summary>
     /// CStringTable::GetItemDescription (stringtable.cpp:737): the <paramref name="tag"/> text of the item's row in
@@ -2291,6 +2291,7 @@ public sealed partial class GameTables
         var motions = Ms2.Formats.World.SkillTable.For(packs);
         var seen = new HashSet<uint>();
         void Read(uint id) => Skills.Skills.ReadWithLinks(id, seen, i => motions.Has((int)i));
+        Skills.Skills.LinksAhead(job.Skills.SelectMany(static s => s.SubSkillIds.Prepend(s.SkillId)));
         foreach (var s in job.Skills)
         {
             Read(s.SkillId);

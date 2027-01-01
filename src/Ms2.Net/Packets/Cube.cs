@@ -337,6 +337,9 @@ public sealed record ResponseCubePlace(byte Mode, byte Error, int CharacterId, i
 {
     public const byte ModePlace = 0xa;
     public const byte ModeReplace = 0xf;
+    /// <summary>The error (s_empty_string) of the answer a server sends for a piece it has just sold, before the place's own answer. The
+    /// client has no text for it (<c>BuildNotice</c>).</summary>
+    public const byte ErrorNoText = 1;
 
     public static ResponseCubePlace Read(ByteReader r)
     {

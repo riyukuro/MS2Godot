@@ -38,7 +38,7 @@ public partial class OwnBuffsLookDriver
         }
         using (var after = await Shot()) Judge("pages-windows-closed", before, after);
         using (var anew = await Strip()) Judge("pages-new-buffs", before, anew);
-        Mode(true);
+        await Mode(true);
         await Frames(6);
         if (Held("buffArt").Count != 0) Fail("the strip that is gone holds pages");
         using (var again = await Strip()) Judge("pages-strip-again", before, again);

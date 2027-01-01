@@ -62,6 +62,7 @@ public sealed partial class ChatCanvas : NativeWindowCanvas
         pics.Fitted(Dialog, "m_panel", 0, PanelSize(ChatWindow.BaseWidth, ChatWindow.BaseHeight));
         foreach (string symbol in new[] { ScrollUp, ScrollDown, ScrollThumb, Emotion, Emoticon, Plus, Push, Subject, Tab })
             for (int state = 0; state < 3; state++) pics.Get(symbol, state * StateStep);
+        foreach (string symbol in new[] { ScrollUp, ScrollDown }) pics.Get(symbol, Disabled);
         foreach (string symbol in new[] { Resize, MenuRowSymbols[0], MenuRowSymbols[1] })
             foreach (string state in States)
             {

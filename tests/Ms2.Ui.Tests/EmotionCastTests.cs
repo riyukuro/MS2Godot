@@ -141,7 +141,7 @@ public class EmotionCastTests
     static EmotionGroup EmotionGroupOf(string xml)
     {
         var t = typeof(EmotionGroup).GetMethod("Read", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
-        return (EmotionGroup)t.Invoke(null, new object[] { null, XElement.Parse(xml) })!;
+        return (EmotionGroup)t.Invoke(null, new[] { null, XElement.Parse(xml), System.Activator.CreateInstance(t.GetParameters()[2].ParameterType) })!;
     }
 
     /// <summary>

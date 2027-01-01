@@ -1,3 +1,4 @@
+using Ms2.Formats.Pack;
 namespace Ms2.Audio;
 
 /// <summary>A decoded-ready sound: the mp3 frame stream of a bank sample plus the bank's loop info and the volume to play at.</summary>
@@ -49,6 +50,16 @@ public sealed class SoundClip
     }
     /// <summary>The clip's payload has been read (or it was given its mp3).</summary>
     internal bool PayloadRead => mp3 != null;
+    /// <summary>Any thread: brings the payload into the system's file cache through <paramref name="buffer"/>
+    /// (<see cref="Fsb5.ReadThrough"/>) without keeping it, so the first <see cref="Mp3"/> does not wait for the disk. The bytes read;
+    /// 0 when the clip has its payload already.</summary>
+    public long ReadThrough(byte[] buffer)
+    {
+        Fsb5 bank;
+        FsbSample sample;
+        lock (payloadLock) { bank = payloadBank; sample = payloadSample; }
+        return mp3 != null || bank == null || sample == null ? 0 : bank.ReadThrough(sample, buffer);
+    }
     public int Frequency;
     public int Channels;
     public double Seconds;
@@ -205,7 +216,21 @@ public sealed class SoundLibrary
     static FevProject LoadSharedFev(string soundDir)
     {
         lock (shared)
-            return fevsByDir.TryGetValue(soundDir, out var f) ? f : fevsByDir[soundDir] = FevProject.Load(ResolveFev(soundDir));
+            return fevsByDir.TryGetValue(soundDir, out var f) ? f : fevsByDir[soundDir] = PackFev(PackSet.PackOver(soundDir)) ?? FevProject.Load(ResolveFev(soundDir));
+    }
+
+    /// <summary>The sound project of a server's data pack; null when it has none, or a damaged one.</summary>
+    internal static FevProject PackFev(ServerPack pack)
+    {
+        if (pack == null) return null;
+        foreach (var (name, path) in pack.LooseFiles("Sound"))
+        {
+            if (!name.Equals("MS2Sound.fev", StringComparison.OrdinalIgnoreCase)) continue;
+            // the parse trusts what it finds to be where the sizes say; whatever a damaged file does to it, the player's own is taken
+            try { return FevProject.Load(path); }
+            catch (Exception e) when (e is not OutOfMemoryException) { pack.Log($"Sound/{name}: not used ({e.Message})"); }
+        }
+        return null;
     }
 
     /// <summary>
@@ -239,12 +264,23 @@ public sealed class SoundLibrary
         return System.Threading.Interlocked.CompareExchange(ref files, made, null) ?? made;
     }
 
-    internal static Dictionary<string, string> ScanBankFiles(string soundDir)
+    internal static Dictionary<string, string> ScanBankFiles(string soundDir) => ScanBankFiles(soundDir, PackSet.PackOver(soundDir));
+
+    /// <param name="pack">the server's data pack whose banks count before the folder's, or null</param>
+    internal static Dictionary<string, string> ScanBankFiles(string soundDir, ServerPack pack)
     {
         var entries = Directory.GetFiles(soundDir, "*.fsb", new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive });
         Array.Sort(entries, static (a, b) => StringComparer.Ordinal.Compare(Path.GetFileName(a), Path.GetFileName(b)));
         var made = new Dictionary<string, string>(entries.Length, StringComparer.OrdinalIgnoreCase);
         foreach (var f in entries) made.TryAdd(Path.GetFileName(f), f);   // the data is Windows-cased; deterministic on case-duplicate Linux files
+        if (pack != null)
+            foreach (var (name, path) in pack.LooseFiles("Sound"))
+            {
+                if (!name.EndsWith(".fsb", StringComparison.OrdinalIgnoreCase)) continue;
+                // opened once here: a damaged bank must not hide the player's own
+                try { made[new Fsb5(path, name).FileName] = path; }
+                catch (Exception e) when (e is InvalidDataException or IOException) { pack.Log($"Sound/{name}: not used ({e.Message})"); }
+            }
         return made;
     }
 
@@ -263,16 +299,25 @@ public sealed class SoundLibrary
             if (banks.TryGetValue(name, out var b)) return b;
         var map = Files();
         string primary = Fev.BankFileNameForVoice(name, VoiceLanguage);
-        if (map.TryGetValue(primary, out var p)) return KeepBank(name, new Fsb5(p));
+        if (map.TryGetValue(primary, out var p)) return Open(name, primary, p);
         if (allowFallback)
         {
             string defName = Fev.BankFileName(name, null);
             if (!defName.Equals(primary, StringComparison.OrdinalIgnoreCase) && map.TryGetValue(defName, out p))
-                return KeepBank(name, new Fsb5(p));
+                return Open(name, defName, p);
             string bare = name + ".fsb";
-            if (map.TryGetValue(bare, out p)) return KeepBank(name, new Fsb5(p));
+            if (map.TryGetValue(bare, out p)) return Open(name, bare, p);
         }
         throw new FileNotFoundException($"bank not found: {primary} (for {name}, language {LanguageName})");
+    }
+
+    /// <summary>A damaged bank is as good as none: its sounds are silent.</summary>
+    Fsb5 Open(string name, string fileName, string path)
+    {
+        // the player's own file keeps the spelling it has on the disk
+        bool own = path.EndsWith(fileName, StringComparison.OrdinalIgnoreCase);
+        try { return KeepBank(name, new Fsb5(path, own ? null : fileName)); }
+        catch (InvalidDataException e) { throw new FileNotFoundException($"bank damaged: {e.Message}", e); }
     }
 
     /// <summary><paramref name="opened"/> kept as <paramref name="name"/>'s bank, unless another thread kept one first.</summary>
@@ -630,7 +675,7 @@ public sealed class SoundLibrary
     /// <summary><see cref="FromWave"/>'s bank and sample for <paramref name="w"/>; a null Sample when it has none.</summary>
     (Fsb5 Bank, FsbSample Sample) WaveSample(DefEntry w)
     {
-        string stem = w.WaveStem;
+        string stem = Fev.WaveStem(w);
         string prefix = FevProject.VoiceSamplePrefix(VoiceLanguage);
         if (w.Bank >= 0 && w.Bank < Fev.Banks.Count)
         {
@@ -733,7 +778,8 @@ public sealed class SoundLibrary
         foreach (var bankName in new[] { "MS2Sound_Voice8", "MS2Sound_Voice9" })
         {
             if (!HasBankForVoice(bankName, VoiceLanguage)) continue;
-            var bank = Bank(bankName, allowFallback: false);
+            Fsb5 bank;
+            try { bank = Bank(bankName, allowFallback: false); } catch (FileNotFoundException) { continue; }
             foreach (var s in bank.Samples)
             {
                 if (string.IsNullOrEmpty(s.Name)) continue;

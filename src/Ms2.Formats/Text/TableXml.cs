@@ -175,7 +175,7 @@ public sealed partial class TableXml : IDisposable
 
     static TableXml Read(byte[] data, int length, bool lent)
     {
-        var x = new TableXml { text = data, lent = lent, length = length };
+        var x = new TableXml { text = data, lent = lent, length = length, watch = Cache.LoadTrace.In("table", null, length) };
         if (x.Scan(length)) { x.Plain = true; return x; }
         XDocument doc;
         try { doc = PackXml.Parse(data.AsSpan(0, length).ToArray()); }
@@ -186,8 +186,13 @@ public sealed partial class TableXml : IDisposable
         return x;
     }
 
+    // the diagnostic step from the start of the reading to the reader's end: the scan and what is made of the rows
+    Cache.LoadTrace.Span watch;
+
     public void Dispose()
     {
+        watch.Dispose();
+        watch = default;
         if (items == null || kept) return;
         Spares<Item>.Return(items);
         Spares<Attr>.Return(attrs);

@@ -71,9 +71,18 @@ public sealed class NifReader
 {
     readonly NifSpec spec;
     readonly byte[] b;
+    readonly NifGraph graph;
     public int Pos;
 
-    public NifReader(NifSpec spec, byte[] buf, int pos) { this.spec = spec; b = buf; Pos = pos; }
+    /// <param name="graph">Takes the references read; null when they are not asked for.</param>
+    internal NifReader(NifSpec spec, byte[] buf, int pos, NifGraph graph = null) { this.spec = spec; b = buf; Pos = pos; this.graph = graph; }
+
+    /// <summary>Refuses an array that the rest of the file can not hold, before memory is taken for it.</summary>
+    int Fits(int n, int size)
+    {
+        if (n < 0 || (long)n * size > b.Length - Pos) throw new InvalidDataException($"an array of {n} where {b.Length - Pos} bytes are left");
+        return n;
+    }
 
     static readonly Dictionary<string, (char fmt, int size)> Basic = new()
     {
@@ -141,11 +150,11 @@ public sealed class NifReader
         }
         if (IsFloat(f))
         {
-            var a = new float[cnt];
+            var a = new float[Fits(cnt, size)];
             for (int i = 0; i < cnt; i++) { a[i] = ReadFloat(f); Pos += size; }
             return a;
         }
-        var l = new long[cnt];
+        var l = new long[Fits(cnt, size)];
         for (int i = 0; i < cnt; i++) { l[i] = ReadInt(f); Pos += size; }
         return l;
     }
@@ -157,7 +166,7 @@ public sealed class NifReader
         if (Basic.ContainsKey(t)) return ReadBasic(t, n, binary);
         if (n is not null)
         {
-            var a = new object[n.Value];
+            var a = new object[Fits(n.Value, 1)];
             for (int i = 0; i < a.Length; i++) a[i] = Struct(t, tmpl, args, btype);
             return a;
         }
@@ -169,16 +178,28 @@ public sealed class NifReader
     object Value(NifField a, string t, string tmpl, Dictionary<string, double> args, int? n, bool binary, string btype)
     {
         if (a.Store == null) return Value(t, tmpl, args, n, binary, btype);
-        if (a.Fmt != '\0') return ReadBasic(a.Fmt, a.Size, n, binary);
+        if (a.Fmt != '\0')
+        {
+            var v = ReadBasic(a.Fmt, a.Size, n, binary);
+            if (graph != null && a.Refs != NifField.RefKind.None) Refs(a.Refs, v);
+            return v;
+        }
         var fields = a.Sub ??= spec.Fields(a.Store);
         if (n is not null)
         {
             if (n > 1 && a.Store is "Key" or "QuatKey" && Rows(fields, a.Store, tmpl, args, n.Value, btype) is { } rows) return rows;
-            var arr = new object[n.Value];
+            var arr = new object[Fits(n.Value, 1)];
             for (int i = 0; i < arr.Length; i++) arr[i] = Struct(fields, a.Store, tmpl, args, btype);
             return arr;
         }
         return Struct(fields, a.Store, tmpl, args, btype);
+    }
+
+    void Refs(NifField.RefKind kind, object v)
+    {
+        if (v is long[] all) foreach (long l in all) One(l);
+        else One((long)v);
+        void One(long l) { if (kind == NifField.RefKind.Holds) graph.Ref(l); else graph.Names(l); }
     }
 
     /// <summary>The key array left in the file's bytes (<see cref="KeyRows"/>), or null when its keys are not all floats: every key has the
@@ -198,7 +219,7 @@ public sealed class NifReader
         Pos = from;
         if (!Floats(first) || width * 4 != size || size == 0) return null;
         var rows = new KeyRows(spec, b, from, n, width, r => r.Struct(fields, name, tmpl, args, btype));
-        Pos = from + n * size;
+        Pos = from + n * size;              // no overflow: KeyRows has seen that they lie in the file
         return rows;
     }
 
@@ -217,6 +238,7 @@ public sealed class NifReader
 
     NifStruct Struct(List<NifField> fields, string name, string tmpl, Dictionary<string, double> args, string btype)
     {
+        graph?.Struct();
         var d = new NifStruct(fields.Count) { Type = name };
         var scope = new NifScope(d, args, spec);
         for (int fi = 0; fi < fields.Count; fi++)
@@ -248,7 +270,7 @@ public sealed class NifReader
                     }
                     else
                     {
-                        widths = new int[n];
+                        widths = new int[Fits(n, 1)];
                         Array.Fill(widths, (int)a.Width.Eval(scope));
                     }
                     var rows = new object[widths.Length];
