@@ -2118,7 +2118,7 @@ void fragment() {
     {
         joining?.Leave();
         joining = null;
-        foreach (var o in owned) if (o is Node n && n != z && n.GetParent() == null) n.Free();   // made, but not yet among its children
+        foreach (var o in owned) if (o is Node n && n != z && IsInstanceValid(n) && n.GetParent() == null) n.Free();   // made, but not yet among its children; its own go with it
         Free();
     }
 

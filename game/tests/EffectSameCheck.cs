@@ -184,6 +184,7 @@ public partial class EffectSameCheck : Node3D
                 {
                     Fails(list[k], scene, builder);
                     FailsUnread(list[k], EffectScene.Load(NifFile.Load(spec, packs.Read(Archive, list[k]))), builder);
+                    FailsWithTwin(list[k], scene, builder);
                 }
                 void Both(Action<EffectInstance> act) { Own(true, () => act(own)); act(same); }
                 // in every fifth effect a mesh is given a picture of its own in play, as a portal's is: only that copy shows it
@@ -282,6 +283,22 @@ public partial class EffectSameCheck : Node3D
     {
         scene.Nodes.Add(null);
         Throws(name + ", a node that cannot be read", () => new EffectInstance(scene, builder, 6, 1).Free());
+    }
+
+    /// <summary>A build that stops between a mesh's glow twin and the mesh's own place among the effect's children.</summary>
+    void FailsWithTwin(string name, EffectScene scene, ModelBuilder builder)
+    {
+        var users = Users(); int orphans = Orphans();
+        var fx = new EffectInstance(scene, builder, 6, 1);
+        var made = (System.Collections.IList)typeof(EffectInstance).GetField("owned", Any).GetValue(fx);
+        var mesh = new MeshInstance3D(); var over = new MeshInstance3D();
+        mesh.AddChild(over);
+        made.Add(mesh); made.Add(over);
+        try { typeof(EffectInstance).GetMethod("Abandoned", Any).Invoke(fx, null); }
+        catch (TargetInvocationException e) { fails.Add($"{name}, a mesh with its glow is left: {e.InnerException.GetType().Name}"); if (IsInstanceValid(fx)) fx.Free(); }
+        failed++;
+        var now = Users();
+        if (Orphans() != orphans || now.Values.Sum() != users.Values.Sum()) fails.Add($"{name}, a mesh with its glow is left: {Orphans() - orphans} nodes, {now.Values.Sum() - users.Values.Sum()} uses");
     }
 
     /// <summary>Two copies of the effect side by side in one world, one of them ahead in time, half faded from the second picture
