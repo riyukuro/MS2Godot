@@ -1568,6 +1568,60 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>O jogo não conseguiu se reiniciar.</value>
   </data>
+  <data name="$s_ms2godot_restart_title" xml:space="preserve">
+    <value>Reinício do servidor</value>
+  </data>
+  <data name="$s_ms2godot_restart_waits" xml:space="preserve">
+    <value>O servidor está reiniciando. Deve voltar por volta das {0}.</value>
+  </data>
+  <data name="$s_ms2godot_restart_late" xml:space="preserve">
+    <value>O servidor ainda não voltou. Está demorando mais que o previsto.</value>
+  </data>
+  <data name="$s_ms2godot_restart_turn" xml:space="preserve">
+    <value>O servidor voltou. Você será conectado em breve.</value>
+  </data>
+  <data name="$s_ms2godot_restart_enters" xml:space="preserve">
+    <value>Conectando...</value>
+  </data>
+  <data name="$s_ms2godot_restart_returns" xml:space="preserve">
+    <value>Quando ele voltar, você será conectado automaticamente. Pode sair a qualquer momento.</value>
+  </data>
+  <data name="$s_ms2godot_restart_tells" xml:space="preserve">
+    <value>Esta janela avisa quando ele voltar. Depois, conecte-se você mesmo.</value>
+  </data>
+  <data name="$s_ms2godot_restart_leave" xml:space="preserve">
+    <value>Parar de esperar</value>
+  </data>
+  <data name="$s_ms2godot_restart_is_back" xml:space="preserve">
+    <value>O servidor voltou. Conecte-se para continuar.</value>
+  </data>
+  <data name="$s_ms2godot_restart_unknown" xml:space="preserve">
+    <value>O servidor voltou, mas a conexão automática falhou. Conecte-se de novo.</value>
+  </data>
+  <data name="$s_ms2godot_restart_other" xml:space="preserve">
+    <value>O servidor que responde agora não conseguiu provar que é o mesmo em que você jogava. Você não foi conectado.</value>
+  </data>
+  <data name="$s_ms2godot_restart_gone" xml:space="preserve">
+    <value>O servidor não voltou. Tente de novo mais tarde.</value>
+  </data>
+  <data name="$s_ms2godot_restart_said" xml:space="preserve">
+    <value>O servidor reinicia às {0}, em {1} min: {2}</value>
+  </data>
+  <data name="$s_ms2godot_restart_moved" xml:space="preserve">
+    <value>O reinício foi mudado para as {0}, em {1} min.</value>
+  </data>
+  <data name="$s_ms2godot_restart_off" xml:space="preserve">
+    <value>O reinício foi cancelado.</value>
+  </data>
+  <data name="$s_ms2godot_restart_soon" xml:space="preserve">
+    <value>O servidor reinicia em {0} min.</value>
+  </data>
+  <data name="$s_ms2godot_restart_in" xml:space="preserve">
+    <value>Reinício em {0}</value>
+  </data>
+  <data name="$s_ms2godot_restart_now" xml:space="preserve">
+    <value>O servidor reinicia</value>
+  </data>
   <data name="$s_ms2godot_server_web" xml:space="preserve">
     <value>Login seguro</value>
   </data>

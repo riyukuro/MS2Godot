@@ -1566,6 +1566,60 @@
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>游戏无法自动重新启动。</value>
   </data>
+  <data name="$s_ms2godot_restart_title" xml:space="preserve">
+    <value>服务器重启</value>
+  </data>
+  <data name="$s_ms2godot_restart_waits" xml:space="preserve">
+    <value>服务器正在重启，预计在{0}左右恢复。</value>
+  </data>
+  <data name="$s_ms2godot_restart_late" xml:space="preserve">
+    <value>服务器尚未恢复，所需时间比预计更长。</value>
+  </data>
+  <data name="$s_ms2godot_restart_turn" xml:space="preserve">
+    <value>服务器已恢复，即将为你登录。</value>
+  </data>
+  <data name="$s_ms2godot_restart_enters" xml:space="preserve">
+    <value>正在登录...</value>
+  </data>
+  <data name="$s_ms2godot_restart_returns" xml:space="preserve">
+    <value>恢复后将自动登录。你可以随时离开。</value>
+  </data>
+  <data name="$s_ms2godot_restart_tells" xml:space="preserve">
+    <value>恢复后此窗口会通知你，届时请自行登录。</value>
+  </data>
+  <data name="$s_ms2godot_restart_leave" xml:space="preserve">
+    <value>停止等待</value>
+  </data>
+  <data name="$s_ms2godot_restart_is_back" xml:space="preserve">
+    <value>服务器已恢复，请登录后继续。</value>
+  </data>
+  <data name="$s_ms2godot_restart_unknown" xml:space="preserve">
+    <value>服务器已恢复，但无法自动登录，请重新登录。</value>
+  </data>
+  <data name="$s_ms2godot_restart_other" xml:space="preserve">
+    <value>当前响应的服务器无法证明自己就是你之前游玩的服务器，因此没有登录。</value>
+  </data>
+  <data name="$s_ms2godot_restart_gone" xml:space="preserve">
+    <value>服务器没有恢复，请稍后再试。</value>
+  </data>
+  <data name="$s_ms2godot_restart_said" xml:space="preserve">
+    <value>服务器将在{0}（{1}分钟后）重启：{2}</value>
+  </data>
+  <data name="$s_ms2godot_restart_moved" xml:space="preserve">
+    <value>重启时间已改为{0}（{1}分钟后）。</value>
+  </data>
+  <data name="$s_ms2godot_restart_off" xml:space="preserve">
+    <value>重启已取消。</value>
+  </data>
+  <data name="$s_ms2godot_restart_soon" xml:space="preserve">
+    <value>服务器将在{0}分钟后重启。</value>
+  </data>
+  <data name="$s_ms2godot_restart_in" xml:space="preserve">
+    <value>距离重启 {0}</value>
+  </data>
+  <data name="$s_ms2godot_restart_now" xml:space="preserve">
+    <value>服务器正在重启</value>
+  </data>
   <data name="$s_ms2godot_server_web" xml:space="preserve">
     <value>安全登录</value>
   </data>

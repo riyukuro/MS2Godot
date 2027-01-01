@@ -1567,6 +1567,60 @@
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>ゲームを再起動できませんでした。</value>
   </data>
+  <data name="$s_ms2godot_restart_title" xml:space="preserve">
+    <value>サーバーの再起動</value>
+  </data>
+  <data name="$s_ms2godot_restart_waits" xml:space="preserve">
+    <value>サーバーを再起動しています。{0}ごろに再開する予定です。</value>
+  </data>
+  <data name="$s_ms2godot_restart_late" xml:space="preserve">
+    <value>サーバーはまだ再開していません。予定より時間がかかっています。</value>
+  </data>
+  <data name="$s_ms2godot_restart_turn" xml:space="preserve">
+    <value>サーバーが再開しました。まもなくログインします。</value>
+  </data>
+  <data name="$s_ms2godot_restart_enters" xml:space="preserve">
+    <value>ログインしています...</value>
+  </data>
+  <data name="$s_ms2godot_restart_returns" xml:space="preserve">
+    <value>再開すると自動でログインします。いつでもやめられます。</value>
+  </data>
+  <data name="$s_ms2godot_restart_tells" xml:space="preserve">
+    <value>再開するとこのウィンドウでお知らせします。その後、ご自身でログインしてください。</value>
+  </data>
+  <data name="$s_ms2godot_restart_leave" xml:space="preserve">
+    <value>待つのをやめる</value>
+  </data>
+  <data name="$s_ms2godot_restart_is_back" xml:space="preserve">
+    <value>サーバーが再開しました。続けるにはログインしてください。</value>
+  </data>
+  <data name="$s_ms2godot_restart_unknown" xml:space="preserve">
+    <value>サーバーは再開しましたが、自動ログインできませんでした。もう一度ログインしてください。</value>
+  </data>
+  <data name="$s_ms2godot_restart_other" xml:space="preserve">
+    <value>今応答しているサーバーは、先ほどまで遊んでいたサーバーだと証明できませんでした。ログインしていません。</value>
+  </data>
+  <data name="$s_ms2godot_restart_gone" xml:space="preserve">
+    <value>サーバーが再開しませんでした。しばらくしてからもう一度お試しください。</value>
+  </data>
+  <data name="$s_ms2godot_restart_said" xml:space="preserve">
+    <value>サーバーは{0}（{1}分後）に再起動します: {2}</value>
+  </data>
+  <data name="$s_ms2godot_restart_moved" xml:space="preserve">
+    <value>再起動は{0}（{1}分後）に変更されました。</value>
+  </data>
+  <data name="$s_ms2godot_restart_off" xml:space="preserve">
+    <value>再起動は中止されました。</value>
+  </data>
+  <data name="$s_ms2godot_restart_soon" xml:space="preserve">
+    <value>サーバーは{0}分後に再起動します。</value>
+  </data>
+  <data name="$s_ms2godot_restart_in" xml:space="preserve">
+    <value>再起動まで {0}</value>
+  </data>
+  <data name="$s_ms2godot_restart_now" xml:space="preserve">
+    <value>再起動します</value>
+  </data>
   <data name="$s_ms2godot_server_web" xml:space="preserve">
     <value>安全なログイン</value>
   </data>

@@ -1,0 +1,378 @@
+using System.Security.Cryptography;
+using Ms2.Net;
+using Ms2.Net.Packets;
+using Ms2.Ui.Launch;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>An announced restart in the game and the wait for the server after it (docs/planned-restarts.md), on a clock of the test's own.</summary>
+[TestFixture]
+public class RestartReturnTests
+{
+    static readonly byte[] Plan = Enumerable.Range(1, 16).Select(i => (byte)i).ToArray(), Other = Enumerable.Range(40, 16).Select(i => (byte)i).ToArray();
+    const int Minute = 60_000;
+
+    long now;
+    double chance;
+    List<string> said;
+    List<RestartNoteRequest> asked;
+
+    [SetUp] public void Make() => (now, chance, said, asked) = (1_000_000, 0.5, [], []);
+
+    RestartCount Count()
+    {
+        RestartCount c = null;
+        c = new RestartCount { Now = () => now, Chance = () => chance, Ask = asked.Add, Say = s => said.Add($"{s} {(c.Left + 59) / 60}") };
+        return c;
+    }
+
+    static RestartPlanned Said(int ms, byte[] plan = null, int down = 600, int spread = 20) => new(plan ?? Plan, ms, down, spread, "New maps");
+
+    /// <summary>A note as the server makes it (the signatures are the server's matter: ServerRestartTests has them).</summary>
+    static RestartNote Note(RestartNoteRequest to)
+    {
+        using var server = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var q = server.ExportParameters(false).Q;
+        return new RestartNote(to.PlanId, [.. q.X, .. q.Y], [1, .. to.PlanId, .. new byte[8], .. to.ClientKey, .. new byte[64]]);
+    }
+
+    void Run(RestartCount c, int ms) { for (long to = now + ms; now < to;) { now = Math.Min(to, now + 250); c.Tick(); } }
+
+    // ---- in the game
+
+    [Test] public void TheChatTellsItAtOnceAndAgainNearTheTime()
+    {
+        using var c = Count();
+        c.Take(Said(12 * Minute));
+        Assert.That((c.Planned, c.Left, c.Reason, c.BackAt - c.DueAt), Is.EqualTo((true, 720, "New maps", 600_000L)));
+        Run(c, 13 * Minute);
+        Assert.That(said, Is.EqualTo(new[] { "Planned 12", "Soon 10", "Soon 5", "Soon 1" }));
+        Assert.That(c.Left, Is.Zero);
+    }
+
+    [Test] public void AMarkThatIsJustNowIsNotSaidTwice()
+    {
+        using var c = Count();
+        c.Take(Said(5 * Minute));
+        Run(c, 30_000);
+        Assert.That(said, Is.EqualTo(new[] { "Planned 5" }));
+    }
+
+    [Test] public void TheSamePlanAfterAChannelChangeIsNoNews()
+    {
+        using var c = Count();
+        c.Take(Said(12 * Minute));
+        now += Minute;
+        c.Take(Said(11 * Minute - 800));
+        Assert.That(said, Is.EqualTo(new[] { "Planned 12" }));
+        Assert.That(c.Left, Is.EqualTo(660));
+    }
+
+    [Test] public void AMovedRestartKeepsItsNoteAndSaysItsMarksAgain()
+    {
+        using var c = Count();
+        c.Take(Said(4 * Minute));
+        while (asked.Count == 0) Run(c, 250);
+        c.Take(Note(asked[0]));
+        Assert.That(c.HasNote);
+        c.Take(Said(20 * Minute));
+        Run(c, 11 * Minute);
+        Assert.That(said, Is.EqualTo(new[] { "Planned 4", "Moved 20", "Soon 10" }));
+        Assert.That(c.HasNote);
+        Assert.That(asked, Has.Count.EqualTo(1));
+    }
+
+    [Test] public void ARestartThatIsCalledOffLeavesNothing()
+    {
+        using var c = Count();
+        c.Take(Said(4 * Minute));
+        Run(c, 30_000);
+        c.Take(Note(asked[0]));
+        c.Take(new RestartEnded());
+        Assert.That((c.Planned, c.HasNote, c.Near, c.Left), Is.EqualTo((false, false, false, 0)));
+        Run(c, 10 * Minute);
+        c.Take(new RestartEnded());
+        Assert.That(said, Is.EqualTo(new[] { "Planned 4", "Ended 0" }));
+    }
+
+    [Test] public void EachClientAsksForItsNoteAtAMomentOfItsOwn()
+    {
+        var at = new List<long>();
+        foreach (double x in new[] { 0, 0.5, 0.999 })
+        {
+            chance = x;
+            asked.Clear();
+            using var c = Count();
+            long from = now;
+            c.Take(Said(30 * Minute, spread: 200));
+            while (asked.Count == 0) { now += 50; c.Tick(); }
+            at.Add(now - from);
+        }
+        Assert.That(at, Is.Ordered.And.Unique);
+        Assert.That(at[0], Is.EqualTo(1000));
+        Assert.That(at[2], Is.InRange(25_000, 27_000));
+    }
+
+    [Test] public void AnAskWithoutAnAnswerIsRepeatedAFewTimes()
+    {
+        using var c = Count();
+        c.Take(Said(10 * Minute));
+        Run(c, 5 * Minute);
+        Assert.That(asked, Has.Count.EqualTo(3));
+        c.Take(Said(5 * Minute));       // the next channel sends the plan again
+        Run(c, 30_000);
+        Assert.That(asked, Has.Count.GreaterThan(3));
+        Assert.That(asked.Select(a => Convert.ToHexString(a.ClientKey)).Distinct().Count(), Is.EqualTo(1));
+    }
+
+    [Test] public void ANoteForAnotherPlanIsNotTaken()
+    {
+        using var c = Count();
+        c.Take(Said(10 * Minute));
+        Run(c, 30_000);
+        c.Take(Note(asked[0]) with { PlanId = Other });
+        Assert.That(c.HasNote, Is.False);
+        c.Take(Note(asked[0]));
+        Assert.That(c.HasNote);
+        c.Take(Said(10 * Minute, Other));
+        Assert.That(c.HasNote, Is.False, "the note was for the other restart");
+    }
+
+    [Test] public void AnEndOfTheConnectionIsTheRestartOnlyNearItsTime()
+    {
+        using var c = Count();
+        Assert.That(c.Near, Is.False);
+        c.Take(Said(10 * Minute));
+        Assert.That(c.Near, Is.False, "ten minutes before it is an ordinary loss");
+        now += 9 * Minute;
+        Assert.That(c.Near);
+        c.Clear();
+        c.Take(new RestartDown(Plan, 300, 30));
+        Assert.That((c.Near, c.IsDown, c.HasNote, c.BackAt - now, c.SpreadSeconds), Is.EqualTo((true, true, false, 300_000L, 30)), "a login into a server that is stopping");
+    }
+
+    [Test] public void DownKeepsTheNoteOfItsPlanAndSaysNothing()
+    {
+        using var c = Count();
+        c.Take(Said(2 * Minute));
+        Run(c, 30_000);
+        c.Take(Note(asked[0]));
+        said.Clear();
+        c.Take(new RestartDown(Plan, 900, 40));
+        Run(c, 10_000);
+        Assert.That(said, Is.Empty);
+        using var note = c.TakeNote();
+        Assert.That(note?.Ready, Is.True);
+        Assert.That(c.TakeNote(), Is.Null, "one owner");
+    }
+
+    // ---- the wait
+
+    readonly List<RestartEnd> ends = new();
+    readonly List<long> looks = new();
+    Func<RestartLook> server;
+    Func<RestartTry> login;
+    int logins;
+
+    RestartWait Wait(int down = 600, int spread = 20, bool note = true)
+    {
+        ends.Clear(); looks.Clear(); logins = 0;
+        server = () => RestartLook.NotYet;
+        login = () => RestartTry.In;
+        var mine = note ? new ReturnNote(Plan) : null;
+        var w = new RestartWait(mine, now + down * 1000L, spread)
+        {
+            Text = k => k, Server = "Garden", Reason = "New maps", Now = () => now, Chance = () => chance, TimeOfDay = at => $"at {at}",
+            LookAt = (_, _) => { looks.Add(now); return Task.FromResult(server()); },
+            Enter = (_, _) => { logins++; return Task.FromResult(login()); },
+            Ended = ends.Add,
+        };
+        w.Start();
+        return w;
+    }
+
+    void Run(RestartWait w, int ms) { for (long to = now + ms; now < to && w.Works && ends.Count == 0;) { now += 200; w.LookAsync().GetAwaiter().GetResult(); } }
+
+    [Test] public void ItLooksAtGrowingPausesAndNotAtOnce()
+    {
+        var w = Wait();
+        long from = now;
+        Run(w, 10 * Minute);
+        var pauses = looks.Prepend(from).Zip(looks, (a, b) => b - a).ToList();
+        Assert.That(pauses[0], Is.InRange(5000, 5200));
+        Assert.That(pauses.Zip(pauses.Skip(1)).All(p => p.Second >= p.First - 200));
+        Assert.That(pauses[^1], Is.InRange(60_000, 60_200));
+        Assert.That(looks, Has.Count.LessThan(20));
+    }
+
+    [Test] public void ManyClientsLookAndLogInAtMomentsOfTheirOwn()
+    {
+        var first = new List<long>(); var entered = new List<long>();
+        long from = now;
+        foreach (double x in new[] { 0, 0.25, 0.5, 0.75, 0.999 })
+        {
+            (now, chance) = (from, x);
+            var w = Wait(spread: 200);
+            server = () => RestartLook.Ready;
+            Run(w, 10 * Minute);
+            first.Add(looks[0] - from); entered.Add(now - looks[0]);
+            Assert.That(ends, Is.EqualTo(new[] { RestartEnd.In }));
+        }
+        Assert.That(first, Is.Ordered.And.Unique);
+        Assert.That(entered, Is.Ordered.And.Unique);
+        Assert.That(entered[^1], Is.InRange(195_000, 200_400), "over the time the server named");
+    }
+
+    [Test] public void AServerThatIsBackEarlyIsEnteredEarly()
+    {
+        var w = Wait(down: 3600, spread: 0);
+        server = () => RestartLook.Ready;
+        Run(w, 20_000);
+        Assert.That(ends, Is.EqualTo(new[] { RestartEnd.In }));
+        Assert.That(logins, Is.EqualTo(1));
+    }
+
+    [Test] public void AFullServerIsAskedAgainLater()
+    {
+        var w = Wait(down: 10);
+        server = () => RestartLook.Ready;
+        login = () => logins < 4 ? RestartTry.Later : RestartTry.In;
+        Run(w, 20 * Minute);
+        Assert.That(logins, Is.EqualTo(4));
+        Assert.That(ends, Is.EqualTo(new[] { RestartEnd.In }));
+        Assert.That(looks[3] - looks[2], Is.GreaterThan(looks[2] - looks[1]));
+    }
+
+    [Test] public void AServerThatStaysAwayEndsTheWait()
+    {
+        var w = Wait(down: 60);
+        long back = now + Minute;
+        Run(w, 120 * Minute);
+        Assert.That((w.Step, w.Line, w.YesText, w.NoText, w.Warns), Is.EqualTo((RestartStep.Stopped, LaunchText.RestartGone, LaunchText.Ok, "", true)));
+        Assert.That(now - back, Is.InRange(30 * Minute, 32 * Minute));
+        Assert.That(ends, Is.Empty, "the player reads it first");
+        w.Yes();
+        Assert.That(ends, Is.EqualTo(new[] { RestartEnd.Login }));
+    }
+
+    // a phone that slept through it all: one more look before the wait gives up, and that one finds the server
+    [Test] public void APhoneThatWakesLateLooksOnceMore()
+    {
+        var w = Wait(down: 60);
+        Run(w, 10_000);
+        int before = looks.Count;
+        now += 5 * 60 * Minute;
+        server = () => RestartLook.Ready;
+        Run(w, Minute);
+        Assert.That(looks, Has.Count.EqualTo(before + 1));
+        Assert.That(ends, Is.EqualTo(new[] { RestartEnd.In }));
+    }
+
+    [Test] public void APhoneThatWakesDoesNotWaitOutALongPause()
+    {
+        var w = Wait(down: 3600);
+        Run(w, 8 * Minute);
+        now += 20_000;
+        long woke = now;
+        int before = looks.Count;
+        Run(w, 10_000);
+        Assert.That(looks, Has.Count.GreaterThan(before));
+        Assert.That(looks[before] - woke, Is.LessThan(5000));
+    }
+
+    [TestCase(RestartLook.Unknown, LaunchText.RestartUnknown)] [TestCase(RestartLook.OtherServer, LaunchText.RestartOther)]
+    public void AServerThatIsNotTheSameIsNotLoggedInto(RestartLook found, string line)
+    {
+        var w = Wait();
+        server = () => found;
+        Run(w, 10 * Minute);
+        Assert.That((w.Step, w.Line, w.Warns, logins, looks.Count), Is.EqualTo((RestartStep.Stopped, line, true, 0, 1)));
+    }
+
+    [TestCase(RestartTry.Unknown, LaunchText.RestartUnknown)] [TestCase(RestartTry.OtherServer, LaunchText.RestartOther)]
+    public void ALoginThatFindsAnotherServerStops(RestartTry how, string line)
+    {
+        var w = Wait();
+        (server, login) = (() => RestartLook.Ready, () => how);
+        Run(w, 10 * Minute);
+        Assert.That((w.Step, w.Line, logins), Is.EqualTo((RestartStep.Stopped, line, 1)));
+    }
+
+    [Test] public void ARefusalTheLoginScreenTellsEndsTheWait()
+    {
+        var w = Wait();
+        (server, login) = (() => RestartLook.Ready, () => RestartTry.Told);
+        Run(w, 10 * Minute);
+        Assert.That(ends, Is.EqualTo(new[] { RestartEnd.Login }));
+    }
+
+    [Test] public void WithoutANoteTheWaitOnlyTells()
+    {
+        var w = Wait(note: false);
+        Assert.That(w.Note, Is.EqualTo(LaunchText.RestartTells));
+        server = () => RestartLook.Ready;
+        Run(w, 10 * Minute);
+        Assert.That((w.Step, w.Line, w.Warns, logins), Is.EqualTo((RestartStep.Stopped, LaunchText.RestartIsBack, false, 0)));
+    }
+
+    [Test] public void ThePlayerLeavesAtAnyStepAndTheNoteIsGone([Values(RestartStep.Waiting, RestartStep.Turn, RestartStep.Entering)] RestartStep at)
+    {
+        var mine = new ReturnNote(Plan);
+        Assert.That(mine.Take(Note(mine.Request())));
+        var open = new TaskCompletionSource<RestartTry>();
+        CancellationToken token = default;
+        var over = new List<RestartEnd>();
+        var w = new RestartWait(mine, now + Minute, at == RestartStep.Turn ? 600 : 0)
+        {
+            Text = k => k, Now = () => now, Chance = () => chance, LookAt = (_, _) => Task.FromResult(at == RestartStep.Waiting ? RestartLook.NotYet : RestartLook.Ready),
+            Enter = (_, t) => { token = t; return open.Task; }, Ended = over.Add,
+        };
+        w.Start();
+        for (int i = 0; i < 100 && w.Step != at || i < 1; i++) { now += 200; _ = w.LookAsync(); }
+        Assert.That((w.Step, w.NoText), Is.EqualTo((at, LaunchText.RestartLeave)));
+        w.No();
+        Assert.That(over, Is.EqualTo(new[] { RestartEnd.Login }));
+        Assert.That(() => mine.Show(1, new byte[32], new byte[32]), Throws.InstanceOf<ObjectDisposedException>());
+        if (at == RestartStep.Entering) Assert.That(token.IsCancellationRequested);
+        open.SetResult(RestartTry.In);      // a login that came through in the same moment changes nothing
+        Assert.That(over, Has.Count.EqualTo(1));
+        w.Back(); w.Yes(); w.Drop();
+        Assert.That(over, Has.Count.EqualTo(1));
+    }
+
+    // the login that got through takes the login screen and its windows away: that is not the player leaving
+    [Test] public void TheWindowGoesInTheMiddleOfTheLoginAndTheLoginGoesOn()
+    {
+        var open = new TaskCompletionSource<RestartTry>();
+        CancellationToken token = default;
+        var w = Wait(spread: 0);
+        server = () => RestartLook.Ready;
+        w.Enter = (_, t) => { token = t; return open.Task; };
+        for (int i = 0; i < 100 && w.Step != RestartStep.Entering; i++) { now += 200; _ = w.LookAsync(); }
+        w.Drop();
+        Assert.That(token.IsCancellationRequested, Is.False);
+        open.SetResult(RestartTry.Later);
+        Assert.That(w.Works && !token.IsCancellationRequested, Is.False, "nobody looks any more: it ends whatever the login brought");
+    }
+
+    [Test] public void TheWindowShowsTheTimeTheReasonAndThatItMayBeLeft()
+    {
+        var w = Wait(down: 600);
+        Assert.That((w.Subject, w.What, w.SizeText, w.Line, w.Note), Is.EqualTo(("Garden", "New maps", "10:00", LaunchText.RestartWaits, LaunchText.RestartReturns)));
+        now += 125_000;
+        Assert.That(w.SizeText, Is.EqualTo("7:55"));
+        now += 600_000;
+        Assert.That((w.SizeText, w.Line), Is.EqualTo(("", LaunchText.RestartLate)));
+        Assert.That(w.KeepsAwake, Is.False, "a phone may go dark over it");
+    }
+
+    [Test] public void TheWindowIsToldOnceASecond()
+    {
+        var w = Wait(down: 600);
+        int told = 0;
+        w.Bind(() => told++, () => { });
+        Run(w, 4000);
+        Assert.That(told, Is.InRange(4, 5));
+    }
+}

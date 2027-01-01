@@ -233,7 +233,7 @@ public sealed record ServerDataOffer(string List, bool Needed, long Size, string
         if (hash.All(b => b == 0)) throw new InvalidDataException("a server data offer without a hash");
         if (needed > 1) throw new InvalidDataException($"a server data offer with needed {needed}");
         if (size < 0) throw new InvalidDataException($"server data of {size} bytes");
-        if (string.IsNullOrWhiteSpace(name) || name.Length > MaxName || !ServerText.Shows(name)) throw new InvalidDataException("server data with a name that does not show");
+        if (string.IsNullOrWhiteSpace(name) || name.Length > MaxName || !SeenText.Shows(name)) throw new InvalidDataException("server data with a name that does not show");
         if (address.Length > MaxAddress) throw new InvalidDataException($"a server data address of {address.Length} characters");
         return new(Convert.ToHexString(hash).ToLowerInvariant(), needed == 1, size, name, address);
     }

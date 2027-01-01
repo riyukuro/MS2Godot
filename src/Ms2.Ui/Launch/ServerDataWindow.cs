@@ -5,9 +5,9 @@ namespace Ms2.Ui.Launch;
 public enum ServerDataSpot { None, Body, Bar, Close, Up, Down, Thumb, Track, Yes, No }
 
 /// <summary>Which of the question's two buttons the keys and the pad stand on, one rule for the window and for the page on a phone.</summary>
-public sealed class ServerDataKeys(ServerDataForm form)
+public sealed class ServerDataKeys(IAskForm form)
 {
-    ServerDataStep step;
+    int step;
     string yes, no;
 
     public ServerDataSpot At { get; private set; }
@@ -19,8 +19,8 @@ public sealed class ServerDataKeys(ServerDataForm form)
     /// <summary>The form shows something else. Enter begins on the first button, but never on the one that stops what is under way.</summary>
     public void Follow()
     {
-        if (step == form.Step && yes == form.YesText && no == form.NoText) return;
-        (step, yes, no) = (form.Step, form.YesText, form.NoText);
+        if (step == form.StepKey && yes == form.YesText && no == form.NoText) return;
+        (step, yes, no) = (form.StepKey, form.YesText, form.NoText);
         At = Has(ServerDataSpot.Yes) ? ServerDataSpot.Yes : Has(ServerDataSpot.No) && !form.Works ? ServerDataSpot.No : ServerDataSpot.None;
     }
 
@@ -50,10 +50,10 @@ public sealed class ServerDataWindow : PlacedWindow
 
     /// <summary>Plays a sound by its name: no host does it for this window.</summary>
     public Action<string> Sound = UiSound.PlayName;
-    public readonly ServerDataForm Form;
+    public readonly IAskForm Form;
     public readonly ServerDataKeys Keys;
 
-    public ServerDataWindow(ServerDataForm form)
+    public ServerDataWindow(IAskForm form)
     {
         (Form, Keys) = (form, new ServerDataKeys(form));
         Keys.Follow();
@@ -78,7 +78,7 @@ public sealed class ServerDataWindow : PlacedWindow
     {
         bool yes = Keys.Has(ServerDataSpot.Yes), no = Keys.Has(ServerDataSpot.No);
         double x = (Wide - (yes && no ? 2 * ButtonWidth + ButtonGap : ButtonWidth)) / 2;
-        long step = (long)Form.Step;       // a press that began on another step's button does nothing
+        long step = Form.StepKey;       // a press that began on another step's button does nothing
         if (yes) { into.Add((int)ServerDataSpot.Yes, 0, x, ButtonY, ButtonWidth, ButtonHeight, step); x += ButtonWidth + ButtonGap; }
         if (no) into.Add((int)ServerDataSpot.No, 0, x, ButtonY, ButtonWidth, ButtonHeight, step);
     }

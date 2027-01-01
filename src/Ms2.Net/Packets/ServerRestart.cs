@@ -26,7 +26,7 @@ public abstract record RestartMessage {
             case 0: {
                 var plan = new RestartPlanned(r.ReadBytes(ReturnNote.PlanSize), r.ReadInt(), Seconds(r, MaxDownSeconds), Seconds(r, MaxSpreadSeconds), r.ReadUnicodeString());
                 if (plan.MsLeft < 0) throw new InvalidDataException($"a restart {plan.MsLeft} ms from now");
-                if (plan.Reason.Length > MaxReason || !ServerText.Shows(plan.Reason)) throw new InvalidDataException("a restart with a reason that does not show");
+                if (plan.Reason.Length > MaxReason || !SeenText.Shows(plan.Reason)) throw new InvalidDataException("a restart with a reason that does not show");
                 m = plan;
                 break;
             }

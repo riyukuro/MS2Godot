@@ -126,7 +126,10 @@ public class ServerRestartTests {
     /// <summary>What the scripted login server does when it is asked who it is.</summary>
     enum Answer { Proof, ProofOfAnother, ProofOfAnotherNonce, Later, Never, Garbage, Close }
 
-    sealed record Login(byte[] Shown, byte[] Form, byte[] ClientNonce, byte[] ServerNonce, ServerListAnswer List, LoginOutcome Outcome, Exception Failure, List<byte[]> All);
+    sealed record Login(byte[] Shown, byte[] Form, byte[] ClientNonce, byte[] ServerNonce, ServerListAnswer List, LoginOutcome Outcome, Exception Failure, List<byte[]> All, ReturnStop? Asked = null);
+
+    /// <summary>The look whether the server takes the note, without a login.</summary>
+    const byte OnlyAsk = 0;
 
     /// <summary>One login with the note: hello offering <paramref name="offer"/>, ResponseVersion, RequestLogin, and the server's part by the document.</summary>
     static async Task<Login> Run(Keys keys, ReturnNote note, byte type, ExtensionSet? offer, Answer answer) {
@@ -139,10 +142,11 @@ public class ServerRestartTests {
             using var t = new TcpTransport();
             var login = new LoginClient(t) { Return = note, Channel = 3, WebLoginBefore = "login.example.test" };
             int port = ((IPEndPoint) l.LocalEndpoint).Port;
-            Task<ServerListAnswer> listing = null; Task<LoginOutcome> logging = null;
-            if (type == LoginClient.ServerListType) listing = login.ServerListAsync("127.0.0.1", port, User, Password);
+            Task<ServerListAnswer> listing = null; Task<LoginOutcome> logging = null; Task<ReturnStop?> asking = null;
+            if (type == OnlyAsk) asking = login.AskReturnAsync("127.0.0.1", port);
+            else if (type == LoginClient.ServerListType) listing = login.ServerListAsync("127.0.0.1", port, User, Password);
             else logging = login.LoginAsync("127.0.0.1", port, User, Password);
-            Task client = (Task) listing ?? logging;
+            Task client = (Task) listing ?? (Task) logging ?? asking;
             using var end = await accept;
             var s = end.GetStream();
             await s.WriteAsync(srv.HelloFrame);
@@ -175,7 +179,7 @@ public class ServerRestartTests {
                         b.WriteBytes(serverNonce); b.WriteBytes(Sign(answer == Answer.ProofOfAnother ? another : keys.ServerKey, said));
                     })))); break;
                 }
-                if (answer == Answer.Proof) {
+                if (answer == Answer.Proof && type != OnlyAsk) {
                     shown = (await Next()).Value.body;
                     var (op, body) = (await Next()).Value;
                     Assert.That(op, Is.EqualTo((ushort) Outbound.ResponseLogin));
@@ -187,8 +191,8 @@ public class ServerRestartTests {
             }
             Exception failure = null;
             try { await client.WaitAsync(TimeSpan.FromSeconds(10)); } catch (Exception e) { failure = e; }
-            if (answer != Answer.Proof) while (await Next() != null) { }   // whatever else it sent
-            return new Login(shown, form, clientNonce, serverNonce, failure == null && listing != null ? listing.Result : null, failure == null && logging != null ? logging.Result : null, failure, all);
+            if (answer != Answer.Proof || type == OnlyAsk) while (await Next() != null) { }   // whatever else it sent
+            return new Login(shown, form, clientNonce, serverNonce, failure == null && listing != null ? listing.Result : null, failure == null && logging != null ? logging.Result : null, failure, all, failure == null ? asking?.Result : null);
         } finally { l.Stop(); }
     }
 
@@ -219,6 +223,17 @@ public class ServerRestartTests {
         Assert.That((form.Type, form.User, form.Password), Is.EqualTo((type, "", "")));
         Assert.That(Carries(login.All, User) || Carries(login.All, Password), Is.False);
         Assert.That((login.List?.Refusal ?? login.Outcome?.Result)?.Success, Is.False, "the server's answer is the login's, as always");
+    }
+
+    // the wait looks with this: the server proves itself and hears nothing more, whatever it says
+    [TestCase(Answer.Proof, null)] [TestCase(Answer.Later, ReturnStop.Wait)] [TestCase(Answer.Never, ReturnStop.Unknown)] [TestCase(Answer.ProofOfAnother, ReturnStop.OtherServer)]
+    public async Task ALookShowsNothing(object answer, ReturnStop? why) {
+        var (keys, note) = Given();
+        using var k = keys; using var n = note;
+        var look = await Run(keys, note, OnlyAsk, Bit, (Answer) answer);
+        Assert.That(look.Failure, Is.Null);
+        Assert.That(look.Asked, Is.EqualTo(why));
+        Assert.That(look.All, Has.Count.EqualTo(1), "only the question");
     }
 
     [Test] public async Task TwoConnectionsHaveTwoNumbers() {

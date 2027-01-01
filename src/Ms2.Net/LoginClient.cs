@@ -276,6 +276,39 @@ public sealed class LoginClient {
     /// note, then it gets the note, this client's signature and a login form without an id and a password.
     /// </summary>
     async Task ShowReturnAsync(byte type, byte[] machineId, long deadline, CancellationToken ct) {
+        var (nonce, serverNonce) = await ProveAsync(deadline, ct);
+        await transport.SendAsync(Return.Show(type, nonce, serverNonce), ct);
+        await transport.SendAsync(new ResponseLogin(type, "", "", type == ServerListType ? (short) 0 : Channel, machineId, 0, 0, "en"), ct);
+    }
+
+    /// <summary>
+    /// Asks a login server whether it takes <see cref="Return"/> now, and shows it nothing: null when it does, else why not. For a connection
+    /// of its own, which ends after it. A server that is not there is the connect error of any login.
+    /// </summary>
+    public async Task<ReturnStop?> AskReturnAsync(string host, int port, CancellationToken ct = default, int timeoutMs = 15000) {
+        if (transport.Session == null) await transport.ConnectAsync(host, port, ct);
+        var deadline = Environment.TickCount64 + timeoutMs;
+        while (true) {
+            ct.ThrowIfCancellationRequested();
+            if (!transport.TryNext(out var p, out bool ended)) {
+                if (ended) throw new IOException("login connection closed before it asked for a login", transport.Failure);
+                if (Environment.TickCount64 > deadline) throw new TimeoutException("the login server asked for no login");
+                await Task.Delay(5, ct);
+                continue;
+            }
+            switch (transport.OpOf(p)) {
+                case Inbound.VersionResult: throw new VersionMismatchException();
+                case Inbound.WaitingTicketUpdate: return ReturnStop.Wait;       // a queue: it is full
+                case Inbound.RequestLogin:
+                    try { await ProveAsync(deadline, ct); }
+                    catch (ReturnStoppedException stop) { return stop.Why; }
+                    return null;
+            }
+        }
+    }
+
+    /// <summary>The server's proof, for two numbers used once: this client's and the server's.</summary>
+    async Task<(byte[] Nonce, byte[] ServerNonce)> ProveAsync(long deadline, CancellationToken ct) {
         var agreed = transport.Session?.Extensions ?? ExtensionSet.Empty;
         if (!agreed.Has(ServerExtension.ServerRestart)) throw new ReturnStoppedException(ReturnStop.OtherServer);
         var nonce = System.Security.Cryptography.RandomNumberGenerator.GetBytes(ReturnNote.NonceSize);
@@ -296,9 +329,7 @@ public sealed class LoginClient {
                 case ReturnNotNow no: throw new ReturnStoppedException(no.Never ? ReturnStop.Unknown : ReturnStop.Wait);
                 case ReturnProven proof:
                     if (!Return.IsServer(nonce, proof)) throw new ReturnStoppedException(ReturnStop.OtherServer);
-                    await transport.SendAsync(Return.Show(type, nonce, proof.ServerNonce), ct);
-                    await transport.SendAsync(new ResponseLogin(type, "", "", type == ServerListType ? (short) 0 : Channel, machineId, 0, 0, "en"), ct);
-                    return;
+                    return (nonce, proof.ServerNonce);
             }
         }
     }
