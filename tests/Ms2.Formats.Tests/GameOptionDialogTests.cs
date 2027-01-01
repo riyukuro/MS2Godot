@@ -3730,6 +3730,10 @@ public class GameOptionDialogTests
             ["streamer_mode"] = OwnOptionTab.Privacy,
             ["discord_presence"] = OwnOptionTab.Privacy,
             ["discord_hide_map"] = OwnOptionTab.Privacy,
+            ["server_hide_all"] = OwnOptionTab.Server,
+            ["server_source"] = OwnOptionTab.Server,
+            ["server_panels"] = OwnOptionTab.Server,
+            ["server_marks"] = OwnOptionTab.Server,
             // Graphics > Basic Settings
             ["frame_rate_loss"] = OwnOptionTab.Graphics,
             ["monitor"] = OwnOptionTab.Graphics,
@@ -3907,6 +3911,7 @@ public class GameOptionDialogTests
             (OwnOptionTab.Screenshots, At(OwnOptionTab.Screenshots), "screenshot_png", () => h.T.Selected["m_screenshotPng"] = true, () => store.Get("screenshot_png")),
             (OwnOptionTab.Combat, At(OwnOptionTab.Combat), "instant_hit_feedback", () => h.T.Selected["m_instantHitFeedback"] = true, () => store.Get("instant_hit_feedback")),
             (OwnOptionTab.Privacy, At(OwnOptionTab.Privacy), "streamer_mode", () => h.T.Selected["m_streamerMode"] = true, () => store.Get("streamer_mode")),
+            (OwnOptionTab.Server, At(OwnOptionTab.Server), "server_hide_all", () => h.T.Selected["m_serverHideAll"] = true, () => store.Get("server_hide_all")),
             (OwnOptionTab.Accessibility, At(OwnOptionTab.Accessibility), "readable_font", () => h.T.Selected["m_readableFont"] = true, () => store.Get("readable_font")),
             (OwnOptionTab.Lighting, At(OwnOptionTab.Lighting), "path_tracing", () => h.T.Selected["m_pathTracing"] = true, () => store.Get("path_tracing")),
         };

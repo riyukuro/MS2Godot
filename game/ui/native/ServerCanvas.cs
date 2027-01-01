@@ -316,12 +316,14 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         Outline(l, r.Grow(-0.5f), 2, Ring);
     }
 
-    internal static void Outline(DrawLayer l, Rect2 r, float w, Color c)
+    internal static void Outline(DrawLayer l, Rect2 r, float w, Color c) => Outline(l.Id, r, w, c);
+
+    internal static void Outline(Rid item, Rect2 r, float w, Color c)
     {
-        RenderingServer.CanvasItemAddRect(l.Id, new Rect2(r.Position, new Vector2(r.Size.X, w)), c, false);
-        RenderingServer.CanvasItemAddRect(l.Id, new Rect2(r.Position.X, r.End.Y - w, r.Size.X, w), c, false);
-        RenderingServer.CanvasItemAddRect(l.Id, new Rect2(r.Position.X, r.Position.Y + w, w, r.Size.Y - 2 * w), c, false);
-        RenderingServer.CanvasItemAddRect(l.Id, new Rect2(r.End.X - w, r.Position.Y + w, w, r.Size.Y - 2 * w), c, false);
+        RenderingServer.CanvasItemAddRect(item, new Rect2(r.Position, new Vector2(r.Size.X, w)), c, false);
+        RenderingServer.CanvasItemAddRect(item, new Rect2(r.Position.X, r.End.Y - w, r.Size.X, w), c, false);
+        RenderingServer.CanvasItemAddRect(item, new Rect2(r.Position.X, r.Position.Y + w, w, r.Size.Y - 2 * w), c, false);
+        RenderingServer.CanvasItemAddRect(item, new Rect2(r.End.X - w, r.Position.Y + w, w, r.Size.Y - 2 * w), c, false);
     }
 
     // ---- the question, as the client's message box stands

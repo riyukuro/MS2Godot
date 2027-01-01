@@ -93,6 +93,7 @@ public partial class HudScene
         serverMenuShown = -1;
         serverNotice?.Again();
         serverWindow?.Native?.Again();
+        Net.LiveSession.Instance?.NameServerBlocks();
     }
 
     /// <summary>The item data the server's windows need.</summary>

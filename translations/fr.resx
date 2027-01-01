@@ -2630,6 +2630,33 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_opt_leaves_map_and_dungeon_names_out_of" xml:space="preserve">
     <value>N'affiche pas les noms de cartes et de donjons dans Discord.</value>
   </data>
+  <data name="$s_ms2godot_opt_from_the_server" xml:space="preserve">
+    <value>Envoyé par le serveur</value>
+  </data>
+  <data name="$s_ms2godot_opt_hide_everything" xml:space="preserve">
+    <value>Tout masquer</value>
+  </data>
+  <data name="$s_ms2godot_opt_hides_all_panels_and_marks_of_a" xml:space="preserve">
+    <value>Masque tous les panneaux et repères d'un serveur jusqu'à ce que vous désactiviez cette option. Ses fenêtres et ses avis restent. Également sur une touche et, sur téléphone, dans le menu.</value>
+  </data>
+  <data name="$s_ms2godot_opt_this_server" xml:space="preserve">
+    <value>Ce serveur</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_what_the_server_you_play_on" xml:space="preserve">
+    <value>Affiche ce qu'envoie le serveur sur lequel vous jouez : ses panneaux et ses repères.</value>
+  </data>
+  <data name="$s_ms2godot_opt_panels" xml:space="preserve">
+    <value>Panneaux</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_panels_of_a_server_on" xml:space="preserve">
+    <value>Affiche les panneaux d'un serveur à l'écran et dans les fenêtres du jeu.</value>
+  </data>
+  <data name="$s_ms2godot_opt_marks" xml:space="preserve">
+    <value>Repères</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_marks_of_a_server_in" xml:space="preserve">
+    <value>Affiche les repères d'un serveur dans le monde, sur la carte et près des noms.</value>
+  </data>
   <data name="$s_ms2godot_opt_screenshots" xml:space="preserve">
     <value>Captures d'écran</value>
   </data>
@@ -3167,6 +3194,9 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_opt_streamer_mode_and_the_discord_status" xml:space="preserve">
     <value>Mode streamer et statut Discord.</value>
   </data>
+  <data name="$s_ms2godot_opt_what_a_server_may_show_you_during" xml:space="preserve">
+    <value>Ce qu'un serveur peut vous montrer pendant le jeu.</value>
+  </data>
   <data name="$s_ms2godot_opt_screenshot_format_details_and_folder" xml:space="preserve">
     <value>Format, détails et dossier des captures d'écran.</value>
   </data>
@@ -3226,6 +3256,9 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   </data>
   <data name="$s_ms2godot_say_build_redo_key" xml:space="preserve">
     <value>Rétablir (construction)</value>
+  </data>
+  <data name="$s_ms2godot_say_hide_all_from_the_server" xml:space="preserve">
+    <value>Masquer tout ce qu'envoie le serveur</value>
   </data>
   <data name="$s_ms2godot_say_build_redo_none" xml:space="preserve">
     <value>Il n'y a aucune étape de construction annulée à rétablir.</value>
@@ -4606,6 +4639,18 @@ Il peut être rendu pendant 7 jours tant qu'il n'en est pas sorti.</value>
   </data>
   <data name="$s_ms2godot_server_window_sign" xml:space="preserve">
     <value>Ce signe signifie : envoyé par le serveur.</value>
+  </data>
+  <data name="$s_ms2godot_server_hidden_key" xml:space="preserve">
+    <value>Les panneaux et repères du serveur sont masqués. {0} les affiche à nouveau.</value>
+  </data>
+  <data name="$s_ms2godot_server_hidden" xml:space="preserve">
+    <value>Les panneaux et repères du serveur sont masqués.</value>
+  </data>
+  <data name="$s_ms2godot_server_shown" xml:space="preserve">
+    <value>Les panneaux et repères du serveur sont de nouveau affichés.</value>
+  </data>
+  <data name="$s_ms2godot_server_menu" xml:space="preserve">
+    <value>Serveur</value>
   </data>
   <data name="$s_ms2godot_server_window_part" xml:space="preserve">
     <value>Un client plus récent est nécessaire pour voir cette partie.</value>

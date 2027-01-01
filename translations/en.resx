@@ -3546,6 +3546,42 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Leaves map and dungeon names out of Discord.</value>
     <comment>Options, page Privacy: hover text of "Hide map name in Discord".</comment>
   </data>
+  <data name="$s_ms2godot_opt_from_the_server" xml:space="preserve">
+    <value>From the server</value>
+    <comment>Options, page From the server: heading over a group of options. Also used as the name of a page.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_hide_everything" xml:space="preserve">
+    <value>Hide everything</value>
+    <comment>Options, page From the server: name of an option. What it does: Hides all panels and marks of a server until you switch this off. Its windows and notices stay. Also on a key, and on a phone in the menu.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_hides_all_panels_and_marks_of_a" xml:space="preserve">
+    <value>Hides all panels and marks of a server until you switch this off. Its windows and notices stay. Also on a key, and on a phone in the menu.</value>
+    <comment>Options, page From the server: hover text of "Hide everything".</comment>
+  </data>
+  <data name="$s_ms2godot_opt_this_server" xml:space="preserve">
+    <value>This server</value>
+    <comment>Options, page From the server: name of an option. What it does: Shows what the server you play on sends: its panels and marks.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_shows_what_the_server_you_play_on" xml:space="preserve">
+    <value>Shows what the server you play on sends: its panels and marks.</value>
+    <comment>Options, page From the server: hover text of "This server".</comment>
+  </data>
+  <data name="$s_ms2godot_opt_panels" xml:space="preserve">
+    <value>Panels</value>
+    <comment>Options, page From the server: name of an option. What it does: Shows the panels of a server on the screen and in the game's windows.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_panels_of_a_server_on" xml:space="preserve">
+    <value>Shows the panels of a server on the screen and in the game's windows.</value>
+    <comment>Options, page From the server: hover text of "Panels".</comment>
+  </data>
+  <data name="$s_ms2godot_opt_marks" xml:space="preserve">
+    <value>Marks</value>
+    <comment>Options, page From the server: name of an option. What it does: Shows the marks of a server in the world, on the map and at names.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_marks_of_a_server_in" xml:space="preserve">
+    <value>Shows the marks of a server in the world, on the map and at names.</value>
+    <comment>Options, page From the server: hover text of "Marks".</comment>
+  </data>
   <data name="$s_ms2godot_opt_screenshots" xml:space="preserve">
     <value>Screenshots</value>
     <comment>Options, page Screenshots: heading over a group of options. Also used as the name of a page.</comment>
@@ -4270,6 +4306,10 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Streamer mode and the Discord status.</value>
     <comment>Options: hover text of the page "Privacy".</comment>
   </data>
+  <data name="$s_ms2godot_opt_what_a_server_may_show_you_during" xml:space="preserve">
+    <value>What a server may show you during play.</value>
+    <comment>Options: hover text of the page "From the server".</comment>
+  </data>
   <data name="$s_ms2godot_opt_screenshot_format_details_and_folder" xml:space="preserve">
     <value>Screenshot format, details and folder.</value>
     <comment>Options: hover text of the page "Screenshots".</comment>
@@ -4348,6 +4388,10 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_say_build_redo_key" xml:space="preserve">
     <value>Redo (building)</value>
+    <comment>Name of the key in the key settings.</comment>
+  </data>
+  <data name="$s_ms2godot_say_hide_all_from_the_server" xml:space="preserve">
+    <value>Hide all from the server</value>
     <comment>Name of the key in the key settings.</comment>
   </data>
   <data name="$s_ms2godot_say_build_redo_none" xml:space="preserve">
@@ -6187,6 +6231,22 @@ It can be returned for 7 days while they have not taken it out.</value>
   <data name="$s_ms2godot_server_window_sign" xml:space="preserve">
     <value>This sign means: from the server.</value>
     <comment>The same window: a small bubble at the server sign beside the cross, shown once for each server.</comment>
+  </data>
+  <data name="$s_ms2godot_server_hidden_key" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Panels and marks of the server are hidden. {0} shows them again.</value>
+    <comment>Line on screen after the player hid what a server shows. {0} is the name of the key, such as Ctrl+H.</comment>
+  </data>
+  <data name="$s_ms2godot_server_hidden" xml:space="preserve">
+    <value>Panels and marks of the server are hidden.</value>
+    <comment>Line on screen after the player hid what a server shows, where no key is set or on a phone.</comment>
+  </data>
+  <data name="$s_ms2godot_server_shown" xml:space="preserve">
+    <value>Panels and marks of the server are shown again.</value>
+    <comment>Line on screen after the player brought back what a server shows.</comment>
+  </data>
+  <data name="$s_ms2godot_server_menu" xml:space="preserve">
+    <value>Server</value>
+    <comment>Phone: short word under the button in the open menu that hides what the server shows, or brings it back.</comment>
   </data>
   <data name="$s_ms2godot_server_window_part" xml:space="preserve">
     <value>A newer client is needed to see this part.</value>

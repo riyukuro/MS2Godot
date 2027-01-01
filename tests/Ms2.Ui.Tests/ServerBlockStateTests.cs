@@ -570,6 +570,85 @@ public class ServerBlockStateTests
         Assert.That(r.State.Panels.Count(p => p.Source == r.Wire), Is.EqualTo(3), "what is not seen keeps nobody out");
     }
 
+    [TestCase(true, true, true)]
+    [TestCase(true, false, false)]
+    [TestCase(false, false, true)]
+    [TestCase(false, true, false)]
+    public void ThePlayersSwitchesHideAKindAndKeepIt(bool hideAll, bool panels, bool marks)
+    {
+        var r = new Rig();
+        r.Word("number", "1");
+        r.Show(1, Hud("a", Go));
+        r.Show(2, At("p0", Go));
+        r.Put(1);
+        var (panel, mark) = (r.Panel(1), r.State.Marks.Single());
+        r.Draw();
+        r.Pass(1);
+        Assert.That((r.State.Shows(panel), r.State.Shows(mark)), Is.EqualTo((true, true)));
+        var (panelsBefore, marksBefore) = (r.State.PanelsVersion, r.State.MarksVersion);
+        var wishes = new ServerBlockWishes(hideAll, panels, marks);
+        r.State.Wishes = wishes;
+        bool seesPanels = panels && !hideAll, seesMarks = marks && !hideAll;
+        Assert.That((r.State.Shows(panel), r.State.Shows(mark)), Is.EqualTo((seesPanels, seesMarks)));
+        Assert.That((r.State.PanelsVersion != panelsBefore, r.State.MarksVersion != marksBefore), Is.EqualTo((!seesPanels, !seesMarks)), "only what changed is drawn again");
+        Assert.That(r.State.Filling("p0")?.Number, Is.EqualTo(seesPanels ? 2u : (uint?) null));
+        Assert.That(r.State.Word("number"), Is.EqualTo(1), "a word is part of the game's text and stays");
+        Assert.That((r.State.Panels.Count, r.State.Marks.Count), Is.EqualTo((2, 1)), "kept");
+        r.Draw();
+        r.Pass(1);
+        r.Sent.Clear();
+        Assert.That(r.State.Press(panel, "do", "", "go", r.Gate.Now), Is.EqualTo(seesPanels));
+        Assert.That(r.Sent, Has.Count.EqualTo(seesPanels ? 1 : 0));
+        (panelsBefore, marksBefore) = (r.State.PanelsVersion, r.State.MarksVersion);
+        r.State.Wishes = wishes;
+        Assert.That((r.State.PanelsVersion, r.State.MarksVersion), Is.EqualTo((panelsBefore, marksBefore)), "the same again is nothing");
+        r.State.Wishes = ServerBlockWishes.All;
+        Assert.That((r.State.Shows(panel), r.State.Shows(mark), r.State.Filling("p0")?.Number), Is.EqualTo((true, true, (uint?) 2)));
+    }
+
+    /// <summary>The server learns of a hidden panel what it learns of a covered one, and no faster; of the switch itself it learns nothing.</summary>
+    [Test]
+    public void HideAllIsToldAsNotShown()
+    {
+        var r = new Rig();
+        r.Show(1, Hud("a"));
+        r.State.Sight(r.Panel(1), true);
+        r.Pass(3);
+        r.Sent.Clear();
+        for (int i = 0; i < 9; i++)
+        {
+            r.State.Wishes = ServerBlockWishes.All with { HideAll = i % 2 == 0 };
+            r.State.Tick();
+        }
+        Assert.That(r.Sent, Is.EqualTo(new ServerBlockOut[] { new ServerBlockAsked(ServerBlockSight.Hidden, 1) }));
+        r.Pass(3);
+        Assert.That(r.Sent, Has.Count.EqualTo(1));
+        r.State.Wishes = ServerBlockWishes.All;
+        r.Pass(3);
+        Assert.That(r.Sent.Skip(1), Is.EqualTo(new ServerBlockOut[] { new ServerBlockAsked(ServerBlockSight.Shown, 1) }));
+        r.State.Wishes = new(false, true, false);
+        r.Pass(3);
+        Assert.That(r.Sent, Has.Count.EqualTo(2), "marks are not told of");
+    }
+
+    [Test]
+    public void HideAllIsThereWhileSomethingCanBeHidden()
+    {
+        var r = new Rig();
+        r.Word("number", "1");
+        Assert.That(r.State.CanHide, Is.False, "words alone");
+        r.Put(1);
+        Assert.That(r.State.CanHide, Is.True);
+        r.State.Wishes = ServerBlockWishes.All with { HideAll = true };
+        Assert.That(r.State.CanHide, Is.True, "and to bring it back");
+        r.Marks([new(ServerBlockMark.Act.RemoveAll, 0, null, 0, 0, 0)]);
+        Assert.That(r.State.CanHide, Is.False);
+        r.Show(1, Hud("a"));
+        Assert.That((r.State.CanHide, r.State.Shows(r.Panel(1))), Is.EqualTo((true, false)), "what comes later is hidden too");
+        r.State.Closes(r.Wire);
+        Assert.That(r.State.CanHide, Is.False);
+    }
+
     [Test]
     public void AFloodCountsAgainstTheSourceItComesFrom()
     {

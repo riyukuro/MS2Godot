@@ -66,7 +66,7 @@ public partial class ExperimentalOptionsCheck : Node
 /// <summary>The check's driver, at the tree root.</summary>
 public partial class ExperimentalOptionsDriver : Node
 {
-    static readonly string[] Keys = { "day_night", "hdr_output", "path_tracing", "rt_shadows", "rt_ao", "screenshot_png", "screenshot_details", "screenshot_map_name", "bg_frame_limit_on", "discord_presence", "discord_hide_map", "camera_smooth_collision", "camera_smooth_follow", "camera_zoom_no_stop", "night_mode", "soft_volume_steps", "music_short_pause", "camera_mouse_invert_y", "camera_pad_invert_y", "audio_mono", TouchOptions.LeftHandedKey, TouchOptions.KeepPageKey, TouchOptions.PageReturnKey };
+    static readonly string[] Keys = { "day_night", "hdr_output", "path_tracing", "rt_shadows", "rt_ao", "screenshot_png", "screenshot_details", "screenshot_map_name", "bg_frame_limit_on", "discord_presence", "discord_hide_map", "server_hide_all", "camera_smooth_collision", "camera_smooth_follow", "camera_zoom_no_stop", "night_mode", "soft_volume_steps", "music_short_pause", "camera_mouse_invert_y", "camera_pad_invert_y", "audio_mono", TouchOptions.LeftHandedKey, TouchOptions.KeepPageKey, TouchOptions.PageReturnKey };
     static readonly (string Key, int Changed, int Default)[] IntKeys =
     {
         ("frame_limit", 60, 0),
@@ -183,6 +183,7 @@ public partial class ExperimentalOptionsDriver : Node
         "music_short_pause" => Settings.MusicShortPause,
         "discord_presence" => Settings.DiscordPresence,
         "discord_hide_map" => Settings.DiscordHideMap,
+        "server_hide_all" => Settings.ServerHideAll,
         "audio_mono" => AudioOutput.MonoOn,   // the downmix on Master, not only the stored flag
         _ => Settings.RtAo,
     };
@@ -347,7 +348,7 @@ public partial class ExperimentalOptionsDriver : Node
         (OwnOptionTab.Camera, "camera"), (OwnOptionTab.Interface, "interface"), (OwnOptionTab.Battle, "battle"),
         (OwnOptionTab.Community, "community"), (OwnOptionTab.Movement, "movement"), (OwnOptionTab.Combat, "combat"),
         (OwnOptionTab.Windows, "windows"), (OwnOptionTab.Chat, "chat"), (OwnOptionTab.Notifications, "notifications"),
-        (OwnOptionTab.Privacy, "privacy"), (OwnOptionTab.Screenshots, "screenshots"), (OwnOptionTab.Housing, "housing"),
+        (OwnOptionTab.Privacy, "privacy"), (OwnOptionTab.Server, "server"), (OwnOptionTab.Screenshots, "screenshots"), (OwnOptionTab.Housing, "housing"),
         (OwnOptionTab.Backup, "backup"), (OwnOptionTab.Graphics, "graphics"), (OwnOptionTab.Performance, "performance"),
         (OwnOptionTab.Lighting, "lighting"), (OwnOptionTab.Sound, "sound"),
         (OwnOptionTab.SoundOutput, "sound_output"), (OwnOptionTab.GamePad, "gamepad"), (OwnOptionTab.Touch, "touch"), (OwnOptionTab.Accessibility, "accessibility"),

@@ -76,6 +76,7 @@ public sealed class ServerBlockState
     /// <summary>The panel that fills a place: the newest when several sources do.</summary>
     public HeldPanel Filling(string place)
     {
+        if (!wishes.ShowsPanels) return null;
         HeldPanel newest = null;
         foreach (var p in panels)
             if (p.Source.On && p.Now.Place.Name == place && (newest == null || p.Id > newest.Id)) newest = p;
@@ -121,6 +122,28 @@ public sealed class ServerBlockState
         DropMarks(m => m.Source == source);
         DropWords(w => w.Source == source);
     }
+
+    /// <summary>What the player lets servers show (the option page "From the server"). No server is told of it: a panel it hides is not
+    /// shown, as one behind a window is not. What is hidden is kept, and is there again at once.</summary>
+    public ServerBlockWishes Wishes
+    {
+        get => wishes;
+        set
+        {
+            if (wishes == value) return;
+            (bool panels, bool marks) = (wishes.ShowsPanels, wishes.ShowsMarks);
+            wishes = value;
+            if (wishes.ShowsPanels != panels) PanelsVersion++;
+            if (wishes.ShowsMarks != marks) MarksVersion++;
+        }
+    }
+    ServerBlockWishes wishes = ServerBlockWishes.All;
+
+    public bool Shows(HeldPanel panel) => panel.Source.On && wishes.ShowsPanels;
+    public bool Shows(HeldMark mark) => mark.Source.On && wishes.ShowsMarks;
+
+    /// <summary>There is something "hide all" hides or brings back; words are none of it.</summary>
+    public bool CanHide => panels.Count > 0 || marks.Count > 0;
 
     /// <summary>The player switches a source on or off. It is not told, and what it gives while off is kept as long as nothing else needs the room.</summary>
     public void Switch(ServerBlockSource source, bool on)
@@ -403,7 +426,7 @@ public sealed class ServerBlockState
     /// out, and without all the place owes nothing does.</param>
     public bool Press(HeldPanel panel, string part, string row, string button, double began, IReadOnlyDictionary<string, ServerBlockHanded> handed = null)
     {
-        if (panel is not { HeldOver: false, Source: { IsOpen: true, On: true } } || !panels.Contains(panel) || panel.Now.Button(part, row, button) is not { On: true }) return false;
+        if (panel is not { HeldOver: false, Source.IsOpen: true } || !Shows(panel) || !panels.Contains(panel) || panel.Now.Button(part, row, button) is not { On: true }) return false;
         var gives = new List<ServerBlockHanded>();
         foreach (var entry in panel.Now.Entries)
         {
@@ -445,9 +468,10 @@ public sealed class ServerBlockState
 
     void Tell(HeldPanel panel, double now)
     {
-        if (panel.Seen == panel.ToldSeen || panel.HeldOver || !panel.Source.IsOpen || now - panel.ToldAt < ServerBlockLimits.AskedEvery) return;
-        (panel.ToldSeen, panel.ToldAt) = (panel.Seen, now);
-        panel.Source.Back(new ServerBlockAsked(panel.Seen ? ServerBlockSight.Shown : ServerBlockSight.Hidden, panel.Number));
+        bool seen = panel.Seen && Shows(panel);
+        if (seen == panel.ToldSeen || panel.HeldOver || !panel.Source.IsOpen || now - panel.ToldAt < ServerBlockLimits.AskedEvery) return;
+        (panel.ToldSeen, panel.ToldAt) = (seen, now);
+        panel.Source.Back(new ServerBlockAsked(seen ? ServerBlockSight.Shown : ServerBlockSight.Hidden, panel.Number));
     }
 
     /// <summary>Once a frame.</summary>

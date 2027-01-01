@@ -21,7 +21,7 @@ public partial class HudScene
     enum TouchOpen : byte { None, Menu, Map, Buffs }
 
     /// <summary>What a tap on the compact controls' own pieces does.</summary>
-    enum CompactSpot : byte { None, Menu, Map, Buffs, Emotes, Help, BuildKeys, CameraKeys }
+    enum CompactSpot : byte { None, Menu, Map, Buffs, Emotes, Server, Help, BuildKeys, CameraKeys }
 
     /// <summary>Stage units: the small map, its bar comes on top of its height with the menu.</summary>
     const float TouchMapW = 268f, TouchMapH = 180f, TouchMapBar = (float)NativeMinimap.PanelY;
@@ -39,10 +39,11 @@ public partial class HudScene
     readonly CompactSpot[] touchSpots = new CompactSpot[TouchFingers];
     readonly TouchFade touchFade = new();
     TouchCorner touchCorner;
-    Rect2 touchMenuBox, touchHelpBox, touchEmotesBox;
+    Rect2 touchMenuBox, touchHelpBox, touchEmotesBox, touchServerBox;
     int touchEmotesCell = -1;               // the open menu's cell with the emotes' entry, which the original's menu has not
+    int touchServerCell = -1;               // and the one that hides what a server shows, beyond it
     Vector2 touchMenuAt;                    // the outermost entry's button in it, as the movie has it
-    string touchMenuLayer, touchMenuWords, touchCloseWords, touchEmoteWords;
+    string touchMenuLayer, touchMenuWords, touchCloseWords, touchEmoteWords, touchServerWords;
     bool touchFolding;                      // some movies may be folded
     bool windowOver;                        // a window has a phone's screen
     uint touchAway;                         // a bit for each of MayGoAway that no place is free for: at home it would be under the skills
@@ -83,6 +84,7 @@ public partial class HudScene
         if (touchHelpBox.HasPoint(at)) return CompactSpot.Help;
         if (touchMenuBox.HasPoint(at)) return CompactSpot.Menu;
         if (touchEmotesBox.HasPoint(at)) return CompactSpot.Emotes;
+        if (touchServerBox.HasPoint(at)) return CompactSpot.Server;
         if (minimapSide?.Native is { Forced: false } map && MovieDialog.IsViewShown(minimap))
         {
             // the bar with its buttons is the map's own
@@ -105,6 +107,11 @@ public partial class HudScene
         {
             SetTouchOpen(TouchOpen.None);
             if (!DynamicActionOpen) OpenDynamicAction();
+        }
+        else if (spot == CompactSpot.Server)
+        {
+            SetTouchOpen(TouchOpen.None);
+            SwitchServerBlocks(byKey: false);
         }
         else
         {
@@ -302,9 +309,10 @@ public partial class HudScene
         else touchCorner.ShowHelp(touchHelpBox.Position);
         if (!compact || !touchPlaced || touchPlaces.Width(TouchHudPart.MenuRow) <= 0f || gameMenuMovie == null)
         {
-            touchMenuBox = touchEmotesBox = default;
+            touchMenuBox = touchEmotesBox = touchServerBox = default;
             touchCorner.HideMenu();
             touchCorner.HideEmotes();
+            touchCorner.HideServer();
             return;
         }
         float unit = touchUnits[(int)TouchHudPart.MenuRow], scale = TouchMenu.Scale(unit, touchLayout.PxPerMm) * unit;
@@ -316,6 +324,16 @@ public partial class HudScene
         touchEmotesBox = open && touchEmotesCell > 0 ? TouchCell(TouchHudPart.MenuRow, touchEmotesCell) : default;
         if (touchEmotesBox.Size.X > 0f) touchCorner.ShowEmotes(Origin(touchEmotesBox), scale, touchMenuAt, touchEmoteWords ??= assets.Str("$s_dynamic_title"));
         else touchCorner.HideEmotes();
+        touchServerBox = default;
+        if (open && touchServerCell > 0)
+        {
+            touchServerBox = TouchCell(TouchHudPart.MenuRow, touchServerCell);
+            touchServerBox.Position += new Vector2(EmotesWords * touchServerBox.Size.X * (touchPlaces.MenuOnLeft(TouchHudPart.MenuRow) ? 1f : -1f), 0f);
+            touchCorner.ShowServer(Origin(touchServerBox), scale, touchMenuAt, touchServerWords ??= assets.Str("$s_ms2godot_server_menu"), Settings.ServerHideAll);
+        }
+        else touchCorner.HideServer();
+        // a server's first panel came, or its last one went, while the menu is open: its row is laid again
+        if (open && touchServerCell > 0 != (BlocksOfServer is { CanHide: true })) touchPlaceLayout = -1;
 
         Vector2 Origin(Rect2 cell) => new(Mathf.Round(cell.GetCenter().X) - button.X * scale, Mathf.Round(cell.End.Y - touchMenuFoot * scale));
     }

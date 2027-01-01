@@ -276,10 +276,16 @@ public partial class HudScene
     /// <summary>The undo (1) or redo (-1) key of the build mode, by the key table; 0 for any other key.</summary>
     int BuildStepOfKey(InputEventKey k)
     {
+        long action = OwnActionOfKey(k);
+        return action == KeyTable.BuildUndoAction ? 1 : action == KeyTable.BuildRedoAction ? -1 : 0;
+    }
+
+    /// <summary>What the key table has on this key, with the control keys held beside it first.</summary>
+    long OwnActionOfKey(InputEventKey k)
+    {
         if (hudModel?.Keys is not { } keys) return 0;
         long action = ComboOfKey(k) is var combo and not 0 ? keys.GetKeyAction(combo) : 0;
-        if (action == 0) action = keys.GetKeyAction(IdOfKey(k));
-        return action == KeyTable.BuildUndoAction ? 1 : action == KeyTable.BuildRedoAction ? -1 : 0;
+        return action != 0 ? action : keys.GetKeyAction(IdOfKey(k));
     }
 
     void OnBuildStepsChanged()

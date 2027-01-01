@@ -2629,6 +2629,33 @@
   <data name="$s_ms2godot_opt_leaves_map_and_dungeon_names_out_of" xml:space="preserve">
     <value>Discordにマップやダンジョンの名前を出しません。</value>
   </data>
+  <data name="$s_ms2godot_opt_from_the_server" xml:space="preserve">
+    <value>サーバーからの表示</value>
+  </data>
+  <data name="$s_ms2godot_opt_hide_everything" xml:space="preserve">
+    <value>すべて隠す</value>
+  </data>
+  <data name="$s_ms2godot_opt_hides_all_panels_and_marks_of_a" xml:space="preserve">
+    <value>オフにするまで、サーバーのパネルと目印をすべて隠します。サーバーのウィンドウとお知らせは残ります。キーでも、スマートフォンではメニューからも切り替えられます。</value>
+  </data>
+  <data name="$s_ms2godot_opt_this_server" xml:space="preserve">
+    <value>このサーバー</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_what_the_server_you_play_on" xml:space="preserve">
+    <value>プレイ中のサーバーが送るパネルと目印を表示します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_panels" xml:space="preserve">
+    <value>パネル</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_panels_of_a_server_on" xml:space="preserve">
+    <value>サーバーのパネルを画面とゲームのウィンドウに表示します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_marks" xml:space="preserve">
+    <value>目印</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_marks_of_a_server_in" xml:space="preserve">
+    <value>サーバーの目印をワールド、マップ、名前の横に表示します。</value>
+  </data>
   <data name="$s_ms2godot_opt_screenshots" xml:space="preserve">
     <value>スクリーンショット</value>
   </data>
@@ -3166,6 +3193,9 @@
   <data name="$s_ms2godot_opt_streamer_mode_and_the_discord_status" xml:space="preserve">
     <value>配信者モードとDiscordのステータス。</value>
   </data>
+  <data name="$s_ms2godot_opt_what_a_server_may_show_you_during" xml:space="preserve">
+    <value>プレイ中にサーバーが表示できるもの。</value>
+  </data>
   <data name="$s_ms2godot_opt_screenshot_format_details_and_folder" xml:space="preserve">
     <value>スクリーンショットの形式、情報、フォルダ。</value>
   </data>
@@ -3225,6 +3255,9 @@
   </data>
   <data name="$s_ms2godot_say_build_redo_key" xml:space="preserve">
     <value>やり直し（建築）</value>
+  </data>
+  <data name="$s_ms2godot_say_hide_all_from_the_server" xml:space="preserve">
+    <value>サーバーからの表示をすべて隠す</value>
   </data>
   <data name="$s_ms2godot_say_build_redo_none" xml:space="preserve">
     <value>やり直せる建築手順はありません。</value>
@@ -4605,6 +4638,18 @@
   </data>
   <data name="$s_ms2godot_server_window_sign" xml:space="preserve">
     <value>このマークは「サーバーからの表示」という意味です。</value>
+  </data>
+  <data name="$s_ms2godot_server_hidden_key" xml:space="preserve">
+    <value>サーバーのパネルと目印を隠しました。{0} で再び表示します。</value>
+  </data>
+  <data name="$s_ms2godot_server_hidden" xml:space="preserve">
+    <value>サーバーのパネルと目印を隠しました。</value>
+  </data>
+  <data name="$s_ms2godot_server_shown" xml:space="preserve">
+    <value>サーバーのパネルと目印を再び表示します。</value>
+  </data>
+  <data name="$s_ms2godot_server_menu" xml:space="preserve">
+    <value>サーバー</value>
   </data>
   <data name="$s_ms2godot_server_window_part" xml:space="preserve">
     <value>この部分を表示するには新しいクライアントが必要です。</value>

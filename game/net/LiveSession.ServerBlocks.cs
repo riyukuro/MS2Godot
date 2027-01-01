@@ -73,6 +73,7 @@ public partial class LiveSession
     ServerBlockState ServerBlocksForSource() => serverBlocks ??= new ServerBlockState(ServerBlockTable.Client, ServerPresses, ServerClock)
     {
         Map = () => entry?.Field?.MapId ?? 0,
+        Wishes = BlockWishes,
     };
 
     /// <summary>The greeting of a game connection that agreed on the blocks: the parts, places, signs and words of this client. It goes
@@ -122,7 +123,24 @@ public partial class LiveSession
         wireBlocks ??= new ServerBlockSource("server", Send) { PackPanel = name => wireBlocksPack?.Panel(name) };
         wireBlocks.Name = ServerName;
         state.Opens(wireBlocks);
+        state.Switch(wireBlocks, Settings.ServerSource);
         return state;
+    }
+
+    static ServerBlockWishes BlockWishes => new(Settings.ServerHideAll, Settings.ServerPanels, Settings.ServerMarks);
+
+    /// <summary>A switch of the option page "From the server" changed. No server is told.</summary>
+    void OnServerWishesChanged()
+    {
+        if (serverBlocks == null) return;
+        serverBlocks.Wishes = BlockWishes;
+        if (wireBlocks != null) serverBlocks.Switch(wireBlocks, Settings.ServerSource);
+    }
+
+    /// <summary>Streamer mode went on or off: the server is called by its other name.</summary>
+    public void NameServerBlocks()
+    {
+        if (wireBlocks != null) wireBlocks.Name = ServerName;
     }
 
     void WarnOfServerBlocks()

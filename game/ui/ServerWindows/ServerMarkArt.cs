@@ -9,10 +9,12 @@ static class ServerMarkArt
     static readonly Color color = PhoneArt.Rgb(ServerMark.Color), ground = PhoneArt.Rgb(ServerMark.Ground);
 
     /// <summary>The dark ground with its edge.</summary>
-    public static void Plate(DrawLayer l, Rect2 box, float edge)
+    public static void Plate(DrawLayer l, Rect2 box, float edge) => Plate(l.Id, box, edge);
+
+    public static void Plate(Rid item, Rect2 box, float edge)
     {
-        RenderingServer.CanvasItemAddRect(l.Id, box, ground, false);
-        ServerCanvas.Outline(l, box, edge, color);
+        RenderingServer.CanvasItemAddRect(item, box, ground, false);
+        ServerCanvas.Outline(item, box, edge, color);
     }
 
     /// <summary>The whole sign: the ground, and the boxes in a square in its middle.</summary>
@@ -23,14 +25,19 @@ static class ServerMarkArt
     }
 
     /// <summary>The two stacked server boxes, each with its dot.</summary>
-    public static void Boxes(DrawLayer l, Rect2 square, Color c)
+    public static void Boxes(DrawLayer l, Rect2 square, Color c) => Boxes(l.Id, square, c);
+
+    /// <summary>The same in the sign's own colour on a canvas item.</summary>
+    public static void Boxes(Rid item, Rect2 square) => Boxes(item, square, color);
+
+    static void Boxes(Rid item, Rect2 square, Color c)
     {
         float side = square.Size.Y, line = Math.Max(1, side * 0.08f), high = (float)ServerMark.BoxHigh * side;
         for (int i = 0; i < 2; i++)
         {
             var at = square.Position + new Vector2(0, (float)ServerMark.BoxY(i) * side);
-            ServerCanvas.Outline(l, new Rect2(at, side, high), line, c);
-            RenderingServer.CanvasItemAddCircle(l.Id, at + new Vector2((float)ServerMark.DotX * side, high / 2), (float)ServerMark.DotRadius * side, c, true);
+            ServerCanvas.Outline(item, new Rect2(at, side, high), line, c);
+            RenderingServer.CanvasItemAddCircle(item, at + new Vector2((float)ServerMark.DotX * side, high / 2), (float)ServerMark.DotRadius * side, c, true);
         }
     }
 }

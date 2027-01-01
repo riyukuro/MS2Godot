@@ -2175,6 +2175,7 @@ public partial class LiveSession : Node
         ProfileImageService.Attach(Instance);
         BannerImageService.Attach(Instance);
         ProfileImageService.Images.Arrived += Instance.PictureArrived;
+        Settings.ServerWishesChanged += Instance.OnServerWishesChanged;
     }
 
     public override void _ExitTree()
@@ -2182,6 +2183,7 @@ public partial class LiveSession : Node
         AndroidFiles.WifiAwake(false);
         Field.Built -= OnFieldBuilt;
         ProfileImageService.Images.Arrived -= PictureArrived;
+        Settings.ServerWishesChanged -= OnServerWishesChanged;
         if (boardMarksReady != null) ProfileImageService.Marks.Ready -= boardMarksReady;     // static events: the boards' fill
         if (boardImagesReady != null) ProfileImageService.Images.Ready -= boardImagesReady;  // must not outlive the session
         UnhookOwnRideLook();
