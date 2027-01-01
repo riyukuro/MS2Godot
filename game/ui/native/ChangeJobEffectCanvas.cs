@@ -39,7 +39,9 @@ public sealed partial class ChangeJobEffectCanvas : NativeWindowCanvas
 
     /// <summary>The movie's light sweeps over the whole screen on this one frame again, while the sign already goes: a slip that is left
     /// out (on a phone it would flash over the buttons).</summary>
-    const int Flash = 211;
+    internal const int Flash = 211;
+    /// <summary>Shows that frame as the movie does (checks).</summary>
+    internal static bool ShowsFlash;
 
     /// <summary>The state with the job's sign.</summary>
     string LookOf(string clip)
@@ -65,7 +67,7 @@ public sealed partial class ChangeJobEffectCanvas : NativeWindowCanvas
                 film.Renew();
                 film.Text(Said)?.Say(part.Text);
             }
-            film.Show(part.Frame == Flash ? Flash - 1 : part.Frame);
+            film.Show(part.Frame == Flash && !ShowsFlash ? Flash - 1 : part.Frame);
             film.Write(write);
         }
         if (under != null && up != part.Frame >= 0) RenderingServer.CanvasItemSetVisible(under.Id, up = part.Frame >= 0);

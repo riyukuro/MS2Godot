@@ -147,6 +147,9 @@ public partial class NoticeLookDriver
         if (all && Asked("rank-flash"))
         {
             // the movie has its light sweep over the whole screen for a single frame while its sign goes: ours has no such frame
+            Ms2Godot.Ui.Native.ChangeJobEffectCanvas.ShowsFlash = true;       // it is the movie's: with it ours looks the same there
+            await Case(part, "rank-flash-movie", Rank(301), 210, 211, 212);
+            Ms2Godot.Ui.Native.ChangeJobEffectCanvas.ShowsFlash = false;
             Fresh(part, false);
             await Frames(1);
             Rank(301)(0);
