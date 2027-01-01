@@ -5,13 +5,15 @@ by `.github/workflows/client.yml`. The newest one is marked Latest, so
 [releases/latest](https://github.com/riyukuro/MS2Godot/releases/latest) always leads to it; the engine releases
 (`engine/release.txt`) are on the page of our fork of Godot, the older ones here without the mark. Only the newest 5 are kept, and one more ("The number of a release", below).
 
-Each release holds one archive per platform, two small scripts for the Android app, and `SHA256SUMS.txt`:
+Each release holds one archive per platform, two small scripts for the Android app, a tool for owners of a server, and `SHA256SUMS.txt`:
 
 - `MS2Godot-<number>-linux-x86_64.tar.xz`
 - `MS2Godot-<number>-windows-x86_64.zip`
 - `MS2Godot-<number>-android-arm64.apk`, when it could be made ([android.md](android.md); the notes say when there is none)
 - `copy-game-files.bat` and `copy-game-files.sh` beside the APK: they copy your own game files onto the phone over a USB cable
   ([android.md](android.md#put-it-on-the-phone-with-your-own-game-data))
+- `server-data-<number>-linux-x86_64.tar.xz` and `server-data-<number>-windows-x86_64.zip`, when they could be made: the tool that makes and
+  checks server data packs ([server-data.md](server-data.md#for-authors); "The server data tool", below). Nobody needs it to play
 
 The rest of this page is about Linux and Windows unless it names Android.
 
@@ -217,6 +219,9 @@ It needs `gh`, `openssl`, Python 3 and a checkout whose `origin` is the reposito
 `package-check.py` against the source of that commit, and the game's own public keys accept the result. Only `openssl` opens the private key. The script never replaces
 a signature, and neither does `publish.sh`, which leaves a release that is out alone and needs no signature itself.
 
+The server data tool is not in the signed text: no game fetches it. `sign-update.sh` checks its two files against `SHA256SUMS.txt`, lists them as
+not in the signed text, and signs a release without them just the same. Any other file it does not know stops the signing.
+
 What it does not do:
 
 - It signs what GitHub's machines built. It does not prove that they built it from that commit: who can change the build, the
@@ -341,7 +346,7 @@ For Linux and Windows (for Android see below):
    `denoiser-setup/`, and on Linux `webview/` when built. `README.txt` names the web pages setup script only when
    `webview/` is in the archive. Last come the switch pack and the list of all files (above).
 5. `tools/release/package-check.py` checks the export folder and the archive (below). If the check fails, nothing
-   is published.
+   is published. Then the server data tool is made (below); the client does not wait for it.
 6. `tools/release/publish.sh <dist dir>` creates the release, marked Latest, and writes the notes, which list the commits
    since the previous client release. It deletes client releases older than the newest 5, with their tags, but not the newest `client-<commit>`. It never changes `engine-*` or `satori-*`
    releases. With `DRY_RUN=1` it writes the notes and prints the `gh` commands that would change anything.
@@ -425,3 +430,17 @@ compared with a real export's: 1186 entries each, no difference.
 
 To ship a new kind of file, add it to the allow-list in `package-check.py`, with a test in
 `tools/release/test_package_check.py`, in the same commit. CI runs those tests.
+
+## The server data tool
+
+`tools/release/package-tool.py make <linux|windows> <dist dir> <full commit>` publishes `tools/server-data` as one program that brings its own .NET,
+and packs it with a readme, the page [server-data.md](server-data.md), the two example packs, `nif.xml` and the licences. It needs the .NET 10 SDK
+and `external/nifxml`, and no engine. Either system can make both; only its own it also starts.
+
+`package-tool.py check <full commit> <archive>...` reads an archive, and the list of files inside the program too. Only the files above may be there,
+each the same as in the source of that commit. In the program are our own assemblies, those of `ASSEMBLIES` in the script with their licence, and
+.NET's: a new one fails the check until it is added there. None may hold a game file, a test hook, a private key or the name of a developer's folder.
+The version the program shows must be that of the commit.
+
+`publish.sh` runs the same check again. When one of the two files is missing or fails, the release goes out without it. Their tests are in
+`tools/release/test_package_tool.py`.

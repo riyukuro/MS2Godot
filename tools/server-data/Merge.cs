@@ -159,6 +159,7 @@ sealed partial class AuthorFolder
         {
             bool isRows = !Under(rel, Server);
             string name = rel[((isRows ? Rows.Length + 1 : 0) + Server.Length + 1)..], archive = Under(name, Xml) ? Xml : Server;
+            if (FolderFiles.Fault(path, ServerPackRules.MaxFile) is { } fault) { report.Error($"{rel}: {fault}"); continue; }
             byte[] b = File.ReadAllBytes(path);
             try
             {
@@ -171,7 +172,6 @@ sealed partial class AuthorFolder
                     continue;
                 }
                 if (archive == Xml) name = name[(Xml.Length + 1)..];
-                if (b.Length > ServerPackRules.MaxFile) { report.Error($"{rel}: it is larger than {ServerPackRules.MaxFile >> 20} MB"); continue; }
                 if (name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)) using (var x = ServerPackRules.Reader(b)) while (x.Read()) { }
                 parts.Put(archive, name, () => File.ReadAllBytes(path));
             }

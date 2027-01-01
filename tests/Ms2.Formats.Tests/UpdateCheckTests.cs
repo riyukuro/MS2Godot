@@ -305,6 +305,9 @@ public class UpdateCheckTests
             Assert.That(UpdateCheck.ParseLatestClientRelease(One(none), "o/r"), Is.Not.Null.And.Property("Signed").False, none);
         var signed = UpdateCheck.ParseLatestClientRelease(One("""[{"name":"SHA256SUMS.txt","state":"uploaded"},{"name":"MS2Godot-update.txt","state":"uploaded"}]"""), "o/r")!.Value;
         Assert.That(signed.Signed, Is.True);
+        // files a game does not know change nothing: the tool for server data
+        var more = UpdateCheck.ParseLatestClientRelease(One("""[{"name":"server-data-0.826-linux-x86_64.tar.xz","state":"uploaded"},{"name":"SHA256SUMS.txt","state":"uploaded"},{"name":"MS2Godot-update.txt","state":"uploaded"},{"name":"server-data-0.826-windows-x86_64.zip","state":"uploaded"}]"""), "o/r")!.Value;
+        Assert.That(more, Is.EqualTo(signed));
 
         string path = Path.Combine(Path.GetTempPath(), "ms2-signed-" + Guid.NewGuid().ToString("N") + ".json");
         try

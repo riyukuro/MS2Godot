@@ -7,9 +7,10 @@ tools/release/sign-update.sh makes it (the names of releases and their files: re
     python3 -I tools/release/update_text.py check <signed text> <owner/name> <tag> <public key.pem>...
 
 write: <release dir> holds what was downloaded of the release and nothing else. Each file must be one a release of this tag has, and
-SHA256SUMS.txt must name it once with the right sum; the lists in the two packages must name this tag, repository and time, and their
-MS2Godot.dll the time: the game holds the next release against it. Leaves the
-text without its signature in <work dir>/body, and each package's MS2Godot.dll as <work dir>/linux.dll and windows.dll.
+SHA256SUMS.txt must name it once with the right sum. The two files with the tool for server data (release_name.py, tools) are checked like
+the rest, but the text does not name them, as no game downloads them; a line is printed for each that is there. The lists in the two
+packages must name this tag, repository and time, and their MS2Godot.dll the time: the game holds the next release against it. Leaves
+the text without its signature in <work dir>/body, and each package's MS2Godot.dll as <work dir>/linux.dll and windows.dll.
 keys: the game's public keys as <work dir>/key-1.pem and key-2.pem.
 check: what the game does with a signed text. Exit code 1 and a line that says why when something is wrong.
 """
@@ -26,7 +27,7 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import update_pack  # noqa: E402
-from release_name import archives, fits  # noqa: E402
+from release_name import archives, fits, tools  # noqa: E402
 
 NAME = "MS2Godot-update.txt"
 HEAD = "MS2Godot update 1"
@@ -92,13 +93,13 @@ def write(folder, repository, tag, commit, time, work):
             if not m or m[2] in named:
                 raise Wrong(f"{SUMS}: a line of another form or a name twice: {line!r}")
             named[m[2]] = m[1]
-    ours = archives(tag)
+    ours, beside = archives(tag), tools(tag).values()
     for name in sorted({*there, *named} - {SUMS}):
         if name not in named or name not in there:
             raise Wrong(f"{name} is only in {SUMS if name in named else 'the release'}")
         if named[name] != there[name][1]:
             raise Wrong(f"{name} has another checksum than {SUMS} says")
-        if name not in ours.values() and name not in COPY_SCRIPTS:
+        if name not in ours.values() and name not in COPY_SCRIPTS and name not in beside:
             raise Wrong(f"{name} is no file of a release of {tag}")
     for platform in ("linux", "windows"):
         if ours[platform] not in there:
@@ -114,6 +115,9 @@ def write(folder, repository, tag, commit, time, work):
     text = body(repository, tag, commit, time, [(n, *there[n]) for n in ours.values() if n in there])
     with open(os.path.join(work, "body"), "w", encoding="ascii", newline="") as f:
         f.write(text)
+    for name in beside:
+        if name in there:
+            print(f"in the release, not in the signed text: {name}")
 
 
 def keys(source, work):

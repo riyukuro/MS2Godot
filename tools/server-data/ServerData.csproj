@@ -7,6 +7,25 @@
     <Nullable>disable</Nullable>
     <RootNamespace>ServerData</RootNamespace>
   </PropertyGroup>
+  <!-- the program of a release (tools/release/package-tool.py): one file that needs no .NET on the author's computer -->
+  <PropertyGroup Condition="'$(ServerDataRelease)' == 'true'">
+    <TargetFramework>net10.0</TargetFramework>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <!-- not EnableCompressionInSingleFile: the archives are compressed better without it, and the program starts sooner -->
+    <!-- only the parts of .NET that say they can be: our own and the archive reader's code stay whole -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- the archive index asks for en-US by name -->
+    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
+    <DebugType>none</DebugType>
+    <AllowedReferenceRelatedFileExtensions>.none</AllowedReferenceRelatedFileExtensions>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ClientNumber)' != ''">
+    <AssemblyMetadata Include="ClientNumber" Value="$(ClientNumber)" />
+    <AssemblyMetadata Include="ClientCommit" Value="$(ClientCommit)" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Ms2.Formats/Ms2.Formats.csproj" />
   </ItemGroup>

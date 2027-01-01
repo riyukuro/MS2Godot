@@ -44,6 +44,14 @@ class NamesTest(unittest.TestCase):
                 self.assertEqual(tag, rn.tag_of_files(name.split("-")[1]))
         self.assertIsNone(rn.tag_of_files("trial"))
 
+    def test_the_tool_for_server_data_is_no_file_of_the_client(self):
+        self.assertEqual({"linux": "server-data-0.826-linux-x86_64.tar.xz", "windows": "server-data-0.826-windows-x86_64.zip"}, rn.tools("version-0.826"))
+        self.assertEqual({"linux": "server-data-7a8a77729-linux-x86_64.tar.xz", "windows": "server-data-7a8a77729-windows-x86_64.zip"}, rn.tools("client-7a8a77729"))
+        for tag in ("version-0.826", "client-7a8a77729"):
+            self.assertFalse({*rn.tools(tag).values()} & {*rn.archives(tag).values()})
+        told = subprocess.run([sys.executable, "-IB", os.path.join(HERE, "release_name.py"), "tools"], capture_output=True, text=True, check=True).stdout
+        self.assertEqual([*rn.tools(rn.tag_at("HEAD")).values()], told.splitlines())
+
     def test_a_tag_that_names_another_commit_does_not_fit(self):
         commit = "7a8a77729" + "0" * 31
         self.assertTrue(rn.fits("client-7a8a77729", commit))
