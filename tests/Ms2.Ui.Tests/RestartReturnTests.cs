@@ -41,6 +41,21 @@ public class RestartReturnTests
 
     // ---- in the game
 
+    /// <summary>The server sends its players away with a box that leads to the login screen, right behind its word that it goes down:
+    /// that one is the wait's. Every other box stays what it is.</summary>
+    [Test] public void TheServersLastBoxIsTheWaitsOnlyOnceItIsDown()
+    {
+        var text = new StringIdText(false, 0, 0, [], "New maps");
+        NoticeMessage last = new(5, 0x40, text, 0, 0), plain = new(4, 0, text, 0, 0);
+        using var c = Count();
+        c.Take(Said(5 * Minute));
+        Assert.That(c.Explains(last), Is.False);
+        c.Take(new RestartDown(Plan, 300, 30));
+        Assert.That((c.Explains(last), c.Explains(plain)), Is.EqualTo((true, false)));
+        c.Clear();
+        Assert.That(c.Explains(last), Is.False);
+    }
+
     [Test] public void TheChatTellsItAtOnceAndAgainNearTheTime()
     {
         using var c = Count();

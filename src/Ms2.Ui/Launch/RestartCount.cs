@@ -65,6 +65,9 @@ public sealed class RestartCount : IDisposable
     public bool HasNote => note is { Ready: true };
     /// <summary>A connection that ends now ends because of the restart.</summary>
     public bool Near => plan != null && (IsDown || Now() >= DueAt - NearMs);
+    /// <summary>The server's word with which it sends its players away: after <see cref="RestartDown"/> it comes at once, and the restart is
+    /// what it is about. The way to the login screen it asks for is the wait's.</summary>
+    public bool Explains(NoticeMessage n) => IsDown && n.EndsEntry(keyed: true);
 
     public void Take(RestartMessage said)
     {

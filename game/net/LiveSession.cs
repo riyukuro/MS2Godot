@@ -4818,7 +4818,8 @@ public partial class LiveSession : Node
         else if (game.Is(p, Inbound.Notice))
         {
             var n = NoticeMessage.Read(p.Reader());     // CSceneStateGame::OnNotice (scenestategame.cpp:9216); no ExpectEnd: the client ignores trailing bytes
-            if (Notice != null) Notice(n);
+            if (restart?.Explains(n) == true) { }          // the wait says it, and goes to the login screen by itself
+            else if (Notice != null) Notice(n);
             else if (n.IsEntryBox) entryNotices.Add(n);   // the entry's packets before a HUD exists
             if (LiveCheck) GD.Print($"live: notice kind {n.Kind} flags 0x{n.Flags:x} text kind {n.Text.Kind}{(n.Text.Formatted ? $" id {n.Text.Id} args {n.Text.Args.Length}" : $" \"{n.Text.Text}\"")}");
         }

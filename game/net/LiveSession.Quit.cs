@@ -109,6 +109,7 @@ public partial class LiveSession
         {
             if (Stale()) return;
             GD.PushWarning($"live: return to character select failed: {e.Message}");
+            if (WaitForRestart()) return;
             ReturnToLoginScene();
             Ms2.Ui.Hud.MessageBoxQueue.Show(said);   // after the return's reset, which closes the open boxes
         }
