@@ -473,7 +473,10 @@ src/Ms2.Ui/Hud/PopupMenuController.cs	name	2	stays real: the lookup and the requ
 src/Ms2.Ui/Hud/PopupMenuController.cs	target	1	stays real: the lookup and the request of the chosen player
 src/Ms2.Ui/Hud/PortalTooltips.cs	p.OwnerName	1	masked where it is drawn: the tooltip's shown name hook
 src/Ms2.Ui/Hud/PvPGuildTeamResultDialogController.cs	other.Name	1	masked where it is drawn: ShownReward puts the label on it
+src/Ms2.Ui/Hud/PvPRankingDialogController.cs	r.Name	1	masked before: the row is made with the shown name
+src/Ms2.Ui/Hud/PvPResultDialogController.cs	r.Name	1	masked before: the row is made with the shown name
 src/Ms2.Ui/Hud/PvPTeamResultDialogController.cs	name	-	game data
+src/Ms2.Ui/Hud/PvPTeamResultDialogController.cs	r.Name	1	masked before: the row is made with the shown name
 src/Ms2.Ui/Hud/QuestDialogController.cs	name	-	game data
 src/Ms2.Ui/Hud/QuestGuideController.cs	Table.ChapterText(d.Chapter)?.Name ?? ""	-	game data
 src/Ms2.Ui/Hud/QuestGuideController.cs	name	-	game data
