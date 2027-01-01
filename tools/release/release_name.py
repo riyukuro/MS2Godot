@@ -2,7 +2,7 @@
 """The names of the client's releases, in this one place (ReleaseName.cs is the same for the game). tools/release/version.txt says the
 number of the client in a tree and which form its release has:
 
-    python3 tools/release/release_name.py number|tag|files|title [<commit>]
+    python3 tools/release/release_name.py number|tag|files|title|tools [<commit>]
     python3 tools/release/release_name.py clients < tags
     python3 tools/release/release_name.py check <commit> < releases
     python3 tools/release/release_name.py raise [<number>]
@@ -10,6 +10,7 @@ number of the client in a tree and which form its release has:
 
 number, tag, files, title: of the client at that commit (HEAD): 0.826, version-0.826, what stands for it in the names of its files, and
 "MS2Godot 0.826 (January 2, 2027)" with the day of the commit. A commit from before the numbers has the first 9 letters of its name.
+tools: the names of the two files with the tool for server data, which are beside the client's in a release, for Linux and for Windows.
 clients: the lines that are tags of the client, not of the engine.
 check: may this commit be published? releases has a line "<tag> <commit>" for every client release that is out ("<tag>" alone when its
 commit is not known). Exit code 1 when a release of another commit has the same number or a higher one, or was committed at the same
@@ -87,6 +88,13 @@ def archives(tag):
     """platform -> the name of its file. The APK is not in every release."""
     name = "MS2Godot-" + in_files(tag)
     return {"linux": f"{name}-linux-x86_64.tar.xz", "windows": f"{name}-windows-x86_64.zip", "android": f"{name}-android-arm64.apk"}
+
+
+def tools(tag):
+    """platform -> the name of the file with the tool for server data. Not in archives(): no game asks for it, no update brings it and
+    the signed text does not name it. A release can be without one or both."""
+    name = "server-data-" + in_files(tag)
+    return {"linux": f"{name}-linux-x86_64.tar.xz", "windows": f"{name}-windows-x86_64.zip"}
 
 
 def parse(text):
@@ -217,7 +225,8 @@ def before_push(repo=REPO):
 
 
 def main(argv):
-    names = {"number": number_at, "tag": tag_at, "files": lambda c: in_files(tag_at(c)), "title": title}
+    names = {"number": number_at, "tag": tag_at, "files": lambda c: in_files(tag_at(c)), "title": title,
+             "tools": lambda c: "\n".join(tools(tag_at(c)).values())}
     try:
         if len(argv) in (1, 2) and argv[0] in names:
             print(names[argv[0]](argv[1] if len(argv) == 2 else "HEAD"))

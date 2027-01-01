@@ -22,6 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
+import release_name  # noqa: E402
 import update_text  # noqa: E402
 
 
@@ -578,6 +579,42 @@ sys.exit(open(sys.argv[-1], 'rb').read().endswith(b'BAD'))
         self.sums()
         self.about()
         self.refused(f"the release has no {linux}")
+
+    def test_the_tool_for_server_data_is_checked_and_stays_out_of_the_signed_text(self):
+        """Both, one or none of its files: the client is signed all the same, and the text the games read is no other."""
+        beside = list(release_name.tools(self.tag).values())
+        said = "in the release, not in the signed text: "
+        for there in ([], beside[:1], beside[1:], beside):
+            self.release()
+            for name in there:
+                write(self.path("release", name), "the tool")
+            self.sums()
+            self.about()
+            r = self.sign()
+            self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+            self.assertEqual([said + n for n in there], [line for line in r.stdout.splitlines() if said in line])
+            with open(self.path("uploaded"), "rb") as f:
+                text = f.read()
+            self.assertNotIn(b"server-data", text)
+            files = update_text.check(text, "o/r", self.tag, [self.key("right", "pub")])
+            self.assertEqual({n: (os.path.getsize(self.path("release", n)), sha256(self.path("release", n))) for n in update_text.archives(self.tag).values()}, files)
+
+        write(self.path("release", beside[0]), "another tool")
+        self.refused(f"{beside[0]} has another checksum")
+        os.remove(self.path("release", beside[0]))
+        self.about()
+        self.refused(f"{beside[0]} is only in SHA256SUMS.txt")
+
+    def test_no_other_name_passes_for_the_tool_for_server_data(self):
+        linux, windows = release_name.tools(self.tag).values()
+        other = release_name.tools("client-" + "0" * 9)["linux"]
+        for name in (other, linux + ".txt", "x" + linux, linux.upper(), linux.replace(".tar.xz", ".zip"), windows.replace(".zip", ".exe"),
+                     windows.replace("windows", "android"), release_name.tools("version-0.826")["windows"], "server-data", "server-data.exe"):
+            self.release()
+            write(self.path("release", name), "x")
+            self.sums()
+            self.about()
+            self.refused(f"{name} is no file of a release")
 
     def test_a_package_of_another_release_is_not_signed(self):
         for other in ({"listed": "client-123456789"}, {"repository": "o/other"}, {"time": "1700000000"}):

@@ -11,6 +11,8 @@
 # downloads the release and signs only when all of this is so: the release is out and has no signature, the tag's commit is on
 # origin/main, SHA256SUMS.txt and the files agree, the packages name this tag, repository and commit time, they pass package-check.py,
 # and their game has no test hook. Then it adds MS2Godot-update.txt to the release. A signature that is there is never replaced.
+# The tool for server data (server-data-...) is not the client's: when the release has it, it has to agree with SHA256SUMS.txt like every
+# file, and is then named as "in the release, not in the signed text". Any other file that no release has stops the signing.
 # It signs what GitHub's machines built; it does not prove that they built it from the commit.
 #
 # Environment: MS2_UPDATE_KEY  the path of the private key (ECDSA P-256, PEM). openssl alone opens it, and asks for its password if
