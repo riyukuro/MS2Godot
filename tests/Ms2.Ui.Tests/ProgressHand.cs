@@ -146,7 +146,7 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
     }
 
     /// <summary>A stage of another size, as the player resizes the client or picks another interface size.</summary>
-    void Stage(double w, double h)
+    public void Stage(double w, double h)
     {
         var (ow, oh) = (player.StageW, player.StageH);
         (player.StageW, player.StageH) = (w, h);

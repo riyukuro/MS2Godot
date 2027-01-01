@@ -135,7 +135,7 @@ public partial class HudScene
             MemberPopup = (x, y, name) => EnsurePopupMenu().OpenForFieldPlayerByName(x, y, name, hudModel.HasLocalPlayer ? hudModel.Player : null),
             GuildMarkPath = Net.ProfileImageService.Marks.Path,
         };
-        if (guildTeamMovie == null) guildTeamMovie = HostPvpDialog(guildTeam, m => { if (guildTeamMovie == m) guildTeamMovie = null; });
+        HostGuildTeam(guildTeam);
         return guildTeam;
     }
 
@@ -155,8 +155,7 @@ public partial class HudScene
     void ShowGuildTeamResult(PvPGuildTeamResultDialogController c)
     {
         if (GuildTeamResultDialog != null) { c.Show(); return; }
-        if (guildTeamResultMovie == null)
-            guildTeamResultMovie = HostPvpDialog(c, m => { if (guildTeamResultMovie == m) guildTeamResultMovie = null; });
+        HostGuildTeamResult(c);
     }
 
     /// <summary>UIPvPGuildTeamDialog::vfunc_72 each frame while it is loaded: the time text.</summary>

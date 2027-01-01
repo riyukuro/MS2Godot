@@ -248,8 +248,36 @@ public partial class HudScene
     /// <summary>The client's own list of the build mode's keys, which the full controls keep.</summary>
     Rect2 BuildKeysHelpBox => ConstructHelpOpen ? buildKeysHelp.On(constructHelpMovie) : default;
 
-    /// <summary>The card that stands over the field, of the revival, of the house or of what is played: what else is shown there keeps beside it.</summary>
-    Rect2 PhoneCardBox => PhoneRevivalBox is { Size.X: > 0f } revival ? revival : PhoneHouseBox is { Size.X: > 0f } house ? house : PhonePlayCardBox;
+    /// <summary>The cards that stand over the field, several at once in a battle: of the revival, of the house and of what is played. What
+    /// else is shown there keeps beside them. Empty for one that does not show.</summary>
+    Rect2 PhoneCardBox(int card) => card switch
+    {
+        0 => PhoneRevivalBox,
+        1 => PhoneHouseBox,
+        _ => progressLooks[card - 2].Page is PhoneCardWindow { Stands: { Empty: false } box } ? Of(box) : default,
+    };
+    int PhoneCardBoxes => 2 + progressLooks.Count;
 
-    bool PhoneCardAt(Vector2 at) => PhoneCardBox is { Size.X: > 0f } box && box.HasPoint(at);
+    bool PhoneCardAt(Vector2 at)
+    {
+        for (int i = 0; i < PhoneCardBoxes; i++) if (PhoneCardBox(i) is { Size.X: > 0f } box && box.HasPoint(at)) return true;
+        return false;
+    }
+
+    bool PhoneCardMeets(Rect2 r)
+    {
+        for (int i = 0; i < PhoneCardBoxes; i++) if (PhoneCardBox(i) is { Size.X: > 0f } box && box.Intersects(r)) return true;
+        return false;
+    }
+
+    /// <summary>The lowest pixel of them; 0 without one.</summary>
+    float PhoneCardsFoot
+    {
+        get
+        {
+            float foot = 0f;
+            for (int i = 0; i < PhoneCardBoxes; i++) if (PhoneCardBox(i) is { Size.X: > 0f } box) foot = Mathf.Max(foot, box.End.Y);
+            return foot;
+        }
+    }
 }

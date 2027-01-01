@@ -122,8 +122,12 @@ public abstract class ProgressCase
     public virtual Vector2 MovieCorner => Vector2.Zero;
     /// <summary>It opens in the middle by what it shows. The movie counts parts it hides, and opens beside it.</summary>
     public virtual bool OwnMiddle => false;
+    /// <summary>With <see cref="OwnMiddle"/>: the middle from top to bottom too, not only across.</summary>
+    public virtual bool OwnHeight => true;
     /// <summary>The window's box reaches over the edge of the screen, as the original's does: what it shows is inside.</summary>
     public virtual bool OverEdge => false;
+    /// <summary>The most methods its first open of a run may compile on the main thread: a few for a window that comes up by itself in a fight.</summary>
+    public virtual int MostCompiled => int.MaxValue;
 }
 
 public partial class ProgressDriver : Node
@@ -163,6 +167,7 @@ public partial class ProgressDriver : Node
         "arena" => new ArenaCase(),
         "rankduel" => new RankDuelCase(),
         "duelresult" => new DuelResultCase(),
+        "pvpranking" => new PvpRankingCase(), "pvpresult" => new PvpResultCase(), "teamscore" => new PvpTeamScoreCase(), "teamresult" => new PvpTeamResultCase(), "guildresult" => new PvpGuildResultCase(), "guildteam" => new PvpGuildTeamCase(), "worldchampion" => new WorldChampionCase(),
         "lobby" => new SurvivalLobbyCase(),
         "result" => new SurvivalResultCase(),
         "attend" => new AttendCase(),
@@ -222,7 +227,7 @@ public partial class ProgressDriver : Node
     public Node Canvas => Movie?.View?.Native as Node;
     public PlacedWindow Window => (Movie?.View?.Native as PlacedCanvas)?.Drawn;
     public PhoneWindow Page => (Movie?.View?.Native as PhonePageCanvas)?.Page;
-    bool Original => Movie?.View != null && Movie.View.Native == null;
+    public bool Original => Movie?.View != null && Movie.View.Native == null;
 
     // ---- the mouse, the finger and the keys
 
@@ -408,11 +413,26 @@ public partial class ProgressDriver : Node
             (early[name], ownParts[name]) = (it.EarlyBreaks.ToList(), it.OwnParts.ToList());
         }
         if (Page is not { } page || !measure) return;
+        if (page is PhoneCardWindow) image = await OnPlainGround();
         var set = ((PhonePageCanvas)Movie.View.Native).Set;
         var c = PhoneMeasure.Of(page, set.Ink, set.Art, image);
         GD.Print($"   {name}: {c.Buttons} buttons, {c.Texts} texts, {c.Pictures} pictures, {c.Rows} rows, {c.Faults.Count} faults");
-        foreach (var f in c.Faults.Where(f => (page.Note.Hidden || !f.Contains("something of it shows")) && it.Beside?.IsMatch(f) != true).Take(12)) Check(false, $"{name}: {f}");
-        if (it.Beside != null) foreach (var f in LobbyWindowsDriver.PressFaults(page)) Check(false, $"{name}: {f}");
+        // a window whose texts this data does not have shows their keys, as the movie does
+        bool wordless = it.OwnWord is { } own && Field<UiAssets>("assets").Str(own).StartsWith('$');
+        foreach (var f in c.Faults.Where(f => !(wordless && f.EndsWith("is a key or markup, not a text"))).Where(f => (page.Note.Hidden || !f.Contains("something of it shows")) && it.Beside?.IsMatch(f) != true).Take(12)) Check(false, $"{name}: {f}");
+        if (it.Beside != null) foreach (var f in LobbyWindowsDriver.PressFaults(page).Where(f => f != "nothing can be pressed" || !it.Beside.IsMatch(f))) Check(false, $"{name}: {f}");
+    }
+
+    /// <summary>The screen with nothing but the card: the game shows through a card, and its edges are not the card's.</summary>
+    async Task<Image> OnPlainGround()
+    {
+        var ground = new ColorRect { Color = new Color(0.36f, 0.4f, 0.38f), Position = new Vector2(-10000, -10000), Size = new Vector2(30000, 30000), MouseFilter = Control.MouseFilterEnum.Ignore };
+        Movie.View.AddChild(ground);
+        Movie.View.MoveChild(ground, 0);
+        for (int i = 0; i < 2; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        var image = GetViewport().GetTexture().GetImage();
+        ground.Free();
+        return image;
     }
 
     // ---- the run
@@ -449,8 +469,10 @@ public partial class ProgressDriver : Node
             if (ProgressWindowCheck.Phone)        // in the game the shared pictures of the phone's windows are made long before one is opened
             {
                 PhoneUi.Prepare(Field<UiAssets>("assets"), GetWindow());
+                Call("CompileBattleWindows");
                 for (int i = 0; i < 6000 && PhoneUi.Working; i++) await Frames(1);
             }
+            for (int i = 0; i < 6000 && HudScene.BattleCodeWorking; i++) await Frames(1);
             var since = Stopwatch.StartNew();
             foreach (var name in ProgressWindowCheck.Arg("--window").Split(','))
             {
@@ -668,13 +690,19 @@ public partial class ProgressDriver : Node
         {
             await Seconds(0.3);
             long bytes = GC.GetAllocatedBytesForCurrentThread();
+            bool early = PhoneUi.Working || HudScene.BattleCodeWorking;
+            var code = Code();
             var w = Stopwatch.StartNew();
             it.Open();
             double open = w.Elapsed.TotalMilliseconds;
             long made = (GC.GetAllocatedBytesForCurrentThread() - bytes) / 1024;
+            var opened = Code();
             var next = await Longest();
-            times.Add(FormattableString.Invariant($"{open:0.0} ms {made} KB then {next.Ms:0.0} ms {next.KB} KB"));
+            var drawn = Code();
+            times.Add(FormattableString.Invariant($"{open:0.0} ms {made} KB then {next.Ms:0.0} ms {next.KB} KB")
+                + (drawn.Methods == code.Methods ? "" : FormattableString.Invariant($" (code first run: {opened.Ms - code.Ms:0.0} ms of {opened.Methods - code.Methods} methods, then {drawn.Ms - opened.Ms:0.0} ms of {drawn.Methods - opened.Methods}{(early ? ", workers busy" : "")})")));
             Check(Original || made <= MostOfAFrame && next.KB <= MostOfAFrame, $"opening {i + 1} allocates {made} KB and {next.KB} KB in one frame");
+            if (i == 0 && !Original) Check(drawn.Methods - code.Methods <= it.MostCompiled, $"the first open compiles {drawn.Methods - code.Methods} methods on the main thread, more than {it.MostCompiled}");
             Controller.CloseAtOnce();
             await Seconds(0.2);
             if (i == 2) held = await Held();
@@ -786,6 +814,9 @@ public partial class ProgressDriver : Node
         GD.Print($"   pictures: {closedMemory} KB before the walk, {Memory()} KB after it with the window closed");
     }
 
+    /// <summary>What this thread has compiled so far.</summary>
+    static (double Ms, long Methods) Code() => (System.Runtime.JitInfo.GetCompilationTime(true).TotalMilliseconds, System.Runtime.JitInfo.GetCompiledMethodCount(true));
+
     /// <summary>The longest and the most allocating of the next frames.</summary>
     async Task<(double Ms, long KB)> Longest()
     {
@@ -877,7 +908,6 @@ public partial class ProgressDriver : Node
     /// </summary>
     void Alike(Image movie, Image own, IEnumerable<Image> movies, IEnumerable<Image> owns, string step, IEnumerable<Rect2> aside, IEnumerable<Rect2> extra)
     {
-        const int Side = 32;
         const double Near = 8, Whole = 1.5;
         var (far, nearMost) = it.Likeness;
         movie.Convert(Image.Format.Rgba8);
@@ -888,6 +918,7 @@ public partial class ProgressDriver : Node
         static List<byte[]> Bytes(IEnumerable<Image> images) => images.Select(o => { o.Convert(Image.Format.Rgba8); return o.GetData(); }).ToList();
         int wide = own.GetWidth(), near = 0, moving = 0;
         Vector2 from = At(it.CoversFrom.X, it.CoversFrom.Y).Max(Vector2.Zero), to = At(Covered.X, Covered.Y).Min(own.GetSize());     // a window may be larger than the screen
+        int Side = Math.Clamp((int)Math.Min(to.X - from.X, to.Y - from.Y) - 2, 8, 32);     // or lower than a square
         Rect2 OnScreen(Rect2 r) => new(At(r.Position.X, r.Position.Y), At(r.End.X, r.End.Y) - At(r.Position.X, r.Position.Y));
         var light = it.Light is { } l ? OnScreen(l) : default;
         List<Rect2> apart = aside.Select(OnScreen).ToList(), left = [.. apart, .. extra.Select(OnScreen)];
@@ -940,7 +971,8 @@ public partial class ProgressDriver : Node
         if (!original && Window != null)
         {
             Vector2 middle = (At(0, 0) + At(Covered.X, Covered.Y)) / 2, screen = GetViewport().GetVisibleRect().Size / 2;
-            Check((middle - screen).Abs() is { X: <= 2, Y: <= 2 }, $"the window's middle is at {middle}, the screen's at {screen}");
+            Vector2 off = (middle - screen).Abs();
+            Check(off.X <= 2 && (!it.OwnHeight || off.Y <= 2), $"the window's middle is at {middle}, the screen's at {screen}");
         }
         if (original) movieStood = (e.x, e.y);
         else if (movieStood is var (x, y)) { Controller.Host.Set(e, "x", x); Controller.Host.Set(e, "y", y); }

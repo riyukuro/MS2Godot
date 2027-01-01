@@ -16,7 +16,7 @@ public partial class HudScene
     PartView<TimerGaugeDialogController, NativeTimerGauge> gaugeView;
 
     /// <summary>From the upper edge down.</summary>
-    enum PhoneTop { Lobby, Clock, Trigger, Gauge, Storm, Notices }
+    enum PhoneTop { Lobby, Clock, Trigger, Gauge, Storm, Flag, Prize, Notices }
     readonly float[] phoneTops = new float[(int)PhoneTop.Notices];
     readonly Rect2[] phoneTimers = new Rect2[(int)PhoneTop.Notices];
 
@@ -27,6 +27,8 @@ public partial class HudScene
         PhoneTop.Trigger when triggerTimerMovie != null => phoneTimers[(int)part],
         PhoneTop.Gauge when timerGaugeMovie != null => phoneTimers[(int)part],
         PhoneTop.Storm when stormBarMovie != null => phoneTimers[(int)part],
+        PhoneTop.Flag when TeamFlagGauge is { Shown: true } => phoneTimers[(int)part],
+        PhoneTop.Prize when prizeMoneyMovie != null => phoneTimers[(int)part],
         _ => default,
     };
 
@@ -38,6 +40,8 @@ public partial class HudScene
         if (part > PhoneTop.Trigger && triggerTimerMovie != null) low = Mathf.Max(low, phoneTops[(int)PhoneTop.Trigger]);
         if (part > PhoneTop.Gauge && timerGaugeMovie != null) low = Mathf.Max(low, phoneTops[(int)PhoneTop.Gauge]);
         if (part > PhoneTop.Storm && stormBarMovie != null) low = Mathf.Max(low, phoneTops[(int)PhoneTop.Storm]);
+        if (part > PhoneTop.Flag && TeamFlagGauge is { Shown: true }) low = Mathf.Max(low, phoneTops[(int)PhoneTop.Flag]);
+        if (part > PhoneTop.Prize && prizeMoneyMovie != null) low = Mathf.Max(low, phoneTops[(int)PhoneTop.Prize]);
         return low;
     }
 
@@ -48,8 +52,14 @@ public partial class HudScene
         phoneTimers[(int)part] = default;
         if (m is not { Released: false } || c?.PartHost?.Entity is not { } at) return;
         bool phone = PhoneWindows.Form == WindowForm.Phone;
-        if ((c as TimerDialogController)?.Clock is { } clock) clock.Fixed = phone;
-        else if ((c as TriggerTimerDialogController)?.Clock is { } trigger) trigger.Fixed = phone;
+        NativeDraggedPart dragged = c switch
+        {
+            TimerDialogController t => t.Clock,
+            TriggerTimerDialogController t => t.Clock,
+            PrizeMoneyDialogController p => p.Panel,
+            _ => null,
+        };
+        if (dragged != null) dragged.Fixed = phone;
         if (!phone)
         {
             m.FitTo(null);

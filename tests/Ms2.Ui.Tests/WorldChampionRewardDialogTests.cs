@@ -45,7 +45,7 @@ public class WorldChampionRewardDialogTests
     {
         public readonly List<IOutPacket> Sent = new();
         public readonly List<string> Ok = new(), Notice = new();
-        public readonly List<(string Text, Action<int> Answer)> YesNo = new();
+        public readonly List<MessageBoxData> YesNo = new();
         public int Opens;
     }
 
@@ -62,7 +62,8 @@ public class WorldChampionRewardDialogTests
             MapName = id => "map" + id,
             SystemNotice = k.Notice.Add,
             OkBox = k.Ok.Add,
-            YesNoBox = (t, a) => k.YesNo.Add((t, a)),
+            ShowBox = k.YesNo.Add,
+            QuestionStands = k.YesNo.Contains,
         };
     }
 
@@ -204,10 +205,18 @@ public class WorldChampionRewardDialogTests
         Load(c2);
         c2.OnMoveFieldClick();
         Assert.That(k2.YesNo.Count, Is.EqualTo(1));
-        Assert.That(k2.YesNo[0].Text, Is.EqualTo(ClientFormat.Format(Common("s_world_champion_msg_move_field"), "map2000062")));
-        k2.YesNo[0].Answer(1);
+        Assert.That(k2.YesNo[0].Msg, Is.EqualTo(ClientFormat.Format(Common("s_world_champion_msg_move_field"), "map2000062")));
+        c2.OnMoveFieldClick();
+        Assert.That(k2.YesNo.Count, Is.EqualTo(1), "a second press while the question stands");
+        k2.YesNo[0].InvokeCallback(1, k2.YesNo[0]);
         Assert.That(k2.Sent, Is.Empty);
-        k2.YesNo[0].Answer(0);
+        c2.OnMoveFieldClick();
+        Assert.That(k2.YesNo.Count, Is.EqualTo(2), "asked again after a no");
+        k2.YesNo.RemoveAt(1);   // a map change drops the box unanswered
+        c2.OnMoveFieldClick();
+        Assert.That(k2.YesNo.Count, Is.EqualTo(2), "asked again after a dropped question");
+        k2.YesNo[1].InvokeCallback(0, k2.YesNo[1]);
+        k2.YesNo[1].InvokeCallback(0, k2.YesNo[1]);
         Assert.That(k2.Sent.Cast<WorldChampionRequest>().Select(x => x.Mode), Is.EqualTo(new byte[] { WorldChampionRequest.Move }));
     }
 
