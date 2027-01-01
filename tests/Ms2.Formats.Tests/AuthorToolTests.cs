@@ -612,6 +612,34 @@ public class AuthorToolTests
         Assert.That(text, Does.Contain("warning: Xml/server/x.xml: it lies outside this folder, at ").And.Contains("warning: Xml/server/shared/y.xml: it lies outside").And.Contains("2 warnings"));
     }
 
+    /// <summary>A game folder that was not copied whole, or is a stranger's: the command says what is wrong with it.</summary>
+    [Test]
+    public void A_damaged_game_folder_is_said()
+    {
+        using var whole = MergeGame();
+        using var a = new Author();
+        a.Rows("{`file`:`string/*/itemname.xml`,`set`:`key[@id='2'][not(@feature)]`,`to`:{`name`:`Helm`}}");
+        void Says(SmallPack game, string what)
+        {
+            foreach (string[] args in (string[][])[["check", a.Folder, "--data", game.Dir], ["build", a.Folder, "--data", game.Dir, "--out", a.Built], ["merge", a.Folder, "--data", game.Dir, "--out", a.Built],
+                ["show", "table/a.xml", "--data", game.Dir], ["compare", whole.Dir, game.Dir, "--out", a.Built]])
+            {
+                var (code, text) = Run(args);
+                Assert.That(code, Is.EqualTo(1), $"{args[0]}: {text}");
+                Assert.That(text, Does.Contain("error: ").And.Contains(what), args[0]);
+                Assert.That(Directory.Exists(a.Built), Is.False, args[0]);
+            }
+        }
+        using (var g = MergeGame()) { File.WriteAllBytes(g.Body, new byte[9]); Says(g, "a damaged or incomplete game data file"); }
+        byte[] list = File.ReadAllBytes(whole.List);
+        foreach (int keep in (int[])[list.Length - 9, 70])
+            using (var g = MergeGame()) { File.WriteAllBytes(g.List, list[..keep]); Says(g, "Xml.m2h: the archive's list does not read"); }
+        for (int at = 4; at < 64; at += 4)
+            using (var g = MergeGame()) { byte[] b = [.. list]; b.AsSpan(at, 4).Fill(0xff); File.WriteAllBytes(g.List, b); Assert.That(Run("show", "table/a.xml", "--data", g.Dir).Code, Is.InRange(0, 1), $"byte {at}"); }
+        if (!OperatingSystem.IsWindows())
+            using (var g = MergeGame()) { foreach (string n in (string[])["a", "b"]) Directory.CreateSymbolicLink(Path.Combine(g.Dir, "Resource", n), "."); Says(g, "a link that leads in a circle"); }
+    }
+
     [Test, Platform(Exclude = "Win", Reason = "no such names there")]
     public void A_name_does_not_steer_the_terminal()
     {

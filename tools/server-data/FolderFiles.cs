@@ -7,7 +7,16 @@ static class FolderFiles
     const int Most = 200_000;
 
     /// <summary>Every file below a folder, with the place that its links lead to. Linked folders are read as well, but not one that is on the way already.</summary>
-    public static List<(string Path, string Real)> Below(string root)
+    public static List<(string Path, string Real)> Below(string root) => Below(root, false);
+
+    /// <summary>The same folder, for the readers of the game's data, which follow each link: one that leads in a circle ends here.</summary>
+    public static string Data(string root)
+    {
+        if (Directory.Exists(root)) Below(root, true);
+        return root;
+    }
+
+    static List<(string Path, string Real)> Below(string root, bool noCircles)
     {
         var found = new List<(string, string)>();
         string top = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
@@ -24,6 +33,7 @@ static class FolderFiles
                 string path = Path.Combine(folder, e.Name), real = Real(e, e.FullName);
                 if (e is not DirectoryInfo) found.Add((path, real));
                 else if (real != null && !way.Contains(real)) Walk(path, [.. way, real]);
+                else if (noCircles) throw new ToolException($"{path}: a link that leads in a circle");
             }
         }
     }

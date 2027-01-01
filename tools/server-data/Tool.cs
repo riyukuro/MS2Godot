@@ -64,16 +64,16 @@ static class Tool
                 case var _ when import && args[0] != "merge":
                     return Wrong("--import is for merge");
                 case "show" when folders.Count == 1 && data != null && output == null && nifXml == null:
-                    using (var plain = new PackSet(data)) TableRows.Show(plain, folders[0], find, report);
+                    using (var plain = new PackSet(FolderFiles.Data(data))) TableRows.Show(plain, folders[0], find, report);
                     break;
                 case "merge" when find == null && folders.Count == 1 && data != null && output != null:
                     var own = AuthorFolder.Read(folders[0], models, report);
-                    using (var plain = new PackSet(data)) own.Merge(plain, output, import, report);
+                    using (var plain = new PackSet(FolderFiles.Data(data))) own.Merge(plain, output, import, report);
                     break;
                 case "check" when find == null && folders.Count == 1 && data != null && output == null:
                 case "build" when find == null && folders.Count == 1 && data != null && output != null:
                     var pack = AuthorFolder.Read(folders[0], models, report);
-                    using (var plain = new PackSet(data)) pack.Check(plain, report);
+                    using (var plain = new PackSet(FolderFiles.Data(data))) pack.Check(plain, report);
                     if (output != null && report.Errors.Count == 0) pack.Build(output, report);
                     if (output != null && report.Errors.Count == 0) report.Note(Help.Clients(output));
                     break;
@@ -84,10 +84,13 @@ static class Tool
                     return Wrong(null);
             }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ToolException) { report.Error(e.Message); }
+        catch (Exception e) when (ForTheAuthor(e)) { report.Error(e.Message); }
+        // from several threads, each with its own fault: the first says it
+        catch (AggregateException e) when (e.Flatten().InnerExceptions is var all && all.All(ForTheAuthor)) { report.Error(all[0].Message); }
         report.Write(to);
         return report.Errors.Count == 0 ? 0 : 1;
 
+        static bool ForTheAuthor(Exception e) => e is IOException or UnauthorizedAccessException or InvalidDataException or ToolException;
         int Wrong(string why)
         {
             if (why != null) to.WriteLine(why);

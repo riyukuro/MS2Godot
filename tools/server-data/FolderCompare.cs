@@ -15,8 +15,8 @@ static class FolderCompare
     {
         output = Path.GetFullPath(output);
         if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any()) throw new ToolException($"{output} has things in it: name an empty folder");
-        using var a = new PackSet(game);
-        using var b = new PackSet(changed);
+        using var a = new PackSet(FolderFiles.Data(game));
+        using var b = new PackSet(FolderFiles.Data(changed));
         var lost = new List<(string What, string Why)>();
         void Lost(string what, string why) { lock (lost) lost.Add((what, why)); }
 
