@@ -17,8 +17,8 @@
 #   TEMPLATES        export templates to build (default: "template_release template_debug")
 #   JOBS             scons -j (default: number of cores)
 #   SCONS_CACHE_DIR  scons cache directory (default: none); SCONS_CACHE_LIMIT its size in GiB (default: 4)
-#   GLUE_DIR         windows only: the C# glue made by the Linux editor (GodotSharp/Generated and
-#                    GodotSharpEditor/Generated below it). Without it the glue already in the work dir is used.
+#   GLUE_DIR         windows only: the C# glue made by the Linux editor (GodotSharp/Generated, GodotSharpEditor/Generated
+#                    and extension_api.json below it). Without it the glue already in the work dir is used.
 #   MS2_ENGINE_SRC   a checkout of the fork to build as it stands, with its local changes, in place of the commit in
 #                    engine/source.txt; nothing is fetched, and the outputs go to its bin folder
 #
@@ -145,13 +145,17 @@ if [ "$what" = glue ] || [ "$what" = all ]; then
     glue=modules/mono/glue/GodotSharp
     if [ "$platform" = linuxbsd ]; then
         bin/godot.linuxbsd.editor.x86_64.mono --headless --generate-mono-glue modules/mono/glue
+        # what this editor knows, for the check below; it goes to the Windows build with the glue
+        (cd "$glue" && rm -f extension_api.json && "$src/bin/godot.linuxbsd.editor.x86_64.mono" --headless --dump-extension-api)
     elif [ -n "${GLUE_DIR:-}" ]; then
         cp -rT "$GLUE_DIR/GodotSharp/Generated" "$glue/GodotSharp/Generated"
         cp -rT "$GLUE_DIR/GodotSharpEditor/Generated" "$glue/GodotSharpEditor/Generated"
+        cp "$GLUE_DIR/extension_api.json" "$glue/extension_api.json"
     fi
     [ -d "$glue/GodotSharp/Generated" ] && [ -d "$glue/GodotSharpEditor/Generated" ] ||
         { echo "build.sh: no C# glue; build PLATFORM=linuxbsd first or set GLUE_DIR" >&2; exit 1; }
     ./modules/mono/build_scripts/build_assemblies.py --godot-output-dir=./bin --godot-platform="$platform"
+    for c in Debug Release; do python3 -I "$here/check-sharp.py" "$glue/extension_api.json" "bin/GodotSharp/Api/$c"; done
 fi
 if [ "$what" = templates ] || [ "$what" = all ]; then
     for t in "${templates[@]}"; do

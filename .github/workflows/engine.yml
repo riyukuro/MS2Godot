@@ -97,6 +97,7 @@ jobs:
           path: |
             ${{ env.WORK }}/godot/modules/mono/glue/GodotSharp/GodotSharp/Generated/
             ${{ env.WORK }}/godot/modules/mono/glue/GodotSharp/GodotSharpEditor/Generated/
+            ${{ env.WORK }}/godot/modules/mono/glue/GodotSharp/extension_api.json
           retention-days: 1
           if-no-files-found: error
       - name: Package
