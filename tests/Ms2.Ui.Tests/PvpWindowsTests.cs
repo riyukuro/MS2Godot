@@ -505,6 +505,7 @@ public class PvpWindowsTests
         c.SetPrizeMoney(1_234_567, 89_000);
         Host(c, NativePrizeMoney.NewHost);
         Assert.That((c.Panel.Total, c.Panel.PerWinner), Is.EqualTo(("1,234,567", "89,000")));
+        Assert.That(c.IsDraggable, "its place is the player's");
         c.Panel.Fixed = fixedPlace;
         var p = c.PartHost.Player;
         double Left() => Convert.ToDouble(c.Host.Get(c.Host.Entity, "x"));

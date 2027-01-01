@@ -19,6 +19,7 @@ public sealed class PrizeMoneyDialogController : UiController
     protected override string EntityMethod => "setPrizeMoney";
     /// <summary>The ctor sets no tween.</summary>
     protected override bool TweenEnabled => false;
+    protected override bool HasDragBar => PartHost != null || base.HasDragBar;
 
     /// <summary>SetPrizeMoney's two amounts (0 from the ctor).</summary>
     public long Total { get; private set; }
