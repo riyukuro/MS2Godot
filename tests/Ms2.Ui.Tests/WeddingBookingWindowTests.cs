@@ -1,6 +1,7 @@
 using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Pad;
 using Ms2.Ui.Phone;
 using NUnit.Framework;
 
@@ -242,6 +243,33 @@ public class WeddingBookingWindowTests
         if (phone) r.Hand.Tap("right"); else r.Hand.Click(WeddingBookingSpot.Right);
         if (!r.Closes) r.Press(WeddingBookingSpot.Right);
         Assert.That(r.Sent.Select(s => s.Mode), Is.EqualTo(new byte[] { 0x14 }), "a press of its own sends it once");
+    }
+
+    /// <summary>The pad's button too: the change is sent by a press that came after the page was seen.</summary>
+    [GameData, Test]
+    public void ThePadSendsAChangeOnlyAfterItWasSeen()
+    {
+        var r = new Rig(false, mode: 1, booked: 1);
+        r.Press(WeddingBookingSpot.Left);
+        r.Press(WeddingBookingSpot.Hall, 1);
+        r.Press(WeddingBookingSpot.Right);
+        r.Press(WeddingBookingSpot.Later);
+        r.Press(WeddingBookingSpot.Hour, 10);
+        var pad = r.Hand.PadReachesAll();
+        Assert.That(pad.StandOn((int)WeddingBookingSpot.Right, 0), Is.True);
+        pad.Act(PadAct.Confirm);
+        Assert.That(r.V.Page, Is.EqualTo(WeddingBookingPage.Confirm));
+        for (int i = 0; i < 3; i++)
+        {
+            PadWalk.Rest(pad);          // the pad's own moment is over, the page's is not
+            Assert.That(pad.StandOn((int)WeddingBookingSpot.Right, 0), Is.True);
+            pad.Act(PadAct.Confirm);
+        }
+        Assert.That((r.Sent.Count, r.Closes), Is.EqualTo((0, false)));
+        r.Hand.Run(0.7);
+        PadWalk.Rest(pad);              // the button has come on: to the pad it is a new one, as on the bills
+        pad.Act(PadAct.Confirm);
+        Assert.That(r.Sent.Select(s => s.Mode), Is.EqualTo(new byte[] { 0x14 }));
     }
 
     /// <summary>The press that chose the cancelling in the talk may be one of two.</summary>
