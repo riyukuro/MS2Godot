@@ -761,6 +761,9 @@ public sealed partial class NativePictures
     /// <summary>The movie a symbol is defined in: an IMG tag's name in its texts is looked up there first.</summary>
     public string MovieOf(string symbol) => Found(symbol)?.Scope.MovieKey ?? movie;
 
+    /// <summary>The picture of an IMG tag in a text of this movie, found now: drawn, the text looks it up in the same way.</summary>
+    public void AskImage(string name) => art.Assets.ExportedImageRegion(MovieOf(name), movie, name);
+
     /// <summary>The movie the pictures are from.</summary>
     public string Movie => movie;
 

@@ -43,6 +43,7 @@ public sealed partial class LearningQuestCanvas : PlacedCanvas
         Rests(p, Ok); Rests(p, Shut); Rests(p, Chapter, f => p.Part(Chapter, "face", words, f, Transform2D.Identity)); Rests(p, Quest);
         p.Get(New);
         RewardOf(p); Only(p, Reward(p), Exp); Only(p, Reward(p), Meso);
+        p.AskImage("export_common_icon_meso");      // in s_learning_quest_meso, in every language
     }
 
     protected override bool HasLight => false;
