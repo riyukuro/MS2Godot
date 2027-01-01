@@ -43,7 +43,7 @@ public sealed class ServerInfoClient : IDisposable {
     public ServerInfoAnswer Info { get; private set; }
 
     async Task<bool> AskInfo(string host, int port, CancellationToken stop) {
-        await socket.ConnectAsync(host, port, stop).ConfigureAwait(false);
+        await socket.ConnectAsync(host, port, stop).AsTask().WaitAsync(stop).ConfigureAwait(false);   // the system's lookup of a name does not stop by itself
         var hello = await channel.ReadHandshakeAsync(stop).ConfigureAwait(false);
         agreed = hello.Offer.Intersect(ExtensionSet.Of(ServerExtension.ServerInfo));
         if (agreed.IsEmpty) return false;
