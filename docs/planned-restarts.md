@@ -15,6 +15,19 @@ again. The login and the web server are not stopped by it. An owner who restarts
 
 After the World has started again, and at least one channel with it, the waiting players are let in.
 
+## For the player
+
+A line under the ticker shows the time left and the owner's reason. The cross folds it away until the last minute, or until the time moves; a press on
+it says the whole announcement again in the chat. The chat also tells of it ten, five and one minute before.
+
+When the connection ends because of the restart, the login screen comes up with a window over it: when the server is expected back, what the client does
+at the moment, and a button that ends the waiting at any time. The wait ends by itself with a word about why when the server does not come back in time,
+is another server, has other data than this client runs with, or does not take the note. The player then logs in as always. After a
+return, a later login out of the lobby asks for the password again, because the client has none.
+
+A client that got no note (it came in during the last seconds) waits too, but can only see that the restart is over. It then says that the server is
+back, and the player logs in. Nothing proves that server's word, and the client sends it nothing but the question.
+
 ## What the client keeps
 
 A session resume does not cover a restart: nothing of the old session is left. And this client does not keep the password. So the server gives a
@@ -73,6 +86,9 @@ this connection's nonces, and the note has logins left (3 to the characters, 20 
 counted). Then it goes on as at any login: account, address and machine bans, maintenance, full server, an account that is already online.
 
 A note is good from the restart's time until one hour after the server was expected back.
+
+While the server is away the client only asks the first question (kind 1), looks at the answer and closes the connection. The note goes
+out once the answer is a proof and the client's own moment in the spread has come.
 
 ### In the database
 
