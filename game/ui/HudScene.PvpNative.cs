@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Ms2.Quest;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
 using Ms2Godot.Ui.Native;
@@ -23,6 +26,45 @@ public partial class HudScene
         };
         c.Unloaded += closed;
         uiRoot.AddChild(shown());
+    }
+
+    // ---- their code: a battle's window comes up by itself in the middle of it, and its first open spent most of its time compiling
+
+    static readonly Task[] battleCode = new Task[2];
+    /// <summary>Whether a worker still compiles the battles' windows. For the check.</summary>
+    internal static bool BattleCodeWorking => Array.Exists(battleCode, static t => t is { IsCompleted: false });
+
+    /// <summary>Compiles the windows a player gets, the phone's or the desktop's, once and on a worker.</summary>
+    void CompileBattleWindows()
+    {
+        if (Settings.OriginalInventory) return;
+        bool phone = PhoneUi.Chosen(GetWindow());
+        battleCode[phone ? 1 : 0] ??= Task.Run(phone ? CompileBattlePages : CompileBattlePanels);
+    }
+
+    static void CompileBattles() => CodeAhead.Compile(typeof(PvPRankingDialogController), typeof(PvPResultDialogController), typeof(PvPTeamScoreDialogController),
+        typeof(PvPTeamResultDialogController), typeof(PvPGuildTeamDialogController), typeof(PvPGuildTeamResultDialogController), typeof(WorldChampionRewardDialogController),
+        typeof(PvpRankingView), typeof(PvpResultView), typeof(PvpTeamScoreView), typeof(PvpTeamResultView), typeof(PvpGuildTeamView), typeof(PvpGuildResultView), typeof(WorldChampionView),
+        typeof(PvpRows), typeof(PvpRowView), typeof(PvpJobs), typeof(PvpGuildJobs), typeof(PvpGuildFighter), typeof(WindowView), typeof(List<QuestRewards.RewardItem>),
+        typeof(PvpFieldDialogs), typeof(PvpTeamDialogs),
+        // the two that are parts of the screen in both forms
+        typeof(PvPTeamFlagGagueDialogController), typeof(NativePvpFlagGauge), typeof(PvpFlagGaugeCanvas), typeof(PrizeMoneyDialogController), typeof(NativePrizeMoney), typeof(PrizeMoneyCanvas));
+
+    static void CompileBattlePanels()
+    {
+        CompileBattles();
+        CodeAhead.Compile(typeof(PvpRankingWindow), typeof(PvpRankingWindowHost), typeof(PvpRankingCanvas), typeof(PvpResultWindow), typeof(PvpResultWindowHost), typeof(PvpResultCanvas),
+            typeof(PvpTeamScoreWindow), typeof(PvpTeamScoreWindowHost), typeof(PvpTeamScoreCanvas), typeof(PvpTeamResultWindow), typeof(PvpTeamResultWindowHost), typeof(PvpTeamResultCanvas),
+            typeof(PvpGuildTeamWindow), typeof(PvpGuildTeamWindowHost), typeof(PvpGuildTeamCanvas), typeof(PvpGuildResultWindow), typeof(PvpGuildResultWindowHost), typeof(PvpGuildResultCanvas),
+            typeof(WorldChampionWindow), typeof(WorldChampionWindowHost), typeof(WorldChampionCanvas),
+            typeof(PvpListCanvas), typeof(PlacedCanvas), typeof(GuildCanvasBase), typeof(NativeWindowCanvas), typeof(List<Place>), typeof(PlacedWindow), typeof(PlacedWindowHost), typeof(NativeWindowHost), typeof(PlaceList), typeof(RowList), typeof(NativeWindowArt));
+    }
+
+    static void CompileBattlePages()
+    {
+        CompileBattles();
+        CodeAhead.Compile(typeof(PhonePvpRankingCard), typeof(PhonePvpResultWindow), typeof(PhonePvpTeamScoreCard), typeof(PhonePvpTeamResultWindow), typeof(PhonePvpGuildTeamCard), typeof(PhonePvpGuildTeamHost),
+            typeof(PhonePvpGuildResultWindow), typeof(PhoneWorldChampionWindow), typeof(PhoneCardWindow), typeof(PhoneProgressWindow), typeof(PhoneProgressHost), typeof(PhonePageCanvas));
     }
 
     // ---- the ranking beside a battle, and its whole list

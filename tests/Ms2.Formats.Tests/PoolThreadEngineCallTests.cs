@@ -507,6 +507,8 @@ public class PoolThreadEngineCallTests
             "static initialiser)"),
         new("ui/LauncherScene.cs", "Task.Run(phone ? CompilePhone : CompileDesktop)", null,
             "code compiled ahead of its first run, as CompileBackdrop"),
+        new("ui/HudScene.PvpNative.cs", "Task.Run(phone ? CompileBattlePages : CompileBattlePanels)", null,
+            "the battles' windows, which come up by themselves in the middle of a fight, compiled ahead of the first open, as CompileBackdrop"),
         new("ui/PhoneUi.cs", "Task.Run(CompileShop)", null,
             "the npc shop's phone page and the parts all phone windows share, compiled ahead of the first open, as CompileBackdrop"),
         new("ui/native/NativeWindowArt.cs", "Task.Run(() => new NativeWindowArt(assets, movie, ask))", null,

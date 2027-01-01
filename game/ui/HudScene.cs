@@ -7416,7 +7416,11 @@ public partial class HudScene : Node, IUiStageHost
         World.NpcTalk.PrepareArt(assets);
         World.NpcTalk.PreparePopupArt(assets);
         MessageBoxLayer.Instance?.PrepareArt();
-        if (phoneArtIn > 0 && --phoneArtIn == 0) PhoneUi.Prepare(assets, GetWindow());
+        if (phoneArtIn > 0 && --phoneArtIn == 0)
+        {
+            PhoneUi.Prepare(assets, GetWindow());
+            CompileBattleWindows();
+        }
         if (!tooltipArtAsked) { tooltipArtAsked = true; TooltipLayer.Instance?.PrepareItems(); }
         ReadEmotesAhead();
     }

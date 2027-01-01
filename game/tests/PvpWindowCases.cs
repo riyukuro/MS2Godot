@@ -8,8 +8,14 @@ using Ms2.Ui.Skills;
 
 namespace Ms2Godot.Tests;
 
+/// <summary>A window that comes up by itself in a battle: its code is compiled before (two to three times as many methods without that).</summary>
+abstract class BattleCase : TableCase
+{
+    public override int MostCompiled => 130;
+}
+
 /// <summary>The first three of a battle and the own place, beside the fight.</summary>
-sealed class PvpRankingCase : TableCase
+sealed class PvpRankingCase : BattleCase
 {
     public override string MovieField => "rankingMovie";
     public override string ControllerField => "rankingDialog";
@@ -33,7 +39,7 @@ sealed class PvpRankingCase : TableCase
 }
 
 /// <summary>Everybody of a battle, and at its end the reward.</summary>
-sealed class PvpResultCase : TableCase
+sealed class PvpResultCase : BattleCase
 {
     public override string MovieField => "resultMovie";
     public override string ControllerField => "resultDialog";
@@ -65,7 +71,7 @@ sealed class PvpResultCase : TableCase
 }
 
 /// <summary>The scores of the two teams over the fight.</summary>
-sealed class PvpTeamScoreCase : TableCase
+sealed class PvpTeamScoreCase : BattleCase
 {
     public override string MovieField => "teamScoreMovie";
     public override string ControllerField => "teamScore";
@@ -89,7 +95,7 @@ sealed class PvpTeamScoreCase : TableCase
 }
 
 /// <summary>Both teams of a battle, and at its end who won and the reward.</summary>
-sealed class PvpTeamResultCase : TableCase
+sealed class PvpTeamResultCase : BattleCase
 {
     public override string MovieField => "teamResultMovie";
     public override string ControllerField => "teamResult";
@@ -119,7 +125,7 @@ sealed class PvpTeamResultCase : TableCase
     async Task Wait(string name) { await D.Seconds(2); await D.Look(name); }
 }
 
-sealed class PvpGuildResultCase : TableCase
+sealed class PvpGuildResultCase : BattleCase
 {
     public override string MovieField => "guildTeamResultMovie";
     public override string ControllerField => "guildTeamResult";
@@ -150,7 +156,7 @@ sealed class PvpGuildResultCase : TableCase
 }
 
 /// <summary>The two guilds, the round, its time and the fighters over a guild battle.</summary>
-sealed class PvpGuildTeamCase : TableCase
+sealed class PvpGuildTeamCase : BattleCase
 {
     public override string MovieField => "guildTeamMovie";
     public override string ControllerField => "guildTeam";
@@ -289,7 +295,7 @@ sealed class PvpGuildTeamCase : TableCase
 }
 
 /// <summary>The rewards of the world champion's season.</summary>
-sealed class WorldChampionCase : TableCase
+sealed class WorldChampionCase : BattleCase
 {
     public override string MovieField => "worldChampionMovie";
     public override string ControllerField => "worldChampion";

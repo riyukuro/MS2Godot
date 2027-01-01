@@ -135,7 +135,14 @@ static class PhoneUi
         typeof(ShopWindow), typeof(PhoneWindow), typeof(PhoneWindowHost), typeof(PhoneKit), typeof(PhoneSheet), typeof(PhoneArea), typeof(PhonePart), typeof(PhoneList), typeof(PhoneScroll), typeof(PhoneMarkup),
         typeof(PhoneMetrics), typeof(PhoneArt), typeof(PhoneInk), typeof(PhonePainter), typeof(PhoneCanvas), typeof(NativeWindowCanvas), typeof(NativePictures), typeof(NativePicture),
         typeof(DrawLayer), typeof(TextPainter), typeof(TextNode), typeof(ShapedGlyphs), typeof(GlyphShadow), typeof(PaintStyle),
-        typeof(PhoneSet), typeof(StyleBoxFlat), typeof(List<ShopPurse>), typeof(List<ShopPurse>.Enumerator), typeof(List<PhoneMoney>), typeof(List<ShopCategoryLine>), typeof(Dictionary<(int, int), int>));
+        typeof(PhoneSet), typeof(StyleBoxFlat), typeof(List<ShopPurse>), typeof(List<ShopPurse>.Enumerator), typeof(List<PhoneMoney>), typeof(List<ShopCategoryLine>), typeof(Dictionary<(int, int), int>),
+        // what every page's first drawing fills: the runtime has no compiled code for lists and tables of our own values
+        typeof(List<PhoneRun>), typeof(List<PhoneRun>.Enumerator), typeof(List<PhoneText>), typeof(List<PhoneText>.Enumerator), typeof(List<PhoneIcon>), typeof(List<PhoneIcon>.Enumerator), typeof(List<PhoneKit.Cell>),
+        typeof(Dictionary<int, LetterLine>), typeof(Dictionary<(Rid, long), Rect2>), typeof((Rid, long)),
+        typeof(EqualityComparer<(Rid, long)>), EqualityComparer<(Rid, long)>.Default.GetType(), typeof(EqualityComparer<(string, int, int)>), EqualityComparer<(string, int, int)>.Default.GetType(), typeof((string, int, int)),
+        typeof(EqualityComparer<PhoneLook>), EqualityComparer<PhoneLook>.Default.GetType(), typeof(Dictionary<PhoneLook, object>), typeof(Dictionary<(string, int, int), object>), typeof(Dictionary<(string, int), object>),
+        typeof(Dictionary<(string, int), double>), typeof(Dictionary<double, object>), typeof(Dictionary<double, (object, object)>), typeof(Dictionary<string, (float, float)>),
+        PhoneMarkup.ReadType, PhoneMarkup.ReadWalkType, typeof(PhoneWindows), typeof(UiAudio), typeof(MusicVoice));
 
     static void Begin(UiAssets assets, PhoneMetrics m)
     {

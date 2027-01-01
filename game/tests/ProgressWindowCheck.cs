@@ -126,6 +126,8 @@ public abstract class ProgressCase
     public virtual bool OwnHeight => true;
     /// <summary>The window's box reaches over the edge of the screen, as the original's does: what it shows is inside.</summary>
     public virtual bool OverEdge => false;
+    /// <summary>The most methods its first open of a run may compile on the main thread: a few for a window that comes up by itself in a fight.</summary>
+    public virtual int MostCompiled => int.MaxValue;
 }
 
 public partial class ProgressDriver : Node
@@ -467,8 +469,10 @@ public partial class ProgressDriver : Node
             if (ProgressWindowCheck.Phone)        // in the game the shared pictures of the phone's windows are made long before one is opened
             {
                 PhoneUi.Prepare(Field<UiAssets>("assets"), GetWindow());
+                Call("CompileBattleWindows");
                 for (int i = 0; i < 6000 && PhoneUi.Working; i++) await Frames(1);
             }
+            for (int i = 0; i < 6000 && HudScene.BattleCodeWorking; i++) await Frames(1);
             var since = Stopwatch.StartNew();
             foreach (var name in ProgressWindowCheck.Arg("--window").Split(','))
             {
@@ -686,13 +690,19 @@ public partial class ProgressDriver : Node
         {
             await Seconds(0.3);
             long bytes = GC.GetAllocatedBytesForCurrentThread();
+            bool early = PhoneUi.Working || HudScene.BattleCodeWorking;
+            var code = Code();
             var w = Stopwatch.StartNew();
             it.Open();
             double open = w.Elapsed.TotalMilliseconds;
             long made = (GC.GetAllocatedBytesForCurrentThread() - bytes) / 1024;
+            var opened = Code();
             var next = await Longest();
-            times.Add(FormattableString.Invariant($"{open:0.0} ms {made} KB then {next.Ms:0.0} ms {next.KB} KB"));
+            var drawn = Code();
+            times.Add(FormattableString.Invariant($"{open:0.0} ms {made} KB then {next.Ms:0.0} ms {next.KB} KB")
+                + (drawn.Methods == code.Methods ? "" : FormattableString.Invariant($" (code first run: {opened.Ms - code.Ms:0.0} ms of {opened.Methods - code.Methods} methods, then {drawn.Ms - opened.Ms:0.0} ms of {drawn.Methods - opened.Methods}{(early ? ", workers busy" : "")})")));
             Check(Original || made <= MostOfAFrame && next.KB <= MostOfAFrame, $"opening {i + 1} allocates {made} KB and {next.KB} KB in one frame");
+            if (i == 0 && !Original) Check(drawn.Methods - code.Methods <= it.MostCompiled, $"the first open compiles {drawn.Methods - code.Methods} methods on the main thread, more than {it.MostCompiled}");
             Controller.CloseAtOnce();
             await Seconds(0.2);
             if (i == 2) held = await Held();
@@ -803,6 +813,9 @@ public partial class ProgressDriver : Node
         await Seconds(1);
         GD.Print($"   pictures: {closedMemory} KB before the walk, {Memory()} KB after it with the window closed");
     }
+
+    /// <summary>What this thread has compiled so far.</summary>
+    static (double Ms, long Methods) Code() => (System.Runtime.JitInfo.GetCompilationTime(true).TotalMilliseconds, System.Runtime.JitInfo.GetCompiledMethodCount(true));
 
     /// <summary>The longest and the most allocating of the next frames.</summary>
     async Task<(double Ms, long KB)> Longest()

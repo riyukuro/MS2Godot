@@ -16,15 +16,17 @@ public static class CodeAhead
         foreach (var t in types)
         {
             if (t.ContainsGenericParameters) continue;
+            // a table of our classes shares its code with every other class; the runtime wants to hear for which
+            var arguments = t.IsGenericType ? Array.ConvertAll(t.GenericTypeArguments, static a => a.TypeHandle) : null;
             foreach (var m in t.GetMethods(all))
-                if (!m.IsAbstract && !m.ContainsGenericParameters) Prepare(m.MethodHandle);
-            foreach (var c in t.GetConstructors(all)) Prepare(c.MethodHandle);
+                if (!m.IsAbstract && !m.ContainsGenericParameters) Prepare(m.MethodHandle, arguments);
+            foreach (var c in t.GetConstructors(all)) Prepare(c.MethodHandle, arguments);
         }
     }
 
-    static void Prepare(RuntimeMethodHandle h)
+    static void Prepare(RuntimeMethodHandle h, RuntimeTypeHandle[] arguments)
     {
-        try { RuntimeHelpers.PrepareMethod(h); }
+        try { RuntimeHelpers.PrepareMethod(h, arguments); }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException or NotSupportedException) { }
     }
 }
