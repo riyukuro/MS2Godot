@@ -104,7 +104,10 @@ public sealed partial class AdPushLimitedCanvas : PlacedCanvas
     void DrawPrice(DrawLayer l, string asked, string before, Vector2 at, string look)
     {
         var face = pics.Get(Price, pics.State(Price, look).End);
-        DrawRich(l, Named(face, Asked), asked, at);        // seven digits keep their size in the movie
+        // the movie never makes a price smaller, and drops the coin behind seven wide digits
+        var now = Named(face, Asked);
+        bool loses = LosesRows(now, asked);
+        DrawRich(l, now, asked, at, shrinks: loses, freely: loses);
         if (before.Length == 0) return;
         var old = Named(face, Before);
         DrawRich(l, old, before, at, shrinks: true);

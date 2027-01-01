@@ -634,7 +634,16 @@ sealed class LimitedOfferCase : TableCase
         static string LongName(int board) => board == 1 ? LimitedOffers.LongName.Replace(' ', '-') : LimitedOffers.LongName;
         if (!ProgressWindowCheck.Beside)            // the movie cuts what is this long
             foreach (int board in (int[])[0, 1, 2])
+            {
                 await Now("long" + board, LimitedOffers.Of(t, 11 + board, board, currency: 3, price: 9_999_999, sale: 8_888_888, name: LongName(board)));
+                if (D.Page != null) continue;
+                // the coin tells which money a button takes: the left one the red, the right one the blue
+                double top = AdPushLimitedWindow.CardY + 236, x = AdPushLimitedWindow.CardX + 344;
+                var blue = await D.Ink(x, top, x + 181, top + 52, static c => c.S > 0.4f && c.H is > 0.45f and < 0.65f);
+                x -= Ms2.Ui.Shop.MeratMarketWindow.SecondPrice;
+                var red = await D.Ink(x, top, x + 181, top + 52, static c => c.S > 0.5f && c.H is < 0.04f or > 0.95f);
+                D.Check(blue.Size.X >= 12 && red.Size.X >= 12, $"long{board}: the coins of the prices are {blue.Size.X:0.0} and {red.Size.X:0.0} wide");
+            }
         product = null;
     }
 }

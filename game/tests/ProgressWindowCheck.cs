@@ -296,6 +296,18 @@ public partial class ProgressDriver : Node
         return most;
     }
 
+    /// <summary>What of a part of the window has such a colour: the box round it in the window's units, empty when nothing has.</summary>
+    public async Task<Rect2> Ink(double x, double y, double right, double bottom, Func<Color, bool> such)
+    {
+        Vector2I from = (Vector2I)At(x, y).Round(), to = (Vector2I)At(right, bottom).Floor(), low = to, high = from;
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        using var image = GetViewport().GetTexture().GetImage();
+        for (int py = from.Y; py < to.Y; py++)
+            for (int px = from.X; px < to.X; px++)
+                if (such(image.GetPixel(px, py))) (low, high) = (low.Min(new Vector2I(px, py)), high.Max(new Vector2I(px + 1, py + 1)));
+        return high.X <= low.X ? default : new Rect2((Vector2)low / Drawn, (Vector2)(high - low) / Drawn);
+    }
+
     /// <summary>The mouse goes to a place of the window.</summary>
     public async Task<bool> Over(int part, int index = 0)
     {
