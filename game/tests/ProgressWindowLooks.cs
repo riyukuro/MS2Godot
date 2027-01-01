@@ -102,6 +102,11 @@ sealed class OfferCase : TableCase
         Open();
         await D.Seconds(1.2);
         await D.Look("long");
+        if (D.Page == null)
+        {
+            var words = await D.Ink(60, OfferWindow.ItemY + OfferWindow.ItemSize + 1, 330, OfferWindow.ButtonY - 1, static c => c.V > 0.75f && c.S < 0.15f);
+            D.Check(words.Size.Y >= 20, $"long: the words stand {words.Size.Y:0.0} high, not in lines that can be read");
+        }
         offer = Offer;
     }
 }
