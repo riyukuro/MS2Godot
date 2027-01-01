@@ -116,6 +116,21 @@ public class EventWidgetTests
 
     [Test]
     [GameData]
+    public void TheQuestsByLevelAreSortedOnceForATable()
+    {
+        var model = NewModel();
+        var w = LevelUp(model, 99, 10, Quests().CollectType3QuestsByGuideType(1).Select(q => q.Id).ToArray());
+        Assert.That(w.FindQuest(out _, out _), Is.Zero);
+        Assert.That(Alloc.Least(() => { w.FindQuest(out _, out _); }), Is.Zero);     // every quest is walked
+        w.Table = new QuestTable("", null);
+        w.State = null;
+        Assert.That(w.FindQuest(out _, out _), Is.Zero, "another table");
+        w.Table = Quests();
+        Assert.That(w.FindQuest(out _, out _), Is.Not.Zero);
+    }
+
+    [Test]
+    [GameData]
     public void LevelUpWidgetClosesWhenEveryPackageIsRewarded()
     {
         var model = NewModel();
