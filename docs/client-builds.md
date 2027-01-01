@@ -1,6 +1,6 @@
 # Client test builds
 
-Test builds of the client for Linux, Windows and Android are GitHub releases with a number: "MS2Godot 0.827 (January 2, 2027)". They are made
+Test builds of the client for Linux, Windows and Android are GitHub releases with a number: "MS2Godot 0.828 (January 2, 2027)". They are made
 by `.github/workflows/client.yml`. The newest one is marked Latest, so
 [releases/latest](https://github.com/riyukuro/MS2Godot/releases/latest) always leads to it; the engine releases
 (`engine/release.txt`) are on the page of our fork of Godot, the older ones here without the mark. Only the newest 5 are kept, and one more ("The number of a release", below).
@@ -17,7 +17,7 @@ The rest of this page is about Linux and Windows unless it names Android.
 
 ## The number of a release
 
-Each client release has the number of the one before it plus one: 0.826, 0.827, and 0.1000 after 0.999. A number that is
+Each client release has the number of the one before it plus one: 0.827, 0.828, and 0.1000 after 0.999. A number that is
 meant to stand out can be named by hand (1.0; then 1.1 and so on). The notes name the commit too. The game shows its number in the
 options (Backup & Support), in the update banner, in the log and in the bug report; a game that is no release says "source build" behind
 it. Numbers are for reading: which release is newer is decided by the time of its commit, which the signature covers ("The signature").
@@ -37,15 +37,15 @@ committed after their own client. A commit made with a wrong clock is refused; m
 is in one place, `tools/release/release_name.py`; `ReleaseName.cs` reads the same names for the game.
 
 **The way over for older games.** Games from before the numbers know only releases named `client-<commit>`, and pass over a tag such as
-`version-0.827`. So `version.txt` has a second line. With `tag client` a release still has the old form of tag and files, though its game knows its number;
+`version-0.828`. So `version.txt` has a second line. With `tag client` a release still has the old form of tag and files, though its game knows its number;
 with `tag version` it has the new one. The newest release with the old form is never deleted: an older game updates to that one first, and that
 one finds the rest. `publish.sh` makes no release of the new form before that one is there, knows the numbers and is signed.
 
-- The line says `tag version` since 0.827. Should a release with `tag client` ever be needed again, the newest two headings in
-  `docs/whats-new.txt` have to be dates for it. An older game that finds another heading in a release's notes offers the release, but has no
+- The way over is 0.827, the release `client-370bd3f39`; the line says `tag version` since 0.828. Should a release with `tag client`
+  ever be needed again, the newest two headings in `docs/whats-new.txt` have to be dates for it. An older game that finds another heading in a release's notes offers the release, but has no
   "What's new" for it. `publish.sh` then leaves the notes out and warns.
 - An older game reads the newest 100 releases of the page, the engine's among them. `publish.sh` warns when 80 stand before the kept one.
-- The tag has no `v` in front. An older game would take `v0.827` for a version, compare it with its own 1.0.0 and look no further.
+- The tag has no `v` in front. An older game would take `v0.828` for a version, compare it with its own 1.0.0 and look no further.
 
 The archives hold no game files. You need your own KMS2, GMS2 or CMS2 (Chinese) client. Put its `Data` folder beside the game's
 executable, or unpack the build into the client's own folder beside `Data`, and the game finds it: the setup screen of the first run
