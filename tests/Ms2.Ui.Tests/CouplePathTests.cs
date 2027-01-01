@@ -42,7 +42,9 @@ public class CouplePathTests
     public void AModelOfManyNodesTakesNoTime()
     {
         const int count = 60_000;
-        var nif = Ms2.Formats.Nif.NifFile.Load(new Ms2.Formats.Nif.NifSpec(CoupleEmotionTableTests.NifXmlPath()),
+        string xml = CoupleEmotionTableTests.NifXmlPath();
+        if (xml == null) Assert.Ignore("MS2_NIFXML is not set and external/nifxml is not checked out");
+        var nif = Ms2.Formats.Nif.NifFile.Load(new Ms2.Formats.Nif.NifSpec(xml),
             Ms2.Formats.Tests.PackFolder.Nodes(count, i => i == 0 ? Enumerable.Range(1, count - 1).Reverse().ToArray() : []));
         var time = System.Diagnostics.Stopwatch.StartNew();
         Assert.That(CouplePath.Load(nif, "A", "B"), Is.Null);

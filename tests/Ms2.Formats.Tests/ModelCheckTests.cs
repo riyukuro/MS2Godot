@@ -122,6 +122,7 @@ public class ModelCheckTests
     [Test]
     public void The_deepest_model_needs_little_stack()
     {
+        NifEnv.NifXml();  // skips here when there is none, not inside the thread
         byte[] b = PackFolder.Nodes(NifGraph.MaxDepth, i => i + 1 < NifGraph.MaxDepth ? [i + 1] : []);
         Exception fault = null;
         var t = new Thread(() => { try { Check(b); } catch (Exception e) { fault = e; } }, 512 << 10);
@@ -133,6 +134,7 @@ public class ModelCheckTests
     [Test]
     public void Blocks_that_hold_each_other_without_end_are_refused()
     {
+        NifEnv.NifXml();  // skips here when there is none, not inside the assertion
         void Refused(byte[] b, string why) => Assert.That(() => Check(b), Throws.TypeOf<ServerPackException>().With.Message.Contains(why));
         Refused(PackFolder.Nodes(NifGraph.MaxDepth + 1, i => i < NifGraph.MaxDepth ? [i + 1] : []), "129 deep");
         Refused(PackFolder.Nodes(200_000 / 82, i => i + 1 < 200_000 / 82 ? [i + 1] : []), "deep");
