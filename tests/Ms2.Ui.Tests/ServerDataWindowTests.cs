@@ -90,7 +90,7 @@ public class ServerDataWindowTests
 
     static ServerDataWindow Window(Asked a)
     {
-        var w = new ServerDataWindow(a.Form);
+        var w = new ServerDataWindow(a.Form) { Sound = _ => { } };
         a.Form.Changed = w.Follow;
         return w;
     }
@@ -104,6 +104,43 @@ public class ServerDataWindowTests
         Assert.That(w.PressSound(b.X + b.W / 2, b.Y + b.H / 2), Is.Not.Null.And.Not.Empty, spot + " makes no sound");
         w.MouseDown(b.X + b.W / 2, b.Y + b.H / 2);
         w.MouseUp(b.X + b.W / 2, b.Y + b.H / 2, false);
+    }
+
+    /// <summary>Every button there is clicks when it is pressed, by the mouse, a finger or Enter, and nothing else does.</summary>
+    [Test]
+    public void EveryButtonClicks([ValueSource(nameof(Steps))] ServerDataStep step, [Values] bool needed)
+    {
+        var sounds = new List<string>();
+        foreach (var spot in new[] { ServerDataSpot.Yes, ServerDataSpot.No })
+        {
+            ServerDataWindow Fresh() { var w = Window(new Asked(needed).At(step)); w.Sound = sounds.Add; return w; }
+            var byMouse = Fresh();
+            if (!byMouse.Keys.Has(spot)) continue;
+            var b = Box(byMouse, spot);
+            Assert.That(byMouse.PressSound(b.X + b.W / 2, b.Y + b.H / 2), Is.EqualTo(UiSound.ButtonClick), spot + " by the mouse");
+            var byKeys = Fresh();
+            for (int n = 0; byKeys.Keys.At != spot && n < 3; n++) byKeys.Step(1);
+            sounds.Clear();
+            byKeys.Enter();
+            Assert.That(sounds, Is.EqualTo(new[] { UiSound.ButtonClick }), spot + " by Enter");
+
+            int clicks = 0;
+            var tapped = new Hand(new Asked(needed).At(step));
+            tapped.W.Click = () => clicks++;
+            tapped.Tap(spot == ServerDataSpot.Yes ? "yes" : "no");
+            Assert.That(clicks, Is.EqualTo(1), spot + " by a finger");
+            var phoneKeys = new Hand(new Asked(needed).At(step));
+            phoneKeys.W.Click = () => clicks++;
+            for (int n = 0; phoneKeys.W.Keys.At != spot && n < 3; n++) phoneKeys.W.Step(1);
+            phoneKeys.W.Enter();
+            Assert.That(clicks, Is.EqualTo(2), spot + " by a phone's Enter");
+        }
+        sounds.Clear();
+        var still = Window(new Asked(needed).At(step));
+        still.Sound = sounds.Add;
+        if (still.Keys.At == ServerDataSpot.None) still.Enter();
+        Assert.That(sounds, Is.Empty, "Enter with no button under it");
+        Assert.That(still.PressSound(2, 2), Is.Null, "the ground");
     }
 
     [Test]

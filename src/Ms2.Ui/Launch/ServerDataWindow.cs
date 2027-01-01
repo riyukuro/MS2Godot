@@ -48,6 +48,8 @@ public sealed class ServerDataWindow : PlacedWindow
 
     static readonly PressSounds sounds = PressSounds.Of((ServerDataSpot.None, "nothing"), (ServerDataSpot.Body, "the ground"), (ServerDataSpot.Bar, "it has no bar"));
 
+    /// <summary>Plays a sound by its name: no host does it for this window.</summary>
+    public Action<string> Sound = UiSound.PlayName;
     public readonly ServerDataForm Form;
     public readonly ServerDataKeys Keys;
 
@@ -86,5 +88,10 @@ public sealed class ServerDataWindow : PlacedWindow
     public override bool Back() { Form.Back(); return true; }
 
     public void Step(int by) { Keys.Step(by); Mark(PlacedMarks.Content); }
-    public void Enter() => Keys.Press(Keys.At);
+    public void Enter()
+    {
+        if (Keys.At == ServerDataSpot.None) return;
+        Sound(UiSound.ButtonClick);
+        Keys.Press(Keys.At);
+    }
 }

@@ -92,7 +92,7 @@ public sealed partial class ServerDataDesktopPage : ServerDataPage
         {
             case InputEventMouseMotion: Window.MouseMove(at.X, at.Y); break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }:
-                if (Window.PressSound(at.X, at.Y) is { } sound) Ms2.Ui.UiSound.PlayName(sound);     // no host plays it for this window
+                if (Window.PressSound(at.X, at.Y) is { } sound) Window.Sound(sound);
                 Window.MouseDown(at.X, at.Y);
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left }: Window.MouseUp(at.X, at.Y, mouse.ShiftPressed); break;
