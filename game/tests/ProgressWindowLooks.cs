@@ -81,7 +81,8 @@ sealed class OfferCase : TableCase
     public override string ControllerField => "smartRecommendNotify";
     public override bool OverEdge => true;     // the frame ends past the right edge, behind the figure
     public override void Prepare() { }
-    public override void Open() => D.Hud.OpenSmartRecommendNotifyItem(Offer with { ItemId = Model.Tables.Vip.BenefitItems[0].ItemId });
+    SmartRecommendItem offer = Offer;
+    public override void Open() => D.Hud.OpenSmartRecommendNotifyItem(offer with { ItemId = Model.Tables.Vip.BenefitItems[0].ItemId });
     /// <summary>The game's own table is empty in both versions, so the row is the check's.</summary>
     static readonly SmartRecommendItem Offer = new(1, 0, 1, 5, "Potions for a long fight", "Five potions at once", "Look", 0, 100, 0, 1, 0);
     public override async Task Pictures()
@@ -94,6 +95,14 @@ sealed class OfferCase : TableCase
         await D.On(170, 45 + down);
         await D.Seconds(0.8);
         await D.Look("over-item", aside: false);
+        if (ProgressWindowCheck.Beside) return;     // the movie cuts what is this long
+        offer = Offer with { ItemDescription = LimitedOffers.LongName, BuyButtonText = "Look at all of it now" };
+        D.Controller.CloseAtOnce();
+        await D.Frames(3);
+        Open();
+        await D.Seconds(1.2);
+        await D.Look("long");
+        offer = Offer;
     }
 }
 
@@ -533,6 +542,8 @@ sealed class WardrobeCase : TableCase
 /// <summary>Limited offers as the market sends them.</summary>
 static class LimitedOffers
 {
+    public const string LongName = "A very large package of everything a traveller needs for the longest journey of the year, with presents for the whole family";
+
     static readonly System.Reflection.BindingFlags own = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
 
     /// <param name="currency">1 merets, 2 the other ones, 3 either.</param>
@@ -620,6 +631,10 @@ sealed class LimitedOfferCase : TableCase
         var cafe = LimitedOffers.Of(t, 10, price: 1234567, sale: 1234567);
         cafe.Premium.PcCafe = 1;
         await Now("cafe", cafe);
+        static string LongName(int board) => board == 1 ? LimitedOffers.LongName.Replace(' ', '-') : LimitedOffers.LongName;
+        if (!ProgressWindowCheck.Beside)            // the movie cuts what is this long
+            foreach (int board in (int[])[0, 1, 2])
+                await Now("long" + board, LimitedOffers.Of(t, 11 + board, board, currency: 3, price: 9_999_999, sale: 8_888_888, name: LongName(board)));
         product = null;
     }
 }
