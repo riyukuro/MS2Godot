@@ -32,7 +32,7 @@ public sealed class PhoneChangeJobWindow : PhoneProgressWindow
         Take(View);
     }
 
-    public override void Start() { SetTitle(PhoneMarkup.Text(View.Name), null); MarkAll(); }
+    public override void Start() { ComesByItself(); SetTitle(PhoneMarkup.Text(View.Name), null); MarkAll(); }
 
     protected override void Build(PhoneArea area) { if (area == job) BuildJob(); else if (area == page) BuildPage(); }
 
@@ -70,39 +70,43 @@ public sealed class PhoneChangeJobWindow : PhoneProgressWindow
         job.Parts.Add(Kit.Button("change", foot, T("$s_change_job_btn_change"), () => View.Press(), PhoneLook.Yellow, size: M.S(56), row: "foot"));
     }
 
-    /// <summary>The height of a line of words. Everything in the list stands on whole ones, so nothing is cut where it comes to rest.</summary>
+    /// <summary>The height of a line of words.</summary>
     int Pitch => Math.Max(M.S(60), M.Text(60));
 
+    /// <summary>
+    /// The two groups of skills, each under its words. Both stand on the page at once where cards a thumb can press leave them the room. Where they do
+    /// not, the list stops at whole rows of cards, and the words over a group fill whole ones too, at their lower end beside the cards they
+    /// belong to: so nothing is cut where it comes to rest.
+    /// </summary>
     void BuildPage()
     {
         var content = ContentOf(page);
         content = content with { H = FootOf(page).Y + M.Foot - content.Y };       // it has no button of its own
-        int g = M.Gap, pitch = Pitch, lines = (Math.Max(M.S(112), M.Tap) + g + pitch - 1) / pitch, high = lines * pitch - g, across = (content.W - (Columns - 1) * g) / Columns, pic = Math.Min(high - 2 * M.S(12), M.S(140));
+        int g = M.Gap, pitch = Pitch, across = (content.W - (Columns - 1) * g) / Columns, apart = M.S(40), least = Math.Max(M.S(112), M.Tap);
+        var groups = new[] { Group("first", View.First, 0), Group("second", View.Second, ChangeJobView.Across) };
+        int cards = groups.Sum(w => w.Rows), words = groups.Sum(w => w.Said.Count) * pitch;
+        int row = Math.Min(Math.Max(least, M.S(168)), (content.H + g - words - apart) / Math.Max(1, cards) - g) + g;
+        bool whole = row >= least + g;
+        if (!whole) row = Math.Max(least, pitch) + g;
+        int high = row - g, each = high / pitch, pic = Math.Min(high - 2 * M.S(12), M.S(140)), y = 0;
         var list = page.List;
         list.Clear();
         list.Rim = M.Rim;
-        list.View = content with { H = Math.Max(1, content.H / pitch) * pitch };
-        list.Row = pitch;
-        int y = Row("first", View.First, 0, 0);
-        y = Row("second", View.Second, ChangeJobView.Across, y > 0 ? y + pitch : 0);
-        list.Content = Math.Max(0, y);
-        Barred(page);
-
-        int Row(string name, string words, int from, int y)
+        list.View = whole ? content : content with { H = Math.Max(1, (content.H + g) / row) * row - g };
+        list.Row = row;
+        foreach (var (name, said, skills, rows) in groups)
         {
-            int n = 0;
-            foreach (var line in PhoneMarkup.Plain(words, PhoneKit.White, PhoneLineKind.Main))
-                foreach (var runs in Kit.Wrap(line.Runs, M.Text(40), content.W - 2 * g))
-                {
-                    list.Parts.Add(Kit.Line(name + " " + Id(n++), runs, M.Text(40), g, y, pitch));
-                    y += pitch;
-                }
-            n = 0;
-            foreach (var s in View.Skills)
+            if (whole) y += (y > 0 ? apart : 0) + said.Count * pitch;
+            else y += (said.Count + each - 1) / each * row;
+            for (int i = 0; i < said.Count; i++)
             {
-                if (s.Place < from || s.Place >= from + ChangeJobView.Across) continue;
-                var b = new PhoneRect(n % Columns * (across + g), y + n / Columns * lines * pitch, across, high);
-                n++;
+                int up = said.Count - 1 - i;       // from the cards: as many lines to a row as it holds whole ones
+                list.Parts.Add(Kit.Line(name + " " + Id(i), said[i], M.Text(40), g, whole ? y - (up + 1) * pitch : y - up / each * row - g - (up % each + 1) * pitch, pitch));
+            }
+            for (int n = 0; n < skills.Count; n++)
+            {
+                var s = skills[n];
+                var b = new PhoneRect(n % Columns * (across + g), y + n / Columns * row, across, high);
                 var p = Card("skill " + Id(s.Place), b, () => Tell(s));
                 p.Hold = () => Tell(s);
                 p.Icons.Add(new PhoneIcon(s.Icon, new PhoneRect(b.X + g, b.Y + (high - pic) / 2, pic, pic), PhoneKit.White));
@@ -110,7 +114,16 @@ public sealed class PhoneChangeJobWindow : PhoneProgressWindow
                 Kit.Put(p, PhoneMarkup.Text(s.Name), M.S(38), PhoneKit.White, x, b.Y + high / 2, b.Right - g - x, cut: true);
                 list.Parts.Add(p);
             }
-            return y + (n + Columns - 1) / Columns * lines * pitch;
+            y += rows * row;
+        }
+        list.Content = Math.Max(0, y - g);
+        Barred(page);
+
+        (string Name, List<PhoneRun[]> Said, List<PreviewSkill> Skills, int Rows) Group(string name, string words, int from)
+        {
+            var said = PhoneMarkup.Plain(words, PhoneKit.White, PhoneLineKind.Main).SelectMany(line => Kit.Wrap(line.Runs, M.Text(40), content.W - 2 * g)).ToList();
+            var skills = View.Skills.Where(s => s.Place >= from && s.Place < from + ChangeJobView.Across).ToList();
+            return (name, said, skills, (skills.Count + Columns - 1) / Columns);
         }
     }
 

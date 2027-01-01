@@ -31,6 +31,21 @@ public class CartoonWindowTests
     }
 
     [GameData, Test]
+    public void APageThatHasJustComeTakesNoPress()
+    {
+        var (c, hand) = Open(true, Of(1));
+        hand.Close();
+        hand.Waits = 0;
+        hand.Reopen(true);
+        int first = c.Book.Page;
+        hand.Tap("next");
+        Assert.That(c.Book.Page, Is.EqualTo(first), "the finger was on the field");
+        hand.Run(0.4);
+        hand.Tap("next");
+        Assert.That(c.Book.Page, Is.GreaterThan(first));
+    }
+
+    [GameData, Test]
     public void EveryBookTurnsToItsLastPageAndBack([Values] bool phone)
     {
         foreach (int id in Books.Ids.Where(id => Books.GetData(id).Type != 0))

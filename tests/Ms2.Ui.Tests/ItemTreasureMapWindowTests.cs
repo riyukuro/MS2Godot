@@ -64,6 +64,21 @@ public class ItemTreasureMapWindowTests
     }
 
     [GameData, Test]
+    public void APageThatHasJustComeTakesNoPress()
+    {
+        var r = new Rig(true);
+        r.Hand.Close();
+        r.Hand.Waits = 0;
+        r.Hand.Reopen(true);
+        int asked = r.Asked.Count;
+        r.Pick(1);
+        Assert.That(r.Asked.Count, Is.EqualTo(asked), "the finger was on what opened it");
+        r.Hand.Run(0.4);
+        r.Pick(1);
+        Assert.That(r.Asked.Count, Is.EqualTo(asked + 1));
+    }
+
+    [GameData, Test]
     public void OnePressIsOneRequest([Values] bool phone)
     {
         var r = new Rig(phone);

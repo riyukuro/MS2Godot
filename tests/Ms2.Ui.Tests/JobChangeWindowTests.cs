@@ -23,6 +23,21 @@ public class JobChangeWindowTests
     static int[] Jobs => ProgressData.Of.Tables.JobPreviews.DescriptionJobs.Intersect(ProgressData.Of.Tables.JobPreviews.PreviewJobs).OrderBy(j => j).ToArray();
 
     [GameData, Test]
+    public void APageThatHasJustComeTakesNoPress()
+    {
+        var (c, hand) = Open(true, Jobs[0]);
+        hand.Close();
+        hand.Waits = 0;
+        hand.Reopen(true);
+        c.Native.TipOfSkill = static _ => new Dictionary<string, object>();
+        hand.Tap("skill 0");
+        Assert.That(hand.Page.Popup.Hidden, Is.True, "the finger was on the talk");
+        hand.Run(0.4);
+        hand.Tap("skill 0");
+        Assert.That(hand.Page.Popup.Hidden, Is.False);
+    }
+
+    [GameData, Test]
     public void EveryJobShowsItsTextsFilmAndSkills([Values] bool phone)
     {
         var tables = ProgressData.Of.Tables;

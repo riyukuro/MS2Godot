@@ -56,6 +56,20 @@ public class GambleWindowTests
     }
 
     [GameData, Test]
+    public void TheFirstRowTakesNoPressWhenItHasJustComeOut()
+    {
+        var r = new Rig(true);
+        r.Hand.Run(3);
+        r.Give(3);
+        for (int i = 0; i < 600 && r.Page.Touched.Empty; i++) r.Hand.Run(1 / 60.0);
+        r.Hand.Tap("item 0");
+        Assert.That(r.Page.Popup.Hidden, Is.True, "the finger was on the talk");
+        r.Hand.Run(0.4);
+        r.Hand.Tap("item 0");
+        Assert.That(r.Page.Popup.Hidden, Is.False);
+    }
+
+    [GameData, Test]
     public void TheTalkGoesOnOnceWhenSomethingIsOut([Values] bool phone, [Values(1, 2, 3)] int many)
     {
         var r = new Rig(phone);

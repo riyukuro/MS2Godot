@@ -32,6 +32,21 @@ public class ChangeJobWindowTests
     static void Press(ProgressHand hand, bool phone) { if (phone) hand.Tap("change"); else hand.Click(ChangeJobSpot.Change); }
 
     [GameData, Test]
+    public void APageThatHasJustComeTakesNoPress()
+    {
+        var (c, hand, begun) = Open(true, 100);
+        hand.Close();
+        hand.Waits = 0;
+        hand.Reopen(true);
+        hand.Tap("skill 0");
+        hand.Tap("change");
+        Assert.That((begun.Count, hand.Page.Popup.Hidden, c.IsClosed), Is.EqualTo((0, true, false)), "the finger was on the field");
+        hand.Run(0.4);
+        hand.Tap("change");
+        Assert.That(begun, Has.Count.EqualTo(1));
+    }
+
+    [GameData, Test]
     public void EveryJobShowsItsTextsFilmAndSkills([Values] bool phone)
     {
         foreach (int job in Jobs)
@@ -133,7 +148,8 @@ public class ChangeJobWindowTests
     [GameData, Test]
     public void ThePageFitsEveryPhone([Values(1, 1.5)] double text)
     {
-        foreach (var screen in new PhoneScreen[] { PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(1280, 720, 267, Left: 60) })
+        var fitted = new HashSet<(PhoneScreen, double)>();
+        foreach (var screen in new PhoneScreen[] { PhonePartsTests.Phone, new(2400, 1080, 400, Left: 110), new(2400, 1080, 512, Left: 145), new(1280, 720, 267, Left: 60) })
             foreach (int job in Jobs)
             {
                 var (c, hand, _) = Open(true, job, screen, text);
@@ -141,13 +157,18 @@ public class ChangeJobWindowTests
                 c.SetData(job);
                 hand.PartsFit($"{screen} {job} again");
                 var lines = hand.Page.Areas.First(a => a.Name == "skills").List;
-                Assert.That(lines.View.H % lines.Row, Is.Zero);
+                Assert.That(lines.Content, Is.EqualTo(lines.Parts.Max(p => p.Box.Bottom)), "it ends with its last card");
+                if (lines.Content <= lines.View.H) { fitted.Add((screen, text)); continue; }
+                int gap = lines.Row - lines.Parts.First(p => p.Kind != PhoneKind.Text).Box.H;
+                Assert.That((lines.View.H + gap) % lines.Row, Is.Zero);
                 foreach (var p in lines.Parts)
                 {
-                    Assert.That((p.Box.Y / lines.Row, p.Name), Is.EqualTo(((p.Kind == PhoneKind.Text ? p.Box.Bottom - 1 : p.Box.Y) / lines.Row, p.Name)), "a line over two rows is cut where the list rests");
+                    Assert.That((p.Box.Y / lines.Row, p.Name), Is.EqualTo(((p.Box.Bottom + gap - 1) / lines.Row, p.Name)), "a line or a card over two rows is cut where the list rests");
                     if (p.Kind != PhoneKind.Text) Assert.That((p.Box.Y % lines.Row, p.Name), Is.EqualTo((0, p.Name)), "and so is a card that begins inside one");
                 }
             }
+        TestContext.Out.WriteLine("no list to move on " + string.Join(", ", fitted));
+        if (text == 1) Assert.That(fitted, Has.Count.GreaterThanOrEqualTo(3), "a phone shows both groups at once");
     }
 
     [GameData, Test]

@@ -17,7 +17,7 @@ using Ms2Godot.Ui.Native;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// Display check (res://tests/progress_window.tscn; args after `--`: --window NAME[,NAME...], --window-ui=classic|native, --phone, --cost (only what an opening costs: ten opens and what each leaves behind, a long list also scrolled for a minute), --frames N (whole frames of both forms in turn, <see cref="ProgressDriver.WholeFrames"/>), --beside (only the
+/// Display check (res://tests/progress_window.tscn; args after `--`: --window NAME[,NAME...], --window-ui=classic|native, --phone (over the HUD of a phone, --hand left for the other hand), --cost (only what an opening costs: ten opens and what each leaves behind, a long list also scrolled for a minute), --frames N (whole frames of both forms in turn, <see cref="ProgressDriver.WholeFrames"/>), --beside (only the
 /// movie's walk, in both forms, each picture compared), --sizes (only a window size, the full screen and a UI size changed while it is open), --size WxH, --interface PERCENT (the option of that name, 80 to 120),
 /// --text PERCENT, --scale PERCENT (the size of the UI), --shot-dir DIR; for a phone the density and the safe edges come from MS2_TOUCH_DPI and MS2_TOUCH_SAFE): a window of the
 /// player's progress in a HudScene without a session, over state of the check's own, taken through its states with real presses: what is
@@ -444,10 +444,11 @@ public partial class ProgressDriver : Node
         // an npc's speech balloon behind a window's clear corner would be in one of two compared pictures only
         MovieLayerHost.Layers.SetVisible(CommonDepth.ChatBalloon, false);
         bool original = Settings.OriginalInventory;
-        var touch = Settings.TouchWindows;
+        var touch = (Settings.TouchWindows, Settings.TouchMode, Settings.TouchLeftHanded, TouchDisplay.TestDevice);
         try
         {
-            if (ProgressWindowCheck.Phone) (Settings.OriginalInventory, Settings.TouchWindows) = (false, TouchOptions.Mode.On);
+            // a phone's page stands over a phone's HUD, with its round buttons, for the hand that is asked for
+            if (ProgressWindowCheck.Phone) (Settings.OriginalInventory, Settings.TouchWindows, Settings.TouchMode, Settings.TouchLeftHanded, TouchDisplay.TestDevice) = (false, TouchOptions.Mode.On, TouchOptions.Mode.On, ProgressWindowCheck.Arg("--hand") == "left", true);
             if (ProgressWindowCheck.Phone)        // in the game the shared pictures of the phone's windows are made long before one is opened
             {
                 PhoneUi.Prepare(Field<UiAssets>("assets"), GetWindow());
@@ -467,7 +468,7 @@ public partial class ProgressDriver : Node
                 it?.PutBack();
             }
         }
-        finally { (Settings.OriginalInventory, Settings.TouchWindows) = (original, touch); }
+        finally { (Settings.OriginalInventory, (Settings.TouchWindows, Settings.TouchMode, Settings.TouchLeftHanded, TouchDisplay.TestDevice)) = (original, touch); }
     }
 
     async Task Walk(ProgressCase window)
@@ -844,6 +845,21 @@ public partial class ProgressDriver : Node
         }
         var (open, middle) = await RestBytes();
         if (film != null) film.Hold = false;
+        if (open > closedBytes + 64 || middle > closedMiddle + 256)
+        {
+            // the fingers and the pictures lie between the two: what the game itself does by now shows with the window closed and open again, one right after the other
+            GD.Print($"   a frame at rest allocates {open} bytes, {closedBytes} before the window was used: once more");
+            Controller.CloseAtOnce();
+            await Seconds(1);
+            (closedBytes, closedMiddle) = await RestBytes();
+            it.Open();
+            await Seconds(OnceEach.Waits + 1);
+            await Aside();
+            film = ((Node)Movie.View.Native).GetNodeOrNull<VideoPlayerNode>("Film");
+            if (film != null) film.Hold = true;
+            (open, middle) = await RestBytes();
+            if (film != null) film.Hold = false;
+        }
         GD.Print($"   a frame at rest allocates {open} bytes, {closedBytes} with the window closed");
         Check(open <= closedBytes + 64, $"a frame at rest allocates {open - closedBytes} bytes more than with the window closed");
         Check(middle <= closedMiddle + 256, $"every other frame at rest allocates {middle - closedMiddle} bytes more than with the window closed");

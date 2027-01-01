@@ -100,10 +100,13 @@ class WindowHand<TPage, THost> where TPage : PhoneWindow where THost : PhoneWind
         if (Folder != null) (host.Folder, host.ClientStageW, host.ClientStageH) = (Folder, opensOn.Item1, opensOn.Item2);
         Assert.That(host.Load(), Is.True, "it opens");
         for (int i = 0; i < 5; i++) player.Tick();
+        if (phone) now += Waits;
         var (h, p) = (PcHost, pageHost);
         unload = () => { host.Unload(); h?.Release(); p?.Release(); };
         Page?.Settle();
     }
+    /// <summary>The seconds a finger leaves a page that opened alone: one that comes by itself takes no press in its first moment.</summary>
+    public double Waits = 0.4;
     Action unload;
     /// <summary>The words of the texts that are not shown by their name.</summary>
     public readonly Dictionary<string, string> Words = new();

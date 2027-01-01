@@ -75,7 +75,9 @@ public sealed class PhoneGambleWindow : PhoneProgressWindow
 
     void Moved()
     {
-        there = There();
+        int now = There();
+        if (there == 0 && now > 0) ComesByItself();     // the first row comes out where the finger may just go on with the talk
+        there = now;
         MarkAll();
         TouchedChanged?.Invoke();
         Wake();

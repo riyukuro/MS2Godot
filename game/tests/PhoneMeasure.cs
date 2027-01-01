@@ -329,9 +329,17 @@ public sealed class PhoneMeasure
             var clear = Between(s, i.Name == PhoneIcon.Fill ? Common(room, at.Less(-3)) : p.Look == PhoneLook.Card && inside.Has(at) ? Common(room, inside) : room, at.X, at.Y, at.Right, at.Bottom);
             // a dark edge is not seen on a dark ground: what is seen of the same picture on the same ground
             int start = Math.Max(clear.X, at.X - Room), from = Math.Min(start, at.X - 2);
+            // the shape on a job's diagram reaches over the ends of its lines: the ground begins where the shape's own box ends
+            var most = at;
+            if (window is Ms2.Ui.Hud.PhoneJobChangeWindow && p.Name == "axes")
+            {
+                foreach (var q in a.Parts)
+                    if (q.Name == "shape") most = new PhoneRect(Math.Min(most.X, q.Box.X), Math.Min(most.Y, q.Box.Y), Math.Max(most.Right, q.Box.Right) - Math.Min(most.X, q.Box.X), Math.Max(most.Bottom, q.Box.Bottom) - Math.Min(most.Y, q.Box.Y));
+                from = Math.Min(from, most.X - 2);
+            }
             Rect2I? Expected(int far) => art.Seen(i.Name, at.W, at.H, PhoneArt.Rgb(i.Color), y => { var g = At(from, at.Y + y); return Color.Color8((byte)g.R, (byte)g.G, (byte)g.B); }, far);
             // a letter stands close before it: two pixels to the left is the letter and not the ground, which the picture's own clear edge shows
-            if (start > from && i.Name != PhoneIcon.Fill)
+            if (start > from && i.Name != PhoneIcon.Fill && most == at)
             {
                 int before = from;
                 from = start;
@@ -351,12 +359,9 @@ public sealed class PhoneMeasure
             }
             else if (Expected(Far) is not { } e)
                 Fault(a, NameOf(p), $"nothing is seen of its picture {i.Name} on this ground");
-            // the shape on a job's diagram reaches over the ends of its lines: they are whole, and nothing goes past the shape's own box
+            // the lines are whole, and nothing goes past the shape's own box
             else if (window is Ms2.Ui.Hud.PhoneJobChangeWindow && p.Name == "axes")
             {
-                var most = at;
-                foreach (var q in a.Parts)
-                    if (q.Name == "shape") most = new PhoneRect(Math.Min(most.X, q.Box.X), Math.Min(most.Y, q.Box.Y), Math.Max(most.Right, q.Box.Right) - Math.Min(most.X, q.Box.X), Math.Max(most.Bottom, q.Box.Bottom) - Math.Min(most.Y, q.Box.Y));
                 if (d.X > at.X + e.Position.X + Off || d.Y > at.Y + e.Position.Y + Off || d.Right < at.X + e.End.X - Off || d.Bottom < at.Y + e.End.Y - Off
                     || d.X < most.X - Off || d.Y < most.Y - Off || d.Right > most.Right + Off || d.Bottom > most.Bottom + Off)
                     Fault(a, NameOf(p), $"its lines are drawn at {d}, not at ({at.X + e.Position.X}, {at.Y + e.Position.Y}, {at.X + e.End.X}, {at.Y + e.End.Y})");

@@ -409,6 +409,7 @@ public abstract partial class PhoneWindow : IDrawnWindow
         repeatAt = downAt + RepeatDelay;
         pressedArea = AreaAt(x, y);
         (pressedName, pressedPopup) = (null, popups);
+        if (downAt < pressesFrom) { acted = true; return; }
         if (pressedArea == null) { acted = Second(x, y, downAt); return; }
         var list = pressedArea.List;
         bool inList = list != null && list.View.Has(x, y);
@@ -430,6 +431,11 @@ public abstract partial class PhoneWindow : IDrawnWindow
 
     /// <summary>The window opened by a tap on something else: a quick second one there is not for the window.</summary>
     protected void OpenedBy(double x, double y) => (LastTap, tapAt) = ((x, y), Clock());
+
+    /// <summary>The window comes when the server or a talk says so, maybe under a finger that is busy with the field: what is pressed in its
+    /// first moment was meant for what stood there before.</summary>
+    protected void ComesByItself() => pressesFrom = Clock() + AgainTime;
+    double pressesFrom = double.NegativeInfinity;
 
     /// <summary>A press so soon after a tap at the same place belongs to that tap.</summary>
     bool Second(double x, double y, double now) => now - tapAt < AgainTime && Near(x, y, LastTap.X, LastTap.Y, M.Button / 2.0);

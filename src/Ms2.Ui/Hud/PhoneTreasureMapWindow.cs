@@ -24,7 +24,7 @@ public sealed class PhoneTreasureMapWindow : PhoneProgressWindow
         Take(View);
     }
 
-    public override void Start() { SetTitle(PhoneMarkup.Text(View.Heading), null); MarkAll(); }
+    public override void Start() { ComesByItself(); SetTitle(PhoneMarkup.Text(View.Heading), null); MarkAll(); }
 
     protected override void Build(PhoneArea area) { if (area == maps) BuildMaps(); else if (area == board) BuildBoard(); }
 
