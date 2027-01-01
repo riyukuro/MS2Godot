@@ -54,7 +54,7 @@ public sealed class PhoneOfferWindow : PhoneProgressWindow
         if (area != card || !View.Open) return;
         int g = M.Gap, slot = Math.Max(M.S(170), M.Tap), x = card.Box.X, y = card.Box.Y, wide = card.Box.W;
         area.Parts.Add(new PhonePart { Name = "ground", Kind = PhoneKind.Panel, Look = PhoneLook.Panel, Box = card.Box });
-        var words = new PhonePart { Name = "words", Kind = PhoneKind.Text, Look = PhoneLook.None, Box = new PhoneRect(x + 2 * g + slot, y + g, wide - 3 * g - slot, slot) };
+        var words = new PhonePart { Name = "words", Kind = PhoneKind.Text, Look = PhoneLook.None, Box = new PhoneRect(x + 2 * g + slot, y + g, wide - 4 * g - slot, slot) };
         var (lines, size) = Kit.Fit(PhoneMarkup.Text(View.Words), M.S(44), words.Box.W, slot, 3);
         for (int i = 0; i < lines.Length; i++) Kit.Put(words, lines[i], size, PhoneKit.White, words.Box.X, words.Box.Y + slot / 2 + (2 * i - lines.Length + 1) * PhoneKit.LinePitch(size) / 2, words.Box.W);
         area.Parts.Add(words);
