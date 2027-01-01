@@ -51,6 +51,30 @@ public class TickerPlaceTests
         }
     }
 
+    /// <summary>A small phone HUD shows no chat line: the small map is in that corner, with the event's cards beside it and the buttons close below.</summary>
+    [Test]
+    public void StandsBesideTheSmallMapWhereNoChatLineIs()
+    {
+        var screen = new PhoneScreen(1280, 720, 270, 0, 0, 0, 0);
+        RectD map = new(1096, 0, 184, 122), cards = new(1012, 0, 60, 80), buttons = new(690, 138, 590, 530), boss = new(440, 0, 400, 62);
+        foreach (var bar in new[] { default, boss })
+        foreach (var signs in new[] { default, cards })
+        {
+            var place = TickerPlace.Of(screen, .5f, default, default, buttons, map, signs, bar);
+            var box = Box(place);
+            double high = place.Reach * place.Scale, top = box.Y + box.H / 2 - high / 2;
+            Assert.That(box.X + box.W, Is.LessThan(signs.W > 0 ? signs.X : map.X).And.GreaterThan((signs.W > 0 ? signs.X : map.X) - 20));
+            Assert.That(top, Is.GreaterThanOrEqualTo(bar.H - 1));
+            Assert.That(top + high, Is.LessThanOrEqualTo(buttons.Y + 1));
+            Assert.That(high, Is.GreaterThanOrEqualTo(box.H - .01));
+            if (bar.W <= 0) Assert.That(high, Is.GreaterThanOrEqualTo(PhoneMetrics.TapMm * screen.Dpi / 25.4 - 1));
+        }
+        // a map at the other edge, and a chat line: both as before
+        var free = Box(TickerPlace.Of(screen, .5f, default, default, default, map with { X = 0 }, cards with { X = 190 }));
+        Assert.That(free, Is.EqualTo(Box(TickerPlace.Of(screen, .5f, default, default, default))));
+        Assert.That(TickerPlace.Of(Large, 1, Chat, default, Buttons, new(2600, 0, 520, 180)), Is.EqualTo(TickerPlace.Of(Large, 1, Chat, default, Buttons)));
+    }
+
     /// <summary>A wide chat line has a wide ticker under it, a larger one ends where the chat line does.</summary>
     [Test]
     public void IsInLineWithTheChatLineAtItsOuterEdge()

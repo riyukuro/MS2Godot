@@ -83,13 +83,20 @@ public partial class HudScene
             m.FitTo(null);
             return;
         }
-        var place = TickerPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, TickerBeside(TouchHudPart.ChatLine), EntranceBeside(TickerBeside), TickerBeside(TouchHudPart.Buttons));
+        var place = TickerPlaceOn(m);
         part.Reach = place.Reach;
         var panel = NativeCommunityPopup.Panel;
         double more = (place.Reach - panel.H) / 2;
         tickerBox = new(place.X, place.Y - more * place.Scale, panel.W * place.Scale, place.Reach * place.Scale);
         m.FitTo(new FitPlace(place.Scale, place.X - (float)at.x * place.Scale, place.Y - (float)at.y * place.Scale));
     }
+
+    /// <summary>Where a line of one row stands on a phone: the ticker's place, which the server's lines share.</summary>
+    TickerPlace TickerPlaceOn(MovieDialog m) => TickerPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, TickerBeside(TouchHudPart.ChatLine), EntranceBeside(TickerBeside),
+        TickerBeside(TouchHudPart.Buttons), TickerBeside(TouchHudPart.Minimap), TickerBeside(TouchHudPart.Navigator), TouchBossAway ? default : TickerBeside(TouchHudPart.BossBar));
+
+    /// <summary>The corner the notes hang in: the chat line's box, or the small map's with the cards beside it where no chat line is shown.</summary>
+    RectD NotesCorner => TickerBeside(TouchHudPart.ChatLine) is { W: > 0 } chat ? chat : TickerBeside(TouchHudPart.Minimap).Union(TickerBeside(TouchHudPart.Navigator));
 
     /// <summary>What a finger hits of the ticker on a phone, in pixels.</summary>
     RectD tickerBox;
@@ -110,7 +117,7 @@ public partial class HudScene
             return;
         }
         if (part.Rows.Count == 0 || m.Host?.Entity is not AsDisplayObject at) return;
-        var place = WhisperPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, Settings.TextSize / 100.0, TickerBeside(TouchHudPart.ChatLine),
+        var place = WhisperPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, Settings.TextSize / 100.0, NotesCorner,
             TickerBoxNow.Union(ServerLinesBox), EntranceBeside(TickerBeside), TickerBeside(TouchHudPart.Buttons),
             TickerBeside(TouchHudPart.KillCount), TickerBeside(TouchHudPart.Stick), TickerBeside(TouchHudPart.ChatText));
         var newest = part.Rows[^1];

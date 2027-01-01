@@ -258,7 +258,7 @@ public partial class HudScene
             m.FitTo(null);
             return;
         }
-        var place = TickerPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, TickerBeside(TouchHudPart.ChatLine), EntranceBeside(TickerBeside), TickerBeside(TouchHudPart.Buttons));
+        var place = TickerPlaceOn(m);
         part.Reach = place.Reach;
         var panel = NativeServerNotice.Panel;
         double more = (place.Reach - panel.H) / 2, down = above.IsEmpty ? 0 : above.Y + above.H - (place.Y - more * place.Scale);
