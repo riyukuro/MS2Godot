@@ -13,7 +13,9 @@ namespace Ms2Godot.Tests;
 sealed class WeddingStock
 {
     public const long Own = 1, Partner = 2, OwnAccount = 5001, PartnerAccount = 5002;
-    public const string Me = "Rosewhisper", Spouse = "Thornfield";
+    /// <summary>The couple: <c>--names A,B</c> for names as long and wide as a player can choose.</summary>
+    public static readonly string Me = Names(0) ?? "Rosewhisper", Spouse = Names(1) ?? "Thornfield";
+    static string Names(int i) => ProgressWindowCheck.Arg("--names")?.Split(',').ElementAtOrDefault(i);
     const long Hour = 3600, Day = 86400;
     /// <summary>The planner whose package the game's own table names.</summary>
     const int Planner = 11004707;

@@ -19,7 +19,7 @@ namespace Ms2Godot.Tests;
 /// <summary>
 /// Display check (res://tests/progress_window.tscn; args after `--`: --window NAME[,NAME...], --window-ui=classic|native, --phone, --cost (only what an opening costs: ten opens and what each leaves behind, a long list also scrolled for a minute), --beside (only the
 /// movie's walk, in both forms, each picture compared), --sizes (only a window size, the full screen and a UI size changed while it is open), --size WxH, --interface PERCENT (the option of that name, 80 to 120), --hand right|left (a phone's page over the touch buttons with skills and the lean HUD),
-/// --text PERCENT, --scale PERCENT (the size of the UI), --shot-dir DIR; for a phone the density and the safe edges come from MS2_TOUCH_DPI and MS2_TOUCH_SAFE): a window of the
+/// --text PERCENT, --scale PERCENT (the size of the UI), --names A,B (the couple of the wedding windows), --shot-dir DIR; for a phone the density and the safe edges come from MS2_TOUCH_DPI and MS2_TOUCH_SAFE): a window of the
 /// player's progress in a HudScene without a session, over state of the check's own, taken through its states with real presses: what is
 /// sent and how often, that it rests, the option "Original windows" and closing and opening in one frame. The page of a phone is measured
 /// (<see cref="PhoneMeasure"/>). A window is a <see cref="ProgressCase"/>. Quits with 0 when all of it holds.
