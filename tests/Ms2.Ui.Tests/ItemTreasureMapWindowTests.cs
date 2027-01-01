@@ -146,6 +146,44 @@ public class ItemTreasureMapWindowTests
         Assert.That((r.View.Shown != null, r.View.Lit, r.View.Items.Count), Is.EqualTo((true, false, 7)));
     }
 
+    /// <summary>A refusal that comes when nothing is waited for any more takes nothing away: not the map that was picked since.</summary>
+    [GameData, Test]
+    public void ALateRefusalLeavesTheNextPick([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Pick(0);
+        r.Cost(0);
+        r.Hand.Run(0.5);
+        r.Press();
+        r.Wait(OnceEach.Waits + 1);
+        r.Pick(3);
+        r.Cost(3, 9);
+        r.Result(false);
+        r.Hand.Run(0.5);
+        Assert.That((r.C.State, r.C.Target?.Uid, r.View.Picked, r.View.Ready, r.View.Shown != null), Is.EqualTo((0, (long?)(First + 3), 3, true, true)));
+    }
+
+    /// <summary>The same map appraised again because the first answer was slow: the second is refused, and what came of the first stays to see.</summary>
+    [GameData, Test]
+    public void ARefusalAfterTheResultLeavesTheResult([Values] bool phone)
+    {
+        var r = new Rig(phone);
+        r.Pick(0);
+        r.Cost(0);
+        r.Hand.Run(0.5);
+        r.Press();
+        r.Wait(OnceEach.Waits + 1);
+        r.Pick(0);
+        r.Cost(0);
+        r.Hand.Run(0.5);
+        r.Press();
+        Assert.That(r.Uses, Has.Count.EqualTo(2));
+        r.Result(true, used: 0);
+        r.Result(false);
+        r.Hand.Run(0.5);
+        Assert.That((r.C.State, r.View.Shown != null, r.View.Lit, r.View.Ready), Is.EqualTo((2, true, false, true)));
+    }
+
     [GameData, Test]
     public void AMapWhosePriceNeverCameCanBePickedAgain([Values] bool phone)
     {

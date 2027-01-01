@@ -149,7 +149,7 @@ public sealed partial class ItemTreasureMapDialogController : UiController
 
     /// <summary>
     /// vfunc_79 @0x140c55960 for ItemScript: loaded only; sub 2 the cost (<see cref="OnAppraiseCost"/>); sub 3 the appraised
-    /// item (<see cref="ShowAppraisedItem"/>), or its end: state 2 and back to the select page.
+    /// item (<see cref="ShowAppraisedItem"/>), or its end: state 2 and back to the select page, while the appraise is awaited.
     /// </summary>
     public void OnItemScript(ItemScriptTreasureMap m)
     {
@@ -159,6 +159,8 @@ public sealed partial class ItemTreasureMapDialogController : UiController
             case ItemScriptTreasureMap.Cost c: OnAppraiseCost(c.Uid, c.Amount); break;
             case ItemScriptTreasureMap.Result { Ok: true } r: ShowAppraisedItem(r.ItemId, r.Rank); break;
             case ItemScriptTreasureMap.Result:
+                // ours: one that nothing waits for any more takes away neither the map picked since nor the item that is shown
+                if (State != 1) break;
                 State = 2;
                 ReturnToSelectPage();
                 break;
