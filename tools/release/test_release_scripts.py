@@ -23,6 +23,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 import release_name  # noqa: E402
+import test_package_tool  # noqa: E402
 import update_text  # noqa: E402
 
 
@@ -692,7 +693,7 @@ esac
         super().setUp()
         os.makedirs(self.path("repo/tools/release"))
         os.makedirs(self.path("repo/tools/android"))
-        for name in ("publish.sh", "package.py", "package-check.py", "release_name.py", "update_pack.py"):
+        for name in ("publish.sh", "package.py", "package-check.py", "package-tool.py", "release_name.py", "update_pack.py"):
             shutil.copy(os.path.join(HERE, name), self.path("repo/tools/release"))
         for name in self.SCRIPTS:
             shutil.copy(os.path.join(REPO, "tools", "android", name), self.path("repo/tools/android"))
@@ -774,14 +775,44 @@ esac
         self.is_out(self.by_commit(first))
         _, notes, _ = self.publish()
         size = len(json.dumps(notes))
-        self.assertLess(size, 15000)
-        self.assertGreater(size, 14500)
-        self.assertLess(8 * (13500 + 15000) + 2 * 15200, 256 * 1024)
+        self.assertLess(size, 13500)
+        self.assertGreater(size, 13000)
+        self.assertLess(7 * (17000 + 13500) + 3 * 15200, 256 * 1024)
         listed = re.findall(r'(?m)^- [0-9a-f]{7,} ([0-9]+) "w+"$', notes)
         self.assertEqual([str(119 - i) for i in range(len(listed))], listed)     # the newest, each whole
         self.assertIn("## Changes since 0.826 (120 commits)\n\n- ", notes)
         self.assertIn(f"\n- ... and {120 - len(listed)} more: [full list](https://github.com/o/r/compare/{first}...{self.sha})\n\n<!-- whats-new\n", notes)
         self.assertTrue(notes.endswith("\n-->\n"))
+
+    def tool_tree(self):
+        test_package_tool.tree(self.path("repo"))
+        self.git("add", "-A")
+        self.numbered("0.827")
+
+    def test_the_server_data_tool_goes_out_beside_the_client(self):
+        self.tool_tree()
+        for p in ("linux", "windows"):
+            test_package_tool.packed(self.path("repo"), self.path("dist"), p, self.sha)
+        calls, notes, sums = self.publish()
+        for name in ("server-data-0.827-linux-x86_64.tar.xz", "server-data-0.827-windows-x86_64.zip"):
+            self.assertIn(f"/dist/{name} ", calls[0])
+            self.assertIn(f"{sha256(self.path('dist', name))}  {name}\n", sums)
+        self.assertEqual(1, notes.count("`server-data-0.827-...`"))
+
+    def test_a_server_data_tool_that_is_missing_or_wrong_stops_no_release(self):
+        self.tool_tree()
+        good = os.path.basename(test_package_tool.packed(self.path("repo"), self.path("dist"), "windows", self.sha))
+        write(self.path("dist/server-data-0.827-linux-x86_64.tar.xz"), "broken")
+        write(self.path("dist/server-data-0.826-windows-x86_64.zip"), "another one's")
+        calls, notes, sums = self.publish()
+        self.assertEqual(["server-data-0.827-windows-x86_64.zip"], re.findall(r"  (server-data\S+)", sums))
+        self.assertEqual([good], re.findall(r"/dist/(server-data\S+)", calls[0]))
+        self.assertIn("MS2Godot-0.827-linux-x86_64.tar.xz", sums)
+        os.remove(self.path("calls"))
+        os.remove(self.path("dist", good))
+        calls, notes, sums = self.publish()
+        self.assertNotIn("server-data", calls[0] + notes + sums)
+        self.assertIn("gh release create version-0.827 ", calls[0])
 
     def test_copy_scripts_that_do_not_pass_stop_no_release(self):
         write(self.path("dist", self.name + "android-arm64.apk"), "apk")
