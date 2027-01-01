@@ -362,6 +362,10 @@ their place there. That layout has an item's slots and colours in the item's own
 pack's, else the look of the game with that number); without them the server would let no one put the item on. Changes for other tables that the older layout has as files of their own (npcs, skills, effects) are named and left out: what the server should
 know of them goes into `Server/Xml/`. Pictures and sounds are not merged, no server reads them.
 
+**A map of your own needs a walking mesh too.** The server moves npcs on a mesh that the import makes from the map's blocks. Run the import with
+`--missing-navmesh` (it makes only the meshes that are not there yet), then build the game server again and start it: the mesh is copied next to the
+program by the build. Without it the server runs, names the map in its first lines, and refuses everyone who wants to go there.
+
 **For the server only.** `Server/...` and `rows/server/*.json` are files and row changes for the `Server` archive (drop tables, shops and other things only a server
 reads), and under `Server/Xml/...` and `rows/server/Xml/...` for the tables of the folder that has that archive. They never get into the players' pack.
 
