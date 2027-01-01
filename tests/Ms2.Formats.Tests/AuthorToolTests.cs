@@ -194,6 +194,45 @@ public class AuthorToolTests
     }
 
     [Test]
+    public void Help_explains_each_command_and_is_no_fault()
+    {
+        foreach (string command in (string[])["show", "check", "build", "merge", "compare"])
+            foreach (string[] line in (string[][])[[command, "--help"], ["help", command], [command, "x", "-h"]])
+            {
+                var (code, text) = Run(line);
+                Assert.That(code, Is.Zero, text);
+                Assert.That(text, Does.StartWith("server-data " + command + " <").And.Contain("Example: server-data " + command + " "));
+            }
+        foreach (string[] line in (string[][])[["--help"], ["-h"], ["help"]])
+        {
+            var (code, text) = Run(line);
+            Assert.That(code, Is.Zero, text);
+            Assert.That(text, Does.Contain("server-data compare <game folder>").And.Contain("2 when the command line is wrong"));
+        }
+        Assert.That(Run("mend", "--help").Code, Is.EqualTo(2));
+        Assert.That(Run("help", "mend").Code, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void The_version_says_for_which_clients_the_packs_are()
+    {
+        var (code, text) = Run("--version");
+        Assert.That(code, Is.Zero, text);
+        Assert.That(text, Does.StartWith("server-data ").And.Contain("format 1").And.Contain("MS2Godot 0.826 and later").And.Contain("KMS").And.Contain("GMS2"));
+    }
+
+    [Test]
+    public void A_built_pack_has_the_clients_it_is_for()
+    {
+        using var game = Game();
+        using var a = new Author();
+        a.Put("Xml/table/server/new.xml", "<ms2><own/></ms2>");
+        string to = Path.Combine(a.Dir, "built");
+        Assert.That(Run("build", a.Folder, "--data", game.Dir, "--out", to).Text, Does.Contain("the pack is for MS2Godot 0.826 and later, with KMS game data\n"));
+        Assert.That(Run("check", a.Folder, "--data", game.Dir).Text, Does.Not.Contain("the pack is for"));
+    }
+
+    [Test]
     public void A_message_has_the_line_of_the_file()
     {
         using var game = Game();

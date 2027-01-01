@@ -14,7 +14,7 @@ static class Tool
         server-data merge <folder> --data <game folder> --out <folder> [--import] [--all] [--nifxml <file>]
         server-data compare <game folder> <changed folder> --out <folder> [--nifxml <file>]
 
-        <game folder> is the game's Data folder. docs/server-data.md says what an author's folder holds.
+        <game folder> is the game's Data folder. docs/server-data.md of the client's source says what an author's folder holds.
         merge writes a copy of the game folder with the author's folder laid over it, for a server's import: changed archives are
         new, all else are links. --import is for the import's own data folder, which is laid out in another way than the client's.
         show prints rows of the game's tables, each with the name that a row change gives it: "show string/en/npcname.xml --find Mushroom".
@@ -28,6 +28,7 @@ static class Tool
     /// <returns>0: done, 1: something is wrong with the data, 2: the command line is.</returns>
     public static int Run(string[] args, TextWriter to)
     {
+        if (Help.For(args, Usage) is { } help) { to.WriteLine(help); return 0; }
         var folders = new List<string>();
         var report = new Report();
         bool import = false;
@@ -74,6 +75,7 @@ static class Tool
                     var pack = AuthorFolder.Read(folders[0], models, report);
                     using (var plain = new PackSet(data)) pack.Check(plain, report);
                     if (output != null && report.Errors.Count == 0) pack.Build(output, report);
+                    if (output != null && report.Errors.Count == 0) report.Note(Help.Clients(output));
                     break;
                 case "compare" when find == null && folders.Count == 2 && data == null && output != null && !report.All:
                     FolderCompare.Run(folders[0], folders[1], output, models, report);
