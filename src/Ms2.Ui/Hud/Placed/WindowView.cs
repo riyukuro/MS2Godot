@@ -22,6 +22,10 @@ public abstract class WindowView
     public double? Top;
     /// <summary>It opens so far over the stage's lower edge, instead of halfway down.</summary>
     public double? FromBottom;
+    /// <summary>It opens so far left of the stage's middle: the original's is centred with parts that never show at its right.</summary>
+    public double LeftOfMiddle;
+    /// <summary><see cref="LeftOfMiddle"/> for a stage so wide, which the window never leaves for it.</summary>
+    public int Left(double stageW) => (int)Math.Round(Math.Clamp((stageW - CentredSize.Width * Fit) / 2, 0, LeftOfMiddle * Fit));
     /// <summary>It fills the screen: nothing centres or drags it.</summary>
     public bool CoversStage;
     /// <summary>Closes the innermost box that is open over it; whether there was one.</summary>

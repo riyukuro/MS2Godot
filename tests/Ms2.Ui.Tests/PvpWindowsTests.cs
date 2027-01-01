@@ -261,6 +261,18 @@ public class PvpWindowsTests
         Assert.That(line.Sent, Is.EqualTo(told));
     }
 
+    /// <summary>The original centres these two with parts that never show at their right, so they stand left of the middle; a small screen still holds them.</summary>
+    [Test, GameData]
+    public void TheTeamWindowsStandWhereTheOriginalHasThem([Values(Shown.TeamResult, Shown.Guild)] Shown what)
+    {
+        var hand = Open(what, false);
+        double X() => hand.PcHost.Entity.x;
+        double left = what == Shown.TeamResult ? 104 : 61;
+        Assert.That(X(), Is.EqualTo((1920 - hand.Pc.Width) / 2 - left).Within(1));
+        hand.Stage(1180, 860);
+        Assert.That(X(), Is.InRange(0, (1180 - hand.Pc.Width) / 2), "a small screen");
+    }
+
     /// <summary>A hit that lifts the own row to the top is drawn at once, and no row comes or goes.</summary>
     [Test, GameData]
     public void TheListFollowsAHit()

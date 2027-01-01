@@ -143,7 +143,7 @@ public sealed partial class PvPGuildTeamDialogController : UiController
     {
         base.Layout(stageW, stageH);
         if (Native is { CoversStage: true }) return;     // a phone's page lies on the whole screen
-        if (Host?.Entity != null) Host.Align(Host.Entity, 1, 0, 0x1e);
+        if (Host?.Entity != null) Host.Align(Host.Entity, 1, -(Native?.Left(stageW) ?? 0), 0x1e);
     }
 
     /// <summary>vfunc_67: UIDialog's close, then the local PC's StopObserving.</summary>

@@ -73,7 +73,7 @@ public sealed partial class PvPTeamResultDialogController : UiController
     {
         base.Layout(stageW, stageH);
         if (Native is { CoversStage: true }) return;     // a phone's page lies on the whole screen
-        if (Host?.Entity != null) Host.Align(Host.Entity, 1, 0, 150);
+        if (Host?.Entity != null) Host.Align(Host.Entity, 1, -(Native?.Left(stageW) ?? 0), 150);
     }
 
     /// <summary>vfunc_28: OnClose closes.</summary>

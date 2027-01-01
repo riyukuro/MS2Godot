@@ -138,8 +138,6 @@ public sealed class PvpTeamResultBehaviour : PvpBehaviour<PvPTeamResultDialogCon
     protected override string ControllerField => "teamResult";
     protected override string MovieField => "teamResultMovie";
     protected override Type Spots => typeof(PvpTeamResultSpot);
-    /// <summary>The movie stands left of the middle, as wide as a line that does not show.</summary>
-    public override bool OwnMiddle => true;
     public override void Fresh() => teams = PvpStock.Teams(4);
     public override void Open() => Call("HostTeamResult", PvpStock.TeamResultOf(teams, Model));
 
@@ -222,8 +220,6 @@ public sealed class PvpGuildTeamBehaviour : PvpBehaviour<PvPGuildTeamDialogContr
     protected override string ControllerField => "guildTeam";
     protected override string MovieField => "guildTeamMovie";
     protected override Type Spots => typeof(PvpGuildTeamSpot);
-    /// <summary>The movie counts the hidden part of its bars, and stands left of the middle by it.</summary>
-    public override bool OwnMiddle => true;
     /// <summary>The light over what a low bar has lost goes round and round, from any place in its round; it shines a little past its row.</summary>
     public override IEnumerable<WindowPart> Parts => Enumerable.Range(0, 2 * PvpGuildTeamView.Side).Where(b.Low).Select(i =>
     {

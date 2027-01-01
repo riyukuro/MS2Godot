@@ -93,9 +93,6 @@ sealed class PvpTeamResultCase : TableCase
 {
     public override string MovieField => "teamResultMovie";
     public override string ControllerField => "teamResult";
-    public override bool OwnMiddle => true;
-    /// <summary>The original stands left of the middle, as wide as a reward line that does not show; both stand at the same height.</summary>
-    public override bool OwnHeight => false;
     public override IEnumerable<int> Labelled => [(int)PvpTeamResultSpot.Leave];
     PvPTeamResultDialogController C => (PvPTeamResultDialogController)D.Controller;
     PvpTeamTables teams;
@@ -158,9 +155,6 @@ sealed class PvpGuildTeamCase : TableCase
     public override string MovieField => "guildTeamMovie";
     public override string ControllerField => "guildTeam";
     public override bool EscapeCloses => false;
-    /// <summary>The movie counts the hidden part of its bars, and stands left of the screen's middle by it; ours stands in the middle.</summary>
-    public override bool OwnMiddle => true;
-    public override bool OwnHeight => false;
     /// <summary>A phone's card has nothing to press while the own character fights; the watched one's dark sign stands on a yellow card, whose
     /// edge the search for drawn pixels takes for the sign's.</summary>
     public override System.Text.RegularExpressions.Regex Beside { get; } = new("^(window: nothing to measure$|nothing can be pressed$|card / fighter \\d job: its picture .* is drawn at )");

@@ -62,7 +62,7 @@ public sealed class PvpTeamResultWindow : PlacedWindow
     public PvpTeamResultWindow(PvpTeamResultView view) : base(2)
     {
         View = view;
-        view.CentredSize = (Wide, High);
+        (view.CentredSize, view.LeftOfMiddle) = ((Wide, High), 104);
         view.Moved = () => Relay(PlacedMarks.All & ~PlacedMarks.Own);
         for (int i = 0; i < 2; i++)
         {
