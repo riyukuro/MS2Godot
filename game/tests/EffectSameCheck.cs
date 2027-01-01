@@ -178,6 +178,7 @@ public partial class EffectSameCheck : Node3D
                         if (again++ == 0) fails.Add($"{list[k]}: a second copy of the effect sets up a material of its own for mesh {i}");
                     }
                 }
+                if (files % 8 == 1) Fails(list[k], scene, builder);
                 void Both(Action<EffectInstance> act) { Own(true, () => act(own)); act(same); }
                 // in every fifth effect a mesh is given a picture of its own in play, as a portal's is: only that copy shows it
                 var pictured = files % 5 != 0 ? null : b.Select(o => (EffectMesh)def.GetValue(o)).FirstOrDefault(m => m.Mesh.Name != null && m.Mesh.Maps.ContainsKey("base") && EffectInstance.DrawsSame(m))?.Mesh.Name;
@@ -215,17 +216,46 @@ public partial class EffectSameCheck : Node3D
                 if (diff > 2) fails.Add($"{list[k]}: a pixel is {diff} of 255 off the picture with materials of its own");
             }
             if (gave < files / 20) fails.Add($"only {gave} of {files} effects were given a picture");
+            if (failed < 4 / part[1]) fails.Add("too few builds that fail for the check");
             if (again > 0) fails.Add($"{again} of {first} materials set up again for a second copy");
             if (compared < 1000 / part[1] || moved < 1000 / part[1] || first < 100 / part[1]) fails.Add("too little for the check");
             if (want > 0 && (blank * 2 > shots || told * 3 < shots)) fails.Add($"of {shots} effects compared {blank} show nothing and only {told} show other values");
         }
         catch (Exception e) { fails.Add(e.ToString()); }
-        GD.Print($"effect same: {files} files; {first} materials of second copies, {again} of them set up again; {steps} steps, {compared} materials compared, {moved} values on instances; {gave} given a picture; "
+        GD.Print($"effect same: {files} files; {first} materials of second copies, {again} of them set up again; {steps} steps, {compared} materials compared, {moved} values on instances; {gave} given a picture; {failed} builds that fail; "
             + $"{shots} pictures compared, {blank} blank, {told} show other values, largest difference {worst}");
         foreach (var f in fails.Take(20)) GD.PrintErr("effect same: FAIL " + f);
         GD.Print(fails.Count == 0 ? "effect same: PASS" : $"effect same: FAIL ({fails.Count})");
         GetTree().Quit(fails.Count == 0 ? 0 : 1);
     }
+
+    /// <summary>A build that fails, at a mesh that has just joined its shared material and after the last mesh, leaves the shared
+    /// materials to the copies in play and no node behind.</summary>
+    void Fails(string name, EffectScene scene, ModelBuilder builder)
+    {
+        static Dictionary<object, int> Users() => ((System.Collections.IDictionary)shares.GetValue(null)).Values.Cast<object>().ToDictionary(static d => d, static d => (int)d.GetType().GetField("Users").GetValue(d));
+        static int Orphans() => (int)Performance.GetMonitor(Performance.Monitor.ObjectOrphanNodeCount);
+        if (shares == null) return;
+        var last = scene.Meshes.FindLast(static m => !m.Master && m.Flips.Count == 0 && m.Morph == null && !m.Surface);
+        if (last == null) return;
+        int node = last.Node;
+        for (int part = 0; part < 2; part++)
+        {
+            var users = Users(); int orphans = Orphans(); bool threw = false;
+            if (part == 0) last.Node = int.MaxValue; else scene.Lines.Add((null, 0));
+            try { new EffectInstance(scene, builder, 6, 1).Free(); }
+            catch (Exception) { threw = true; }
+            finally { if (part == 0) last.Node = node; else scene.Lines.RemoveAt(scene.Lines.Count - 1); }
+            string at = name + (part == 0 ? ", a mesh that fails" : ", the lines fail");
+            if (!threw) { fails.Add(at + ": the build did not fail"); continue; }
+            failed++;
+            var now = Users();
+            if (now.Count != users.Count || now.Any(u => users.GetValueOrDefault(u.Key) != u.Value))
+                fails.Add($"{at}: {now.Values.Sum() - users.Values.Sum()} uses of shared materials are left");
+            if (Orphans() != orphans) fails.Add($"{at}: {Orphans() - orphans} nodes are left");
+        }
+    }
+    int failed;
 
     /// <summary>Two copies of the effect side by side in one world, one of them ahead in time, half faded from the second picture
     /// on, larger and turned: three pictures of them with materials of their own, with shared ones, and with shared ones and both at one time and as new.
