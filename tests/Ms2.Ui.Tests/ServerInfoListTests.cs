@@ -346,23 +346,426 @@ public class ServerInfoListTests
         var told = new Told { Says = () => Say(info) };
         var b = Page(told, "192.0.2.1:6553");
         (b.Zone, b.Now, b.Text) = (LiveRatesTests.Zone, () => now.UtcDateTime, k => k == LaunchText.RatesUntil ? "until {0}" : k);
-        Assert.That(b.RatesLine(0), Is.Empty);
+        void None(string why) => Assert.That((b.RatesOf(0), b.RatesPicture(0), b.RatesRows(0).Count, b.RatesLeft(0), b.RatesUntil(0), b.NextEnd()), Is.EqualTo(((Ms2.Net.Packets.ServerRateSet?)null, (string)null, 0, (int?)null, "", (int?)null)), why);
+        None("nobody answered yet");
         b.Refresh();
-        string list = RatesWords.List(LiveRatesTests.Double, b.Text);
-        Assert.That(b.RatesLine(0), Is.EqualTo(list));
+        Assert.That((b.RatesOf(0), b.RatesLeft(0), b.RatesUntil(0), b.NextEnd()), Is.EqualTo(((Ms2.Net.Packets.ServerRateSet?)LiveRatesTests.Double, (int?)null, "", (int?)null)), "without an end");
+        Assert.That(b.RatesRows(0), Is.EqualTo(RatesWords.Rows(LiveRatesTests.Double, b.Text)));
+        Assert.That(b.RatesRows(0).Count, Is.EqualTo(3), "both kinds of experience in one line");
         info = info with { RatesEnd = LiveRatesTests.Noon + 3600 };
         b.Refresh();
-        Assert.That(b.RatesLine(0), Is.EqualTo(list + " - until 13:30"));
+        Assert.That((b.RatesLeft(0), b.RatesUntil(0), b.NextEnd()), Is.EqualTo(((int?)3600, "until 13:30", (int?)3600)));
         b.Streaming = () => true;
-        Assert.That(b.RatesLine(0), Is.Empty, "nothing of a server's while streaming");
+        Assert.That((b.RatesOf(0), b.RatesPicture(0), b.RatesRows(0).Count), Is.EqualTo(((Ms2.Net.Packets.ServerRateSet?)null, (string)null, 0)), "nothing of a server's while streaming");
         b.Streaming = () => false;
         now += TimeSpan.FromHours(1);
-        Assert.That(b.RatesLine(0), Is.Empty, "the event is over");
+        None("the event is over");
         b.Close();
         told.Up = false;
         b = Page(told);
-        Assert.That((b.RatesLine(0), b.InfoOf(0)), Is.EqualTo(("", Full with { Players = null, Most = null })), "the list does not keep them");
+        None("the list does not keep them");
+        Assert.That(b.InfoOf(0), Is.EqualTo(Full with { Players = null, Most = null }));
         b.Close();
+    }
+
+    [Test]
+    public void TheListNamesOnlyTheRatesThatDifferAndTakesThePictureOfTheirKind()
+    {
+        var rates = new Ms2.Net.Packets.ServerRateSet(100, 100, 150, 100);
+        var told = new Told { Says = () => Say(Full with { Rates = rates }) };
+        var b = Page(told, "192.0.2.1:6553");
+        b.Refresh();
+        string drops = b.RatesPicture(0);
+        Assert.That(b.RatesRows(0).Count, Is.EqualTo(1));
+        rates = rates with { QuestExp = 200 };
+        b.Refresh();
+        string exp = b.RatesPicture(0);
+        Assert.That(b.RatesRows(0).Count, Is.EqualTo(2));
+        Assert.That((drops, exp), Is.EqualTo((ServerBrowser.DropPicture, ServerBrowser.ExpPicture)));
+        rates = LiveRatesTests.One;
+        b.Refresh();
+        Assert.That((b.RatesOf(0), b.RatesPicture(0)), Is.EqualTo(((Ms2.Net.Packets.ServerRateSet?)null, (string)null)), "1x has no picture");
+        b.Close();
+    }
+
+    // ---- the picture of the rates and its tip, on the PC
+
+    /// <summary>A list whose first and third servers have other rates than 1x, the third with an end in an hour.</summary>
+    sealed class Rated
+    {
+        public DateTimeOffset Now = Noon;
+        public double Clock;
+        public ServerBrowser B;
+        public ServerWindow W;
+        public int Connects, Started;
+        public void Pass(double seconds) { Clock += seconds; W.Advance(seconds); }
+        public void Point(int row) { var i = W.IconBox(row); W.MouseMove(i.X + i.W / 2, i.Y + i.H / 2); }
+    }
+
+    ServerBrowser RatedList(Func<DateTime> now, int servers = 4)
+    {
+        int asked = 0;
+        var infos = new[] { Full with { Rates = LiveRatesTests.Mixed }, Full, Full with { Rates = new(300, 150, 200, 1000), RatesEnd = LiveRatesTests.Noon + 3600, Text = "Third" }, Full with { Rates = LiveRatesTests.One } };
+        var b = Page(new Told { Says = () => Say(infos[asked++ % infos.Length]) }, Enumerable.Range(1, servers).Select(i => $"192.0.2.{i}:6553").ToArray());
+        (b.Zone, b.Now) = (LiveRatesTests.Zone, now);
+        return b;
+    }
+
+    Rated Window(int servers = 4)
+    {
+        var r = new Rated();
+        r.B = RatedList(() => r.Now.UtcDateTime, servers);
+        r.B.Connecting = (_, _) => r.Connects++;
+        r.W = new ServerWindow(r.B) { Sound = _ => { }, Clock = () => r.Clock, Started = () => r.Started++ };
+        r.W.Place(new ServerBox(-500, -200, 1900, 1000));
+        r.B.Refresh();
+        Assert.That(Enumerable.Range(0, 4).Select(i => r.B.RatesOf(i) != null), Is.EqualTo(new[] { true, false, true, false }), "which servers have the picture");
+        return r;
+    }
+
+    [Test]
+    public void ThePictureStandsAtOnePlaceInEveryRow([Values(1, 1.3, 1.5)] double text)
+    {
+        var w = Window().W;
+        w.SizeTexts(text);
+        var first = w.IconBox(0);
+        for (int i = 0; i < w.ShownRows; i++)
+        {
+            var (row, icon) = (w.RowBox(i), w.IconBox(i));
+            Assert.That((icon.X, icon.W, icon.H), Is.EqualTo((first.X, first.W, first.H)));
+            Assert.That(icon.Y - row.Y, Is.EqualTo(first.Y - w.RowBox(0).Y).Within(1.01));
+            Assert.That(icon.Y > row.Y && icon.Bottom < row.Bottom && icon.X > row.X && icon.Right < row.Right, Is.True, "inside its row " + i);
+            Assert.That(icon.Y + icon.H / 2, Is.EqualTo(row.Y + row.H / 2).Within(1), "in its middle");
+        }
+    }
+
+    [Test]
+    public void TheTipShowsAfterAMomentAtThePictureOnly()
+    {
+        var r = Window();
+        Assert.That((r.W.Counting, r.Started > 0), Is.EqualTo((true, true)), "the end of the third one's event");
+        r.Started = 0;
+        r.Point(0);
+        Assert.That((r.W.TipRow, r.W.TipShown, r.W.Counting, r.Started), Is.EqualTo((0, false, true, 1)), "the wait");
+        r.Pass(0.1);
+        Assert.That(r.W.TipShown, Is.False);
+        r.Pass(1);
+        Assert.That(r.W.TipShown, Is.True);
+        var icon = r.W.IconBox(0);
+        r.W.MouseMove(icon.X - 20, icon.Y + 5);
+        Assert.That((r.W.TipRow, r.W.TipShown), Is.EqualTo((-1, false)), "beside it");
+        foreach (int row in new[] { 1, 3 }) { r.Point(row); r.Pass(2); Assert.That((r.W.TipRow, r.W.TipShown), Is.EqualTo((-1, false)), "1x, row " + row); }
+        r.Point(2);
+        r.Pass(2);
+        Assert.That((r.W.TipRow, r.W.TipShown), Is.EqualTo((2, true)));
+        r.W.MouseGone();
+        Assert.That(r.W.TipShown, Is.False, "the mouse left the window");
+        r.Point(2);
+        r.Pass(2);
+        r.B.AskAdd();
+        Assert.That(r.W.TipShown, Is.False, "not under a question");
+        Assert.That(r.Connects, Is.Zero);
+    }
+
+    [Test]
+    public void APressOnThePictureIsOneOnItsRow()
+    {
+        var r = Window();
+        r.Point(2);
+        r.Pass(1);
+        var i = r.W.IconBox(2);
+        r.W.MouseDown(i.X + 5, i.Y + 5);
+        Assert.That(r.W.TipShown, Is.False, "a press takes the tip away");
+        r.W.MouseUp(i.X + 5, i.Y + 5);
+        Assert.That((r.B.Chosen, r.Connects), Is.EqualTo((2, 0)));
+    }
+
+    [Test]
+    public void TheKeysShowTheTipOfTheRowTheyRestOn()
+    {
+        var r = Window();
+        r.W.MouseGone();
+        r.Pass(2);
+        Assert.That(r.W.TipShown, Is.False, "nobody used a key");
+        for (int i = 0; i < 2 || r.B.Chosen != 2; i++) { r.W.Arrow(0, 1); Assert.That(i, Is.LessThan(8)); }
+        Assert.That((r.W.TipRow, r.W.TipShown), Is.EqualTo((2, false)));
+        r.Pass(2);
+        Assert.That((r.W.TipRow, r.W.TipShown), Is.EqualTo((2, true)));
+        r.W.Arrow(0, 1);
+        r.Pass(2);
+        Assert.That((r.B.Chosen, r.W.TipShown), Is.EqualTo((3, false)), "a row with 1x");
+    }
+
+    [Test]
+    public void ThePictureAndItsTipGoWithTheEvent()
+    {
+        var r = Window();
+        r.Point(2);
+        r.Pass(2);
+        Assert.That(r.W.TipShown, Is.True);
+        r.W.Drawn();
+        r.Now += TimeSpan.FromSeconds(1);
+        r.Pass(1);
+        Assert.That(r.W.Dirty, Is.True, "the clock in it goes on");
+        r.Now += TimeSpan.FromSeconds(3598);
+        r.Pass(3596);
+        Assert.That((r.W.TipShown, r.B.RatesLeft(2)), Is.EqualTo((true, (int?)1)));
+        r.Now += TimeSpan.FromSeconds(1);
+        r.Pass(2);
+        Assert.That((r.W.TipShown, r.W.TipRow, r.B.RatesPicture(2)), Is.EqualTo((false, -1, (string)null)));
+        r.W.MouseGone();
+        Assert.That(r.W.Counting, Is.False, "nothing wants the time any more");
+    }
+
+    [Test]
+    public void TheTipStaysInsideTheScreen([Values(1, 1.3, 1.5)] double text, [Values(160, 420, 700)] double wide, [Values(60, 260)] double high)
+    {
+        var r = Window();
+        foreach (var screen in new[] { new ServerBox(-40, -10, r.W.FullWidth + 80, ServerWindow.Height + 20), new ServerBox(-500, -200, 1900, 1000) })
+        {
+            r.W.Place(screen);
+            r.W.SizeTexts(text);
+            foreach (int row in new[] { 0, 2 })
+            {
+                r.Point(row);
+                r.Pass(2);
+                var (tip, icon) = (r.W.TipPlace(wide, high), r.W.IconBox(row));
+                Assert.That(tip.X >= screen.X && tip.Y >= screen.Y && tip.Right <= screen.Right && tip.Bottom <= screen.Bottom, Is.True, $"{tip} in {screen}");
+                Assert.That(tip.Bottom <= icon.Y || tip.Y >= icon.Bottom, Is.True, $"{tip} leaves its picture {icon} free");
+            }
+        }
+    }
+
+    // ---- an owner's long words, on the PC
+
+    [Test]
+    public void LongWordsScrollByWholeLinesAndBeginAtTheirTop()
+    {
+        var r = Window();
+        var place = new ServerBox(ServerWindow.PictureBox.X, 300, 250, 120);
+        Assert.That(r.W.HasWordsBar, Is.False);
+        r.W.SizeWords(place, 6, 6);
+        Assert.That((r.W.HasWordsBar, r.W.Words.Last), Is.EqualTo((false, 0)), "they fit");
+        r.W.SizeWords(place, 20, 6);
+        Assert.That((r.W.HasWordsBar, r.W.Words.Last, r.W.Words.First), Is.EqualTo((true, 14, 0)));
+        int rows = r.W.Scroll.First;
+        Assert.That(r.W.Wheel(place.X + 5, place.Y + 5, -1), Is.True);
+        Assert.That((r.W.Words.First > 0, r.W.Scroll.First), Is.EqualTo((true, rows)));
+        for (int i = 0; i < 30; i++) r.W.Wheel(place.X + 5, place.Y + 5, -1);
+        Assert.That(r.W.Words.First, Is.EqualTo(14), "the last line is at the bottom");
+        r.B.Choose(1);
+        Assert.That(r.W.Words.First, Is.Zero, "another server's words");
+    }
+
+    [Test]
+    public void TheBarOfTheWordsIsPulledAndTheKeysReachIt()
+    {
+        var r = Window();
+        var place = new ServerBox(ServerWindow.PictureBox.X, 300, 250, 120);
+        r.W.SizeWords(place, 20, 6);
+        var bar = r.W.BoxOf(ServerSpot.WordsBar);
+        Assert.That((bar.W <= 0, bar.X >= place.Right, bar.Right <= ServerWindow.InfoPanel.Right), Is.EqualTo((false, true, true)), $"{bar} beside {place}");
+        r.W.MouseDown(bar.X + bar.W / 2, bar.Bottom - 3);
+        r.W.MouseUp(bar.X + bar.W / 2, bar.Bottom - 3);
+        Assert.That(r.W.Words.First, Is.GreaterThan(0));
+        r.W.Words.MoveTo(0);
+        for (int i = 0; r.W.Focus != ServerSpot.Words; i++) { r.W.Tab(1); Assert.That(i, Is.LessThan(20), "the keys never come to the words"); }
+        r.W.Arrow(0, 1);
+        Assert.That(r.W.Words.First, Is.EqualTo(1));
+        r.W.SizeWords(place, 3, 6);
+        Assert.That(r.W.Focus, Is.EqualTo(ServerSpot.Row), "nothing to scroll: the keys go back to the list");
+    }
+
+    // ---- both on the phone
+
+    static readonly PhoneScreen Small = new(1600, 720, 270, Left: 60), Tablet = new(2560, 1600, 320);
+
+    (ServerBrowser B, ServerPhoneWindow W, List<string> Done, Action<int> Later) Phone(PhoneScreen? screen = null, double text = 1, int servers = 4, string says = null, Func<string, string> words = null)
+    {
+        var now = Noon;
+        var b = RatedList(() => now.UtcDateTime, servers);
+        if (words != null) b.Text = words;
+        if (says != null) b.ReadInfo = (_, _, _, _) => Say(Full with { Rates = LiveRatesTests.Mixed, RatesEnd = LiveRatesTests.Noon + 86400, Text = says });
+        var done = new List<string>();
+        b.Connecting = (a, port) => done.Add(a + ":" + port);
+        var w = new ServerPhoneWindow(b, new PhoneKit(new PhoneMetrics(screen ?? PhonePartsTests.Phone, ServerPhoneWindow.Width, text), new PhonePartsTests.Letters())) { Click = () => { } };
+        b.Refresh();
+        w.Settle();
+        return (b, w, done, seconds => { now += TimeSpan.FromSeconds(seconds); w.Advance(seconds); w.Settle(); });
+    }
+
+    static (PhonePart Part, PhoneRect Box) Find(ServerPhoneWindow w, string name)
+    {
+        foreach (var a in w.Areas)
+        {
+            if (a.Hidden) continue;
+            if (a.Parts.FirstOrDefault(p => p.Name == name) is { } part) return (part, part.Box);
+            if (a.List?.Parts.FirstOrDefault(p => p.Name == name) is { } row) return (row, row.Box.Moved(a.List.View.X, a.List.View.Y - a.List.Scroll.Offset));
+        }
+        return default;
+    }
+
+    static void Press(ServerPhoneWindow w, int x, int y) { w.MouseDown(x, y); w.MouseUp(x, y, false); w.Settle(); }
+    static void Press(ServerPhoneWindow w, string name)
+    {
+        var (part, box) = Find(w, name);
+        Assert.That(part, Is.Not.Null, name);
+        Press(w, box.X + box.W / 2, box.Y + box.H / 2);
+    }
+
+    [Test]
+    public void ATapOnThePictureOpensItsTipAndNothingElse()
+    {
+        var (b, w, done, _) = Phone();
+        b.Choose(1);
+        w.Settle();
+        Press(w, "rates 2");
+        Assert.That((w.TipRow, b.Chosen, done.Count, Find(w, "rate 3 value").Part != null, Find(w, "left value").Part != null), Is.EqualTo((2, 1, 0, true, true)));
+        Press(w, "rate 0");
+        Assert.That((w.TipRow, b.Chosen), Is.EqualTo((-1, 1)), "a tap on it closes it");
+        Press(w, "rates 0");
+        Assert.That((w.TipRow, Find(w, "until").Part, Find(w, "rate 2").Part != null, Find(w, "rate 3").Part), Is.EqualTo((0, (PhonePart)null, true, (PhonePart)null)), "three rates without an end");
+        var row = Find(w, "server 3").Box;
+        Press(w, row.X + 10, row.Y + row.H / 2);
+        Assert.That((w.TipRow, b.Chosen, done.Count), Is.EqualTo((-1, 1, 0)), "a tap beside it only closes it");
+        Assert.That((Find(w, "rates 1").Part, Find(w, "rates 3").Part), Is.EqualTo(((PhonePart)null, (PhonePart)null)), "1x has no picture");
+    }
+
+    [Test]
+    public void ATapOnThePictureIsNoHalfOfADoubleTap()
+    {
+        var (b, w, done, _) = Phone();
+        var row = Find(w, "server 2").Box;
+        void Row() => Press(w, row.X + 20, row.Y + row.H / 2);
+        Row();
+        Press(w, "rates 2");
+        Press(w, "rate 0");
+        Row();
+        Assert.That((b.Chosen, done.Count), Is.EqualTo((2, 0)), "the first tap on the row again");
+        Row();
+        Assert.That(done.Count, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void TheTipCountsAndGoesWithTheEvent()
+    {
+        var (b, w, _, later) = Phone();
+        Press(w, "rates 2");
+        string Left() => Find(w, "left value").Part?.Texts[0].Text;
+        string was = Left();
+        later(1);
+        Assert.That(Left(), Is.Not.EqualTo(was).And.Not.Null);
+        later(3600);
+        Assert.That((w.TipRow, Find(w, "rates 2").Part, w.Counting), Is.EqualTo((-1, (PhonePart)null, false)));
+        Assert.That(Find(w, "rates 0").Part, Is.Not.Null);
+    }
+
+    [Test]
+    public void BackAndTheKeysCloseTheTip()
+    {
+        var (b, w, done, _) = Phone();
+        Press(w, "rates 2");
+        Assert.That((w.CloseTip(), w.CloseTip()), Is.EqualTo((true, false)));
+        b.Choose(2);
+        w.Settle();
+        w.Arrow(0, 1);
+        Assert.That((w.Focus, b.Chosen), Is.EqualTo(("server 2", 2)), "the first key only shows where the keys are");
+        w.Arrow(1, 0);
+        Assert.That(w.Focus, Is.EqualTo("rates 2"));
+        w.Enter();
+        w.Settle();
+        Assert.That((w.TipRow, done.Count), Is.EqualTo((2, 0)));
+        w.Enter();
+        w.Settle();
+        Assert.That((w.TipRow, w.Focus, done.Count), Is.EqualTo((-1, "rates 2", 0)));
+        w.Arrow(-1, 0);
+        Assert.That(w.Focus, Is.EqualTo("server 2"));
+        w.Arrow(0, 1);
+        Assert.That((w.Focus, b.Chosen), Is.EqualTo(("server 3", 3)));
+        w.Arrow(1, 0);
+        Assert.That(w.Focus, Is.Not.Null.And.Not.StartsWith("rates"), "a row without the picture");
+    }
+
+    static IEnumerable<TestCaseData> PhoneSizes()
+    {
+        foreach (var (name, screen) in new[] { ("phone", PhonePartsTests.Phone), ("small", Small), ("tablet", Tablet) })
+            foreach (double text in new[] { 1, 1.3, 1.5 })
+                yield return new TestCaseData(screen, text).SetArgDisplayNames(name, text.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    static (double Left, double Right) Across(PhoneKit kit, PhoneText t)
+    {
+        double w = kit.Width(t.Text, t.Size);
+        return t.Align switch { PhoneAlign.Right => (t.X - w, t.X), PhoneAlign.Middle => (t.X - w / 2, t.X + w / 2), _ => (t.X, t.X + w) };
+    }
+
+    [TestCaseSource(nameof(PhoneSizes))]
+    public void ThePhonesPictureHasItsOwnPlaceAndItsTipIsWhole(PhoneScreen screen, double text)
+    {
+        foreach (bool lengthened in new[] { false, true })
+        {
+            var (b, w, _, _) = Phone(screen, text, words: k => lengthened && k.StartsWith('$') ? "A word as long as a translation may be" : "Kill EXP");
+            var m = w.Kit.M;
+            int? at = null;
+            for (int i = 0; i < 4; i++)
+            {
+                var row = Find(w, "server " + i);
+                if (i % 2 == 0)
+                {
+                    var (mark, box) = Find(w, "rates " + i);
+                    Assert.That(box.W >= m.Button && box.H >= m.Button && box.W >= m.Tap, Is.True, $"{box}: a finger hits it");
+                    Assert.That(box.X, Is.EqualTo(at ??= box.X), "one place in every row");
+                    Assert.That(mark.Icons.Count, Is.EqualTo(1));
+                }
+            }
+            for (int i = 0; i < 4; i++)
+                foreach (var t in Find(w, "server " + i).Part.Texts)
+                {
+                    var (left, right) = Across(w.Kit, t);
+                    int x = at.Value - w.Areas.First(a => a.List?.Find("server 0") != null).List.View.X;
+                    Assert.That(right <= x + 1 || left >= x + m.Button - 1, Is.True, $"'{t.Text}' {left}..{right} and the picture at {x}");
+                }
+            foreach (int i in new[] { 0, 2 })
+            {
+                Press(w, "rates " + i);
+                var tip = w.Areas.Single(a => a.Popup && !a.Hidden);
+                Assert.That(tip.Box.X >= 0 && tip.Box.Y >= 0 && tip.Box.Right <= screen.Width && tip.Box.Bottom <= screen.Height, Is.True, $"{tip.Box}");
+                var texts = tip.Parts.SelectMany(p => p.Texts).ToList();
+                Assert.That(texts.Count, Is.EqualTo(i == 0 ? 6 : 11));
+                foreach (var t in texts)
+                {
+                    var (left, right) = Across(w.Kit, t);
+                    Assert.That(left >= tip.Box.X + m.Gap && right <= tip.Box.Right - m.Gap, Is.True, $"'{t.Text}' in the tip");
+                    Assert.That(t.Y > tip.Box.Y && t.Y < tip.Box.Bottom, Is.True);
+                    foreach (var o in texts) if (o != t && o.Y == t.Y) Assert.That(Across(w.Kit, o).Left >= right || Across(w.Kit, o).Right <= left, Is.True, $"'{t.Text}' over '{o.Text}'");
+                }
+                w.CloseTip();
+                w.Settle();
+            }
+        }
+    }
+
+    [TestCaseSource(nameof(PhoneSizes))]
+    public void ThePhoneScrollsLongWordsAtTheirOwnSize(PhoneScreen screen, double text)
+    {
+        var (b, w, _, _) = Phone(screen, text, says: string.Concat(Enumerable.Repeat("An owner writes as much as there is room for. ", 40))[..ServerInfo.TextLength]);
+        b.Choose(0);
+        w.Settle();
+        var side = w.Areas.Single(a => a.List?.Find("info") != null);
+        var l = side.List;
+        Assert.That(l.Parts.Where(p => p.Name == "info").SelectMany(p => p.Texts).Select(t => t.Size).Distinct(), Is.EqualTo(new[] { w.Kit.M.Text(40) }), "one size");
+        Assert.That(side.Parts.Concat(l.Parts).Select(p => p.Name), Does.Contain("chosen name").And.Contain("players").And.Contain("info from"));
+        for (int i = 1; i < l.Parts.Count; i++) Assert.That(l.Parts[i].Box.Y, Is.GreaterThanOrEqualTo(l.Parts[i - 1].Box.Bottom), "line under line");
+        TestContext.Out.WriteLine($"{l.View.H / l.Row} lines, {(l.Find("players") != null ? "all scrolls" : "the words scroll")}, picture {(side.Parts.Any(p => p.Name == "picture") ? "yes" : "no")}");
+        Assert.That(l.View.H / l.Row, Is.GreaterThanOrEqualTo(3));
+        Assert.That((l.Content > l.View.H, l.Bar.Empty, l.View.H % l.Row), Is.EqualTo((true, false, 0)), "whole lines and a bar");
+        foreach (var p in side.Parts) Assert.That(p.Box.Y >= l.View.Bottom || p.Box.Bottom <= l.View.Y, Is.True, $"{p.Name} {p.Box} over the words {l.View}");
+        w.Wheel(l.View.X + 5, l.View.Y + 5, -1);
+        for (int i = 0; i < 50; i++) w.Advance(0.05);
+        Assert.That(l.Scroll.Offset, Is.GreaterThan(0));
+        b.Choose(1);
+        w.Settle();
+        Assert.That(l.Scroll.Offset, Is.Zero, "another server's words begin at their top");
     }
 
     [Test]

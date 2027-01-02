@@ -15,7 +15,8 @@ sealed partial class ServerPhonePage : ServerPage
     }
 
     sealed partial class Drawing(Host host, UiAssets assets, PhoneSet set, Func<string, Texture2D> pictureOf, Action<string> missing)
-        : PhoneCanvas(ServerCanvas.Movie, host, assets, set.Art, set.Ink, name => name.StartsWith(ServerPhoneWindow.PictureName, StringComparison.Ordinal) ? pictureOf(name[ServerPhoneWindow.PictureName.Length..]) : null, missing);
+        : PhoneCanvas(ServerCanvas.Movie, host, assets, set.Art, set.Ink, name => name.StartsWith(ServerPhoneWindow.PictureName, StringComparison.Ordinal) ? pictureOf(name[ServerPhoneWindow.PictureName.Length..])
+            : name.StartsWith(ServerPhoneWindow.IconName, StringComparison.Ordinal) ? assets.ImageFile(name[ServerPhoneWindow.IconName.Length..]) : null, missing);
 
     readonly UiAssets assets;
     readonly PhoneSet set;
@@ -99,7 +100,7 @@ sealed partial class ServerPhonePage : ServerPage
             case Key.Left when !typing: Window.Arrow(-1, 0); return true;
             case Key.Right when !typing: Window.Arrow(1, 0); return true;
             case Key.Enter or Key.KpEnter: if (!k.Echo) Window.Enter(); return true;
-            case Key.Escape: if (!k.Echo) Servers.Back(); return true;
+            case Key.Escape: if (!k.Echo && !Window.CloseTip()) Servers.Back(); return true;
             default: return false;
         }
     }

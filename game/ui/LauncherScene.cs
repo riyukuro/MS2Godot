@@ -458,7 +458,7 @@ public partial class LauncherScene : Control, ILanguageScene
         if (files != null) { files.GoBack(); return true; }
         if (servers == null || !IsInsideTree() || Covered) return false;
         if (TouchDisplay.Keyboard(GetViewport()) > 0f && GetViewport().GuiGetFocusOwner() is LineEdit field) field.ReleaseFocus();
-        else servers.Back();
+        else if (page is not ServerPhonePage phone || !phone.Window.CloseTip()) servers.Back();
         return true;
     }
 

@@ -134,15 +134,16 @@ public partial class ServerListCheck : Node
     static bool infos;
     static string Filled(string pattern, int n) => string.Concat(Enumerable.Repeat(pattern, n / pattern.Length + 1))[..n];
     static readonly ServerRateSet Weekend = new(200, 200, 150, 100);
+    static readonly long Evening = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 60 * 60 + 4 * 3600;
     static readonly ServerInfo[] Infos =
     {
-        new() { Players = 37, Most = 200, Rates = Weekend, RatesEnd = 4_070_952_000, Text = "Friendly server for evenings after work. Dungeons every night at eight, housing contest every month. Beginners are welcome!",
+        new() { Players = 37, Most = 200, Rates = Weekend, RatesEnd = Evening, Text = "Friendly server for evenings after work. Dungeons every night at eight, housing contest every month. Beginners are welcome!",
             Discord = "https://discord.gg/example", Web = "https://maple-island.example", Picture = "wide", PictureWidth = 1024, PictureHeight = 512 },
         null, null,
         new() { Players = 12345, Most = 99999, Rates = new(125, 9950, 10000, 1000), RatesEnd = 4_070_952_000, Text = Filled("The longest words an owner may write here fill the whole field. ", ServerInfo.TextLength), Discord = "https://discord.gg/" + Filled("longest", ServerInfo.LinkLength - 19),
             Web = "https://" + Filled("longest-address.example/", ServerInfo.LinkLength - 8), Picture = "square", PictureWidth = 512, PictureHeight = 512 },
-        new() { Players = 0 },
-        new() { Players = 8, Text = "No picture, only a website.", Web = "https://sleepywood.example" },
+        new() { Players = 0, Rates = new(100, 100, 100, 100) },
+        new() { Players = 8, Rates = new(100, 100, 100, 300), Text = "No picture, only a website.", Web = "https://sleepywood.example" },
         new() { Players = 64, Most = 64, Text = "Full most evenings.", Discord = "https://discord.gg/example2", Picture = "strip", PictureWidth = 1024, PictureHeight = 256 },
         null,
     };
@@ -190,6 +191,8 @@ public partial class ServerListCheck : Node
             }
             var s = page.Servers;
             foreach (var (i, name) in new[] { (0, "full"), (1, "nothing"), (2, "offline"), (3, "longest"), (4, "players"), (5, "words"), (6, "strip") }) { s.Choose(RowOfServer(i)); await Shot(name); }
+            await Tips(Shot);
+            await Words(Shot);
             s.Choose(RowOfServer(0));
             s.AskDiscord();
             Check(s.Question == ServerAsk.Web, "a link asks first: " + s.Question);
@@ -208,6 +211,80 @@ public partial class ServerListCheck : Node
         await Picture("info-none-of-them");
         infos = true;
         if (page.Page is ServerDesktopPage) await MeasureInfo(Informing);
+    }
+
+    /// <summary>The servers whose rates are not 1x have a picture in their row, and it shows its tip: at the mouse, or by a finger.</summary>
+    async Task Tips(Func<string, Task> shot)
+    {
+        var s = page.Servers;
+        foreach (var (server, name) in new[] { (0, "tip"), (3, "tip-longest"), (5, "tip-one") })
+        {
+            int row = RowOfServer(server);
+            s.Choose(row);
+            await Frames(3);
+            Check(s.RatesPicture(row) != null, $"{name}: the row has no picture");
+            if (page.Page is ServerDesktopPage d)
+            {
+                var win = d.Window;
+                MouseTo(OnScreen(win.IconBox(row - win.Scroll.First)).GetCenter());
+                Check(!win.TipShown, $"{name}: shows at once");
+                await LiveWait.Until(GetTree(), () => win.TipShown, 600);
+                await shot(name);
+                Check(win.TipShown && win.TipRow == row, $"{name}: no tip ({win.TipShown}, row {win.TipRow})");
+                var (b, icon, screen) = (win.TipBox, win.IconBox(row - win.Scroll.First), win.Screen);
+                GD.Print($"server list {name}: {b.W:0} x {b.H:0} at {b.X:0},{b.Y:0}");
+                Check(b.X >= screen.X && b.Y >= screen.Y && b.Right <= screen.Right && b.Bottom <= screen.Bottom, $"{name} leaves the screen: {b} in {screen}");
+                Check(b.Bottom <= icon.Y || b.Y >= icon.Bottom, $"{name} lies on its picture");
+                MouseTo(OnScreen(TitleBar).GetCenter());
+                await Frames(3);
+                Check(!win.TipShown, $"{name} stays without the mouse");
+            }
+            else if (page.Page is ServerPhonePage p)
+            {
+                await Press(ServerSpot.None, "rates " + row);
+                await shot(name);
+                Check(p.Window.TipRow == row, $"{name}: no tip (row {p.Window.TipRow})");
+                var b = p.Window.Popup.Box;
+                GD.Print($"server list {name}: {b.W} x {b.H} at {b.X},{b.Y}");
+                await Press(ServerSpot.None, "single");
+                Check(p.Window.TipRow < 0 && s.Chosen == row && done.Count == 0, $"{name}: a press beside it only closes it (row {p.Window.TipRow}, {string.Join(", ", done)})");
+            }
+        }
+        foreach (int server in new[] { 1, 2, 4, 6 }) Check(s.RatesPicture(RowOfServer(server)) == null, $"server {server} has no rates and a picture");
+    }
+
+    /// <summary>The longest words an owner can write have the size of all others, and scroll to their end.</summary>
+    async Task Words(Func<string, Task> shot)
+    {
+        page.Servers.Choose(RowOfServer(3));
+        await Frames(3);
+        if (page.Page is ServerDesktopPage d)
+        {
+            var words = d.Window.Words;
+            Check(d.Window.HasWordsBar && words.First == 0, $"the longest words scroll: {words.First} of {words.Last}");
+            var at = OnScreen(d.Window.WordsBox).GetCenter();
+            for (int i = 0; i < 200 && words.First < words.Last; i++) { Turn(at, MouseButton.WheelDown); await Frames(1); }
+            Check(words.First == words.Last, $"the wheel goes to their end: {words.First} of {words.Last}");
+        }
+        else if (page.Page is ServerPhonePage p)
+        {
+            p.Window.Settle();
+            var l = p.Window.Areas.First(a => a.Name == "chosen").List;
+            Check(l.Content > l.View.H, $"the longest words scroll: {l.Content} in {l.View.H}");
+            var at = new Vector2(l.View.X + l.View.W / 2f, l.View.Y + l.View.H / 2f);
+            for (int i = 0; i < 200 && l.Scroll.Offset < l.Content - l.View.H; i++) { Turn(at, MouseButton.WheelDown); await Frames(2); }
+            Check(l.Scroll.Offset >= l.Content - l.View.H, $"they go to their end: {l.Scroll.Offset} of {l.Content - l.View.H}");
+        }
+        else return;
+        await shot("longest-end");
+    }
+
+    static readonly ServerBox TitleBar = new(80, 6, 120, ServerWindow.TitleHeight - 12);
+    void MouseTo(Vector2 at) => GetViewport().PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at }, true);
+
+    void Turn(Vector2 at, MouseButton wheel)
+    {
+        foreach (bool down in new[] { true, false }) GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = wheel, Pressed = down, Position = at, GlobalPosition = at, Factor = 1 }, true);
     }
 
     async Task MeasureInfo(Func<int, Func<string, string>, Task> open)
@@ -244,13 +321,66 @@ public partial class ServerListCheck : Node
         Near("picture's middle from the panel's", OnScreen(place).GetCenter().X - panel.GetCenter().X);
         // the head, the name, the players and the words begin on one line
         double left = Seen(picture, OnScreen(new ServerBox(ServerWindow.InfoX + 4, ServerWindow.HeadY, ServerWindow.InfoWidth - 8, ServerWindow.HeadHeight)), 0, 50).Left;
-        foreach (var (what, top, high) in new[] { ("name", 8, 28), ("players", 36, 20), ("rates", 56, 20), ("words", 84, 14) })     // their first line: it begins with a stem, as the others do
+        foreach (var (what, top, high) in new[] { ("name", 8, 28), ("players", 36, 20), ("words", 64, 14) })     // their first line: it begins with a stem, as the others do
             Near("info " + what + " from the head's line", Seen(picture, OnScreen(new ServerBox(place.X, place.Bottom + top, place.W, high)), 0, 50).Left - left);
+        await MeasureRates(open);
+        win = ((ServerDesktopPage)page.Page).Window;
+        page.Servers.Choose(RowOfServer(0));
         page.Servers.AskDiscord();
         picture = await Picture("measured-info-web");
         foreach (var spot in new[] { ServerSpot.Yes, ServerSpot.No }) Middle(picture, $"info web {spot}", OnScreen(win.BoxOf(spot)), 7);
         Near("question's middle from the window's", OnScreen(win.AskBox).GetCenter().X - window.GetCenter().X);
         page.Servers.No();
+    }
+
+    /// <summary>The picture of the rates, its tip and the scrolled words on the page without anything behind it.</summary>
+    async Task MeasureRates(Func<int, Func<string, string>, Task> open)
+    {
+        await open(7, null);
+        page.GetNode<Control>("Behind").Visible = false;
+        var d = (ServerDesktopPage)page.Page;
+        var (s, win) = (page.Servers, d.Window);
+        s.Choose(RowOfServer(3));
+        var picture = await Picture("measured-rates");
+        double unit = Math.Max(1, d.Unit);
+        for (int shown = 0; shown < Math.Min(win.ShownRows, s.Count); shown++)
+        {
+            int row = win.Scroll.First + shown;
+            var (box, icon) = (win.RowBox(shown), win.IconBox(shown));
+            bool rated = s.RatesPicture(row) != null;
+            Check(Math.Abs(icon.Y + icon.H / 2 - box.Y - box.H / 2) <= 1 && icon.Y >= box.Y && icon.Bottom <= box.Bottom, $"row {row}: the picture stands at {icon} in {box}");
+            double bars = box.Right - 48, top = box.Y + 5, high = box.H - 10;
+            var free = Seen(picture, OnScreen(new ServerBox(icon.X - 11, top, 10, high)), 0, 50);
+            Check(free == null, $"row {row}: something stands between the players and the picture");
+            if (!rated) continue;
+            Check(Seen(picture, OnScreen(icon with { X = icon.X - 2, W = icon.W + 2 }), 0, 50) != null, $"row {row}: no picture is seen");
+            Check(Seen(picture, OnScreen(new ServerBox(icon.Right + 1, top, ServerWindow.IconRoom - 2, high)), 0, 50) == null, $"row {row}: the words of the signal touch the picture");
+            var words = Seen(picture, OnScreen(new ServerBox(icon.Right + 1, top, bars - icon.Right - 2, high)), 0, 60);
+            GD.Print($"server list rates row {row}: {(words == null ? 0 : (words.Left - OnScreen(icon).End.X) / d.Unit):0.0} units free between the picture and the words of the signal, text size {win.TextScale:0.00}");
+        }
+        // the words end before their bar
+        Check(win.HasWordsBar, "the longest words have their bar");
+        var (place, bar) = (win.WordsBox, win.Words.X);
+        Check(Seen(picture, OnScreen(new ServerBox(bar - 5, place.Y, 4, place.H)), 0, 50) == null, "the words touch their bar");
+        Check(Seen(picture, OnScreen(new ServerBox(place.X, place.Bottom + 1, bar - place.X - 6, ServerWindow.InfoPanel.Bottom - 3 - place.Bottom)), 0, 50) == null, "the words leave their panel");
+        foreach (int server in new[] { 0, 3, 5 })
+        {
+            int row = RowOfServer(server);
+            s.Choose(row);
+            await Frames(3);
+            MouseTo(OnScreen(win.IconBox(row - win.Scroll.First)).GetCenter());
+            await LiveWait.Until(GetTree(), () => win.TipShown, 600);
+            picture = await Picture("measured-tip-" + server);
+            var box = OnScreen(win.TipBox);
+            var ink = Seen(picture, box, (int)Math.Ceiling(5 * unit), 110);
+            if (ink == null) { Check(false, $"tip {server}: nothing seen"); continue; }
+            double left = ink.Left - box.Position.X, right = box.End.X - ink.Right, top = ink.Top - box.Position.Y, bottom = box.End.Y - ink.Bottom;
+            GD.Print($"server list tip {server}: {left:0.0} left, {right:0.0} right, {top:0.0} over, {bottom:0.0} under");
+            Check(Math.Abs(left - right) <= 3 * unit, $"tip {server}: {left:0.0} px at the left and {right:0.0} at the right");
+            Check(Math.Abs(top - bottom) <= 4 * unit, $"tip {server}: {top:0.0} px over and {bottom:0.0} under its lines");
+            MouseTo(OnScreen(TitleBar).GetCenter());
+            await Frames(3);
+        }
     }
 
     async Task Open(int servers, Func<string, string> text = null)

@@ -135,11 +135,11 @@ public static class RatesWords
     /// <summary>150 percent as 1.5x.</summary>
     public static string Times(int percent) => (percent / 100m).ToString("0.##", CultureInfo.InvariantCulture) + "x";
 
-    /// <summary>Those that are not 1x: "Experience 2x, Mesos 1.5x".</summary>
-    public static string List(ServerRateSet rates, Func<string, string> text)
+    /// <summary>Those that are not 1x, one row each: "Experience" and "2x". Both kinds of experience stand in one row when they are the same.</summary>
+    public static List<(string Name, string Value)> Rows(ServerRateSet rates, Func<string, string> text)
     {
-        var parts = new List<string>(4);
-        void Add(string key, int percent) { if (percent != ServerRateSet.One) parts.Add(text(key) + " " + Times(percent)); }
+        var rows = new List<(string, string)>(4);
+        void Add(string key, int percent) { if (percent != ServerRateSet.One) rows.Add((text(key), Times(percent))); }
         if (rates.KillExp == rates.QuestExp) Add(LaunchText.RatesExp, rates.KillExp);
         else
         {
@@ -148,8 +148,11 @@ public static class RatesWords
         }
         Add(LaunchText.RatesMeso, rates.Meso);
         Add(LaunchText.RatesDrop, rates.Drop);
-        return string.Join(", ", parts);
+        return rows;
     }
+
+    /// <summary>The same in one line: "Experience 2x, Mesos 1.5x".</summary>
+    public static string List(ServerRateSet rates, Func<string, string> text) => string.Join(", ", Rows(rates, text).Select(r => r.Name + " " + r.Value));
 
     /// <summary>The line of the chat.</summary>
     public static string Of(RatesSay what, LiveRates rates, Func<string, string> text, TimeZoneInfo zone)

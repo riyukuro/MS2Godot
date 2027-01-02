@@ -26,13 +26,14 @@ sealed partial class ServerDesktopPage : ServerPage
         Name = "ServerDesktopPage";
         MouseFilter = MouseFilterEnum.Stop;
         Window = new ServerWindow(servers);
-        Canvas = new ServerCanvas(Window, assets, art, boxes, missing) { PictureOf = pictureOf };
+        Canvas = new ServerCanvas(Window, assets, art, boxes, missing) { PictureOf = pictureOf, IconOf = assets.ImageFile };
         Fields = new ServerFields(this, servers, assets, Colors.White, new Color(1, 1, 1, 0.45f), field => Window.Took(ServerSpot.Name + field));
     }
 
     public override void _Ready()
     {
-        SetProcess(false);
+        SetProcess(Window.Counting);
+        Window.Started = () => SetProcess(true);
         MouseExited += Window.MouseGone;
         Window.FieldsChanged = FollowFields;
         Window.Resized = Relayout;
