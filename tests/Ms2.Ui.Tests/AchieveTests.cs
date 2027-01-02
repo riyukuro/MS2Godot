@@ -90,7 +90,7 @@ public class AchieveTests
     /// <summary>A trophy's grades, counting how often one is read.</summary>
     sealed class CountedGrades(Dictionary<int, AchieveGrade> grades) : IReadOnlyDictionary<int, AchieveGrade>
     {
-        public static int Reads;
+        public int Reads;
         public AchieveGrade this[int key] { get { Reads++; return grades[key]; } }
         public bool TryGetValue(int key, out AchieveGrade value) { Reads++; return grades.TryGetValue(key, out value); }
         public bool ContainsKey(int key) => grades.ContainsKey(key);
@@ -105,11 +105,13 @@ public class AchieveTests
     public void TheRewardTotalFollowsEachTrophyAndReadsOnlyTheOneThatChanged()
     {
         var t = new Dictionary<int, AchieveData>();
+        var counted = new List<CountedGrades>();
         for (int i = 0; i < 600; i++)
         {
             int type = new[] { 1, 2, 8 }[i % 3], id = type * 10000000 + 1100000 + i;
             var grades = Enumerable.Range(1, 4).ToDictionary(g => g, g => new AchieveGrade(g, new QuestCondition { Type = 1 }, new AchieveReward { Type = g == 3 ? 0 : 1 }));
-            t[id] = new AchieveData(id, type, 1, 1, Enumerable.Range(1, 4).ToDictionary(g => g, _ => 41)) { MaxGrade = 4, Grades = new CountedGrades(grades) };
+            counted.Add(new CountedGrades(grades));
+            t[id] = new AchieveData(id, type, 1, 1, Enumerable.Range(1, 4).ToDictionary(g => g, _ => 41)) { MaxGrade = 4, Grades = counted[^1] };
         }
         var ids = t.Keys.ToArray();
         var book = new AchieveBook(t);
@@ -138,10 +140,10 @@ public class AchieveTests
         }
         SameAsTheWalk("the updates");
 
-        CountedGrades.Reads = 0;
+        foreach (var c in counted) c.Reads = 0;
         book.Apply(new AchieveMessage.Update(ids[5], P(3, 4, 1)));
         int total = book.GetRewardTotal(0);
-        Assert.That(CountedGrades.Reads, Is.LessThanOrEqualTo(8), "the changed trophy's grades, before and after");
+        Assert.That(counted.Sum(c => c.Reads), Is.LessThanOrEqualTo(8), "the changed trophy's grades, before and after");
         Assert.That(total, Is.GreaterThan(0));
 
         book.Apply(new AchieveMessage.Reload());
