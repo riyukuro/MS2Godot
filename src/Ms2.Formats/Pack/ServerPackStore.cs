@@ -10,7 +10,7 @@ namespace Ms2.Formats.Pack;
 public sealed class ServerPackStore(string root)
 {
     /// <summary>What <c>.ok</c> says. Another number (the rules have changed) has the pack checked again.</summary>
-    const string CheckedMark = "1";
+    const string CheckedMark = "2";
     const string PartEnd = ".part";
 
     public string Root { get; } = Path.GetFullPath(root);

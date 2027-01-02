@@ -72,6 +72,9 @@ public class WebBrowserDialogController : UiController
     /// feature 0x5c is off and no address is pending; NotifyGameStart (OnGameStart @0x141b50420) clears it.</summary>
     public string Stored { get; private set; } = "";
 
+    /// <summary>The page the dialog goes to when it opens now: the one that waits, the stored one (<see cref="OnLoadComplete"/>) or the maview home.</summary>
+    public string NextPage => PendingUrl.Length > 0 ? PendingUrl : !FeatureEnabled(0x5c) && Stored.Length > 0 ? Stored : Service.MaviewUrl;
+
     /// <summary>UIWebBrowserBase m_bVisible (vfunc_84).</summary>
     public bool BrowserVisible { get; private set; }
 

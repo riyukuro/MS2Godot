@@ -1,5 +1,7 @@
 using System.Globalization;
 using Ms2.Formats.Options;
+using Ms2.Formats.World;
+using Ms2.Ui.Hud;
 
 namespace Ms2.Ui.Launch;
 
@@ -310,6 +312,7 @@ public sealed class ServerBrowser
     /// <summary>The page goes: whatever still answers is not heard.</summary>
     public void Close()
     {
+        EndWeb(false);
         life.Cancel();
         going++;
         Changed = Asked = null;
@@ -462,7 +465,7 @@ public sealed class ServerBrowser
         ServerAsk.Quit => Text(LaunchText.AskQuit),
         ServerAsk.Files => Filled(askedOf == ServerKind.Chinese ? LaunchText.AskChinese : At(Chosen).Kind == ServerKind.Global ? LaunchText.AskGlobal : LaunchText.AskKorean, NameOf(Chosen)),
         ServerAsk.Close => Filled(LaunchText.AskClose, NameOf(Chosen)),
-        ServerAsk.Web => string.Format(CultureInfo.InvariantCulture, Text(LaunchText.AskWeb), NameText, AddressText), _ => "",
+        ServerAsk.Web => string.Format(CultureInfo.InvariantCulture, Text(LaunchText.AskWeb), NameText, AddressText) + webNotes, _ => "",
     };
     public string YesText => Text(Question switch { ServerAsk.Add => LaunchText.Add, ServerAsk.Edit => LaunchText.Save, ServerAsk.Remove => LaunchText.Remove, ServerAsk.Down => LaunchText.Connect, ServerAsk.Files => LaunchText.Files,
         ServerAsk.Close => LaunchText.Close, ServerAsk.Web => LaunchText.OpenLink, _ => LaunchText.Quit });
@@ -473,6 +476,7 @@ public sealed class ServerBrowser
     void Open(ServerAsk what, string name = "", string address = "", string files = null, bool atFiles = false, bool web = false, KeptPack data = null)
     {
         if (Leaving) return;
+        EndWeb(false);
         going++;
         filesTurn++;
         (Files, filesGame, checking, Hint, AtFiles, HasWeb, WebGoes) = (files, ServerKind.Unknown, false, "", atFiles, web, false);
@@ -565,7 +569,33 @@ public sealed class ServerBrowser
     public void AskWebsite() => AskWeb(static i => i.Web);
     void AskWeb(Func<ServerInfo, string> which)
     {
-        if (Chosen >= 0 && InfoOf(Chosen) is { } info && which(info) is { Length: > 0 } address) Open(ServerAsk.Web, NameOf(Chosen), address);
+        if (Chosen >= 0 && InfoOf(Chosen) is { } info && which(info) is { Length: > 0 } address) OpenWeb?.Invoke(address);
+    }
+
+    WebAsk webAsk;
+    double webAsked;
+    /// <summary>Seconds of a clock that never goes back.</summary>
+    public Func<double> Clock = () => Environment.TickCount64 / 1000.0;
+    string webNotes = "";
+
+    /// <summary>The client's one question before a web address, on this page: it stands here before there is any art of the client's for
+    /// its window. False when it cannot be asked now.</summary>
+    public bool AskWeb(WebAsk ask)
+    {
+        if (Leaving || life.IsCancellationRequested || Chosen < 0) return false;
+        string site = "\n" + OwnWords.Of("Site: {0}", ask.Address.Site);
+        webNotes = site + string.Concat(Phone.WebQuestionView.Notes(ask.Address).Select(static n => "\n" + n));
+        Open(ServerAsk.Web, NameOf(Chosen), ask.Address.Target);
+        (webAsk, webAsked) = (ask, Clock());
+        return true;
+    }
+
+    /// <summary>However the question goes, it is a no unless the yes was pressed.</summary>
+    void EndWeb(bool yes)
+    {
+        var ask = webAsk;
+        webAsk = null;
+        ask?.Answer(yes, false);
     }
 
     /// <summary>Esc, a pad's B, the device's back button: a question gets its no, and the page asks whether to quit.</summary>
@@ -606,9 +636,10 @@ public sealed class ServerBrowser
                 Kept(list.Entries[^1].Id);
                 break;
             case ServerAsk.Web:
-                string address = AddressText;
+                // the second click of a double click on the link is no answer
+                if (Clock() - webAsked < Phone.WebQuestionView.WaitSeconds) return;
+                EndWeb(true);
                 No();
-                OpenWeb?.Invoke(address);
                 return;
             case ServerAsk.Edit:
                 var was = At(Chosen);

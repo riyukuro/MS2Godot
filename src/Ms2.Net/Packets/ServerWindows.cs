@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Text;
 using Maple2.PacketLib.Tools;
 using Ms2.Net.Wire;
@@ -10,8 +9,9 @@ public enum ServerWindowCause : byte { None = 0, Act = 1, Npc = 2, Item = 3 }
 
 /// <summary>
 /// Inbound Extension ServerWindows (docs/server-windows.md, "The exchange"): the command byte, a kind byte, then the kind's fields. A
-/// <c>Json</c> is the unpacked UTF-8 description; null when the body did not unpack within <see cref="MaxBody"/>, so that the reader of
-/// the message can still answer for the window it names. An envelope that does not read throws, as every packet does.
+/// <c>Json</c> is the unpacked UTF-8 description; null when the body does not unpack within <see cref="MaxBody"/>, so that the reader of
+/// the message can still answer for the window it names. It is unpacked when it is first asked for, so a message over a rate costs no
+/// more than its own bytes. An envelope that does not read throws, as every packet does.
 /// </summary>
 public abstract record ServerWindowMessage {
     /// <summary>The version of the exchange this client speaks.</summary>
@@ -19,13 +19,21 @@ public abstract record ServerWindowMessage {
     /// <summary>The most bytes a body has unpacked.</summary>
     public const int MaxBody = 65536;
 
+    /// <summary>A message with a body, which is unpacked when it is first asked for.</summary>
+    public abstract record WithBody : ServerWindowMessage {
+        readonly byte[] plain;
+        private protected WithBody(byte[] json) => plain = json;
+        internal PackedBody Packed { private get; init; }
+        public byte[] Json => plain ?? Packed?.Json;
+    }
+
     /// <summary>What the game menu shows of this server, after each entry and when it changes.</summary>
-    public sealed record Offer(byte ServerFormat, byte[] Json) : ServerWindowMessage;
-    public sealed record Open(uint Window, uint Revision, ServerWindowCause Cause, uint Act, byte[] Json) : ServerWindowMessage;
-    public sealed record Change(uint Window, uint Revision, byte[] Json) : ServerWindowMessage;
+    public sealed record Offer(byte ServerFormat, byte[] Json) : WithBody(Json);
+    public sealed record Open(uint Window, uint Revision, ServerWindowCause Cause, uint Act, byte[] Json) : WithBody(Json);
+    public sealed record Change(uint Window, uint Revision, byte[] Json) : WithBody(Json);
     public sealed record Close(uint Window) : ServerWindowMessage;
     /// <summary>The answer to one press.</summary>
-    public sealed record Answer(uint Window, uint Act, bool Done, byte[] Json) : ServerWindowMessage;
+    public sealed record Answer(uint Window, uint Act, bool Done, byte[] Json) : WithBody(Json);
 
     /// <summary>The message an Extension packet carries for a connection that agreed on <paramref name="agreed"/>: null for another
     /// command or a kind this client does not know, and null unread when the connection did not agree on ServerWindows. Throws when an
@@ -38,13 +46,13 @@ public abstract record ServerWindowMessage {
         if (r.ReadByte() != (byte) ExtensionCommand.ServerWindows) throw new InvalidDataException("not an extension ServerWindows");
         ServerWindowMessage message;
         switch (r.ReadByte()) {
-            case 0: message = new Offer(r.ReadByte(), Body(r)); break;
+            case 0: message = new Offer(r.ReadByte(), null) { Packed = Body(r) }; break;
             case 1:
-                message = new Open(IdOf(r), (uint) r.ReadInt(), (ServerWindowCause) r.ReadByte(), (uint) r.ReadInt(), Body(r));
+                message = new Open(IdOf(r), (uint) r.ReadInt(), (ServerWindowCause) r.ReadByte(), (uint) r.ReadInt(), null) { Packed = Body(r) };
                 break;
-            case 2: message = new Change(IdOf(r), (uint) r.ReadInt(), Body(r)); break;
+            case 2: message = new Change(IdOf(r), (uint) r.ReadInt(), null) { Packed = Body(r) }; break;
             case 3: message = new Close(IdOf(r)); break;
-            case 4: message = new Answer(IdOf(r), (uint) r.ReadInt(), r.ReadByte() == 0, Body(r)); break;
+            case 4: message = new Answer(IdOf(r), (uint) r.ReadInt(), r.ReadByte() == 0, null) { Packed = Body(r) }; break;
             default: return null;       // a later format's kind: skipped like an unknown command
         }
         r.ExpectEnd("Extension ServerWindows");
@@ -56,26 +64,11 @@ public abstract record ServerWindowMessage {
         return window != 0 ? window : throw new InvalidDataException("extension ServerWindows for window 0");
     }
 
-    static byte[] Body(ByteReader r) {
+    static PackedBody Body(ByteReader r) {
         byte packing = r.ReadByte();
         int raw = r.ReadInt(), size = r.ReadInt();
         if (size < 0 || size > r.Available) throw new InvalidDataException($"extension ServerWindows body of {size} bytes");
-        var data = r.ReadBytes(size);
-        if (raw < 0 || raw > MaxBody) return null;
-        return packing switch {
-            0 => raw == size ? data : null,
-            1 => Inflate(data, raw),
-            _ => null,
-        };
-    }
-
-    // never unpacks more than one byte past the size it was told, so a small packet cannot take much memory
-    static byte[] Inflate(byte[] data, int raw) {
-        var result = new byte[raw];
-        try {
-            using var deflate = new DeflateStream(new MemoryStream(data), CompressionMode.Decompress);
-            return deflate.ReadAtLeast(result, raw, throwOnEndOfStream: false) == raw && deflate.ReadByte() < 0 ? result : null;
-        } catch (InvalidDataException) { return null; }
+        return new(packing, r.ReadBytes(size), raw, MaxBody);
     }
 }
 

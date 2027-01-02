@@ -31,6 +31,7 @@ public partial class HudScene
     /// <summary>The HUD is there: what the server opens by itself has its window.</summary>
     void EnterExtended()
     {
+        EnterGameAsks();
         EnterWantedBoard();
         EnterSnapshotMeter();
         EnterServerWindows();
@@ -38,6 +39,7 @@ public partial class HudScene
 
     void TickExtended()
     {
+        TickGameAsks();
         TickFieldRewards();
         TickWantedBoard();
         TickSnapshotMeter();
@@ -53,6 +55,7 @@ public partial class HudScene
         LeaveWantedBoard();
         CloseDamageCountMovie();
         LeaveServerWindows();
+        LeaveGameAsks();
         LeaveRestart();
         LeaveRates();
     }

@@ -35,7 +35,9 @@ static class SessionResetProbe
     {
         var made = session.GetType().GetMethod("EnsureSessionResets", Any);
         Assert.That(made, Is.Not.Null, "LiveSession.EnsureSessionResets");
-        return (SessionResetRegistry)made.Invoke(session, null);
+        var resets = (SessionResetRegistry)made.Invoke(session, null);
+        resets.Failed = null;       // the session's own one writes with the engine; without it the error names the step
+        return resets;
     }
 
     static void Unhook(object owner, params string[] names)

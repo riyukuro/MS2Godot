@@ -3,7 +3,7 @@ using Ms2.Ui.Touch;
 
 namespace Ms2.Ui.ServerWindows;
 
-public enum ServerSpot { None, Body, Bar, Close, Up, Down, Thumb, Track, Tab, Button, Field, Option, Less, More, Slide, Item, Cut, Foot, Line }
+public enum ServerSpot { None, Body, Bar, Close, Up, Down, Thumb, Track, Tab, Button, Field, Option, Less, More, Slide, Item, Cut, Foot, Line, From }
 
 /// <summary>
 /// A window a server described, for a mouse: the title, the tabs under it, one column that scrolls and the foot's buttons. It is as high as
@@ -13,6 +13,8 @@ public sealed class ServerWindow : PlacedWindow
 {
     public const double W = 520, LeastH = 190, MostH = 560, Edge = 21, FieldX = 7, FieldY = 39.1, FieldWidth = W - 2 * FieldX;
     public const double CloseX = W - 35, CloseY = 6, TabY = 48, TabWidth = 149, TabHeight = 32, FootSpace = 12;
+    /// <summary>The client's own sign stands beside the cross, and the title ends before it.</summary>
+    public const double FromX = CloseX - ServerMark.Apart - ServerMark.Wide, TitleEnd = FromX - 8;
     public const double BarWidth = 24, BarArrow = 25, LinePad = 8;
     /// <summary>The column's width: between the window's edges, and beside the bar when it scrolls.</summary>
     public const double WholeWidth = W - 2 * Edge, BarredWidth = WholeWidth - BarWidth - 4;
@@ -56,6 +58,9 @@ public sealed class ServerWindow : PlacedWindow
         view.Moved = Moved;
         view.Ticked = Ticked;
         view.Back = Back;
+        view.Tell = Tell;
+        view.Settled = Settled;
+        view.Bubbled = () => Mark(PlacedMarks.Content);
         List.Bar.MinThumb = 20;
         List.Place(Edge, TabY, WholeWidth, LeastH - TabY);
     }
@@ -112,8 +117,27 @@ public sealed class ServerWindow : PlacedWindow
     }
     HeldWindow opened;
 
+    // a list that scrolled, or a change, is laid out in the frame it came in: from then on its buttons stand where they are
+    void Settled() => _ = Places;
+
+    protected override void PressBegins(PlaceHit on) => View.Begins();
+
+    void Tell()
+    {
+        double low = List.Y + List.Height;
+        if (LineBox is { H: > 0 } line) low = Math.Min(low, line.Y);
+        for (int i = List.First; i < List.End && i < Column.Blocks.Count; i++)
+        {
+            var b = Column.Blocks[i];
+            foreach (var p in b.Pieces)
+                if (p.Kind == ServerPieceKind.Button) View.Button(b.Part, b.Row, p.Button, p.Text, List.X + p.X, List.YOf(i) + p.Y, p.W, p.H, List.Y, low);
+        }
+        foreach (var p in Foot) View.Button(WindowDescription.FootName, "", p.Button, p.Text, Edge + p.X, FootY, p.W, p.H);
+    }
+
     void Ticked()
     {
+        Settled();
         if (!Column.Counts) return;
         bool ended = Column.Tick(View);
         foreach (int i in Column.Ran) List.Mark(i);
@@ -183,8 +207,14 @@ public sealed class ServerWindow : PlacedWindow
         Close();
         // what lies under the answer takes no press
         if (LineBox is { H: > 0 } l) into.Add((int) ServerSpot.Line, 0, l.X, l.Y, l.W, l.H, off: true, pad: false);
+        View.Look();
 
-        void Close() => into.Add((int) ServerSpot.Close, 0, CloseX, CloseY, 26, 27);
+        // both are there from the first frame, and nothing of the server's comes up here
+        void Close()
+        {
+            if (View.Signed) into.Add((int) ServerSpot.From, 0, FromX, CloseY, ServerMark.Wide, ServerMark.High);
+            into.Add((int) ServerSpot.Close, 0, CloseX, CloseY, 26, 27);
+        }
     }
 
     protected override void Click(PlaceHit hit, bool shift)
@@ -193,6 +223,7 @@ public sealed class ServerWindow : PlacedWindow
         {
             case ServerSpot.Tab: View.ShowTab(hit.Index); break;
             case ServerSpot.Foot: View.PressButton(WindowDescription.FootName, "", Foot[hit.Index].Button); break;
+            case ServerSpot.From: SignAsked(); break;
             case ServerSpot.Slide or ServerSpot.Item or ServerSpot.Cut: break;
             default:
                 if (PieceOf(hit) is not var (block, piece, row)) break;
@@ -208,6 +239,19 @@ public sealed class ServerWindow : PlacedWindow
                 }
                 break;
         }
+    }
+
+    // ---- the client's own sign
+
+    /// <summary>The sign was pressed: its words come at once.</summary>
+    public Action SignAsked = static () => { };
+    protected override bool KeepsItsTooltip(int part) => (ServerSpot) part == ServerSpot.From;
+    // the sign lies on the title bar: who pulls at it moves the window
+    protected override bool PulledAway(PlaceHit part)
+    {
+        if ((ServerSpot) part.Part != ServerSpot.From) return false;
+        TakeBar();
+        return true;
     }
 
     // ---- the track of a number

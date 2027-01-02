@@ -52,6 +52,21 @@ public class ServerPackStoreTests
         }
     }
 
+    [Test]
+    public void A_pack_checked_by_older_rules_is_checked_again()
+    {
+        using var folder = new PackFolder().Add("Xml", "table/b.xml", "<new/>");
+        string hash = Keep(folder);
+        store.Open(hash);
+        string mark = Directory.GetFiles(root, "*.ok", SearchOption.AllDirectories).Single();
+        File.WriteAllText(mark, "1");
+        Assert.That(store.WasChecked(hash), Is.False);
+        long passed = 0;
+        store.Open(hash, passed: size => Interlocked.Add(ref passed, size));
+        Assert.That(passed, Is.GreaterThan(0));
+        Assert.That(store.WasChecked(hash), Is.True);
+    }
+
     /// <summary>The log of a player says that a server's pack does not fit, not what is in it.</summary>
     [Test]
     public void What_does_not_fit_of_a_kept_pack_is_one_line_without_a_name()

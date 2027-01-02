@@ -14,8 +14,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
     /// <summary>The widest a line of text gets, the least width of a row beside another, and a button of the foot, in the page's own pixels.</summary>
     const double Widest = 1700, RowLeast = 1000, FootButton = 560;
     const double NormalText = 42, HeadingText = 48, SmallText = 38, GaugeText = 34;
-    /// <summary>The colour of the client's own words about the window, which a server cannot write in.</summary>
-    const uint OwnWords = 0x8fc8ff;
+    const double TitleSign = 56;
 
     /// <summary>The page's letters. A text is broken into lines once, not again with every change around it.</summary>
     sealed class Letters(PhoneKit kit) : IServerWindowInk
@@ -52,7 +51,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
     /// <summary>The clock is made of several pieces, which a page has as one picture.</summary>
     static string Drawn(string picture) => picture == ServerSigns.Clock ? picture + ":all" : picture;
 
-    readonly PhoneArea main;
+    readonly PhoneArea main, bubble;
     readonly Letters letters;
     int wide;       // the column's width: the page's for a window with rows that share it, else a text's
     public ServerWindowView View { get; } = new();
@@ -63,11 +62,18 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
     public PhoneServerWindow(PhoneKit kit) : base(kit)
     {
         main = AddArea("main", Inside.X, Inside.W, true);
+        bubble = AddArea("bubble", Inside.X, Inside.W);
+        (bubble.Airy, bubble.Hidden, bubble.Look) = (true, true, PhoneLook.None);
         letters = new(kit);
         Column = new(SizesOf(M), letters);
         View.Moved = Moved;
         View.Ticked = Ticked;
+        View.Tell = Tell;
+        View.Settled = Settled;
+        View.Bubbled = () => { bubble.Hidden = !View.Bubble.Shows; Mark(bubble); };
         Take(View);
+        // the sign and the cross are two buttons of one size
+        CloseEdges = new PhoneRect(Inside.Right - M.Button, 0, M.Button, M.Button);
         View.Back = () => View.CloseChoice() || StepBack();
     }
 
@@ -77,17 +83,86 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
         Bar = Math.Max(m.S(40), PhoneKit.LinePitch(m.Text(GaugeText))), Button = m.Tap, ButtonLeast = m.S(220), ButtonMost = m.S(520), ButtonPad = m.S(36), ButtonStep = 1, Entry = Math.Max(m.Tap, PhoneKit.LinePitch(m.Text(NormalText)) + m.Gap), Arrow = m.Tap, Value = m.Text(200), Track = m.Tap, TableRow = m.Tap, Columns = 3, RowLeast = m.Text(RowLeast), Read = m.Text(Widest),
     };
 
-    public override void Start() { SetTitle(View.Title, null); MarkAll(); }
+    public override void Start() { WriteTitle(); MarkAll(); }
 
-    string titled;
+    void WriteTitle()
+    {
+        signed = View.SignWords;
+        OwnEdges = View.Signed ? new PhoneRect(CloseEdges.X - M.Gap - M.Button, 0, M.Button, M.Button) : default;
+        SetTitle(titled = View.Title, null);
+    }
+
+    string titled, signed;
     bool opens;     // a choice was opened: its options come into sight
     void Moved(bool other)
     {
-        if (titled != View.Title) SetTitle(titled = View.Title, null);
+        // the sign's words are others in another language, and none in a window of the client's own
+        if (titled != View.Title || signed != View.SignWords) WriteTitle();
         Mark(main);
         if (!other) return;
         ClosePopup();
         main.List.Scroll.Jump(0);
+    }
+
+    // ---- the client's own sign
+
+    /// <summary>The name the sign's picture has, which the canvas draws itself.</summary>
+    public const string SignPicture = "server sign";
+
+    /// <summary>The sign beside the cross, in the title bar: nothing of the server's comes there.</summary>
+    protected override void BuildOwn(PhoneRect box)
+    {
+        var p = Kit.Button("from", box, null, () => Say(View.SignWords), row: "title bar");
+        p.Label = View.SignWords;
+        int edge = Math.Max(1, M.S(3)), side = M.S(TitleSign);
+        p.Icons.Add(new(PhoneIcon.Fill, box, ServerMark.Color));
+        p.Icons.Add(new(PhoneIcon.Fill, new PhoneRect(box.X + edge, box.Y + edge, box.W - 2 * edge, box.H - 2 * edge), ServerMark.Ground));
+        p.Icons.Add(new(SignPicture, new PhoneRect(box.X + (box.W - side) / 2, box.Y + (box.H - side) / 2, side, side), ServerMark.Color));
+        Bar.Parts.Add(p);
+    }
+
+    void BuildBubble()
+    {
+        string text = View.BubbleText;
+        if (text.Length == 0) return;
+        int size = M.Text(44), pad = 2 * M.Gap, most = (int) (Inside.W * 0.6), pitch = PhoneKit.LinePitch(size);
+        var lines = Kit.Wrap([new PhoneRun(text, ServerMark.Color)], size, most);
+        int w = 2 * pad, edge = Math.Max(1, M.S(3));
+        foreach (var line in lines) w = Math.Max(w, 2 * pad + (int) Math.Ceiling(Kit.Width(line[0].Text, size)));
+        int h = lines.Count * pitch + 2 * M.Gap, right = Math.Min(OwnEdges.Right + M.Button / 2, Inside.Right);
+        var box = bubble.Box = new PhoneRect(right - w, TitleBar.Bottom - M.Gap / 2, w, h);
+        var p = new PhonePart { Name = "bubble", Kind = PhoneKind.Panel, Look = PhoneLook.None, Box = box, Label = text, LabelSize = size };
+        p.Icons.Add(new(PhoneIcon.Fill, box, ServerMark.Color));
+        p.Icons.Add(new(PhoneIcon.Fill, new PhoneRect(box.X + edge, box.Y + edge, box.W - 2 * edge, box.H - 2 * edge), ServerMark.Ground));
+        for (int i = 0; i < lines.Count; i++)
+            p.Texts.Add(new PhoneText(lines[i][0].Text, size, ServerMark.Color, box.X + w / 2, box.Y + M.Gap + pitch / 2 + i * pitch, PhoneAlign.Middle));
+        bubble.Parts.Add(p);
+    }
+
+    // ---- the buttons, as the player sees them
+
+    readonly List<(string Part, string Row, string Button, string Text, PhonePart On)> buttons = new();
+    (double Scroll, bool Covered) told;
+
+    protected override void PressBegins() => View.Begins();
+
+    void Settled()
+    {
+        Settle();
+        if (told != (main.List.Scroll.Offset, !Popup.Hidden)) View.Look();
+    }
+
+    void Tell()
+    {
+        var l = main.List;
+        told = (l.Scroll.Offset, !Popup.Hidden);
+        if (told.Covered) return;
+        foreach (var (part, row, id, text, on) in buttons)
+        {
+            var box = on.Box;
+            if (part == WindowDescription.FootName) View.Button(part, row, id, text, box.X, box.Y, box.W, box.H);
+            else View.Button(part, row, id, text, l.View.X + box.X, l.View.Y + box.Y - told.Scroll, box.W, box.H, l.View.Y, l.View.Bottom);
+        }
     }
 
     // ---- the clocks
@@ -96,6 +171,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
 
     void Ticked()
     {
+        if (!main.Stale) Settled();
         if (!Column.Counts || main.Stale) return;
         bool ended = Column.Tick(View);
         foreach (int block in Column.Ran) WriteClocks(block);
@@ -124,6 +200,14 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
 
     protected override void Build(PhoneArea area)
     {
+        if (area == bubble) { BuildBubble(); return; }
+        buttons.Clear();
+        BuildPage();
+        View.Look();
+    }
+
+    void BuildPage()
+    {
         var l = main.List;
         l.Clear();
         clocks.Clear();
@@ -131,11 +215,6 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
         var c = ContentOf(main);
         wide = Column.Layout.Pairs(View.Held, c.W) ? c.W : Math.Min(c.W, M.Text(Widest));
         int g = M.Gap, x = c.X + (c.W - wide) / 2, y = c.Y, own = M.Text(56), bottom = FootTop + M.Foot;
-        if (View.From is { Length: > 0 } from)
-        {
-            main.Parts.Add(Kit.Text("from", from, M.Text(SmallText), OwnWords, x + wide / 2, y + own / 2, PhoneAlign.Middle, width: wide));
-            y += own;
-        }
         if (View.Tabs > 0)
         {
             var tabs = new PhoneKit.Cell[View.Tabs];
@@ -152,12 +231,14 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
             var foot = FootOf(main);
             int n = View.Foot.Count, across = Math.Min(wide, n * M.S(FootButton) + (n - 1) * g);
             Kit.ButtonRow(main.Parts, "foot", foot with { X = foot.X + (foot.W - across) / 2, W = across }, [.. View.Foot.Select(FootCell)], M.S(46));
+            foreach (var b in View.Foot)
+                if (main.Find("foot " + b.Id) is { } on) buttons.Add((WindowDescription.FootName, "", b.Id, b.Text.Line(View.Names, WindowLimits.ShortText), on));
             bottom = foot.Y - g;
         }
         if (View.Warning is { Length: > 0 } warning)
         {
             bottom -= own;
-            main.Parts.Add(Kit.Text("warning", warning, M.Text(SmallText), OwnWords, x + wide / 2, bottom + own / 2, PhoneAlign.Middle, width: wide));
+            main.Parts.Add(Kit.Text("warning", warning, M.Text(SmallText), ServerMark.Color, x + wide / 2, bottom + own / 2, PhoneAlign.Middle, width: wide));
         }
         if (View.Line is { Length: > 0 } line) bottom = BuildLine(line, x, bottom) - g;
         l.View = new PhoneRect(x, y, wide, bottom - y);
@@ -277,6 +358,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
                     var button = Kit.Button("button " + of + "/" + p.Button, box, p.Text, () => View.Press(b, p), b.Mark ? PhoneLook.Yellow : PhoneLook.Grey, why, letters.Size(p.Ink));
                     button.Key = p.Off ? "off" : "on";
                     parts.Add(button);
+                    buttons.Add((b.Part, b.Row, p.Button, p.Text, button));
                     break;
                 }
                 case ServerPieceKind.Field:

@@ -29,7 +29,8 @@ public sealed class NativeServerNotice : NativeHudPart
 
     /// <summary>The large line, plain.</summary>
     public string Text { get; private set; } = "";
-    /// <summary>The client's own words above it, which a server cannot change; empty: the large line stands alone.</summary>
+    /// <summary>The client's own words above it, which a server cannot change, and the name the player's list has for it; empty: the large
+    /// line stands alone.</summary>
     public string From { get; private set; } = "";
     /// <summary>What the mouse stands on.</summary>
     public ServerNoticeSpot Lit { get; private set; }

@@ -27,9 +27,8 @@ public sealed class ServerDataPlace {
     /// <param name="host">The host the player connects to, a name or an address.</param>
     /// <param name="connected">The address that connection was really made to.</param>
     public static ServerDataPlace Of(string address, string host, IPAddress connected) {
-        if (connected == null || string.IsNullOrEmpty(host) || !Uri.TryCreate(address, UriKind.Absolute, out var uri)) return null;
+        if (connected == null || string.IsNullOrEmpty(host) || WebUri.Read(address) is not { } uri) return null;
         bool https = uri == WebLogin.HttpsUri(address);
-        if (!https && uri.Scheme != Uri.UriSchemeHttp) return null;
         if (uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0 || uri.Host.Length == 0) return null;
         bool own = IPAddress.TryParse(uri.IdnHost, out var literal) ? Plain(literal).Equals(Plain(connected)) : SameName(uri, host);
         if (!https && !own) return null;

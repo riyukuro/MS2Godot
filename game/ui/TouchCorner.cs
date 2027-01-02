@@ -1,12 +1,13 @@
 using System.Collections.Generic;
 using Godot;
+using Ms2.Ui.Touch;
 using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Ui;
 
 /// <summary>
 /// Port extension, not in the client: what the compact touch controls draw themselves besides the buttons (HudScene.TouchCompact):
-/// the menu's one icon with its mark, the emotes' entry beside the menu's own, and the three lines of help. Both use the pictures and the text formats of the player's own
+/// the menu's one icon with its mark, the entries of the emotes and of "hide all from the server" beside the menu's own, and the three lines of help. Both use the pictures and the text formats of the player's own
 /// movie files. Each is a canvas item of its own that is drawn only when it changes.
 /// </summary>
 public sealed partial class TouchCorner : Node2D
@@ -21,7 +22,7 @@ public sealed partial class TouchCorner : Node2D
     readonly UiAssets assets;
     readonly NativeArt art;
     readonly TextPainter text;
-    readonly Entry menu, emotes;
+    readonly Entry menu, emotes, server;
     readonly TouchPaint help;
     readonly List<Texture2D> helpPages = new();
     /// <summary>The mark in data whose entries have no red circle: its size in the entry's units and its colour, those of the circle.</summary>
@@ -58,6 +59,7 @@ public sealed partial class TouchCorner : Node2D
                 if (t.Name == "tag") (captionBox, caption) = (t.Rect, new PaintStyle(t.Def, t.Filters));
         AddChild((menu = new Entry(this, "Menu")).Item);
         AddChild((emotes = new Entry(this, "Emotes")).Item);
+        AddChild((server = new Entry(this, "Server")).Item);
         AddChild(help = new TouchPaint("Help", DrawHelp) { Visible = false });
     }
 
@@ -69,6 +71,10 @@ public sealed partial class TouchCorner : Node2D
 
     /// <summary>The emotes' entry, drawn as the menu's own are.</summary>
     public void ShowEmotes(Vector2 at, float scale, Vector2 buttonAt, string caption) => emotes.Show(at, scale, buttonAt, "coupledance", caption, false);
+
+    /// <summary>The entry that hides what a server shows, or brings it back: the client's sign for servers, struck through while it is hidden.</summary>
+    public void ShowServer(Vector2 at, float scale, Vector2 buttonAt, string caption, bool hidden) =>
+        server.Show(at, scale, buttonAt, null, caption, false, hidden ? Sign.Struck : Sign.Plain);
 
     /// <summary>The mark's place on the menu's icon, in the entry's units; empty when the data's entries have no place for one.</summary>
     internal Rect2 MarkBox => MarkOn(menu.Button);
@@ -83,6 +89,21 @@ public sealed partial class TouchCorner : Node2D
 
     public void HideMenu() => menu.Hide();
     public void HideEmotes() => emotes.Hide();
+    public void HideServer() => server.Hide();
+
+    /// <summary>The sign for servers in an entry's place for its picture.</summary>
+    enum Sign : byte { None, Plain, Struck }
+
+    static void DrawSign(Node2D on, Rect2 button, bool struck)
+    {
+        float side = Mathf.Round(button.Size.Y * .62f), line = button.Size.Y * .075f;
+        ServerMarkArt.Plate(on.GetCanvasItem(), button, 1.5f);
+        ServerMarkArt.Boxes(on.GetCanvasItem(), new Rect2(button.Position + (button.Size - new Vector2(side, side)) / 2f, side, side));
+        if (!struck) return;
+        (Vector2 from, Vector2 to) = (button.Position + button.Size * new Vector2(.16f, .84f), button.Position + button.Size * new Vector2(.84f, .16f));
+        on.DrawLine(from, to, new Color(0f, 0f, 0f, .8f), line * 2.4f, true);
+        on.DrawLine(from, to, DotRed, line, true);
+    }
 
     /// <summary>An icon with its words, as the entries of the menu have them.</summary>
     sealed class Entry
@@ -95,18 +116,19 @@ public sealed partial class TouchCorner : Node2D
         NativeSkin icon;
         string layer;
         bool wantsLook;
+        Sign sign;
 
         public Entry(TouchCorner on, string name) => (this.on, Item) = (on, new TouchPaint(name, Draw) { Visible = false });
 
         public void Hide() { if (Item.Visible) Item.Visible = false; }
 
-        public void Show(Vector2 at, float scale, Vector2 buttonAt, string layerName, string caption, bool sign)
+        public void Show(Vector2 at, float scale, Vector2 buttonAt, string layerName, string caption, bool look, Sign sign = Sign.None)
         {
             if (layer != layerName) icon = string.IsNullOrEmpty(layerName) ? null : on.art.Bake(Icon, IconName + layerName);
-            bool same = Item.Visible && Item.Position == at && Item.Scale.X == scale && Button == buttonAt && layer == layerName && Words == caption && wantsLook == sign;
+            bool same = Item.Visible && Item.Position == at && Item.Scale.X == scale && Button == buttonAt && layer == layerName && Words == caption && wantsLook == look && this.sign == sign;
             if (same) return;
             (Item.Position, Item.Scale, Item.Visible) = (at, new Vector2(scale, scale), true);
-            (Button, layer, Words, wantsLook) = (buttonAt, layerName, caption, sign);
+            (Button, layer, Words, wantsLook, this.sign) = (buttonAt, layerName, caption, look, sign);
             Item.QueueRedraw();
         }
 
@@ -114,6 +136,7 @@ public sealed partial class TouchCorner : Node2D
         {
             pages.Clear();
             icon?.Draw(Item, new Rect2(Button + icon.Origin, icon.Size), Colors.White);
+            if (sign != Sign.None) DrawSign(Item, new Rect2(Button, TouchMenu.Button, TouchMenu.Button), sign == Sign.Struck);
             var (text, caption, box) = (on.text, on.caption, on.captionBox);
             text.Follow(Item);
             // the entries' captions stand at the foot of their fields

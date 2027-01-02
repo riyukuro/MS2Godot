@@ -2,6 +2,7 @@ using System.Globalization;
 using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
+using Ms2.Ui.ServerWindows;
 
 namespace Ms2.Ui.Launch;
 
@@ -45,7 +46,7 @@ public sealed class LiveRates
     double room = AtOnce, roomAt = double.NegativeInfinity, askedAt = double.NegativeInfinity;
 
     /// <summary>What did not read, for the log.</summary>
-    public readonly TroubleLine Trouble;
+    public readonly ServerTrouble Trouble;
 
     public LiveRates() => Trouble = new(() => Clock());
 

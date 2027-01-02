@@ -100,7 +100,11 @@ public class OptionDividerTests
             foreach (var it in items.Where(i => i.Line && i.Y >= firstOwn))
                 Assert.That(it.X, Is.EqualTo(lineX), $"{where}: the line at y {it.Y} sits at the page's line x");
             foreach (var c in checks.Where(c => Rt.ToBoolean(h.Get(c, "visible"))))
-                Assert.That(Num(h, c, "x"), Is.EqualTo(checkX), $"{where}: {Rt.ToString(h.Get(c, "name"))} at the page's check box x");
+            {
+                string name = Rt.ToString(h.Get(c, "name"));
+                bool inset = name is "m_serverSource" or "m_serverPanels" or "m_serverMarks";      // they belong to the one above them
+                Assert.That(Num(h, c, "x"), Is.EqualTo(checkX + (inset ? OwnRow.InsetBy : 0)).Within(1e-6), $"{where}: {name} at the page's check box x");
+            }
             foreach (var (n, l) in sliderLabels) labelXs.Add(($"{where} {n}", Num(h, l, "x")));
         }
         Assert.That(pages, Is.GreaterThan(20), "the pages with rows of ours");

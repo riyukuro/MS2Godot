@@ -3,6 +3,7 @@ using System.Text;
 using Ms2.Formats.Tests;
 using Ms2.Net.Packets;
 using Ms2.Net.Tests;
+using Ms2.Ui.Hud;
 using Ms2.Ui.Launch;
 using Ms2.Ui.Phone;
 using NUnit.Framework;
@@ -284,20 +285,43 @@ public class ServerInfoListTests
     {
         var told = new Told { Says = () => Say(Full) };
         var b = Page(told, "192.0.2.1:6553");
+        double now = 100;
+        b.Clock = () => now;
+        var questions = new WebQuestions();
+        questions.Show = b.AskWeb;
+        b.OpenWeb = url => questions.May(url, WebReason.Press, told.Opened.Add);
         b.Refresh();
         b.Choose(0);
         b.AskDiscord();
         Assert.That(b.Question, Is.EqualTo(ServerAsk.Web));
+        Assert.That(b.QuestionText, Does.Contain("discord.gg\n").Or.EndWith("discord.gg"), "the site on a line of its own");
         Assert.That(b.QuestionText + b.AddressText, Does.Contain("https://discord.gg/example"));
         Assert.That(told.Opened, Is.Empty);
         b.No();
         Assert.That(told.Opened, Is.Empty);
         b.AskDiscord();
         b.Yes();
+        now += 0.3;
+        b.Yes();
+        Assert.That((told.Opened.Count, b.Question), Is.EqualTo((0, ServerAsk.Web)), "the second click of a double click is no answer");
+        now += 0.5;
+        b.Yes();
         Assert.That(told.Opened, Is.EqualTo(new[] { "https://discord.gg/example" }));
         b.AskWebsite();
+        now += 1;
         b.Yes();
         Assert.That(told.Opened, Is.EqualTo(new[] { "https://discord.gg/example", "https://sleepywood.example/" }));
+        Assert.That(questions.Open, Is.Null);
+        // another question on the page, and the page that goes, are a no
+        b.AskDiscord();
+        b.AskWebsite();
+        Assert.That(questions.Open.Address.Site, Is.EqualTo("discord.gg"), "one at a time");
+        b.AskQuit();
+        Assert.That(questions.Open, Is.Null);
+        b.No();
+        b.AskWebsite();
+        b.Close();
+        Assert.That((questions.Open, told.Opened.Count), Is.EqualTo(((WebAsk)null, 2)));
     }
 
     static readonly DateTimeOffset Noon = DateTimeOffset.FromUnixTimeSeconds(LiveRatesTests.Noon);
@@ -429,6 +453,29 @@ public class ServerInfoListTests
         w.Settle();
         var picture = w.Areas.SelectMany(a => a.Parts).Single(x => x.Name == "picture");
         Assert.That((picture.Kind, picture.Tap == null, picture.Press == null), Is.EqualTo((PhoneKind.Picture, true, true)));
+    }
+
+    /// <summary>On a phone the button that stands out before a web page is the no; elsewhere it stays the yes.</summary>
+    [Test]
+    public void OnAPhoneTheYesToAWebPageDoesNotStandOut()
+    {
+        var b = Page(new Told { Says = () => Say(Full) }, "192.0.2.1:6553");
+        var questions = new WebQuestions { Show = b.AskWeb };
+        b.OpenWeb = url => questions.May(url, WebReason.Press, static _ => { });
+        b.Refresh();
+        b.Choose(0);
+        (PhoneLook No, PhoneLook Yes) Looks()
+        {
+            var w = new ServerPhoneWindow(b, new PhoneKit(new PhoneMetrics(PhonePartsTests.Phone, ServerPhoneWindow.Width), new PhonePartsTests.Letters())) { Click = () => { } };
+            w.Settle();
+            var parts = w.Areas.Append(w.Popup).Where(static a => a != null).SelectMany(static a => a.Parts).ToList();
+            return (parts.First(static x => x.Name == "no").Look, parts.First(static x => x.Name == "yes").Look);
+        }
+        b.AskDiscord();
+        Assert.That(Looks(), Is.EqualTo((PhoneLook.Yellow, PhoneLook.Grey)));
+        b.No();
+        b.AskQuit();
+        Assert.That(Looks(), Is.EqualTo((PhoneLook.Grey, PhoneLook.Yellow)));
     }
 
     // ---- the file

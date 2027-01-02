@@ -70,6 +70,19 @@ public class SessionLeaveSiteTests
         Assert.That(Block(seamless, "string ChannelKeepRefusal()"), Does.Contain("Movie.IsPlaying"));
     }
 
+    /// <summary>A left field takes what a server showed on it along, by a field move and by a server move; a field that stays for another channel keeps it.</summary>
+    [Test]
+    public void WhatAServerShowedGoesWithTheFieldUnlessTheFieldStays()
+    {
+        var net = Path.Combine(GameDir(), "net");
+        string live = File.ReadAllText(Path.Combine(net, "LiveSession.cs")), seamless = File.ReadAllText(Path.Combine(net, "LiveSession.Seamless.cs"));
+        const string leaves = "serverBlocks?.FieldLeft();";
+        Assert.That(live, Does.Match(@"LeaveField\(\);\s*serverBlocks\?\.FieldLeft\(\);"));
+        Assert.That(Block(seamless, "void TearDownForMove()"), Does.Contain(leaves));
+        Assert.That(Block(live, "void LeaveField()"), Does.Not.Contain(leaves));
+        Assert.That(Block(seamless, "void SwapChannel()"), Does.Not.Contain(leaves));
+    }
+
     [Test]
     public void FieldBuiltWithoutAGameConnectionBuildsNoGameLayers()
     {

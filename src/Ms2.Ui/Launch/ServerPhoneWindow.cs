@@ -299,12 +299,12 @@ public sealed class ServerPhoneWindow : PhoneWindow
         int top = y + (said - lines.Count * pitch) / 2;
         for (int i = 0; i < lines.Count; i++)
             Popup.Parts.Add(Kit.Text((fields ? "error " : "line ") + i, lines[i][0].Text, size, lines[i][0].Color, inside.X + inside.W / 2, top + i * pitch + pitch / 2, PhoneAlign.Middle));
-        bool also = Servers.AlsoText.Length > 0;
+        bool also = Servers.AlsoText.Length > 0, web = Servers.Question == ServerAsk.Web;      // the yes to a web page does not stand out
         int bw = also ? (inside.W - 2 * g) / 3 : (inside.W - 2 * g) / 5 * 2;
         y = inside.Bottom - M.Foot;
         if (also) Popup.Parts.Add(Kit.Button("also", new PhoneRect(inside.X + bw + g, y, inside.W - 2 * (bw + g), M.Foot), Servers.AlsoText, Servers.Also, size: M.Big, row: "answers"));
-        Popup.Parts.Add(Kit.Button("no", new PhoneRect(inside.X, y, bw, M.Foot), Servers.NoText, Servers.No, size: M.Big, row: "answers"));
-        Popup.Parts.Add(Kit.Button("yes", new PhoneRect(inside.Right - bw, y, bw, M.Foot), Servers.YesText, Servers.Yes, PhoneLook.Yellow, size: M.Big, row: "answers"));
+        Popup.Parts.Add(Kit.Button("no", new PhoneRect(inside.X, y, bw, M.Foot), Servers.NoText, Servers.No, web ? PhoneLook.Yellow : PhoneLook.Grey, size: M.Big, row: "answers"));
+        Popup.Parts.Add(Kit.Button("yes", new PhoneRect(inside.Right - bw, y, bw, M.Foot), Servers.YesText, Servers.Yes, web ? PhoneLook.Grey : PhoneLook.Yellow, size: M.Big, row: "answers"));
         ShowFocus(Popup);
     }
 

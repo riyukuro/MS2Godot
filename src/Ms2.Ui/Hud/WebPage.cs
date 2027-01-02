@@ -11,7 +11,6 @@ public static class WebPage
     public static string Target(string url)
     {
         if (string.IsNullOrWhiteSpace(url)) return null;
-        url = url.Trim();
-        return Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps) ? u.AbsoluteUri : null;
+        return Ms2.Net.WebUri.Read(url.Trim())?.AbsoluteUri;
     }
 }

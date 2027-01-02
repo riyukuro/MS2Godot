@@ -23,6 +23,8 @@ public static class ChatLinks
             case "billDialog": return Do("billDialog", At(1));
             case "searchFromMeratmarket": return Do("searchFromMeratmarket", At(1), At(2), At(3), At(4));
             case "itemSelect": return Do("itemSelect", link);
+            // the player's press in our own window: the movies' way in below cannot say so
+            case ChatWebLinks.Event when chat is MessengerController messenger: messenger.OpenWebLink(link[Math.Min(link.Length, ChatWebLinks.Prefix.Length)..], WebReason.ChatLink); return null;
             default: return Do("hyperLinkLeft", link);
         }
         string At(int i) => i < f.Length ? f[i] : "";

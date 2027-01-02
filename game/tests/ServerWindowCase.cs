@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Ms2.Net.Packets;
@@ -18,7 +19,7 @@ sealed class ServerWindowCase : TableCase
     public override string ControllerField => "serverWindow";
     /// <summary>In no data's windows' table: there is no movie the window could be put beside.</summary>
     public override string OwnWord => "$s_server_window_own";
-    public override System.Type Page => typeof(PhoneServerWindow);
+    public override Type Page => typeof(PhoneServerWindow);
     public override bool OwnMiddle => true;
 
     ServerWindowState state;
@@ -114,6 +115,26 @@ sealed class ServerWindowCase : TableCase
     static bool IsPress(object sent, string part, string row, string button) =>
         sent is ServerWindowPress p && (p.Part, p.Row, p.Button) == (part, row, button);
 
+    /// <summary>A button takes no press in the first half second after it came, moved or changed (<see cref="PressGate"/>), counted in drawn frames.</summary>
+    static async Task Still(ProgressDriver d)
+    {
+        double from = GameAsks.Game.Seen;
+        for (int i = 0; i < 600 && GameAsks.Game.Seen < from + GameAsks.Still + 0.05; i++) await d.Frames(1);
+    }
+
+    /// <summary>Taps a button of the page, which the list brings into sight first.</summary>
+    static async Task Tap(ProgressDriver d, PhoneServerWindow w, string name, int times = 1)
+    {
+        w.Settle();
+        if (w.Main.List.Parts.FirstOrDefault(p => p.Name == name) is { } at)
+        {
+            w.Main.List.Show(at);
+            w.Mark(w.Main);
+        }
+        await Still(d);
+        await d.Tap(w.Main, name, times);
+    }
+
     /// <summary>Presses a button of a row, which the list brings into sight first.</summary>
     static async Task Press(ProgressDriver d, ServerWindow w, string part, string row, string button, int times = 1)
     {
@@ -126,6 +147,7 @@ sealed class ServerWindowCase : TableCase
                 {
                     w.List.Show(i, b.Height);
                     w.MarkAll();
+                    await Still(d);
                     await d.Click(ServerSpot.Button, ServerWindow.HitOf(ServerSpot.Button, i, j).Index, times);
                     return;
                 }
@@ -152,9 +174,32 @@ sealed class ServerWindowCase : TableCase
     const string HuntDone = """{"set":[{"id":"goals/hunt","value":30,"button":{"id":"claim","text":"Claim"}}]}""";
     const string DungeonTaken = """{"set":[{"id":"goals/dungeon","mark":false,"button":{"id":"claim","text":"Claim","on":false,"why":"The reward was taken"}}]}""";
 
+    /// <summary>The first window of a server: the bubble at the client's own sign, and then what the sign says.</summary>
+    async Task Sign(Func<Task> press)
+    {
+        int explained = 0;
+        View.Server = static () => "Riverside";
+        (View.Bubble.IsNew, View.Bubble.Seen) = (() => explained == 0, () => explained++);
+        View.Bubble.Another();
+        await D.Seconds(0.5);
+        D.Check(View.Bubble.Shows, "the first window of a server says what the sign means");
+        await D.Look("bubble", measure: false);
+        await D.Seconds(0.8);
+        await press();
+        D.Check(!View.Bubble.Shows && explained == 1, "a press ends the bubble, and it is remembered");
+        D.Nothing("the sign sends nothing");
+        await D.Seconds(0.4);
+        D.Check(D.Page == null || !D.Page.Note.Hidden, "the sign says whose window it is");
+        await D.Look("sign", measure: false, aside: false);
+        View.Bubble.Another();
+        await D.Seconds(0.3);
+        D.Check(!View.Bubble.Shows, "no second bubble for a server whose sign was explained");
+    }
+
     public override async Task Mouse(PlacedWindow window)
     {
         var w = (ServerWindow)window;
+        await Sign(() => D.Click(ServerSpot.From));
         await D.Look("board");
         await Press(D, w, "goals", "hunt", "claim");
         D.Nothing("a button that is off sends nothing");
@@ -174,6 +219,7 @@ sealed class ServerWindowCase : TableCase
         await D.Look("scrolled");
         await D.Click(ServerSpot.Tab, 1);
         await D.Look("table");
+        await Still(D);
         await D.Click(ServerSpot.Foot, 0);
         D.Once<ServerWindowPress>("a button at the foot is sent once");
 
@@ -198,8 +244,10 @@ sealed class ServerWindowCase : TableCase
     public override async Task Fingers(PhoneWindow page)
     {
         var w = (PhoneServerWindow)page;
+        await Sign(() => D.Tap(w.Bar, "from"));
+        await D.Seconds(3);
         await D.Look("board");
-        await D.Tap(w.Main, "button goals/dungeon/claim", 2);
+        await Tap(D, w, "button goals/dungeon/claim", 2);
         D.Check(D.Sent.Count == 1 && IsPress(D.Sent[0], "goals", "dungeon", "claim"), "two taps on a reward ask for it once");
         ServerWindowFixture.Change(state, number, 2, DungeonTaken);
         ServerWindowFixture.Answer(state, number, Act, true, """{"text":"The reward is in your bag."}""");
@@ -223,7 +271,7 @@ sealed class ServerWindowCase : TableCase
         await D.Tap(w.Main, "more amount");
         await D.Seconds(0.7);
         D.Nothing("a choice and an amount wait for a press");
-        await D.Tap(w.Main, "button goods/g1/buy");
+        await Tap(D, w, "button goods/g1/buy");
         D.Nothing("a price asks first");
         state.Answer(true);
         D.Once<ServerWindowPress>("the player's yes buys once");

@@ -15,7 +15,7 @@ public enum ServerWindowSay : byte { NeedsNewerClient }
 /// </summary>
 public sealed class ServerWindowState
 {
-    public const double AnswerWait = 5, CauseWait = 10, NoticeStands = 60, NoticesIn = 60, LineStands = 6, AgainEvery = 2, BodiesIn = 10;
+    public const double AnswerWait = 5, CauseWait = 10, NoticeStands = 60, NoticesIn = 60, LineStands = 6, AgainEvery = 2, BodiesIn = 10, TroubleEvery = ServerTrouble.Every;
     public const int BodiesMost = 100, NoticesMost = 3;
     const int GoneKept = 32;
 
@@ -391,11 +391,11 @@ public sealed class ServerWindowState
         return true;
     }
 
-    readonly TroubleLine trouble;
+    readonly ServerTrouble trouble;
 
     /// <summary>A packet or its body did not read.</summary>
-    public void Refused(Exception ex) => trouble.Add(ex);
+    public void Refused(Exception ex) => trouble.Add(ex.Message);
 
-    /// <summary>What did not read since the last time, for the log.</summary>
+    /// <summary>What did not read since the last time, for the log: a line a second at most, however much a server sends.</summary>
     public string TakeTrouble() => trouble.Take();
 }

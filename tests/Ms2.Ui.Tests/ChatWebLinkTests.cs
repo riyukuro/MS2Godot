@@ -77,14 +77,9 @@ public class ChatWebLinkTests
         Assert.That(ChatWebLinks.Linkify(longRun), Is.EqualTo(longRun));
     }
 
-    [Test]
-    public void TheConfirmTextShowsTheWholeAddressAsText()
-    {
-        string text = ChatWebLinks.ConfirmText("https://example.com/a?b=1&c=<2>");
-        Assert.That(text, Does.EndWith("https://example.com/a?b=1&amp;c=&lt;2&gt;"));
-    }
+    static string Site(string target) => WebAddress.Read(target)?.Site;
 
-    // the address the box shows and the browser gets for a typed one, null when the line keeps it as text
+    // the address the question shows and the browser gets for a typed one, null when the line keeps it as text
     static string Linked(string typed) => Addresses(ChatWebLinks.Linkify("a " + typed + " b")).SingleOrDefault();
 
     /// <summary>A host written in another alphabet is shown and opened in its ASCII form, so a Cyrillic "a" cannot pass for
@@ -97,8 +92,8 @@ public class ChatWebLinkTests
     {
         string target = Linked(typed);
         Assert.That(target, Is.EqualTo(opens));
-        Assert.That(ChatWebLinks.ConfirmText(target), Does.Contain("Site: " + site + "\n").And.EndWith(opens));
-        Assert.That(WebPage.Target(target), Is.EqualTo(target), "the browser gets exactly what the box shows");
+        Assert.That((Site(target), WebAddress.Read(target).Target), Is.EqualTo((site, opens)));
+        Assert.That(WebPage.Target(target), Is.EqualTo(target), "the browser gets exactly what the question shows");
     }
 
     /// <summary>A character that looks like '/', ':', '?', '#' or '.' inside the host does not end the site early: the line
@@ -110,10 +105,10 @@ public class ChatWebLinkTests
         {
             string target = Linked("https://www.google.com" + look + "login.evil.example/x");
             if (target == null) continue;
-            string site = ChatWebLinks.ConfirmText(target).Split('\n').Single(l => l.StartsWith("Site: "));
+            string site = Site(target);
             Assert.That(target.All(c => c is > ' ' and <= '~'), $"U+{(int)look:X4}: {target}");
             Assert.That(site, Does.EndWith(".evil.example"), $"U+{(int)look:X4}");
-            Assert.That(site, Does.Not.StartWith("Site: www.google.com/").And.Not.Contain(":443").And.Not.Contain("?").And.Not.Contain("#"));
+            Assert.That(site, Does.Not.StartWith("www.google.com/").And.Not.Contain(":443").And.Not.Contain("?").And.Not.Contain("#"));
         }
     }
 
@@ -155,11 +150,11 @@ public class ChatWebLinkTests
     [Test]
     public void TheSiteLineShowsThePortAndANumericHostAsItIs()
     {
-        Assert.That(ChatWebLinks.ConfirmText(Linked("https://example.com:8443/a")), Does.Contain("Site: example.com:8443\n"));
-        Assert.That(ChatWebLinks.ConfirmText(Linked("https://www.google.com.evil.example/a")), Does.Contain("Site: www.google.com.evil.example\n"));
+        Assert.That(Site(Linked("https://example.com:8443/a")), Is.EqualTo("example.com:8443"));
+        Assert.That(Site(Linked("https://www.google.com.evil.example/a")), Is.EqualTo("www.google.com.evil.example"));
         foreach (var number in new[] { "http://3405803777/", "http://0xCB007101/", "http://203.0.28929/", "http://0313.0.0161.1/" })
             Assert.That(Linked(number), Is.EqualTo("http://203.0.113.1/").Or.Null, number);
-        Assert.That(ChatWebLinks.ConfirmText(Linked("http://[2001:db8::1]:81/")), Does.Contain("Site: [2001:db8::1]:81\n"));
+        Assert.That(Site(Linked("http://[2001:db8::1]:81/")), Is.EqualTo("[2001:db8::1]:81"));
     }
 
     [Test]
@@ -237,7 +232,7 @@ public class ChatWebLinkTests
     }
 }
 
-/// <summary>The links in the real chat window movie: a click asks first, OK opens, Cancel and the option off do nothing
+/// <summary>The links in the real chat window movie: a click hands the address to the host, which asks; the option off does nothing
 /// (needs MS2_DATA).</summary>
 [NonParallelizable]
 [DataFixture]
@@ -265,181 +260,49 @@ public class ChatWebLinkMovieTests
 
     static ChatMessage Line(string text, int type = 0) => new(11, 22, "Alice", false, 0, text, type, false, 0, "", 0, 0, 0);
 
+    /// <summary>A click in the movie is no press in a window of ours: the address goes out once, as another player's.</summary>
     [Test]
     [GameData]
-    public void AClickOnAnAddressAsksFirstAndOnlyOkOpensIt()
+    public void AClickOnAnAddressHandsItToTheHostOnce()
     {
         var (c, h, m, _, _) = HudTests.ChatWindow();
-        var boxes = new List<MessageBoxData>();
+        var asked = new List<(string, WebReason)>();
         var opened = new List<string>();
-        c.Browser.ShowBox = boxes.Add;
+        m.OpenChatLink = (url, reason) => asked.Add((url, reason));
         m.OpenExternalWeb = opened.Add;
         c.Browser.OnUserChat(Line($"look {Typed} now"));
         c.Browser.Process();
         for (int i = 0; i < 3; i++) h.Player.Tick();
-        ClickOn(h, Typed);
-        Assert.That(boxes, Has.Count.EqualTo(1), "one box per click");
-        Assert.That(opened, Is.Empty, "nothing opens before the answer");
-        Assert.That(boxes[0].Msg, Does.Contain("https://example.com/a,b?q=1&amp;r=%2F"), "the box shows the whole address");
-        Assert.That(boxes[0].Callback(1, boxes[0]), Is.True);
-        Assert.That(opened, Is.Empty, "Cancel opens nothing");
-        boxes[0].Callback(0, boxes[0]);
-        Assert.That(opened, Is.EqualTo(new[] { "https://example.com/a,b?q=1&r=%2F" }), "OK opens the address");
+        using (OwnPress.Begin()) ClickOn(h, Typed);
+        Assert.That(asked, Is.EqualTo(new[] { ("https://example.com/a,b?q=1&r=%2F", WebReason.Player) }));
+        Assert.That(opened, Is.Empty, "no second way out");
         Assert.That(h.RT.Errors, Is.Empty);
     }
 
-    /// <summary>The message box layer with its real movie, as the queue's layer until disposed.</summary>
-    sealed class BoxLayer : IDisposable
-    {
-        readonly MessageBoxController before = MessageBoxQueue.Layer;
-        public readonly MessageBoxController Box = new() { PlaySound = _ => { } };
-        public readonly UiHost Host;
-
-        public BoxLayer(UiModel m)
-        {
-            var (rt, p) = TestData.Movies(TestData.Packs(DataSets.Dir())).Open(Box.Movie, r => r.Budget = 20_000_000);
-            p.StageW = 1280; p.StageH = 720;
-            Host = new UiHost(p, Box, m);
-            Assert.That(Host.Load(), Is.True, string.Join("; ", rt.Errors));
-            MessageBoxQueue.Layer = Box; // parallel-ok: only the NonParallelizable fixture around it makes one
-            MessageBoxQueue.Clear(0);
-        }
-
-        public void Tick() { for (int i = 0; i < 20; i++) Host.Player.Tick(); }
-
-        public void Dispose()
-        {
-            MessageBoxQueue.Clear(0);
-            MessageBoxQueue.Layer = before; // parallel-ok: only the NonParallelizable fixture around it makes one
-        }
-    }
-
+    /// <summary>The same link in our own chat window is the player's press.</summary>
     [Test]
     [GameData]
-    public void EnterDoesNotAnswerTheBoxAndEscapeCancelsIt([Values] bool buttonTexts)
+    public void ALinkInOurOwnChatWindowIsAPress()
     {
-        var texts = MessageBoxData.CommonByKey;
-        try
-        {
-            MessageBoxData.CommonByKey = buttonTexts ? k => k : _ => "";   // without the texts the box still has a Cancel
-            EnterAndEscape();
-        }
-        finally { MessageBoxData.CommonByKey = texts; }
-    }
-
-    static void EnterAndEscape()
-    {
-        var (c, h, m, _, _) = HudTests.ChatWindow();
-        var opened = new List<string>();
-        m.OpenExternalWeb = opened.Add;
-        using var layer = new BoxLayer(m);
+        var (c, _, m, _, _) = HudTests.ChatWindow();
+        var asked = new List<(string, WebReason)>();
+        m.OpenChatLink = (url, reason) => asked.Add((url, reason));
         c.Browser.OnUserChat(Line($"look {Typed} now"));
         c.Browser.Process();
-        for (int i = 0; i < 3; i++) h.Player.Tick();
-        ClickOn(h, Typed);
-        layer.Tick();
-        Assert.That(layer.Box.IsIdle, Is.False);
-        layer.Box.ProcessKey("enter");
-        layer.Tick();
-        Assert.That(opened, Is.Empty, "Enter opens nothing");
-        Assert.That(layer.Box.IsIdle, Is.False, "the box stays");
-        layer.Box.ProcessAction(KeyTable.ConfirmAction);
-        layer.Box.ProcessAction(KeyTable.InteractAction);
-        layer.Tick();
-        Assert.That(opened, Is.Empty);
-        Assert.That(layer.Box.IsIdle, Is.False);
-        layer.Box.ProcessKey("escape");
-        layer.Tick();
-        Assert.That(layer.Box.IsIdle, Is.True, "Escape closes it");
-        Assert.That(opened, Is.Empty);
-    }
-
-    /// <summary>The box draws the address character for character: nothing in it is read as markup or as a text code.</summary>
-    [Test]
-    [GameData]
-    public void TheBoxDrawsTheAddressCharacterForCharacter()
-    {
-        var (_, _, m, _, _) = HudTests.ChatWindow();
-        using var layer = new BoxLayer(m);
-        foreach (string typed in new[] { "https://example.com/it's?a=1&b=<b>x</b>&amp;c=\"2\"", "https://example.com/$item:1$/{0}/[b]%0A%3Cbr%3E", "https://example.com/#&lt;br&gt;" })
-        {
-            string target = ChatWebLinks.Check(typed);
-            Assert.That(target, Is.Not.Null, typed);
-            var box = MessageBoxQueue.Create(1, ChatWebLinks.ConfirmText(target), null, "");
-            box.SetButtonLabels("OK", "Cancel", "");
-            MessageBoxQueue.Show(box);
-            layer.Tick();
-            var field = TooltipTests.TextFields(layer.Host.Player.Stage).First(t => (t.Text ?? "").Contains("Open this address"));
-            Assert.That(field.Text.Replace('\r', '\n').TrimEnd(), Is.EqualTo("Open this address in your web browser?\n\nSite: example.com\n\n" + target));
-            MessageBoxQueue.Clear(0);
-            layer.Tick();
-        }
-    }
-
-    [Test]
-    [GameData]
-    public void ASecondClickWhileTheBoxIsOpenAsksNoSecondTime()
-    {
-        var (c, h, m, _, _) = HudTests.ChatWindow();
-        using var layer = new BoxLayer(m);
-        c.Browser.OnUserChat(Line($"look {Typed} now"));
-        c.Browser.Process();
-        for (int i = 0; i < 3; i++) h.Player.Tick();
-        ClickOn(h, Typed);
-        var first = MessageBoxQueue.Current();
-        ClickOn(h, Typed);
-        Assert.That(MessageBoxQueue.Current(), Is.SameAs(first));
-        Assert.That(MessageBoxQueue.Count, Is.EqualTo(0), "no second box waits");
-        // another box over it: the first still waits, so a click adds none
-        MessageBoxQueue.Show(new MessageBoxData(0) { Msg = "notice" });
-        ClickOn(h, Typed);
-        Assert.That(MessageBoxQueue.Count, Is.EqualTo(1));
-        MessageBoxQueue.Clear(0);
-        layer.Tick();
-        ClickOn(h, Typed);
-        Assert.That(MessageBoxQueue.Current()?.Msg, Does.Contain("Site: example.com"), "once it is gone a click asks again");
-    }
-
-    /// <summary>The longest address a link can carry is drawn whole in the box: the text field holds every line and the
-    /// buttons and the box stay on a 1280x720 stage.</summary>
-    [Test]
-    [GameData]
-    public void TheLongestAddressIsDrawnWholeInTheBox()
-    {
-        var (_, _, m, _, _) = HudTests.ChatWindow();
-        using var layer = new BoxLayer(m);
-        string start = "https://" + string.Join(".", Enumerable.Repeat(new string('w', 60), 4)) + ".example/";
-        foreach (string target in new[] { start + new string('W', Math.Max(0, ChatWebLinks.MaxLength - start.Length)), "https://example.com/" + new string('W', ChatWebLinks.MaxLength - 20) })
-        {
-            var box = MessageBoxQueue.Create(1, ChatWebLinks.ConfirmText(target), null, "");
-            box.SetButtonPreset(2);
-            MessageBoxQueue.Show(box);
-            layer.Tick();
-            var field = TooltipTests.TextFields(layer.Host.Player.Stage).First(t => (t.Text ?? "").Contains("Open this address"));
-            var clip = (AsDisplayObject)layer.Box.MovieBox();
-            var ok = ((AsDisplayObject)layer.Host.Child("m_button0", clip)).GetBounds(null);
-            var text = field.GetBounds(null);
-            var last = field.getCharBoundaries(field.Text.TrimEnd().Length - 1);
-            TestContext.Out.WriteLine($"{target.Length} chars: {field.numLines} lines, text {field.textHeight}, field {text.X},{text.Y} {text.W}x{text.H}, ok {ok.X},{ok.Y} {ok.W}x{ok.H}, last char {last?.y}+{last?.height}, scroll {field.maxScrollV}");
-            Assert.That(field.Text, Does.EndWith(target));
-            Assert.That(field.maxScrollV, Is.EqualTo(1), "no line is scrolled out");
-            Assert.That(last, Is.Not.Null);
-            var (_, bottom) = field.LocalToGlobal(last.x, last.y + last.height);
-            Assert.That(bottom, Is.LessThanOrEqualTo(ok.Y), "the last line is above the buttons");
-            Assert.That(text.Y, Is.GreaterThanOrEqualTo(0));
-            Assert.That(ok.Y + ok.H, Is.LessThanOrEqualTo(720));
-            MessageBoxQueue.Clear(0);
-            layer.Tick();
-        }
+        string link = Regex.Match(c.Browser.Logs.Last().Msg, "href='event:(" + ChatWebLinks.Event + ",[^']*)'").Groups[1].Value;
+        ChatLinks.Follow(c, link, 0, 0);
+        ChatLinks.Follow(c, ChatWebLinks.Event, 0, 0);
+        ChatLinks.Follow(c, ChatWebLinks.Prefix + "file:///etc/passwd", 0, 0);
+        Assert.That(asked, Is.EqualTo(new[] { ("https://example.com/a,b?q=1&r=%2F", WebReason.ChatLink) }));
     }
 
     [Test]
     [GameData]
     public void TheOptionOffDrawsTheLineAsTextAndAClickAsksNothing()
     {
-        var (c, h, _, _, _) = HudTests.ChatWindow();
-        var boxes = new List<MessageBoxData>();
-        c.Browser.ShowBox = boxes.Add;
+        var (c, h, m, _, _) = HudTests.ChatWindow();
+        var asked = new List<string>();
+        m.OpenChatLink = (url, _) => asked.Add(url);
         c.Browser.OnUserChat(Line($"look {Typed} now"));
         c.Browser.Process();
         Assert.That(c.Browser.Logs.Last().Msg, Does.Contain("event:" + ChatWebLinks.Event));
@@ -447,7 +310,7 @@ public class ChatWebLinkMovieTests
         for (int i = 0; i < 3; i++) h.Player.Tick();
         Assert.That(c.Browser.Logs.Last().Msg, Does.Not.Contain(ChatWebLinks.Event), "the kept line is drawn again without it");
         ClickOn(h, Typed);
-        Assert.That(boxes, Is.Empty);
+        Assert.That(asked, Is.Empty);
         c.Browser.SetWebLinks(true);
         Assert.That(c.Browser.Logs.Last().Msg, Does.Contain("event:" + ChatWebLinks.Event), "and with it again");
         Assert.That(h.RT.Errors, Is.Empty);
@@ -457,10 +320,10 @@ public class ChatWebLinkMovieTests
     [GameData]
     public void ARightClickOnAnAddressOffersTheLineToCopy()
     {
-        var (c, h, _, _, _) = HudTests.ChatWindow();
+        var (c, h, m, _, _) = HudTests.ChatWindow();
         var lines = new List<string>();
-        var boxes = new List<MessageBoxData>();
-        c.Browser.ShowBox = boxes.Add;
+        var asked = new List<string>();
+        m.OpenChatLink = (url, _) => asked.Add(url);
         c.Browser.OpenCopyMenu = (_, _, line) => lines.Add(line);
         c.Browser.CopyEnabled = true;
         c.Browser.OnUserChat(Line($"look {Typed} now"));
@@ -478,7 +341,7 @@ public class ChatWebLinkMovieTests
         for (int i = 0; i < 3; i++) h.Player.Tick();
         Assert.That(lines, Has.Count.EqualTo(1));
         Assert.That(lines[0], Does.Contain(Typed), "the line as text, with the address as typed");
-        Assert.That(boxes, Is.Empty, "a right click opens nothing");
+        Assert.That(asked, Is.Empty, "a right click opens nothing");
         Assert.That(h.RT.Errors, Is.Empty);
     }
 

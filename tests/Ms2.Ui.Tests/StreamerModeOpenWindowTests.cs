@@ -268,7 +268,7 @@ public class StreamerModeOpenWindowTests
         var m = Switched(out var mode);
         var map = new CubeMapInfo();
         map.Apply(new LoadUgcMap(2, 1, new UgcMapHome(77, First, "", 0, 4, 12, 0, 0, 0, 10, 5, 0, 0, 0, Array.Empty<(bool, byte)>(), Array.Empty<UgcMapLayout>(), Array.Empty<UgcMapLayout>())));
-        var web = new WebBrowserService { Pages = new WebBrowserDialogTests.Pages() };
+        var web = new WebBrowserService { Pages = new WebBrowserDialogTests.Pages(), Ask = (url, go, _) => go(url) };
         web.ServerEnter("http://h:1", "", "");
         var c = new VisitorsBookDialogController { CubeMap = () => map, ExpandUrlPrefix = web.ExpandUrlPrefix, Service = web };
         SwitchTexts("visitors book", c, m, mode, Load(c, m), First);

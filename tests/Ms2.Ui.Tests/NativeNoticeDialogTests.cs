@@ -27,7 +27,7 @@ public class NativeNoticeDialogTests
         public Rig(bool native)
         {
             this.native = native;
-            var web = new WebBrowserService { Pages = Pages };
+            var web = new WebBrowserService { Pages = Pages, Ask = (url, go, _) => go(url) };
             web.ServerEnter("http://n", "", "");
             C = new NoticeDialogController { NoticeUrl = "maview:/notice", ExpandUrlPrefix = web.ExpandUrlPrefix, Service = web, TickMs = () => (uint)Now };
             C.NewsRequested += (_, _) => News++;

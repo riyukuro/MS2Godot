@@ -48,7 +48,13 @@ page) under the heading "From the server", for the server that is chosen.
 
 The server's rates stand there too while they are not 1x, with the time they end when they belong to an event, and only while the server answers.
 
-A press on Discord or Website does not open anything yet. A question shows the whole address, and the web browser opens it after a yes.
+A press on Discord or Website does not open anything yet. A question shows the whole address, and the web browser opens it after a yes. The same
+question stands before every other web address that a server sends, a table names or a player writes. After a no, the client drops further
+addresses that the server sends by itself for a minute, and for five minutes after the next no.
+
+"Always open this site" holds for that one site (its `https` address and port) on that one login server, and a page of it opens without a
+question at most once in 30 seconds. The client gives an address to the browser and sees nothing after that: a site that is always opened can
+send the browser on to any other site. Options, "Web sites...", shows the list and takes sites off it.
 
 In streamer mode none of it is shown.
 

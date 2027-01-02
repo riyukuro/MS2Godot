@@ -173,13 +173,14 @@ public partial class LauncherScene : Control, ILanguageScene
             Streaming = () => Settings.StreamerMode, Probe = Probe, ReadInfo = ReadInfo ?? Reader.Read, Heard = RegisterOffers.Note, Forgotten = WebLoginMemory.Forget,
             Connecting = (host, port) => Connect?.Invoke(host, port),
             SinglePlayer = () => SinglePlayer?.Invoke(),
-            OpenWeb = WebBrowser.OpenExternal,
+            OpenWeb = url => WebBrowser.OpenExternal(url, Ms2.Ui.Hud.WebReason.Press),
             Quitting = () => GetTree().Quit(0),
             LoadedFiles = () => Settings.DataDir, CommonFiles = () => Settings.CommonDataDir, LoadedGame = LoadedGame, PickFiles = PickFiles,
             Restart = (server, folder) => RunFiles.Restart(GetTree(), server, folder), EndFor = (server, folder) => RunFiles.End(GetTree(), server, folder),
             LoadedPack = pack => Ms2.Net.ServerDataRule.Current is var rule && (rule.Own || rule.Laid == pack), PackGone = ServerDataFiles.Clean,
             NotSaved = why => GD.PushWarning("launcher: the server list is not saved: " + why),
         };
+        WebBrowser.AskOnPage = servers.AskWeb;
         UiAudio.ReadAhead(GetTree(), Settings.DataDir);     // the page has no field whose audio brings the sounds
         art = Take();
         assets = art?.Assets;
@@ -216,6 +217,7 @@ public partial class LauncherScene : Control, ILanguageScene
         Settings.StreamerModeChanged -= OnStreamerModeChanged;
         GetViewport().SizeChanged -= QueueRelayout;
         UiScale.Changed -= QueueRelayout;
+        WebBrowser.AskOnPage = null;
         servers.Close();
         if (logo == null && art?.Logo is { IsCompletedSuccessfully: true } unused) unused.Result.EndReads();     // no room for it
         left = assets;

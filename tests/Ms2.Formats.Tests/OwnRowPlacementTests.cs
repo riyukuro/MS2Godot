@@ -16,7 +16,7 @@ public class OwnRowPlacementTests
         (OwnOptionTab.Movement, "ground_snap ceiling_bump stair_smooth opposite_keys_last_wins crisp_diagonal_release responsive_rope"),
         (OwnOptionTab.GamePad, "camera_pad_sensitivity camera_pad_invert_y pad_dead_zone original_stick_deadzone pad_rumble_strength pad_radial pad_prompt_style pad_keys"),
         (OwnOptionTab.Interface, "damage_text_scale ui_scale hud_max_aspect ui_native_res classic_system_banners menu_button_labels original_reward_toasts original_inventory system_cursor cursor_size"),
-        (OwnOptionTab.Windows, "remember_utility_panels minimap_tab_toggle minimap_wheel_zoom window_edge_snap world_map_zoom_glide msgbox_close_fade msgbox_key_hints tooltip_delay window_animation ui_scroll_speed map_pins talk_single_click talk_fast"),
+        (OwnOptionTab.Windows, "remember_utility_panels minimap_tab_toggle minimap_wheel_zoom window_edge_snap world_map_zoom_glide msgbox_close_fade msgbox_key_hints tooltip_delay window_animation ui_scroll_speed map_pins web_sites talk_single_click talk_fast"),
         (OwnOptionTab.Screenshots, "screenshot_png screenshot_details screenshot_map_name screenshot_shift_no_ui open_screenshot_folder"),
         (OwnOptionTab.Backup, "update_check export_settings import_settings settings_profiles bug_report_copy open_log_folder quick_setup whats_new"),
         (OwnOptionTab.Housing, "export_house_layout import_house_layout clear_house_layout"),
@@ -27,6 +27,7 @@ public class OwnRowPlacementTests
         (OwnOptionTab.Notifications, "alert_flash alert_desktop alert_whisper alert_party_invite alert_trade_request alert_ready_check alert_guild_invite alert_own_death alert_chat_name"),
         (OwnOptionTab.Community, "trade_summary"),
         (OwnOptionTab.Privacy, "streamer_mode discord_presence discord_hide_map"),
+        (OwnOptionTab.Server, "server_hide_all server_source server_panels server_marks"),
         (OwnOptionTab.Graphics, "frame_rate_loss frame_limit bg_frame_limit_on bg_frame_limit idle_frame_cap monitor screen_aa shadow_quality hdr_output hdr_peak_nits hdr_paper_white_nits"),
         (OwnOptionTab.Performance, "handheld_preset fsr fsr_sharpness anisotropic view_distance"),
         (OwnOptionTab.Lighting, "day_night rt_shadows rt_ao path_tracing pt_ray_reconstruction pt_rr_upscale pt_effect_glow"),
@@ -50,6 +51,6 @@ public class OwnRowPlacementTests
                 if (at != tab) wrong.Add($"{key}: {at}, wants {tab}");
             }
         Assert.That(wrong, Is.Empty);
-        Assert.That(n, Is.EqualTo(165));
+        Assert.That(n, Is.EqualTo(170));
     }
 }

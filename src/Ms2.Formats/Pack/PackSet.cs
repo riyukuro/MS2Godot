@@ -80,6 +80,9 @@ public sealed class PackSet : IDisposable
         }
     }
 
+    /// <summary>The data pack this run has, or null.</summary>
+    public static ServerPack Offered { get { lock (sessionLock) return offered.Pack; } }
+
     /// <summary>The data pack this run lays over the files beside the archives in <paramref name="folder"/> (the data's <c>Sound</c>); null
     /// without one.</summary>
     public static ServerPack PackOver(string folder)

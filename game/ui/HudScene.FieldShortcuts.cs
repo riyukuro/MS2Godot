@@ -85,7 +85,7 @@ public partial class HudScene
         if (RideRefusesKey((int)action)) return true;
         if (id is FieldShortcuts.DungeonFinder or FieldShortcuts.DungeonSearch) { minimapSide?.DismissToggledTab(); ToggleDungeonSearch(); }
         else if (id == FieldShortcuts.DungeonRoom) { minimapSide?.DismissToggledTab(); ToggleDungeonRoom(); }
-        else GameMenuToggle(id);
+        else using (Ms2.Ui.Hud.OwnPress.Begin()) GameMenuToggle(id);   // the player's own key
         return true;
     }
 

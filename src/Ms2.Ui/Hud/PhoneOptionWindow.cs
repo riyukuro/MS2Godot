@@ -444,14 +444,14 @@ public sealed class PhoneOptionWindow : PhoneWindow, IOptionWindow
     }
 
     /// <summary>A part's label from its left side, whole: on as many lines as it needs, the part as high as they are. The part's height.</summary>
-    int Grow(PhonePart p, string text, int y, int width, int room, uint color)
+    int Grow(PhonePart p, string text, int y, int width, int room, uint color, int left = 0)
     {
         int size = RowText, pitch = PhoneKit.LinePitch(size), side = 2 * M.Gap;
         var lines = Lines(Form.Read(text), size, room);
         double cap = Kit.Font.Cap(size), block = (lines.Count - 1) * pitch + cap;
         int h = Math.Max(M.Button + 2 * Rim, (int)Math.Ceiling(block) + 2 * side);
-        p.Box = new PhoneRect(0, y, width, h);
-        for (int i = 0; i < lines.Count; i++) if (lines[i].Length > 0) p.Texts.Add(new PhoneText(lines[i], size, color, side, (int)Math.Round(y + (h - block) / 2 + cap / 2 + i * pitch)));
+        p.Box = new PhoneRect(left, y, width - left, h);
+        for (int i = 0; i < lines.Count; i++) if (lines[i].Length > 0) p.Texts.Add(new PhoneText(lines[i], size, color, left + side, (int)Math.Round(y + (h - block) / 2 + cap / 2 + i * pitch)));
         (p.Label, p.LabelSize) = (string.Join(" ", lines), size);
         return h;
     }
@@ -504,8 +504,8 @@ public sealed class PhoneOptionWindow : PhoneWindow, IOptionWindow
         {
             case OptionKind.Check or OptionKind.Radio:
             {
-                int box = M.S(72), number = field == null ? 0 : M.S(NumberWidth) + side;
-                int h = Grow(card, c.Label, y, width, right - box - side - number - side, ink);
+                int box = M.S(72), number = field == null ? 0 : M.S(NumberWidth) + side, left = c.Inset ? M.S(64) : 0;
+                int h = Grow(card, c.Label, y, width, right - box - side - number - side - left, ink, left);
                 string picture = c.Kind == OptionKind.Check ? c.Selected ? BoxOn : BoxOff : c.Selected ? DotOn : DotOff;
                 double shape = Kit.Font.Shape(picture) is > 0 and var s ? s : 1;
                 int w = (int)Math.Round(box * shape);

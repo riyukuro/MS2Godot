@@ -45,7 +45,7 @@ public partial class LiveSession
             Rates.Take(said);
             if (LogPackets) GD.Print($"live: extension rates: {said.Kind} {said.Now}");
         }
-        catch (Exception ex) { Rates.Trouble.Add(ex); }
+        catch (Exception ex) { Rates.Trouble.Add(ex.Message); }
         if (Rates.Trouble.Take() is { Length: > 0 } trouble) GD.PushWarning("live: extension rates does not read: " + trouble);
     }
 

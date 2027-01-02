@@ -47,7 +47,7 @@ files/<sha256 in small hex letters>
 | `id`, `name`, `revision` | For people and for the folder's name in the author's tools. The client tells packs apart by the list's hash only |
 | `base` | The game data the pack is made for: `KMS` 2525 or `GMS2` 12. It must be the data the player has |
 | `needed` | true: nobody plays there without the pack. false: it may be left out (see "What may be left out") |
-| `requires` | Words for abilities a client must have. A word the client does not know refuses the pack |
+| `requires` | Words for abilities a client must have. A word the client does not know refuses the pack. `screen`: the pack has files in `blocks/` ([server-blocks.md](server-blocks.md#blocks-in-a-data-pack)) |
 | `files` | Every file with its size and hash. One of three places: `rows` (row changes), `archive` + `entry`, or `path` (a loose file) |
 | `assets` | New model ids for map objects (`urn:llid`), which the game keeps in an index of its own |
 
@@ -231,7 +231,7 @@ file's size does not explain. This is a test that stays, with a fixed seed.
 | Give a cheap item the name or picture of a dear one, also in a trade window | The server hands out the items and could do that anyway. All its players see the same: names, texts and item pictures can only be in a needed pack |
 | Write texts that ask for a password | A server can write such a text in the chat or a mail today. The login window, the pack's question and the security notices take their texts from the player's own files or from the client, never from a pack. The game itself has no other window that takes a password for the account |
 | Make a map too heavy to play | The limits above; leaving the server ends it |
-| Lead to a web page | It cannot: see above. Links that players write in the chat are asked about as before |
+| Lead to a web page | It cannot: see above. A server can still name a page in a message of its own. The client then shows the whole address and asks first, as it does for links in the chat |
 | Change another server's or the plain game | It cannot: one pack per run, kept by its hash, the player's files are only read |
 
 **What may be left out.** A pack with `needed: false` may hold only models, sounds and pictures that are not item pictures. With names or
@@ -388,6 +388,7 @@ rows/*.json            row changes
 Xml/...                new files, laid out like the archives
 Resource/Image/...
 Sound/...
+blocks/...             panels and words of the server (server-blocks.md, "Blocks in a data pack")
 rows/server/*.json     row changes for the server only (rows/server/Xml/: for the import's own tables)
 Server/...             files for the server only (Server/Xml/: for the import's own tables)
 ```

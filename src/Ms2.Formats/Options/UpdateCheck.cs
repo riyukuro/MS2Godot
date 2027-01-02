@@ -177,13 +177,7 @@ public static class UpdateCheck
         if (!string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase)) return false;
         if (!uri.IsDefaultPort || !string.IsNullOrEmpty(uri.UserInfo)) return false;
 
-        string path = uri.AbsolutePath;
-        if (!string.IsNullOrWhiteSpace(repoSlug))
-            return path.StartsWith("/" + repoSlug.Trim('/') + "/releases/", StringComparison.OrdinalIgnoreCase);
-
-        var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length >= 4
-            && string.Equals(parts[2], "releases", StringComparison.OrdinalIgnoreCase);
+        return PathParts(uri) is { Length: >= 4 } parts && IsReleasesOf(parts, 0, repoSlug);
     }
 
     /// <summary>
@@ -205,14 +199,29 @@ public static class UpdateCheck
         if (!string.Equals(uri.Host, "api.github.com", StringComparison.OrdinalIgnoreCase)) return false;
         if (!uri.IsDefaultPort) return false;
 
-        string path = uri.AbsolutePath;
-        if (!string.IsNullOrWhiteSpace(repoSlug))
-            return path.StartsWith("/repos/" + repoSlug.Trim('/') + "/releases", StringComparison.OrdinalIgnoreCase);
+        return PathParts(uri) is { Length: >= 4 } parts
+            && string.Equals(parts[0], "repos", StringComparison.OrdinalIgnoreCase) && IsReleasesOf(parts, 1, repoSlug);
+    }
 
-        var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length >= 4
-            && string.Equals(parts[0], "repos", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(parts[3], "releases", StringComparison.OrdinalIgnoreCase);
+    /// <summary>The parts of the address's path, or null for a path two programs could read in two ways: an empty part, one of dots only,
+    /// a '\\', or an encoded character.</summary>
+    static string[] PathParts(Uri uri)
+    {
+        string path = uri.AbsolutePath;
+        if (path.Length < 2 || path[0] != '/' || path.AsSpan().IndexOfAny('%', '\\') >= 0) return null;
+        var parts = path[1..].TrimEnd('/').Split('/');
+        foreach (string part in parts) if (part.Trim('.').Length == 0) return null;
+        return parts;
+    }
+
+    /// <summary>Owner, repository and "releases" stand from <paramref name="at"/> on, each compared whole.</summary>
+    static bool IsReleasesOf(string[] parts, int at, string repoSlug)
+    {
+        if (!string.Equals(parts[at + 2], "releases", StringComparison.OrdinalIgnoreCase)) return false;
+        if (string.IsNullOrWhiteSpace(repoSlug)) return true;
+        var slug = repoSlug.Trim().Trim('/').Split('/');
+        return slug.Length == 2 && string.Equals(parts[at], slug[0], StringComparison.OrdinalIgnoreCase)
+            && string.Equals(parts[at + 1], slug[1], StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

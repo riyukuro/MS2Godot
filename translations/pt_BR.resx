@@ -2859,6 +2859,15 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_opt_shift_click_on_the_minimap_sets_one" xml:space="preserve">
     <value>Shift+clique no minimapa coloca uma marca ali.</value>
   </data>
+  <data name="$s_ms2godot_opt_web_sites" xml:space="preserve">
+    <value>Sites da web...</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_sites_that_open_without_a_question" xml:space="preserve">
+    <value>Mostra os sites que abrem sem perguntar e os tira da lista.</value>
+  </data>
+  <data name="$s_ms2godot_opt_a_site_gets_on_it_with_always_open" xml:space="preserve">
+    <value>Um site entra com "Sempre abrir este site" na pergunta antes de uma página da web.</value>
+  </data>
   <data name="$s_ms2godot_opt_npc_talk" xml:space="preserve">
     <value>Conversa com NPCs</value>
   </data>
@@ -3023,6 +3032,33 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   </data>
   <data name="$s_ms2godot_opt_leaves_map_and_dungeon_names_out_of" xml:space="preserve">
     <value>Não mostra nomes de mapas e masmorras no Discord.</value>
+  </data>
+  <data name="$s_ms2godot_opt_from_the_server" xml:space="preserve">
+    <value>Do servidor</value>
+  </data>
+  <data name="$s_ms2godot_opt_hide_everything_a_server_adds" xml:space="preserve">
+    <value>Ocultar tudo o que um servidor adiciona</value>
+  </data>
+  <data name="$s_ms2godot_opt_hides_the_panels_and_marks_of_every" xml:space="preserve">
+    <value>Oculta os painéis e as marcas de todos os servidores até você desativar isto. As janelas e os avisos de um servidor continuam. Também por uma tecla e, no celular, no menu.</value>
+  </data>
+  <data name="$s_ms2godot_opt_show_what_this_server_adds" xml:space="preserve">
+    <value>Mostrar o que este servidor adiciona</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_panels_and_marks_of_the" xml:space="preserve">
+    <value>Mostra os painéis e as marcas do servidor em que você joga agora. Seus outros servidores mantêm a própria configuração.</value>
+  </data>
+  <data name="$s_ms2godot_opt_panels_on_the_screen" xml:space="preserve">
+    <value>Painéis na tela</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_panels_of_a_server_on" xml:space="preserve">
+    <value>Mostra os painéis de um servidor na tela e nas janelas do jogo.</value>
+  </data>
+  <data name="$s_ms2godot_opt_marks_over_characters_and_places" xml:space="preserve">
+    <value>Marcas sobre personagens e lugares</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_marks_of_a_server_in" xml:space="preserve">
+    <value>Mostra as marcas de um servidor no mundo, no mapa e junto aos nomes.</value>
   </data>
   <data name="$s_ms2godot_opt_screenshots" xml:space="preserve">
     <value>Capturas de tela</value>
@@ -3561,6 +3597,9 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_opt_streamer_mode_and_the_discord_status" xml:space="preserve">
     <value>Modo streamer e status no Discord.</value>
   </data>
+  <data name="$s_ms2godot_opt_what_a_server_may_show_you_during" xml:space="preserve">
+    <value>O que um servidor pode mostrar enquanto você joga.</value>
+  </data>
   <data name="$s_ms2godot_opt_screenshot_format_details_and_folder" xml:space="preserve">
     <value>Formato, detalhes e pasta das capturas de tela.</value>
   </data>
@@ -3620,6 +3659,9 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   </data>
   <data name="$s_ms2godot_say_build_redo_key" xml:space="preserve">
     <value>Refazer (construção)</value>
+  </data>
+  <data name="$s_ms2godot_say_hide_all_from_the_server" xml:space="preserve">
+    <value>Ocultar tudo do servidor</value>
   </data>
   <data name="$s_ms2godot_say_build_redo_none" xml:space="preserve">
     <value>Não há passo de construção desfeito para refazer.</value>
@@ -4064,6 +4106,9 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>Definido em local.cfg.</value>
+  </data>
+  <data name="$s_ms2godot_say_only_while_you_are_on_a" xml:space="preserve">
+    <value>Só enquanto você está em um servidor.</value>
   </data>
   <data name="$s_ms2godot_say_set_by_the_environment_n0" xml:space="preserve">
     <value>Definido pelo ambiente ({0}).</value>
@@ -4806,8 +4851,62 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_say_could_not_collect_the_debug_info" xml:space="preserve">
     <value>Não foi possível reunir as informações de depuração</value>
   </data>
-  <data name="$s_ms2godot_say_open_this_address_in_your_web_browser" xml:space="preserve">
-    <value>Abrir este endereço no navegador?</value>
+  <data name="$s_ms2godot_say_open_a_web_page" xml:space="preserve">
+    <value>Abrir uma página da web?</value>
+  </data>
+  <data name="$s_ms2godot_say_do_not_open" xml:space="preserve">
+    <value>Não abrir</value>
+  </data>
+  <data name="$s_ms2godot_say_always_open_this_site" xml:space="preserve">
+    <value>Sempre abrir este site</value>
+  </data>
+  <data name="$s_ms2godot_say_the_server_wants_to_open_this_address" xml:space="preserve">
+    <value>O servidor quer abrir este endereço.</value>
+  </data>
+  <data name="$s_ms2godot_say_another_player_put_this_address_here" xml:space="preserve">
+    <value>Outro jogador colocou este endereço aqui.</value>
+  </data>
+  <data name="$s_ms2godot_say_another_player_wrote_this_address_in_the_chat" xml:space="preserve">
+    <value>Outro jogador escreveu este endereço no chat.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_button_you_pressed_opens_this_address_the" xml:space="preserve">
+    <value>O botão que você pressionou abre este endereço. O servidor pode escolher para onde ele leva.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_text_before_the_is_not_the_site" xml:space="preserve">
+    <value>O texto antes do @ não é o site.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_name_of_the_site_is_written_in" xml:space="preserve">
+    <value>O nome do site está escrito em outro alfabeto (xn--). As letras podem parecer as de um site que você conhece.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_site_uses_the_unusual_port_n0" xml:space="preserve">
+    <value>O site usa a porta incomum {0}.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_site_is_on_your_own_computer_or" xml:space="preserve">
+    <value>O site está no seu próprio computador ou rede.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_connection_is_not_encrypted_http" xml:space="preserve">
+    <value>A conexão não é criptografada (http).</value>
+  </data>
+  <data name="$s_ms2godot_say_the_address_is_long_scroll_to_read_all" xml:space="preserve">
+    <value>O endereço é longo: role para ler tudo.</value>
+  </data>
+  <data name="$s_ms2godot_say_sites_that_open_without_a_question" xml:space="preserve">
+    <value>Sites que abrem sem perguntar</value>
+  </data>
+  <data name="$s_ms2godot_say_no_site_yet_every_address_asks_first" xml:space="preserve">
+    <value>Nenhum site ainda: todo endereço pergunta antes.</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_site_first" xml:space="preserve">
+    <value>Escolha um site primeiro.</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_site_to_take_it_off_the" xml:space="preserve">
+    <value>Escolha um site para tirá-lo da lista.</value>
+  </data>
+  <data name="$s_ms2godot_say_forget_all" xml:space="preserve">
+    <value>Esquecer todos</value>
+  </data>
+  <data name="$s_ms2godot_say_every_address_asks_first_again_forget_all_sites" xml:space="preserve">
+    <value>Todo endereço voltará a perguntar. Esquecer todos os sites?</value>
   </data>
   <data name="$s_ms2godot_say_site_n0" xml:space="preserve">
     <value>Site: {0}</value>
@@ -4994,6 +5093,24 @@ Ele pode ser devolvido por 7 dias enquanto não for retirado.</value>
   </data>
   <data name="$s_ms2godot_server_window_password" xml:space="preserve">
     <value>Nunca digite uma senha ou um PIN aqui.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_never" xml:space="preserve">
+    <value>O MS2Godot nunca pede sua senha de login nem oferece downloads dentro do jogo.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_sign" xml:space="preserve">
+    <value>Este sinal significa: do servidor.</value>
+  </data>
+  <data name="$s_ms2godot_server_hidden_key" xml:space="preserve">
+    <value>Os painéis e marcas do servidor estão ocultos. {0} mostra de novo.</value>
+  </data>
+  <data name="$s_ms2godot_server_hidden" xml:space="preserve">
+    <value>Os painéis e marcas do servidor estão ocultos.</value>
+  </data>
+  <data name="$s_ms2godot_server_shown" xml:space="preserve">
+    <value>Os painéis e marcas do servidor estão visíveis de novo.</value>
+  </data>
+  <data name="$s_ms2godot_server_menu" xml:space="preserve">
+    <value>Servidor</value>
   </data>
   <data name="$s_ms2godot_server_window_part" xml:space="preserve">
     <value>É preciso um cliente mais novo para ver esta parte.</value>

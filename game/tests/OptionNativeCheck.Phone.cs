@@ -119,6 +119,7 @@ public partial class OptionNativeDriver
         int pages = 0;
         foreach (var sheet in Page.Form.Groups.SelectMany(g => g.Sheets).ToArray())
         {
+            if (only != 0 && sheet.Own?.Label != OnlyLabel) continue;
             if (Page.Pages.Find("page " + sheet.Index) == null)
             {
                 int g = Page.Form.Groups.ToList().IndexOf(sheet.Group);
@@ -141,6 +142,7 @@ public partial class OptionNativeDriver
                 await Look($"page{sheet.Index}-{n}");
             }
         }
+        if (only != 0) { Check(pages == 1, $"page {only} opens"); return; }
         Check(pages >= 10, $"{pages} pages for a phone");
 
         await Rows();

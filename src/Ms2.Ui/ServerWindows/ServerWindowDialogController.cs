@@ -31,6 +31,16 @@ public sealed class ServerWindowDialogController : UiController
     /// <summary>The item data that is read beside the frame; without it an item is read when it is drawn.</summary>
     public ServerItemReads Reads;
 
+    /// <summary>The rules a press goes by; every window and everything else of a server has the same one.</summary>
+    public PressGate Gate;
+    /// <summary>The name of the server the player is on, as the player's own list has it.</summary>
+    public Func<string> Server = static () => "";
+    /// <summary>Whether the sign of this server was never explained to the player, and that it is now.</summary>
+    public Func<bool> SignIsNew = static () => false;
+    public Action SignSeen = static () => { };
+    /// <summary>Whether the window is in the picture; false behind a cut scene or with the whole display put away.</summary>
+    public Func<bool> Drawn = static () => true;
+
     /// <summary>The field's npcs, for their portraits.</summary>
     public Ms2.Formats.World.NpcTable Npcs;
 
@@ -47,6 +57,11 @@ public sealed class ServerWindowDialogController : UiController
             value.Pressed = (part, row, button) => State?.Press(part, row, button);
             value.SlotOf = SlotOf;
             value.PictureOf = PictureOf;
+            value.Gate = Gate;
+            value.Server = Server;
+            ServerMarkBubble bubble = value.Bubble;
+            bubble.IsNew = SignIsNew;
+            bubble.Seen = SignSeen;
         }
     }
     ServerWindowView native;
@@ -68,6 +83,7 @@ public sealed class ServerWindowDialogController : UiController
     {
         if (Native is { } n) n.Layout(this, base.Layout, stageW, stageH);
         else base.Layout(stageW, stageH);
+        Native?.Jumped();
     }
 
     public override void OnLoadComplete()
@@ -91,8 +107,9 @@ public sealed class ServerWindowDialogController : UiController
         double stageW = Host.Player.StageW > 0 ? Host.Player.StageW : Host.ClientStageW, stageH = Host.Player.StageH > 0 ? Host.Player.StageH : Host.ClientStageH;
         double fit = v.Fit, y = Position().Y;
         v.FitTo(stageW, stageH);
-        if (v.CoversStage || now < before || y + before * fit > stageH + 1) return;
-        if (y + now * v.Fit > stageH) Host.Set(Host.Entity, "y", Math.Max(0, stageH - now * v.Fit));
+        bool low = !v.CoversStage && now >= before && y + before * fit <= stageH + 1 && y + now * v.Fit > stageH;
+        if (low) Host.Set(Host.Entity, "y", Math.Max(0, stageH - now * v.Fit));
+        if (low || v.Fit != fit) v.Jumped();
     }
 
     /// <summary>Each frame: what the server changed, the clocks, and the question a press waits for.</summary>
@@ -104,6 +121,7 @@ public sealed class ServerWindowDialogController : UiController
             Close();
             return;
         }
+        v.Hidden = !Drawn();
         if (Reads?.Ended() == true) v.Again();
         if (held != v.Held)
         {
@@ -121,8 +139,12 @@ public sealed class ServerWindowDialogController : UiController
 
     readonly OneQuestion question = new();
     ServerQuestion asked;
+    double askedAt;
     /// <summary>Whether the box of a question is still there (tests).</summary>
     public Func<MessageBoxData, bool> QuestionStands { set => question.Stands = value; }
+
+    /// <summary>The box is this window's own question.</summary>
+    public bool Asks(MessageBoxData box) => question.Is(box);
 
     void Question(HeldWindow held)
     {
@@ -130,6 +152,7 @@ public sealed class ServerWindowDialogController : UiController
         {
             question.Drop();
             asked = held.Question;
+            askedAt = Gate?.Now ?? 0;
             if (asked != null) question.Ask(MessageBoxQueue.CreateWithCallback(QuestionText(asked), 1, OnAnswer), ShowBox);
         }
         // a box that went without an answer is a no
@@ -138,6 +161,8 @@ public sealed class ServerWindowDialogController : UiController
 
     bool OnAnswer(int button, MessageBoxData data)
     {
+        // a yes is a press like any other: one that was on its way before the question came is none, and the box stays
+        if (button == 0 && question.Is(data) && Gate?.Take(Gate.Now, askedAt) == false) return false;
         if (question.Answered(data)) Answer(button == 0);
         return true;
     }
@@ -152,7 +177,7 @@ public sealed class ServerWindowDialogController : UiController
     /// price stands first because the server's text can be longer than the box, which then scrolls.</summary>
     public string QuestionText(ServerQuestion q)
     {
-        string text = State?.Shown is { IsOwn: true } ? "" : $"<font color='{FromColor}'>{Localize(ServerWindowView.FromKey)}</font>\n";
+        string text = State?.Shown is { IsOwn: true } ? "" : $"<font color='{FromColor}'>{PlayerText.Escape(ServerWindowView.FromLine(Localize, Server()))}</font>\n";
         if (q.Button.Cost is { } cost)
             text += (q.Amount is not { } amount ? ClientFormat.Format(Localize(CostKey), Price(cost, cost.Each))
                 : ClientFormat.Format(Localize(TimesKey), Names.Number(amount), Price(cost, cost.Each), Price(cost, q.Total))) + "\n";

@@ -35,6 +35,9 @@ public enum ServerExtension {
     ServerData = 12,
     /// <summary>Windows a server describes as data and this client draws (extension command ServerWindows, docs/server-windows.md).</summary>
     ServerWindows = 13,
+    /// <summary>Panels on the HUD and in windows of the game, marks in the world and words, all described by the server (extension
+    /// command ServerBlocks, docs/server-blocks.md).</summary>
+    ServerBlocks = 14,
     /// <summary>Announced restarts: the time and the reason before one, and after it the way back without a password (extension command
     /// ServerRestart, docs/planned-restarts.md).</summary>
     ServerRestart = 15,
@@ -54,8 +57,8 @@ public readonly record struct ExtensionSet(ulong Bits) {
     public static readonly ExtensionSet Implemented =
         Of(ServerExtension.ChannelLoad, ServerExtension.RemoteMotion, ServerExtension.SessionResume, ServerExtension.PacketCompression,
             ServerExtension.SeamlessChannel, ServerExtension.WebLogin, ServerExtension.BalanceTables, ServerExtension.DesignLabScript,
-            ServerExtension.Register, ServerExtension.ServerData, ServerExtension.ServerWindows, ServerExtension.ServerRestart,
-            ServerExtension.ServerRates);
+            ServerExtension.Register, ServerExtension.ServerData, ServerExtension.ServerWindows,
+            ServerExtension.ServerBlocks, ServerExtension.ServerRestart, ServerExtension.ServerRates);
 
     public bool IsEmpty => Bits == 0;
 
