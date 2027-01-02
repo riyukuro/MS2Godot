@@ -197,7 +197,7 @@ public abstract record ServerBlockMessage {
 
     /// <summary>A text of one line that shows as it is: the strict filter, and no tower of marks that would draw over the line above.</summary>
     public static bool IsLine(string text) {
-        if (!ServerDataOffer.Showable(text)) return false;
+        if (!SeenText.Shows(text)) return false;
         int marks = 0;
         foreach (var rune in text.EnumerateRunes()) {
             marks = Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark ? marks + 1 : 0;

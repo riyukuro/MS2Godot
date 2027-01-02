@@ -25,7 +25,7 @@ public class ServerNoticeTests
         {
             State = new(Sent.Add, () => "en", () => Now) { Covered = () => Busy, Engaged = () => false };
             ServerWindowFixture.Connect(State);
-            C = new() { State = State, Names = new ServerWindowNames(ProgressData.Of.Tables), TickerShown = () => Ticker, Words = static key => key == ServerWindowView.FromKey ? "From the server" : key };
+            C = new() { State = State, Names = new ServerWindowNames(ProgressData.Of.Tables), Above = () => Ticker ? 1 : 0, Words = static key => key == ServerWindowView.FromKey ? "From the server" : key };
             H = new UiHost(NativeServerNotice.NewHost(C).Player, C, HudTests.Model());
             H.Player.Clock = () => Now * 1000;
             Assert.That(H.Load(), Is.True);

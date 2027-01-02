@@ -101,9 +101,9 @@ sealed class ServerWindowCase : TableCase
             await D.Seconds(0.5);
         }
         D.Check(state.NoticeVisible, "a window the server opens by itself is announced first");
-        if (first) D.Check(D.Field<MovieDialog>("serverNoticeMovie") == null, "the first line does not make its pictures in the game's own frame");
+        if (first) D.Check(!D.Field<NoticeLine>("serverNoticeLine").Stands, "the first line does not make its pictures in the game's own frame");
         await D.Seconds(1);
-        D.Check(D.Field<MovieDialog>("serverNoticeMovie") != null, "the line of a window the server opens by itself is on the screen");
+        D.Check(D.Field<NoticeLine>("serverNoticeLine").Stands, "the line of a window the server opens by itself is on the screen");
         await D.Look("notice", measure: false);
         state.TakeNotice();
         D.Call("TickServerWindows");

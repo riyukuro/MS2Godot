@@ -8,8 +8,9 @@ namespace Ms2.Ui.ServerWindows;
 public enum ServerNoticeSpot { None, Line, Leave }
 
 /// <summary>
-/// The line that says a server has a window to show (ours): whose it is, in the client's own words, and under that the title, on the
-/// panel of the one-line ticker. A press on it opens the window, the cross at its right end puts it away.
+/// A line of the server's (ours), on the panel of the one-line ticker: in small letters the client's own words, and under them a text of
+/// the server's. It says that a server has a window to show (<see cref="ServerNoticeController"/>), or that it restarts soon
+/// (<see cref="RestartNoticeController"/>). A press on it takes it, the cross at its right end puts it away.
 /// </summary>
 public sealed class NativeServerNotice : NativeHudPart
 {
@@ -26,47 +27,40 @@ public sealed class NativeServerNotice : NativeHudPart
     double reach;
     bool anew = true;
 
-    /// <summary>The window's title, plain.</summary>
+    /// <summary>The large line, plain.</summary>
     public string Text { get; private set; } = "";
-    /// <summary>The client's own words above the title, which a server cannot change, and the name the player's list has for it.</summary>
-    public string From
-    {
-        get => from;
-        set
-        {
-            if (from == value) return;
-            from = value;
-            MarkAll();
-        }
-    }
-    string from = "";
+    /// <summary>The client's own words above it, which a server cannot change, and the name the player's list has for it; empty: the large
+    /// line stands alone.</summary>
+    public string From { get; private set; } = "";
     /// <summary>What the mouse stands on.</summary>
     public ServerNoticeSpot Lit { get; private set; }
     /// <summary>The line, or its cross, was pressed.</summary>
     public Action Taken, Left;
 
-    protected override int TooltipId => -43;
+    readonly int tooltipId;
+    protected override int TooltipId => tooltipId;
 
-    public NativeServerNotice(UiHost host, AsDisplayObject clip) : base(host, clip)
+    public NativeServerNotice(UiHost host, AsDisplayObject clip, int tooltipId) : base(host, clip)
     {
+        this.tooltipId = tooltipId;
         Root.visible = false;
         HitsChanged();
     }
 
-    public static NativePartHost NewHost(ServerNoticeController c)
+    public static NativePartHost NewHost(NoticeLineController c)
     {
         var host = new NativePartHost(c, NativeSystemText.StageW, NativeSystemText.StageH);
         host.SetArea(Bounds);
         return host;
     }
 
-    internal void Say(string title)
+    internal void Say(string from, string text)
     {
-        title ??= "";
-        Root.visible = title.Length > 0;
-        if (title == Text) return;
-        Text = title;
-        Lit = ServerNoticeSpot.None;
+        (from, text) = (from ?? "", text ?? "");
+        Root.visible = text.Length > 0;
+        if (from == From && text == Text) return;
+        if (text != Text) Lit = ServerNoticeSpot.None;
+        (From, Text) = (from, text);
         MarkAll();
     }
 

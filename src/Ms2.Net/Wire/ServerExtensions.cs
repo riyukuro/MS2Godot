@@ -38,6 +38,9 @@ public enum ServerExtension {
     /// <summary>Panels on the HUD and in windows of the game, marks in the world and words, all described by the server (extension
     /// command ServerBlocks, docs/server-blocks.md).</summary>
     ServerBlocks = 14,
+    /// <summary>Announced restarts: the time and the reason before one, and after it the way back without a password (extension command
+    /// ServerRestart, docs/planned-restarts.md).</summary>
+    ServerRestart = 15,
     /// <summary>What a server tells of itself in the server list before anybody logs in (extension command ServerInfo,
     /// Ms2.Net.ServerInfoClient). Not in <see cref="ExtensionSet.Implemented"/>: only the list asks for it, on a connection of its own.</summary>
     ServerInfo = 17,
@@ -52,7 +55,7 @@ public readonly record struct ExtensionSet(ulong Bits) {
         Of(ServerExtension.ChannelLoad, ServerExtension.RemoteMotion, ServerExtension.SessionResume, ServerExtension.PacketCompression,
             ServerExtension.SeamlessChannel, ServerExtension.WebLogin, ServerExtension.BalanceTables, ServerExtension.DesignLabScript,
             ServerExtension.Register, ServerExtension.ServerData, ServerExtension.ServerWindows,
-            ServerExtension.ServerBlocks);
+            ServerExtension.ServerBlocks, ServerExtension.ServerRestart);
 
     public bool IsEmpty => Bits == 0;
 

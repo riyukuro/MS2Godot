@@ -59,10 +59,10 @@ public partial class HudScene
         if (!part.Finger) { m.FitTo(null); return; }
         if (m.Folded || m.Host?.Entity is not AsDisplayObject at) return;
         // each button of the ring by itself: nothing is in the corners of the box round them
-        Span<RectD> corners = stackalloc RectD[8 + (int)TouchButton.Cancel];
+        Span<RectD> corners = stackalloc RectD[9 + (int)TouchButton.Cancel];
         int n = 0;
         foreach (var beside in (ReadOnlySpan<RectD>)[HudBeside(TouchHudPart.QuestStrip), HudBeside(TouchHudPart.Quests), HudBeside(TouchHudPart.ChatLine), HudBeside(TouchHudPart.Minimap), HudBeside(TouchHudPart.Portrait), HudBeside(TouchHudPart.Notice),
-            HudBeside(TouchHudPart.Navigator), HudBeside(TouchHudPart.Stick)]) corners[n++] = beside;
+            HudBeside(TouchHudPart.Navigator), HudBeside(TouchHudPart.Stick), eventTilesBox]) corners[n++] = beside;
         for (var b = TouchButton.Slot1; b < TouchButton.Cancel; b++)
             if (touchLayout.Radius(b) is > 0 and var r) corners[n++] = new(touchLayout.X(b) - r, touchLayout.Y(b) - r, 2 * r, 2 * r);
         ReadOnlySpan<RectD> middle = [TouchBossAway ? default : HudBeside(TouchHudPart.BossBar), KillCountShown ? HudBeside(TouchHudPart.KillCount) : default];

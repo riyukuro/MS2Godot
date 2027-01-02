@@ -42,6 +42,13 @@ public static class LaunchText
         Players = P + "players", PlayersOnline = P + "players_online", Discord = P + "discord", Website = P + "website", OpenLink = P + "open_link",
         InfoFrom = P + "info_from", InfoNone = P + "info_none", InfoHidden = P + "info_hidden", AskWeb = P + "ask_web";
 
+    // an announced restart of the server (RestartCount, RestartWait)
+    const string R = "$s_ms2godot_restart_";
+    public const string Restart = R + "title", RestartWaits = R + "waits", RestartLate = R + "late", RestartTurn = R + "turn", RestartEnters = R + "enters",
+        RestartReturns = R + "returns", RestartTells = R + "tells", RestartLeave = R + "leave", RestartIsBack = R + "is_back", RestartUnknown = R + "unknown",
+        RestartOther = R + "other", RestartGone = R + "gone", RestartSaid = R + "said", RestartMoved = R + "moved", RestartOff = R + "off", RestartSoon = R + "soon",
+        RestartIn = R + "in", RestartNow = R + "now";
+
     // the page that brings the game files onto a phone (PhoneFiles)
     const string F = "$s_ms2godot_files_";
     public const string PhoneTitle = F + "title", PhoneTitleSecond = F + "title_second", PhoneIntro = F + "intro", PhoneCable = F + "cable",

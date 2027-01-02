@@ -9,9 +9,9 @@ namespace Ms2Godot.Ui.Launch;
 /// <summary>The question about a server's own data over the whole screen: what lies under it takes no press.</summary>
 public abstract partial class ServerDataPage : Control
 {
-    public readonly ServerDataForm Form;
+    public readonly IAskForm Form;
 
-    protected ServerDataPage(ServerDataForm form)
+    protected ServerDataPage(IAskForm form)
     {
         Form = form;
         SetAnchorsPreset(LayoutPreset.FullRect);
@@ -50,7 +50,7 @@ public sealed partial class ServerDataDesktopPage : ServerDataPage
     public float Unit { get; private set; }
     public Vector2 Corner { get; private set; }
 
-    internal ServerDataDesktopPage(ServerDataForm form, UiAssets assets, NativeWindowArt art, Action<string> missing) : base(form)
+    internal ServerDataDesktopPage(IAskForm form, UiAssets assets, NativeWindowArt art, Action<string> missing) : base(form)
     {
         Window = new ServerDataWindow(form);
         Canvas = new ServerDataCanvas(Window, assets, art, missing);
@@ -118,7 +118,7 @@ public sealed partial class ServerDataPhonePage : ServerDataPage
     public readonly ServerDataPhoneWindow Window;
     readonly PhoneCanvas canvas;
 
-    internal ServerDataPhonePage(ServerDataForm form, UiAssets assets, PhoneSet set, Action<string> missing) : base(form)
+    internal ServerDataPhonePage(IAskForm form, UiAssets assets, PhoneSet set, Action<string> missing) : base(form)
     {
         Window = new ServerDataPhoneWindow(form, set.Kit());
         canvas = new Drawing(new Host(Window), assets, set, missing);

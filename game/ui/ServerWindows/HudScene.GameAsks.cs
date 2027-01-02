@@ -33,10 +33,11 @@ public partial class HudScene
         gameAsksDrawn = drawn;
     }
 
-    /// <summary>A message box, a trade, a shop, a market, a payment or a password is on the screen. Each window that asks for money, for
-    /// things or for a secret stands here; one that is new to the game is added.</summary>
+    /// <summary>A message box, a trade, a shop, a market, a payment or a password is on the screen, or the client's own page about the
+    /// server (its data, the wait for its restart), which outlives the scene under it. Each window that asks for money, for things or for a
+    /// secret stands here; one that is new to the game is added.</summary>
     bool GameAsksNow() => (!MessageBoxQueue.IsIdle && !AskedForServer(MessageBoxQueue.Current()))
-        || TradeOpen || ShopOpen || SystemShopDialogOpen || BlackMarketOpen || MarketBillOpen || CashShopOpen || VipGoodsShopOpen || PaybackOpen
+        || ServerDataLayer.IsOpen || TradeOpen || ShopOpen || SystemShopDialogOpen || BlackMarketOpen || MarketBillOpen || CashShopOpen || VipGoodsShopOpen || PaybackOpen
         || GambleOpen || SmartRecommendBillingOpen || BillOpen || CubeBillOpen || RealEstateSellOpen || CommunityQueryOpen || HomePasswordOpen
         || meratMarket is { IsClosed: false } || meratRegister is { IsClosed: false };
 

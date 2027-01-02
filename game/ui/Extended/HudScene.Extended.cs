@@ -43,6 +43,7 @@ public partial class HudScene
         TickFieldRewards();
         TickWantedBoard();
         TickSnapshotMeter();
+        TickRestartNotice();
         TickServerWindows();
     }
 
@@ -54,6 +55,7 @@ public partial class HudScene
         CloseDamageCountMovie();
         LeaveServerWindows();
         LeaveGameAsks();
+        LeaveRestart();
     }
 
     /// <summary>The settings files were taken over from another installation.</summary>
@@ -66,5 +68,6 @@ public partial class HudScene
         if (name == "damagecount") DamageCountShot();
         if (name == "serverwindow") ServerWindowShot();
         if (name == "servernotice") ServerNoticeShot();
+        if (name == "restartnotice") RestartNoticeShot();
     }
 }
