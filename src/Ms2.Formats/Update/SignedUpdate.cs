@@ -42,10 +42,11 @@ public sealed class SignedUpdate
 
     /// <summary>
     /// The text when it is signed by one of <paramref name="keys"/> (public keys, PEM), is of this repository and this tag, and its commit
-    /// is later than <paramref name="running"/>, the time of the commit the running game was built from. Throws
+    /// is later than <paramref name="running"/>, the time of the commit the running game was built from, whose <paramref name="number"/> it may
+    /// follow (<see cref="ReleaseName.MayFollow"/>). Throws
     /// <see cref="UnsignedUpdateException"/> otherwise, <see cref="UpdateRefusedException"/> for a genuine release that is not newer.
     /// </summary>
-    public static SignedUpdate Check(byte[] text, IReadOnlyList<string> keys, string repository, string tag, long running)
+    public static SignedUpdate Check(byte[] text, IReadOnlyList<string> keys, string repository, string tag, long running, string number)
     {
         if (text == null || text.Length > MostBytes) throw new UnsignedUpdateException("too large");
         foreach (byte b in text)
@@ -66,7 +67,7 @@ public sealed class SignedUpdate
         if (!string.Equals(s.Repository, repository, StringComparison.OrdinalIgnoreCase)) throw new UnsignedUpdateException("of another repository");
         if (s.Tag != tag) throw new UnsignedUpdateException("of another release");
         if (running <= 0) throw new UnsignedUpdateException("the running game does not know its own age");
-        if (s.Time <= running) throw new UpdateRefusedException(null);
+        if (s.Time <= running || !ReleaseName.MayFollow(s.Tag, number)) throw new UpdateRefusedException(null);
         return s;
     }
 

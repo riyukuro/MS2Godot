@@ -18,7 +18,7 @@ public class SignedUpdateTests
         $"{SignedUpdate.Head}\nrepository {repository}\ntag {tag}\ncommit {commit}\ntime {time}\nfile {sha ?? Sha} {size} {name}\n";
     internal static byte[] Sign(string body, ECDsa key, DSASignatureFormat form = DSASignatureFormat.Rfc3279DerSequence) =>
         Encoding.ASCII.GetBytes(body + "signature " + Convert.ToBase64String(key.SignData(Encoding.ASCII.GetBytes(body), HashAlgorithmName.SHA256, form)) + "\n");
-    static SignedUpdate Check(byte[] text, string repository = Repo, string tag = Tag, long running = Time - 1) => SignedUpdate.Check(text, Keys, repository, tag, running);
+    static SignedUpdate Check(byte[] text, string repository = Repo, string tag = Tag, long running = Time - 1, string number = ReleaseName.None) => SignedUpdate.Check(text, Keys, repository, tag, running, number);
     static void Refused(byte[] text, string why, string repository = Repo, string tag = Tag, long running = Time - 1) =>
         Assert.That(Assert.Throws<UnsignedUpdateException>(() => Check(text, repository, tag, running)).Message, Does.Contain(why));
 
@@ -49,7 +49,7 @@ public class SignedUpdateTests
             k.ImportFromPem(pem);
             Assert.That(k.ExportParameters(false).Curve.Oid.Value, Is.EqualTo("1.2.840.10045.3.1.7"));
         }
-        Assert.Throws<UnsignedUpdateException>(() => SignedUpdate.Check(Sign(Body(), Right), UpdateKeys.Ours, Repo, Tag, 1));
+        Assert.Throws<UnsignedUpdateException>(() => SignedUpdate.Check(Sign(Body(), Right), UpdateKeys.Ours, Repo, Tag, 1, ReleaseName.None));
     }
 
     /// <summary>Made with "openssl dgst -sha256 -sign", as sign-update.sh does; that key was thrown away.</summary>
@@ -64,7 +64,7 @@ public class SignedUpdateTests
             """;
         const string signature = "MEUCIDQbjXDMDjJzpEGXfKqxiX56Learj6b456HA07Y7ADgSAiEA+V5S/o/Ts1Ku4nyyztxyzksM1xpGSA8zIH/sucgWGE8=";
         var text = Encoding.ASCII.GetBytes(Body(sha: new string('0', 64)) + "signature " + signature + "\n");
-        Assert.That(SignedUpdate.Check(text, [key], Repo, Tag, 1).Commit, Is.EqualTo(Commit));
+        Assert.That(SignedUpdate.Check(text, [key], Repo, Tag, 1, ReleaseName.None).Commit, Is.EqualTo(Commit));
         // the library's other form is none of ours
         Refused(Sign(Body(), Right, DSASignatureFormat.IeeeP1363FixedFieldConcatenation), "not signed by a key");
     }
@@ -162,5 +162,19 @@ public class SignedUpdateTests
         foreach (string other in new[] { "version-0.828", "v0.827", "version-0.8270", Tag })
             Assert.Throws<UnsignedUpdateException>(() => Check(text, tag: other), other);
         Assert.Throws<UpdateRefusedException>(() => Check(text, tag: tag, running: Time), "not after the running game");
+    }
+
+    /// <summary>The download goes by the same rule as the notice: signed by us and committed later is not enough for a game with a number.</summary>
+    [TestCase("version-0.829", "0.828", true)]
+    [TestCase("version-0.829", "0.829", true)]
+    [TestCase("version-0.829", "0.830", false)]
+    [TestCase("version-0.829", ReleaseName.None, true)]
+    [TestCase(Tag, "0.828", false)]
+    [TestCase(Tag, ReleaseName.None, true)]
+    public void ASignedReleaseThatMayNotFollowTheNumberIsRefused(string tag, string number, bool taken)
+    {
+        var text = Sign(Body(tag: tag), Right);
+        if (taken) Assert.That(Check(text, tag: tag, number: number).Tag, Is.EqualTo(tag));
+        else Assert.That(Assert.Throws<UpdateRefusedException>(() => Check(text, tag: tag, number: number)).InTheWay, Is.Null);
     }
 }

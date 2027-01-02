@@ -84,6 +84,13 @@ public static class UpdateCheckHost
     public static string Version => version ??= Ms2.Formats.Update.ReleaseName.Own(BuildInformationalVersion(), GameUpdate.OfARelease);
     static string version;
 
+    /// <summary>The number in this build, whether it is a release or not; "1.0.0" = it has none.</summary>
+    internal static string BuildNumber()
+    {
+        UpdateCheck.SplitInformationalVersion(BuildInformationalVersion(), out string number, out _);
+        return number;
+    }
+
     /// <summary>The time of the commit this game was built from in seconds since 1970, 0 = not known.</summary>
     internal static long BuildCommitUnix()
     {

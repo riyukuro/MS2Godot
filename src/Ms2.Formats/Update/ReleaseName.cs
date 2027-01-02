@@ -63,6 +63,11 @@ public static partial class ReleaseName
         return 0;
     }
 
+    /// <summary>Whether a release of this tag may be a newer one for a game of this number. A lower number is none, whenever its commit was made, and
+    /// a tag without a number is from before all of them. The same number says nothing (a build between two releases has one of theirs), nor does
+    /// a game without one: there the times of the commits decide. The notice and the download both ask here.</summary>
+    public static bool MayFollow(string tag, string own) => !IsNumber(own) || own == None || NumberOf(tag) is string number && Compare(number, own) >= 0;
+
     static int[] Parts(string number)
     {
         var parts = new int[3];

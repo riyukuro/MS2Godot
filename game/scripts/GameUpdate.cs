@@ -253,7 +253,7 @@ public static class GameUpdate
             Directory.CreateDirectory(place.Work);
             if (OperatingSystem.IsWindows()) File.SetAttributes(place.Work, File.GetAttributes(place.Work) | FileAttributes.Hidden);
             var from = new UpdateDownload(Http, repository, loopback);
-            var release = await from.AskAsync(tag, Keys, UpdateCheckHost.BuildCommitUnix(), token);
+            var release = await from.AskAsync(tag, Keys, UpdateCheckHost.BuildCommitUnix(), UpdateCheckHost.BuildNumber(), token);
             if (!release.TryGet(name, out _, out long size)) throw new UnsignedUpdateException("nothing for this system");
             if (!place.HasRoom(size * (1 + Unpacked) + Spare)) throw new NoRoomException();
             await from.FetchAsync(release, name, archive, (got, all) => (Done, All) = (got, all), token);

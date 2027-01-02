@@ -172,7 +172,20 @@ public class UpdateCheckTests
         }
         var alone = UpdateCheck.ParseLatestClientRelease($"[{kept}]", "o/r")!.Value;
         Assert.That(UpdateCheck.IsNewer(alone, "1.0.0+aaaaaaaaa", Unix(10), "o/r"), Is.True);
-        Assert.That(UpdateCheck.IsNewer(alone, "0.828+ccccccccc", Unix(13), "o/r"), Is.False);
+        Assert.That(UpdateCheck.IsNewer(alone, "1.0.0+aaaaaaaaa", 0, "o/r"), Is.True);
+        Assert.That(UpdateCheck.IsNewer(alone, "1.0.0+aaaaaaaaa", Unix(13), "o/r"), Is.False, "a source build without a number goes by the times");
+        foreach (int day in new[] { 13, 12, 10 })
+            Assert.That(UpdateCheck.IsNewer(alone, "0.828+ccccccccc", Unix(day), "o/r"), Is.False, "a number, committed on day " + day);
+        Assert.That(UpdateCheck.IsNewer(alone, "0.828+ccccccccc", 0, "o/r"), Is.False, "a number, its time not known");
+
+        // one without a number that was committed later does not hide the one with a number
+        string late = One("client-ddddddddd", "2026-12-20T00:00:00Z");
+        foreach (string feed in new[] { $"[{late},{number}]", $"[{number},{late}]" })
+        {
+            var latest = UpdateCheck.ParseLatestClientRelease(feed, "o/r")!.Value;
+            Assert.That(latest.Tag, Is.EqualTo("version-0.829"));
+            Assert.That(UpdateCheck.IsNewer(latest, "0.828+ccccccccc", Unix(13), "o/r"), Is.True);
+        }
     }
 
     sealed class FakeHandler : HttpMessageHandler
