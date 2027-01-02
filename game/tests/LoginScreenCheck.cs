@@ -113,6 +113,8 @@ public partial class LoginScreenDriver : Node
             ScreenMode.ApplyRequest(new WindowRequest(false, false, size.X, size.Y));
             await Seconds(2.5);
             string tag = $"{language}{size.X}x{size.Y}";
+            // a window manager keeps a window inside a display that is too small, and then the pictures are of another size
+            Check(GetWindow().Size == size, $"{tag}: the window is {GetWindow().Size.X}x{GetWindow().Size.Y}, the display is too small for the size asked");
             Check(scene.Controller.Native != null && scene.Scene.Native != null, tag + ": a movie opens, not the engine's own");
             scene.Controller.Native?.Fill(Typed, Secret, false);
             // a name that was filled in is chosen, as in the client; the movie's player here leaves that out
