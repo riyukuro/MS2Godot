@@ -406,6 +406,29 @@ public class ServerInfoListTests
         Assert.That((picture.Kind, picture.Tap == null, picture.Press == null), Is.EqualTo((PhoneKind.Picture, true, true)));
     }
 
+    /// <summary>On a phone the button that stands out before a web page is the no; elsewhere it stays the yes.</summary>
+    [Test]
+    public void OnAPhoneTheYesToAWebPageDoesNotStandOut()
+    {
+        var b = Page(new Told { Says = () => Say(Full) }, "192.0.2.1:6553");
+        var questions = new WebQuestions { Show = b.AskWeb };
+        b.OpenWeb = url => questions.May(url, WebReason.Press, static _ => { });
+        b.Refresh();
+        b.Choose(0);
+        (PhoneLook No, PhoneLook Yes) Looks()
+        {
+            var w = new ServerPhoneWindow(b, new PhoneKit(new PhoneMetrics(PhonePartsTests.Phone, ServerPhoneWindow.Width), new PhonePartsTests.Letters())) { Click = () => { } };
+            w.Settle();
+            var parts = w.Areas.Append(w.Popup).Where(static a => a != null).SelectMany(static a => a.Parts).ToList();
+            return (parts.First(static x => x.Name == "no").Look, parts.First(static x => x.Name == "yes").Look);
+        }
+        b.AskDiscord();
+        Assert.That(Looks(), Is.EqualTo((PhoneLook.Yellow, PhoneLook.Grey)));
+        b.No();
+        b.AskQuit();
+        Assert.That(Looks(), Is.EqualTo((PhoneLook.Grey, PhoneLook.Yellow)));
+    }
+
     // ---- the file
 
     [Test]

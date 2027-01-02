@@ -130,8 +130,8 @@ public sealed class WebQuestionView : SmallWindow
             if (tick != null) Parts.Add(Kit.Face(tick, OwnWords.Of("Always open this site"), size, PhoneKit.White, always ? TickOn : TickOff, M.S(72)));
             Kit.ButtonRow(Parts, "buttons", new PhoneRect(row.X + left, row.Y, row.W - left, row.H), new PhoneKit.Cell[]
             {
-                new("yes", OwnWords.Of("Open"), () => Answer(true), wait > 0 ? OwnWords.Of("Open") : null, Look: PhoneLook.Yellow),
-                new("no", OwnWords.Of("Do not open"), () => Answer(false)),
+                new("yes", OwnWords.Of("Open"), () => Answer(true), wait > 0 ? OwnWords.Of("Open") : null),
+                new("no", OwnWords.Of("Do not open"), () => Answer(false), Look: PhoneLook.Yellow),
             }, size);
             for (int i = first; i < Parts.Count; i++) if (Parts[i].Texts.Count > 0) size = Math.Min(size, Parts[i].Texts[0].Size);
         }

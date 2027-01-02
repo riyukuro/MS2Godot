@@ -106,6 +106,16 @@ public class WebQuestionViewTests
         Assert.That(o.Urls, Has.Count.EqualTo(1));
     }
 
+    /// <summary>The button that stands out is the one Enter and the pad's A press.</summary>
+    [Test]
+    public void TheNoStandsOutAndOpenIsPlain()
+    {
+        var o = new Opened("https://guide.example/a");
+        o.Wait();
+        Assert.That((o.View.Find("no").Look, o.View.Find("yes").Look), Is.EqualTo((PhoneLook.Yellow, PhoneLook.Grey)));
+        Assert.That(o.View.Default?.Name, Is.EqualTo("no"));
+    }
+
     [Test]
     public void EveryOtherWayOutIsANo([Values("no", "close", "back", "leaving")] string way)
     {
