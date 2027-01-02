@@ -59,7 +59,7 @@ public static class RunFiles
             }
             if (start != null) EngineCalls.Print("game files: started again for a server, with " + (folder == null ? "the common files" : "its own files"));
             WaitFor(start?.From ?? 0);
-            if (ServerDataStart.FolderOf(args) is { } data) LayData(data);
+            if (ServerDataStart.FolderOf(args) is { } data) LayData(data, ServerDataStart.BlocksAnywhere(args));
             else if (ServerPackStore.IsHash(pack)) LayKept(pack);
             taken = true;
         }
@@ -70,7 +70,7 @@ public static class RunFiles
 
     /// <summary>A pack from a folder of this computer, for who makes one. Every read of the game files asks for their folder first, so the
     /// pack lies over them before anything of them is read.</summary>
-    static void LayData(string data) => Laid(ServerDataStart.Lay(data, packOver = FolderNow(), PackLog, static () => Settings.NifXml), new(Own: true));
+    static void LayData(string data, bool blocksAnywhere) => Laid(ServerDataStart.Lay(data, packOver = FolderNow(), PackLog, static () => Settings.NifXml), new(Own: true, BlocksAnywhere: blocksAnywhere));
 
     /// <summary>The kept one of the server this run goes to. Without it the server asks again.</summary>
     static void LayKept(string hash) => Laid(ServerDataStart.LayKept(ServerDataFiles.Store, hash, packOver = FolderNow(), PackLog, static () => Settings.NifXml, out packHeld), new(hash));

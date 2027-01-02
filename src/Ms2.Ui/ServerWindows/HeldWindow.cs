@@ -6,9 +6,15 @@ namespace Ms2.Ui.ServerWindows;
 /// <param name="Revision">The revision the player pressed in: the server refuses the press when the button's meaning changed since.</param>
 /// <param name="Amount">How many are bought when the price is for one; null when the price is the whole price.</param>
 /// <param name="Values">The window's numbers and choices as they stood then: a yes is a yes to these, whatever the server changed since.</param>
-public sealed record ServerQuestion(string Part, string Row, ServerButton Button, uint Revision, int? Amount, IReadOnlyList<(string Part, int Value)> Values)
+/// <param name="Of">The button's row of a list as the player read it; null outside one.</param>
+public sealed record ServerQuestion(string Part, string Row, ServerButton Button, uint Revision, int? Amount, IReadOnlyList<(string Part, int Value)> Values, ServerRow Of = null)
 {
     public decimal Total => Button.Cost is { } cost ? (decimal) cost.Each * (Amount ?? 1) : 0;
+
+    /// <summary>The window still has the button, and it still means what the player is asked about. A row that only counts, or whose clock
+    /// runs, means the same.</summary>
+    internal bool StandsIn(WindowDescription now) => now.Button(Part, Row, Button.Id) is { On: true } b && b.Cost == Button.Cost
+        && ServerText.Same(b.Text, Button.Text) && ServerText.Same(b.Ask, Button.Ask) && (Of == null || now.Row(Part, Row) is { } row && Of.SaysWhat(row));
 }
 
 /// <summary>A line the window shows for a while: the server's answer, or why a button is off. <c>Text</c> null is a refusal without a
@@ -43,6 +49,9 @@ public sealed class HeldWindow
     public int Version { get; private set; }
     /// <summary>A change did not fit: the window stays as it is until the server sends it whole.</summary>
     public bool Stale { get; internal set; }
+    /// <summary>It could take a password or a PIN, now or at some time since it opened: what the client says about that does not go away
+    /// under a player who has begun to enter one.</summary>
+    public bool CouldTakeAPin { get; private set; }
     /// <summary>The menu entry it was asked for by, or null.</summary>
     public string Entry { get; internal set; }
     public ServerQuestion Question { get; private set; }
@@ -102,7 +111,8 @@ public sealed class HeldWindow
     // what the player did stays, unless what it belongs to is gone
     void Settle()
     {
-        if (Question is { } q && Now.Button(q.Part, q.Row, q.Button.Id) is not { On: true }) Question = null;
+        CouldTakeAPin |= Now.CouldTakeAPin;
+        if (Question?.StandsIn(Now) == false) Question = null;
         foreach (string id in numbers.Keys.Where(id => !Now.Entries.Any(e => e is ServerPart.Number && e.Id == id)).ToArray()) numbers.Remove(id);
         foreach (string id in choices.Keys.Where(id => !Now.Entries.Any(e => e is ServerPart.Choice && e.Id == id)).ToArray()) choices.Remove(id);
         if (tab != null && !Now.Tabs.Any(t => t.Id == tab)) tab = null;
@@ -160,7 +170,7 @@ public sealed class HeldWindow
     internal void Ask(string part, string row, ServerButton button)
     {
         int? amount = button.Cost?.Times is { } times && Now.Entries.FirstOrDefault(e => e.Id == times) is ServerPart.Number n ? ValueOf(n) : null;
-        Question = new(part, row, button, Revision, amount, Values());
+        Question = new(part, row, button, Revision, amount, Values(), Now.Row(part, row));
         Version++;
     }
 

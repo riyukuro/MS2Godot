@@ -3882,6 +3882,7 @@ public partial class HudScene : Node, IUiStageHost
         if (DynamicActionKeys(k)) return true;
         if (CoupleActionKeys(k)) return true;
         PerformanceKeys(k);                                   // CUIService::FUN_141aec690: left Ctrl+P, the key goes on
+        if (ServerHideKey(k)) return true;
         if (SceneGameHotkey(k)) return true;                  // UISceneGame::vfunc_13: left Ctrl+T / Ctrl+U / Ctrl+Alt+U / screenshot 0x493ef / photo mode
         if (k.Keycode == Key.Escape && ExitPhotoModeOnEscape()) return true;
         if (MovieLayerHost.Layers.CurrentSubScene == SubSceneId.UiHidden) return false;   // UISceneGameScreenShot::vfunc_13

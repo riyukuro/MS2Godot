@@ -11,6 +11,12 @@ public static class ServerDataStart
     /// <summary>The argument with the built pack's folder.</summary>
     public const string Argument = "--server-data=";
 
+    /// <summary>The argument that has the panels and words of that pack count at a server that does not offer it (docs/server-blocks.md).</summary>
+    public const string BlocksAnywhereArgument = "--server-blocks-anywhere";
+
+    /// <summary>An author tries the blocks of the pack laid by hand; for a pack from a server there is no such switch.</summary>
+    public static bool BlocksAnywhere(IReadOnlyList<string> args) => FolderOf(args) != null && args.Contains(BlocksAnywhereArgument, StringComparer.Ordinal);
+
     /// <summary>The folder these arguments name; null without one.</summary>
     public static string FolderOf(IReadOnlyList<string> args)
     {

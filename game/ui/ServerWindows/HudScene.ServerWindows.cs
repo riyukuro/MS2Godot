@@ -17,6 +17,10 @@ public partial class HudScene
     static ServerWindowState ServerWindowsNow => Net.LiveSession.Instance?.ServerWindows
         ?? (offlineServerWindows ??= new(static _ => { }, static () => GameOptions.StringLanguage, static () => Time.GetTicksMsec() / 1000.0));
 
+    static PressGate offlinePresses;
+    static PressGate ServerPressesNow => Net.LiveSession.Instance?.ServerPresses ?? (offlinePresses ??= new(GameAsks.Game));
+    static string ServerNameNow() => Net.LiveSession.Instance?.ServerName ?? "";
+
     ServerWindowDialogController serverWindow;
     MovieDialog serverWindowMovie;
     ServerWindowNames serverWindowNames;
@@ -46,9 +50,8 @@ public partial class HudScene
         if (what == ServerWindowSay.NeedsNewerClient) SystemNoticeText(assets.Str("$s_ms2godot_server_window_newer"));
     }
 
-    /// <summary>A trade, a purchase, a scene or the loading picture is on the screen: no server window comes over it by itself.</summary>
-    bool ServerWindowsCovered() => TradeOpen || BlackMarketOpen || CashShopOpen || ShopOpen || SystemShopDialogOpen || VipGoodsShopOpen || PaybackOpen
-        || MarketBillOpen || meratMarket is { IsClosed: false } || MovieLayerHost.Layers.InCutScene || Net.LiveSession.Instance?.Movie?.IsPlaying == true
+    /// <summary>The game asks something, or a scene or the loading picture is on the screen: no server window comes over it by itself.</summary>
+    bool ServerWindowsCovered() => GameAsksNow() || MovieLayerHost.Layers.InCutScene || Net.LiveSession.Instance?.Movie?.IsPlaying == true
         || CutSceneVideoShown || Ms2.Ui.FieldMoveCover.Up;
 
     /// <summary>The player talks, fights or has a page over a phone's whole screen: a notice waits, for its line would go unseen.</summary>
@@ -72,6 +75,8 @@ public partial class HudScene
         var c = new ServerWindowDialogController
         {
             State = state, Names = ServerTextNames, Npcs = World.FieldContents.Npcs(assets.Packs), Reads = ServerItems,
+            Gate = ServerPressesNow, Server = ServerNameNow, Drawn = () => serverWindowMovie is not { } m || MovieDialog.IsViewShown(m),
+            SignIsNew = () => Net.LiveSession.ServerSignIsNew, SignSeen = Net.LiveSession.ServerSignSeen,
         };
         c.Unloaded += CloseServerWindowMovie;
         serverWindow = c;
@@ -88,6 +93,7 @@ public partial class HudScene
         serverMenuShown = -1;
         (serverNoticeLine.Now as ServerNoticeController)?.Again();
         serverWindow?.Native?.Again();
+        Net.LiveSession.Instance?.NameServerBlocks();
     }
 
     /// <summary>The item data the server's windows need.</summary>
@@ -190,7 +196,7 @@ public partial class HudScene
         if (!TickLine(serverNoticeLine, state.NoticeVisible)) return;
         if (!serverNoticeLine.Stands) LoadLine(serverNoticeLine, new ServerNoticeController
         {
-            State = state, Names = ServerTextNames, Words = assets.Str, Above = () => (TickerShown ? 1 : 0) + (restartLine.Stands ? 1 : 0),
+            State = state, Names = ServerTextNames, Words = assets.Str, Server = ServerNameNow, Above = () => (TickerShown ? 1 : 0) + (restartLine.Stands ? 1 : 0),
         });
         if (serverNoticeLine.Movie is not { Released: false } || serverNoticeLine.Now is not ServerNoticeController notice || spokenNotice == state.Notice) return;
         spokenNotice = state.Notice;

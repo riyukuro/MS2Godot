@@ -2175,6 +2175,7 @@ public partial class LiveSession : Node
         ProfileImageService.Attach(Instance);
         BannerImageService.Attach(Instance);
         ProfileImageService.Images.Arrived += Instance.PictureArrived;
+        Settings.ServerWishesChanged += Instance.OnServerWishesChanged;
     }
 
     public override void _ExitTree()
@@ -2182,6 +2183,7 @@ public partial class LiveSession : Node
         AndroidFiles.WifiAwake(false);
         Field.Built -= OnFieldBuilt;
         ProfileImageService.Images.Arrived -= PictureArrived;
+        Settings.ServerWishesChanged -= OnServerWishesChanged;
         if (boardMarksReady != null) ProfileImageService.Marks.Ready -= boardMarksReady;     // static events: the boards' fill
         if (boardImagesReady != null) ProfileImageService.Images.Ready -= boardImagesReady;  // must not outlive the session
         UnhookOwnRideLook();
@@ -2320,6 +2322,7 @@ public partial class LiveSession : Node
             if (string.IsNullOrEmpty(host) || port <= 0) { GD.PushWarning("live: no login server"); return null; }
             ResetBalance();
             serverWindows?.Reset();
+            serverBlocks?.Reset();
             NoteServer(host);
             Ms2.Net.ServerDialects.Current = Ms2.Net.ServerDialects.Select(host, args.Dialect);   // the login, game and reconnect hellos read in it
             if (Ms2.Net.ServerDialects.Current != Ms2.Net.ServerDialect.Stock) GD.Print($"live: server dialect {Ms2.Net.ServerDialects.Current}");
@@ -2434,6 +2437,7 @@ public partial class LiveSession : Node
             gameRanking?.Clear();
             ResetBalance();
             serverWindows?.Reset();
+            serverBlocks?.Reset();
             WebLoginOnFile();
             var word = Ms2.Ui.Launch.PasswordConsent.Last(ref consent, AskPlainPassword);
             // the same server under both names: the list may tell an address of its own
@@ -2836,7 +2840,7 @@ public partial class LiveSession : Node
             leavingLogin = true;   // the login server ends this session now
             NoteServer(GameClient.HostOf(go.Address, host));
             GD.Print($"live: game entry connects to {ShownEndpoint(GameClient.HostOf(go.Address, host), go.Port)}");
-            try { (entry, game) = await GameClient.EnterAsync(go, accountId, machine, host, requestGlobalFactor: !Factors.Applied, banWordVersion: BanWords.Version); }
+            try { (entry, game) = await GameClient.EnterAsync(go, accountId, machine, host, requestGlobalFactor: !Factors.Applied, banWordVersion: BanWords.Version, greet: ServerBlocksHello); }
             catch (System.Net.Sockets.SocketException e)
             {
                 GD.PushWarning($"live: game connect failed, socket error {(int)e.SocketErrorCode}: {e.Message}");
@@ -3715,6 +3719,7 @@ public partial class LiveSession : Node
         }
         // a new field: no region skill or trigger object survives it (an error or the loading map again keeps the field)
         LeaveField();
+        serverBlocks?.FieldLeft();   // not in LeaveField: the field that stays on the screen for another channel keeps them (LiveSession.Seamless.cs)
         Extended.NewField();   // what a server told about the old field's players goes with it
         // the old field's own player stops sending: SetMyPC(0) until the new field's FieldAddUser
         DropOwnPc();
@@ -4170,6 +4175,7 @@ public partial class LiveSession : Node
         guide?.OwnPcTick();   // MyPC::vfunc_53 (mypc.cpp:2976): only once the own pc is in the entered field
         TickNametag();        // MyPC::SendNametag, the end of MyPC::vfunc_53 (mypc.cpp:3007)
         LogGuideStatus();
+        serverBlocks?.Tick();   // nothing while no server gave any (LiveSession.ServerBlocks.cs)
         TickTaxi(delta);
         TickAutoFind(delta);   // the OnceCallbackTimer and FUN_1409f1cb0 (LiveSession.AutoFind.cs)
         Me.ExpireRevival((uint)game.Session.ServerTick);   // PC::FUN_141661ac0 (pc.cpp:2043), in PC's per-frame update

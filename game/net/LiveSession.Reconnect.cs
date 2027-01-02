@@ -26,12 +26,14 @@ public partial class LiveSession
     int gameGeneration;
 
     /// <summary>Binds a newly opened game transport's reconnection identity and main-thread UI/scene callbacks.</summary>
-    void AttachGameReconnect(TcpTransport g)
+    /// <param name="fieldStays">It is another channel's, and the field on the screen stays.</param>
+    void AttachGameReconnect(TcpTransport g, bool fieldStays = false)
     {
         if (g == null) return;
         int gen = ++gameGeneration;
         BalanceConnected(g);
         ServerWindowsConnected(g);
+        ServerBlocksConnected(g, fieldStays);
         RestartConnected(g);
         UpdateReconnectIdentity(g);
         g.ClientClosing = ShutdownNotices.Closing;   // g_socketClosing outlives a server move

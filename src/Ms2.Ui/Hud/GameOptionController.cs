@@ -795,7 +795,7 @@ public sealed class GameOptionController : UiController, IOptionTab
                     {
                         Host.Set(c, "name", row.Name);
                         children[row.Name] = c;
-                        Host.Set(c, "x", checkX);
+                        Host.Set(c, "x", row.Inset ? checkX + OwnRow.InsetBy : checkX);
                         Host.Set(c, "y", cy);
                         Host.Set(c, "scaleX", Rt.ToNumber(Host.Get(check, "scaleX")));
                         Host.Set(c, "scaleY", Rt.ToNumber(Host.Get(check, "scaleY")));

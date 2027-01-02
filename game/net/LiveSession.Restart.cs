@@ -3,7 +3,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Godot;
-using Ms2.Formats.Options;
 using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
@@ -74,7 +73,7 @@ public partial class LiveSession
         var (backAt, spread, reason) = (restart.BackAt, restart.SpreadSeconds, restart.Reason);
         var note = restart.TakeNote();
         var back = new ReturnPlace(keptUser ?? "", pickedServer, CurrentChannel, entry?.Enter?.CharacterId ?? chosen?.User.CharacterId ?? 0);
-        string name = ServerNameShown();
+        string name = ServerName;
         GD.Print($"live: the server restarts; waiting for it ({(note is { Ready: true } ? "with" : "without")} a note)");
         ReturnToLoginScene();
         Return last = null;
@@ -106,15 +105,6 @@ public partial class LiveSession
 
     /// <summary>Where the player was.</summary>
     readonly record struct ReturnPlace(string User, string World, int Channel, long CharacterId);
-
-    /// <summary>The server as the player's own list calls it, else its address as far as it may be shown.</summary>
-    static string ServerNameShown()
-    {
-        var (host, port) = LoginAddress();
-        var known = Ms2.Ui.Launch.ServerList.Load(ServerDataFiles.ListPath).Entries
-            .FirstOrDefault(e => e.Port == port && string.Equals(e.Host, host, StringComparison.OrdinalIgnoreCase));
-        return known != null ? StreamerMode.WorldName(known.Name, Settings.StreamerMode) : ShownAddress(new ServerEntry("", host ?? "", port).Address);
-    }
 
     /// <summary>One look at the login server: whether it takes the note now. A server that is not there, or is another version in the
     /// middle of an update, is not back yet.</summary>

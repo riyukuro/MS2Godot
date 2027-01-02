@@ -39,6 +39,8 @@ public sealed class OptionControl
     /// <summary>Its hover text (a string key or marked-up text), null for none.</summary>
     public string Tip { get; internal init; }
     public bool PictureTip { get; internal init; }
+    /// <summary>It belongs to the row above it and stands a little to the right.</summary>
+    public bool Inset { get; internal init; }
     /// <summary>A label's control: they are one row.</summary>
     public OptionControl Owner { get; internal set; }
     /// <summary>The client's row a row of ours stands under, null for those after the client's last one.</summary>

@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Godot;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Options;
+using Ms2.Formats.World;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Phone;
 using Ms2Godot.Ui;
@@ -15,7 +16,7 @@ using Ms2Godot.Ui.Native;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// Display check (res://tests/option_native.tscn, with --options-file and a user folder of its own, XDG_DATA_HOME; args after `--`: --part pages|align|columns|window|phone, several with a comma, --plant UNITS,
+/// Display check (res://tests/option_native.tscn, with --options-file and a user folder of its own, XDG_DATA_HOME; args after `--`: --part pages|align|columns|window|phone, several with a comma, --plant UNITS, --only PAGE, --server-name NAME,
 /// --window-ui=native|classic, --size WxH, --text PERCENT, --shot-dir DIR): the options window of a HudScene without a session.
 /// pages: every page opens and is drawn, from its top to its end; with --shot-dir a picture of each view.
 /// align: where the texts of the native window stand, measured by their pixels at three interface sizes; with --plant every place it
@@ -59,6 +60,7 @@ public partial class OptionNativeDriver : Node
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     readonly List<string> fails = new();
     string shotDir, part = "pages";
+    int only;
     public Vector2I Wanted;
     public int[] Texts;
     readonly List<Task> saves = new();
@@ -122,6 +124,8 @@ public partial class OptionNativeDriver : Node
         {
             if (args[i] == "--shot-dir") shotDir = args[i + 1];
             if (args[i] == "--part") part = args[i + 1];
+            if (args[i] == "--only") only = int.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
+            if (args[i] == "--server-name") { string name = args[i + 1]; ExperimentalOptions.NameOfServer = () => name; }
             if (args[i] == "--plant") plant = double.Parse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture);
         }
         if (shotDir != null) DirAccess.MakeDirRecursiveAbsolute(shotDir);
@@ -158,6 +162,9 @@ public partial class OptionNativeDriver : Node
         }
     }
 
+    /// <summary>The name of the one page of ours that --only asks for, by its own number.</summary>
+    string OnlyLabel => OwnWords.Of(OwnPages.Entries.First(e => e.Key == only).Label);
+
     /// <summary>The pages' numbers: those of both windows are the same.</summary>
     IEnumerable<int> Numbers()
     {
@@ -186,6 +193,7 @@ public partial class OptionNativeDriver : Node
         foreach (int n in Numbers())
         {
             if (!Host.ShowTab(n)) continue;
+            if (only != 0 && Window?.Form.Current.Own?.Label != OnlyLabel) continue;
             pages++;
             await Frames(6);
             if (shotDir == null) continue;
@@ -198,7 +206,7 @@ public partial class OptionNativeDriver : Node
                 await Shot($"page{n}-{Math.Min(y, last):0}");
             }
         }
-        Check(pages >= 14, $"{pages} pages open");
+        Check(only != 0 ? pages == 1 : pages >= 14, $"{pages} pages open");
         if (Native) Check(Window != null, "every page was drawn by the native window");
         Host.Movie.Close();
         Check(await Until(() => View.Movie == null, 200), "the dialog closes");

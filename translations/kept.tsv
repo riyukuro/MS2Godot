@@ -953,6 +953,15 @@ $s_ms2godot_opt_shows_your_status_level_and_job_in	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_default_off_needs_the_discord_app	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_hide_map_name_in_discord	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_leaves_map_and_dungeon_names_out_of	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_from_the_server	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_hide_everything_a_server_adds	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_hides_the_panels_and_marks_of_every	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_show_what_this_server_adds	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_shows_the_panels_and_marks_of_the	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_panels_on_the_screen	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_shows_the_panels_of_a_server_on	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_marks_over_characters_and_places	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_shows_the_marks_of_a_server_in	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_screenshots	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_lossless_png_screenshots	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_saves_screenshots_as_lossless_png	de es fr ja ko pt_BR zh_Hans
@@ -1132,6 +1141,7 @@ $s_ms2godot_opt_windows_the_minimap_message_boxes_and	de es fr ja ko pt_BR zh_Ha
 $s_ms2godot_opt_chat_timestamps_copying_and_the_chat	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_taskbar_and_desktop_alerts_and_what	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_streamer_mode_and_the_discord_status	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_opt_what_a_server_may_show_you_during	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_screenshot_format_details_and_folder	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_save_load_and_clear_your_house_layout	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_opt_settings_backup_bug_reports_logs_and	de es fr ja ko pt_BR zh_Hans
@@ -1152,6 +1162,7 @@ $s_ms2godot_say_build_final	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_build_no_answer	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_build_other_now	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_build_redo_key	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_hide_all_from_the_server	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_build_redo_none	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_build_redo_tip	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_build_undo_key	de es fr ja ko pt_BR zh_Hans
@@ -1300,6 +1311,7 @@ $s_ms2godot_say_keep_these_display_settings	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_camera_shake_strength_n0	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_camera_shake_strength_n0_locked	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_set_in_local_cfg	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_only_while_you_are_on_a	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_set_by_the_environment_n0	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_set_by_the_launch_option_n0	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_set_by_the_handheld_preset	de es fr ja ko pt_BR zh_Hans
@@ -1626,6 +1638,12 @@ $s_ms2godot_meter_per_second	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_meter_empty	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_window_from	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_window_password	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_window_never	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_window_sign	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_hidden_key	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_hidden	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_shown	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_server_menu	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_window_part	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_window_newer	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_window_refused	de es fr ja ko pt_BR zh_Hans
