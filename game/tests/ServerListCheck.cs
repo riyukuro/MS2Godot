@@ -190,6 +190,9 @@ public partial class ServerListCheck : Node
         }
         foreach (bool measured in new[] { false, true })
         {
+            await Informing(12);
+            if (measured) page.GetNode<Control>("Behind").Visible = false;
+            await Tips(Shot, MoreRated);
             await Informing(7);
             if (measured) page.GetNode<Control>("Behind").Visible = false;
             async Task Shot(string name)
@@ -215,9 +218,6 @@ public partial class ServerListCheck : Node
             s.AskWebsite();
             await Shot("open-link-longest");
             s.No();
-            await Informing(12);
-            if (measured) page.GetNode<Control>("Behind").Visible = false;
-            await Tips(Shot, MoreRated);
         }
         Check(done.Count == 0, "nothing was opened: " + string.Join(", ", done));
         await Open(7);
