@@ -2861,26 +2861,26 @@
   <data name="$s_ms2godot_opt_from_the_server" xml:space="preserve">
     <value>サーバーからの表示</value>
   </data>
-  <data name="$s_ms2godot_opt_hide_everything" xml:space="preserve">
-    <value>すべて隠す</value>
+  <data name="$s_ms2godot_opt_hide_everything_a_server_adds" xml:space="preserve">
+    <value>サーバーが追加したものをすべて隠す</value>
   </data>
-  <data name="$s_ms2godot_opt_hides_all_panels_and_marks_of_a" xml:space="preserve">
-    <value>オフにするまで、サーバーのパネルと目印をすべて隠します。サーバーのウィンドウとお知らせは残ります。キーでも、スマートフォンではメニューからも切り替えられます。</value>
+  <data name="$s_ms2godot_opt_hides_the_panels_and_marks_of_every" xml:space="preserve">
+    <value>このオプションをオフにするまで、すべてのサーバーのパネルと目印を隠します。サーバーのウィンドウとお知らせはそのまま出ます。キーでも、スマートフォンではメニューでも切り替えられます。</value>
   </data>
-  <data name="$s_ms2godot_opt_this_server" xml:space="preserve">
-    <value>このサーバー</value>
+  <data name="$s_ms2godot_opt_show_what_this_server_adds" xml:space="preserve">
+    <value>このサーバーが追加したものを表示</value>
   </data>
-  <data name="$s_ms2godot_opt_shows_what_the_server_you_play_on" xml:space="preserve">
-    <value>プレイ中のサーバーが送るパネルと目印を表示します。</value>
+  <data name="$s_ms2godot_opt_shows_the_panels_and_marks_of_the" xml:space="preserve">
+    <value>いまプレイしているサーバーのパネルと目印を表示します。ほかのサーバーの設定は変わりません。</value>
   </data>
-  <data name="$s_ms2godot_opt_panels" xml:space="preserve">
-    <value>パネル</value>
+  <data name="$s_ms2godot_opt_panels_on_the_screen" xml:space="preserve">
+    <value>画面上のパネル</value>
   </data>
   <data name="$s_ms2godot_opt_shows_the_panels_of_a_server_on" xml:space="preserve">
     <value>サーバーのパネルを画面とゲームのウィンドウに表示します。</value>
   </data>
-  <data name="$s_ms2godot_opt_marks" xml:space="preserve">
-    <value>目印</value>
+  <data name="$s_ms2godot_opt_marks_over_characters_and_places" xml:space="preserve">
+    <value>キャラクターや場所の上の目印</value>
   </data>
   <data name="$s_ms2godot_opt_shows_the_marks_of_a_server_in" xml:space="preserve">
     <value>サーバーの目印をワールド、マップ、名前の横に表示します。</value>
@@ -3931,6 +3931,9 @@
   </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>local.cfgで設定されています。</value>
+  </data>
+  <data name="$s_ms2godot_say_only_while_you_are_on_a" xml:space="preserve">
+    <value>サーバーに接続している間だけ変更できます。</value>
   </data>
   <data name="$s_ms2godot_say_set_by_the_environment_n0" xml:space="preserve">
     <value>環境変数で設定されています（{0}）。</value>

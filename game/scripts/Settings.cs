@@ -2309,11 +2309,16 @@ public static class Settings
         set => SetServerWish(ref serverHideAll, ServerHideAll, value);
     }
 
-    /// <summary>What the server the player is on sends is shown at all (default on).</summary>
+    /// <summary>What the server the player is on sends is shown at all (default on); kept with that server, not in the options file.</summary>
     public static bool ServerSource
     {
-        get => serverSource ??= CfgFlag("server", "server_source", true);
-        set => SetServerWish(ref serverSource, ServerSource, value);
+        get => Net.LiveSession.ServerAddsShown;
+        set
+        {
+            if (value == ServerSource) return;
+            Net.LiveSession.ServerAddsShown = value;
+            ServerWishesChanged?.Invoke();
+        }
     }
 
     public static bool ServerPanels
@@ -2328,9 +2333,9 @@ public static class Settings
         set => SetServerWish(ref serverMarks, ServerMarks, value);
     }
 
-    static bool? serverHideAll, serverSource, serverPanels, serverMarks;
+    static bool? serverHideAll, serverPanels, serverMarks;
 
-    static (bool HideAll, bool Source, bool Panels, bool Marks) ServerWishes => (ServerHideAll, ServerSource, ServerPanels, ServerMarks);
+    static (bool HideAll, bool Panels, bool Marks) ServerWishes => (ServerHideAll, ServerPanels, ServerMarks);
 
     static void SetServerWish(ref bool? kept, bool was, bool now)
     {
@@ -2496,7 +2501,7 @@ public static class Settings
         alertOwnDeath = null;
         alertChatName = null;
         streamerMode = null;
-        serverHideAll = null; serverSource = null; serverPanels = null; serverMarks = null;
+        serverHideAll = null; serverPanels = null; serverMarks = null;
         updateCheck = null;
         ReloadChatOptions();
         ReloadCameraShakeStrength();

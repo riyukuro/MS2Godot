@@ -63,6 +63,30 @@ public partial class LiveSession
         if (!list.Lost && list.SeeSign(host, port)) list.Save(ServerDataFiles.ListPath, out _);
     }
 
+    /// <summary>What the player wants of each server met in this run; the list keeps it for the next one.</summary>
+    static readonly Dictionary<(string Host, int Port), bool> addsShown = new();
+
+    /// <summary>The panels and marks of the server the player is on are shown (the option page "From the server"); on no server, true.</summary>
+    public static bool ServerAddsShown
+    {
+        get
+        {
+            var (host, port) = LoginAddress();
+            if (host == null) return true;
+            if (!addsShown.TryGetValue((host, port), out bool shown))
+                addsShown[(host, port)] = shown = !ServerList.Load(ServerDataFiles.ListPath).AddsHiddenAt(host, port);
+            return shown;
+        }
+        set
+        {
+            var (host, port) = LoginAddress();
+            if (host == null) return;
+            addsShown[(host, port)] = value;
+            var list = ServerList.Load(ServerDataFiles.ListPath);
+            if (!list.Lost && list.HideAdds(host, port, !value)) list.Save(ServerDataFiles.ListPath, out _);
+        }
+    }
+
     static ServerEntry KnownServer(string host, int port) => ServerList.Load(ServerDataFiles.ListPath).Entries
         .FirstOrDefault(e => e.Port == port && string.Equals(e.Host, host, StringComparison.OrdinalIgnoreCase));
 

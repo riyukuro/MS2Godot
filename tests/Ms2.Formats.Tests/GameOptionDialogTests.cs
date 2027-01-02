@@ -3888,6 +3888,33 @@ public class GameOptionDialogTests
 
     }
 
+    /// <summary>The switches under "Hide everything a server adds" stand to the right of it and are grey while it is on; they keep what they say.
+    /// The one of the server the player is on is grey without a server as well.</summary>
+    [TestCase(null)]
+    [TestCase("Only while you are on a server.")]
+    public void WhatIsUnderHideEverythingIsGreyWhileItIsOn(string noServer)
+    {
+        var store = new Store();
+        foreach (var key in new[] { "server_source", "server_panels", "server_marks" }) store.Values[key] = true;
+        if (noServer != null) store.Locks["server_source"] = noServer;
+        var (d, h, _, _) = OpenWithOwn(13, store);
+        var t = h.T;
+        Show(d, OwnOptionTab.Server);
+        bool[] Enabled() => new[] { "m_serverHideAll", "m_serverSource", "m_serverPanels", "m_serverMarks" }.Select(n => t.Enabled[n]).ToArray();
+        bool own = noServer == null;
+        Assert.That(Enabled(), Is.EqualTo(new[] { true, own, true, true }));
+        t.Selected["m_serverHideAll"] = true;
+        d.Update();
+        Assert.That(Enabled(), Is.EqualTo(new[] { true, false, false, false }));
+        Assert.That(t.Selected["m_serverPanels"], Is.True, "what it says stays");
+        t.Selected["m_serverHideAll"] = false;
+        d.Update();
+        Assert.That(Enabled(), Is.EqualTo(new[] { true, own, true, true }));
+        var rows = d.ExtrasOf(OwnOptionTab.Server).Rows.Where(r => r.Kind == OwnRowKind.Check).ToArray();
+        Assert.That(rows.Select(r => r.Inset), Is.EqualTo(new[] { false, true, true, true }));
+        Assert.That(d.ExtrasOf(OwnOptionTab.Camera).Rows.Any(r => r.Inset), Is.False);
+    }
+
     /// <summary>Save, Cancel, tab-only Reset (ResetPages(1)), and Reset-All (ResetPages(0)) round-trip cleanly on
     /// every one of the seven tabs holding port-added settings without leaking keys to the client option file.</summary>
     [Test]

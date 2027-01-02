@@ -2860,26 +2860,26 @@
   <data name="$s_ms2godot_opt_from_the_server" xml:space="preserve">
     <value>서버가 보낸 것</value>
   </data>
-  <data name="$s_ms2godot_opt_hide_everything" xml:space="preserve">
-    <value>모두 숨기기</value>
+  <data name="$s_ms2godot_opt_hide_everything_a_server_adds" xml:space="preserve">
+    <value>서버가 추가한 것 모두 숨기기</value>
   </data>
-  <data name="$s_ms2godot_opt_hides_all_panels_and_marks_of_a" xml:space="preserve">
-    <value>이 옵션을 끌 때까지 서버의 패널과 표시를 모두 숨깁니다. 서버의 창과 알림은 그대로 나옵니다. 단축키로도, 휴대폰에서는 메뉴에서도 바꿀 수 있습니다.</value>
+  <data name="$s_ms2godot_opt_hides_the_panels_and_marks_of_every" xml:space="preserve">
+    <value>이 옵션을 끌 때까지 모든 서버의 패널과 표시를 숨깁니다. 서버의 창과 알림은 그대로 나옵니다. 단축키로도, 휴대폰에서는 메뉴에서도 바꿀 수 있습니다.</value>
   </data>
-  <data name="$s_ms2godot_opt_this_server" xml:space="preserve">
-    <value>이 서버</value>
+  <data name="$s_ms2godot_opt_show_what_this_server_adds" xml:space="preserve">
+    <value>이 서버가 추가한 것 보기</value>
   </data>
-  <data name="$s_ms2godot_opt_shows_what_the_server_you_play_on" xml:space="preserve">
-    <value>플레이 중인 서버가 보내는 패널과 표시를 보여 줍니다.</value>
+  <data name="$s_ms2godot_opt_shows_the_panels_and_marks_of_the" xml:space="preserve">
+    <value>지금 플레이 중인 서버의 패널과 표시를 보여 줍니다. 다른 서버의 설정은 바뀌지 않습니다.</value>
   </data>
-  <data name="$s_ms2godot_opt_panels" xml:space="preserve">
-    <value>패널</value>
+  <data name="$s_ms2godot_opt_panels_on_the_screen" xml:space="preserve">
+    <value>화면의 패널</value>
   </data>
   <data name="$s_ms2godot_opt_shows_the_panels_of_a_server_on" xml:space="preserve">
     <value>서버의 패널을 화면과 게임 창에 보여 줍니다.</value>
   </data>
-  <data name="$s_ms2godot_opt_marks" xml:space="preserve">
-    <value>표시</value>
+  <data name="$s_ms2godot_opt_marks_over_characters_and_places" xml:space="preserve">
+    <value>캐릭터와 장소 위의 표시</value>
   </data>
   <data name="$s_ms2godot_opt_shows_the_marks_of_a_server_in" xml:space="preserve">
     <value>서버의 표시를 월드와 지도, 이름 옆에 보여 줍니다.</value>
@@ -3930,6 +3930,9 @@
   </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>local.cfg에서 정해져 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_only_while_you_are_on_a" xml:space="preserve">
+    <value>서버에 접속해 있을 때만 바꿀 수 있습니다.</value>
   </data>
   <data name="$s_ms2godot_say_set_by_the_environment_n0" xml:space="preserve">
     <value>환경 변수로 정해져 있습니다 ({0}).</value>

@@ -20,6 +20,8 @@ public sealed record ServerEntry(string Name, string Host, int Port)
 
     /// <summary>The player was told at a window of this server what the sign of a server means.</summary>
     public bool SignSeen { get; init; }
+    /// <summary>The player wants none of this server's panels and marks.</summary>
+    public bool AddsHidden { get; init; }
     /// <summary>It took passwords over https once (<see cref="WebLoginMemory"/>).</summary>
     public bool WebLogin { get; init; }
     /// <summary>The https host that took them, null while that is not known.</summary>
@@ -192,6 +194,7 @@ public sealed class ServerList
         [JsonPropertyName(FilesName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? Files { get; set; }
         [JsonPropertyName(AnyFilesName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? AnyFiles { get; set; }
         [JsonPropertyName(SignName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? SignSeen { get; set; }
+        [JsonPropertyName(AddsHiddenName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? AddsHidden { get; set; }
         [JsonPropertyName(WebLoginName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? WebLogin { get; set; }
         [JsonPropertyName(WebHostName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? WebHost { get; set; }
         [JsonPropertyName(DataName), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonElement? Data { get; set; }
@@ -199,7 +202,7 @@ public sealed class ServerList
         [JsonExtensionData] public Dictionary<string, JsonElement> Unknown { get; set; }
     }
 
-    const string FilesName = "files", AnyFilesName = "any_files", SignName = "sign_seen", WebLoginName = "web_login", WebHostName = "web_host", AloneName = "web_logins", DataName = "data", InfoName = "info", AloneDataName = "data_alone";
+    const string FilesName = "files", AnyFilesName = "any_files", SignName = "sign_seen", AddsHiddenName = "adds_hidden", WebLoginName = "web_login", WebHostName = "web_host", AloneName = "web_logins", DataName = "data", InfoName = "info", AloneDataName = "data_alone";
 
     static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
@@ -288,6 +291,7 @@ public sealed class ServerList
             else if (row.Files is { } form) (row.Unknown ??= new())[FilesName] = form;
             if (row.AnyFiles is { ValueKind: not (JsonValueKind.True or JsonValueKind.False) } any) (row.Unknown ??= new())[AnyFilesName] = any;
             if (row.SignSeen is { ValueKind: not (JsonValueKind.True or JsonValueKind.False) } sign) (row.Unknown ??= new())[SignName] = sign;
+            if (row.AddsHidden is { ValueKind: not (JsonValueKind.True or JsonValueKind.False) } adds) (row.Unknown ??= new())[AddsHiddenName] = adds;
             if (row.WebLogin is { ValueKind: not (JsonValueKind.True or JsonValueKind.False) } web) (row.Unknown ??= new())[WebLoginName] = web;
             if (row.WebHost is { ValueKind: not JsonValueKind.String } at) (row.Unknown ??= new())[WebHostName] = at;
             var data = row.Data is { } kept ? KeptPack.Of(kept) : null;
@@ -298,7 +302,7 @@ public sealed class ServerList
             entries.Add(new ServerEntry(name, host, port)
             {
                 Kind = KindOf(row.Game), GameText = row.Game, LastUsed = TimeOf(row.LastUsed), LastUsedText = row.LastUsed, Unknown = row.Unknown, Id = ids++,
-                Files = files, AnyFiles = row.AnyFiles is { ValueKind: JsonValueKind.True }, SignSeen = row.SignSeen is { ValueKind: JsonValueKind.True },
+                Files = files, AnyFiles = row.AnyFiles is { ValueKind: JsonValueKind.True }, SignSeen = row.SignSeen is { ValueKind: JsonValueKind.True }, AddsHidden = row.AddsHidden is { ValueKind: JsonValueKind.True },
                 WebLogin = had, WebHost = had && row.WebHost is { ValueKind: JsonValueKind.String } h && h.GetString().Length > 0 ? h.GetString().ToLowerInvariant() : null, Data = data, Info = info,
             });
         }
@@ -343,9 +347,9 @@ public sealed class ServerList
 
     static FileEntry RowOf(ServerEntry e) => new()
     {
-        Name = e.Name, Address = e.Address, Game = GameOf(e.Kind) ?? e.GameText, Unknown = Without(Without(Without(Without(Without(Without(Without(e.Unknown, FilesName, e.Files != null), AnyFilesName, e.AnyFiles), SignName, e.SignSeen), WebLoginName, e.WebLogin), WebHostName, e.WebHost != null), DataName, e.Data != null), InfoName, e.Info != null),
+        Name = e.Name, Address = e.Address, Game = GameOf(e.Kind) ?? e.GameText, Unknown = Without(Without(Without(Without(Without(Without(Without(Without(e.Unknown, FilesName, e.Files != null), AnyFilesName, e.AnyFiles), SignName, e.SignSeen), AddsHiddenName, e.AddsHidden), WebLoginName, e.WebLogin), WebHostName, e.WebHost != null), DataName, e.Data != null), InfoName, e.Info != null),
         Files = e.Files == null ? null : JsonSerializer.SerializeToElement(e.Files), AnyFiles = e.AnyFiles ? JsonSerializer.SerializeToElement(true) : null,
-        SignSeen = e.SignSeen ? JsonSerializer.SerializeToElement(true) : null,
+        SignSeen = e.SignSeen ? JsonSerializer.SerializeToElement(true) : null, AddsHidden = e.AddsHidden ? JsonSerializer.SerializeToElement(true) : null,
         WebLogin = e.WebLogin ? JsonSerializer.SerializeToElement(true) : null, WebHost = e.WebHost == null ? null : JsonSerializer.SerializeToElement(e.WebHost), Data = e.Data?.ToFile(), Info = e.Info?.ToFile(),
         LastUsed = e.LastUsed?.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture) ?? e.LastUsedText,
     };
@@ -376,11 +380,11 @@ public sealed class ServerList
             if (at < 0) continue;       // removed here
             var mine = entries[at];
             bool web = (mine.WebLogin != was.WebLogin || mine.WebHost != was.WebHost) && SameServer(mine, was);
-            bool data = mine.Data != was.Data && SameServer(mine, was), info = mine.Info != was.Info && SameServer(mine, was);
+            bool data = mine.Data != was.Data && SameServer(mine, was), info = mine.Info != was.Info && SameServer(mine, was), adds = mine.AddsHidden != was.AddsHidden && SameServer(mine, was);
             bool changed = mine.Name != was.Name || !SameServer(mine, was), files = mine.Files != was.Files || mine.AnyFiles != was.AnyFiles;
             if (!same.TryGetValue(was.Id, out var their))
             {
-                if (!changed && !files && !web && !data && mine.LastUsed == was.LastUsed) entries.RemoveAt(at);
+                if (!changed && !files && !web && !data && !adds && mine.LastUsed == was.LastUsed) entries.RemoveAt(at);
                 continue;
             }
             var joined = changed ? mine with { Unknown = their.Unknown } : their with { Id = mine.Id };
@@ -390,7 +394,7 @@ public sealed class ServerList
             if (SameServer(mine, their)) joined = web ? joined with { WebLogin = mine.WebLogin, WebHost = mine.WebLogin ? mine.WebHost ?? their.WebHost : null } : joined with { WebLogin = their.WebLogin, WebHost = their.WebHost };
             if (SameServer(mine, their)) joined = joined with { Data = data ? mine.Data : their.Data, Info = info ? mine.Info : their.Info };
             if (SameServer(mine, their) && Later(mine.LastUsed, their.LastUsed) is { } used) joined = joined with { LastUsed = used };
-            if (SameServer(mine, their)) joined = joined with { SignSeen = mine.SignSeen || their.SignSeen };
+            if (SameServer(mine, their)) joined = joined with { SignSeen = mine.SignSeen || their.SignSeen, AddsHidden = adds ? mine.AddsHidden : their.AddsHidden };
             entries[at] = joined;
         }
         foreach (var added in theirs) entries.Add(added with { Id = ids++ });
@@ -529,6 +533,22 @@ public sealed class ServerList
         return any;
     }
 
+    /// <summary>Whether the player wants none of this server's panels and marks.</summary>
+    public bool AddsHiddenAt(string host, int port) => entries.Exists(e => At(e, host, port) && e.AddsHidden);
+
+    /// <summary>Notes what the player wants of it; false when there is nothing to write, as for a server that is not in the list.</summary>
+    public bool HideAdds(string host, int port, bool hide)
+    {
+        bool any = false;
+        for (int i = 0; i < entries.Count; i++)
+        {
+            if (!At(entries[i], host, port) || entries[i].AddsHidden == hide) continue;
+            entries[i] = entries[i] with { AddsHidden = hide };
+            any = true;
+        }
+        return any;
+    }
+
     /// <summary>The file could not be read, or not as a list: its servers are not known here.</summary>
     public bool Lost => damagedPath != null || unreadPath != null;
 
@@ -557,7 +577,7 @@ public sealed class ServerList
     /// <summary>With what is known of the web login and the data pack at its address.</summary>
     ServerEntry Known(ServerEntry entry)
     {
-        entry = entry with { Data = DataOf(entry.Host, entry.Port), Info = entries.Find(e => SameServer(e, entry))?.Info, SignSeen = SignSeenAt(entry.Host, entry.Port) };
+        entry = entry with { Data = DataOf(entry.Host, entry.Port), Info = entries.Find(e => SameServer(e, entry))?.Info, SignSeen = SignSeenAt(entry.Host, entry.Port), AddsHidden = AddsHiddenAt(entry.Host, entry.Port) };
         return WebLoginOf(entry.Host, entry.Port) is { } web ? entry with { WebLogin = true, WebHost = web.Length > 0 ? web : null } : entry;
     }
 

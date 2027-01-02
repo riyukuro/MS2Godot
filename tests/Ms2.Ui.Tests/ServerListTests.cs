@@ -69,6 +69,35 @@ public class ServerListTests
         Assert.That(File.ReadAllText(StorePath).Split("\"sign_seen\": 7"), Has.Length.EqualTo(4));
     }
 
+    /// <summary>That the player wants none of what a server adds is kept with every entry of its address and no other, and can be taken back,
+    /// also when another client wrote the file since.</summary>
+    [Test]
+    public void WhatAServerAddsIsHiddenForThatServerOnly()
+    {
+        var list = new ServerList();
+        list.Add("A", "example.test:6553", out _);
+        list.Add("B", "Example.Test:6553", out _);
+        list.Add("C", "example.test:6554", out _);
+        Assert.That((list.HideAdds("EXAMPLE.test", 6553, true), list.HideAdds("example.test", 6553, true), list.HideAdds("not.listed", 1, true)), Is.EqualTo((true, false, false)));
+        Assert.That((list.AddsHiddenAt("example.test", 6553), list.AddsHiddenAt("example.test", 6554)), Is.EqualTo((true, false)));
+        Assert.That(list.Save(StorePath, out string problem), Is.True, problem);
+        var (loaded, other) = (ServerList.Load(StorePath), ServerList.Load(StorePath));
+        Assert.That(loaded.Entries.Select(e => e.AddsHidden), Is.EqualTo(new[] { true, true, false }));
+        // two clients: one shows the first again, the other hides the third
+        Assert.That(other.HideAdds("example.test", 6553, false), Is.True);
+        Assert.That(other.Save(StorePath, out problem), Is.True, problem);
+        Assert.That(loaded.HideAdds("example.test", 6554, true) && loaded.Edit(1, "B", "other.test:6553", out _) && loaded.Edit(0, "A again", "example.test:6553", out _), Is.True);
+        Assert.That(loaded.Save(StorePath, out problem), Is.True, problem);
+        Assert.That(ServerList.Load(StorePath).Entries.Select(e => (e.Name, e.AddsHidden)), Is.EquivalentTo(new[] { ("A again", false), ("B", false), ("C", true) }));
+        // a form of it this client does not know stays as it is
+        File.WriteAllText(StorePath, File.ReadAllText(StorePath).Replace("\"adds_hidden\": true", "\"adds_hidden\": 7"));
+        loaded = ServerList.Load(StorePath);
+        Assert.That(loaded.AddsHiddenAt("example.test", 6554), Is.False);
+        loaded.Add("E", "e.test:1", out _);
+        Assert.That(loaded.Save(StorePath, out problem), Is.True, problem);
+        Assert.That(File.ReadAllText(StorePath), Does.Contain("\"adds_hidden\": 7"));
+    }
+
     /// <summary>Every entry of the address knows that the server took passwords over https; the file keeps it, another address drops it.</summary>
     [Test]
     public void TheWebLoginIsKeptByAddress()

@@ -201,8 +201,9 @@ buttons pressed with the numbers beside them, that the window of a filled place 
 
 ## What the player decides
 
-The option page "From the server" has a switch for panels, one for marks, and "hide all", which also has a key (Ctrl+H, the player can change it)
-and on a phone an entry beside the chat and emotes. What is hidden is kept and comes back at once.
+The option page "From the server" starts with "Hide everything a server adds", which also has a key (Ctrl+H, the player can change it) and on a
+phone an entry beside the chat and emotes. Under it, and grey while it is on, stand "Show what this server adds" with the server's name, which is
+kept with that server and changes no other, one switch for panels and one for marks. What is hidden is kept and comes back at once.
 
 The server is told only "not shown at the moment", at most once in 2 seconds for a panel. It is the same word when the player hid it, when a
 window covers it and when a scene plays: a server can not learn which, and must not make a player pay for it. Changed values can wait until the

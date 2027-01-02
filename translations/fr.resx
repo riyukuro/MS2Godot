@@ -2862,26 +2862,26 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_opt_from_the_server" xml:space="preserve">
     <value>Envoyé par le serveur</value>
   </data>
-  <data name="$s_ms2godot_opt_hide_everything" xml:space="preserve">
-    <value>Tout masquer</value>
+  <data name="$s_ms2godot_opt_hide_everything_a_server_adds" xml:space="preserve">
+    <value>Masquer tout ce qu'un serveur ajoute</value>
   </data>
-  <data name="$s_ms2godot_opt_hides_all_panels_and_marks_of_a" xml:space="preserve">
-    <value>Masque tous les panneaux et repères d'un serveur jusqu'à ce que vous désactiviez cette option. Ses fenêtres et ses avis restent. Également sur une touche et, sur téléphone, dans le menu.</value>
+  <data name="$s_ms2godot_opt_hides_the_panels_and_marks_of_every" xml:space="preserve">
+    <value>Masque les panneaux et les repères de tous les serveurs jusqu'à ce que vous désactiviez l'option. Les fenêtres et les avis d'un serveur restent. Aussi avec une touche et, sur téléphone, dans le menu.</value>
   </data>
-  <data name="$s_ms2godot_opt_this_server" xml:space="preserve">
-    <value>Ce serveur</value>
+  <data name="$s_ms2godot_opt_show_what_this_server_adds" xml:space="preserve">
+    <value>Afficher ce que ce serveur ajoute</value>
   </data>
-  <data name="$s_ms2godot_opt_shows_what_the_server_you_play_on" xml:space="preserve">
-    <value>Affiche ce qu'envoie le serveur sur lequel vous jouez : ses panneaux et ses repères.</value>
+  <data name="$s_ms2godot_opt_shows_the_panels_and_marks_of_the" xml:space="preserve">
+    <value>Affiche les panneaux et les repères du serveur sur lequel vous jouez en ce moment. Vos autres serveurs gardent leur propre réglage.</value>
   </data>
-  <data name="$s_ms2godot_opt_panels" xml:space="preserve">
-    <value>Panneaux</value>
+  <data name="$s_ms2godot_opt_panels_on_the_screen" xml:space="preserve">
+    <value>Panneaux à l'écran</value>
   </data>
   <data name="$s_ms2godot_opt_shows_the_panels_of_a_server_on" xml:space="preserve">
     <value>Affiche les panneaux d'un serveur à l'écran et dans les fenêtres du jeu.</value>
   </data>
-  <data name="$s_ms2godot_opt_marks" xml:space="preserve">
-    <value>Repères</value>
+  <data name="$s_ms2godot_opt_marks_over_characters_and_places" xml:space="preserve">
+    <value>Repères sur les personnages et les lieux</value>
   </data>
   <data name="$s_ms2godot_opt_shows_the_marks_of_a_server_in" xml:space="preserve">
     <value>Affiche les repères d'un serveur dans le monde, sur la carte et près des noms.</value>
@@ -3932,6 +3932,9 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>Fixé dans local.cfg.</value>
+  </data>
+  <data name="$s_ms2godot_say_only_while_you_are_on_a" xml:space="preserve">
+    <value>Seulement quand vous êtes sur un serveur.</value>
   </data>
   <data name="$s_ms2godot_say_set_by_the_environment_n0" xml:space="preserve">
     <value>Fixé par l'environnement ({0}).</value>

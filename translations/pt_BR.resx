@@ -2862,26 +2862,26 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_opt_from_the_server" xml:space="preserve">
     <value>Do servidor</value>
   </data>
-  <data name="$s_ms2godot_opt_hide_everything" xml:space="preserve">
-    <value>Ocultar tudo</value>
+  <data name="$s_ms2godot_opt_hide_everything_a_server_adds" xml:space="preserve">
+    <value>Ocultar tudo o que um servidor adiciona</value>
   </data>
-  <data name="$s_ms2godot_opt_hides_all_panels_and_marks_of_a" xml:space="preserve">
-    <value>Oculta todos os painéis e marcas de um servidor até você desativar isto. As janelas e os avisos dele continuam. Também em uma tecla e, no celular, no menu.</value>
+  <data name="$s_ms2godot_opt_hides_the_panels_and_marks_of_every" xml:space="preserve">
+    <value>Oculta os painéis e as marcas de todos os servidores até você desativar isto. As janelas e os avisos de um servidor continuam. Também por uma tecla e, no celular, no menu.</value>
   </data>
-  <data name="$s_ms2godot_opt_this_server" xml:space="preserve">
-    <value>Este servidor</value>
+  <data name="$s_ms2godot_opt_show_what_this_server_adds" xml:space="preserve">
+    <value>Mostrar o que este servidor adiciona</value>
   </data>
-  <data name="$s_ms2godot_opt_shows_what_the_server_you_play_on" xml:space="preserve">
-    <value>Mostra o que o servidor em que você joga envia: os painéis e as marcas dele.</value>
+  <data name="$s_ms2godot_opt_shows_the_panels_and_marks_of_the" xml:space="preserve">
+    <value>Mostra os painéis e as marcas do servidor em que você joga agora. Seus outros servidores mantêm a própria configuração.</value>
   </data>
-  <data name="$s_ms2godot_opt_panels" xml:space="preserve">
-    <value>Painéis</value>
+  <data name="$s_ms2godot_opt_panels_on_the_screen" xml:space="preserve">
+    <value>Painéis na tela</value>
   </data>
   <data name="$s_ms2godot_opt_shows_the_panels_of_a_server_on" xml:space="preserve">
     <value>Mostra os painéis de um servidor na tela e nas janelas do jogo.</value>
   </data>
-  <data name="$s_ms2godot_opt_marks" xml:space="preserve">
-    <value>Marcas</value>
+  <data name="$s_ms2godot_opt_marks_over_characters_and_places" xml:space="preserve">
+    <value>Marcas sobre personagens e lugares</value>
   </data>
   <data name="$s_ms2godot_opt_shows_the_marks_of_a_server_in" xml:space="preserve">
     <value>Mostra as marcas de um servidor no mundo, no mapa e junto aos nomes.</value>
@@ -3932,6 +3932,9 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>Definido em local.cfg.</value>
+  </data>
+  <data name="$s_ms2godot_say_only_while_you_are_on_a" xml:space="preserve">
+    <value>Só enquanto você está em um servidor.</value>
   </data>
   <data name="$s_ms2godot_say_set_by_the_environment_n0" xml:space="preserve">
     <value>Definido pelo ambiente ({0}).</value>

@@ -77,7 +77,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
     static string SectionOf(string key) => key switch
     {
         "streamer_mode" => "privacy",
-        "server_hide_all" or "server_source" or "server_panels" or "server_marks" => "server",
+        "server_hide_all" or "server_panels" or "server_marks" => "server",
         var k when Settings.IsMovementOption(k) => "movement",
         "update_check" => "updates",
         "headphone_spatial_audio" => "sound",
@@ -531,6 +531,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
 
     public string Lock(string key)
     {
+        if (key == ExperimentalOptionPage.ServerSourceKey)
+            return string.IsNullOrEmpty(NameOfServer()) ? OwnWords.Of("Only while you are on a server.") : null;
         if (IsAccessibilityKey(key))
         {
             switch (Settings.SourceOfAccessibility(key))
@@ -966,7 +968,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         foreach (var (key, on) in values)
         {
             Set(key, on);
-            if (IsChatKey(key))
+            if (key == ExperimentalOptionPage.ServerSourceKey) { }      // kept with the server
+            else if (IsChatKey(key))
             {
                 chatChanged = true;
                 if (key is "chat_timestamps" or "chat_timestamp_seconds")

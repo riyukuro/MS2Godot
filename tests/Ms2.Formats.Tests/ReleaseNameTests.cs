@@ -72,12 +72,12 @@ public class ReleaseNameTests
     }
 
     /// <summary>The switch for what a server shows names the server: one that is long in full in the tooltip only, and never as a tag.</summary>
-    [TestCase("Blue Meadow", "This server (Blue Meadow)", "Blue Meadow\n\n")]
-    [TestCase("The Server At The End Of The World", "This server (The Server At The\u2026)", "The Server At The End Of The World\n\n")]
-    [TestCase("<b>A & B</b>", "This server (bA  B/b)", "bA  B/b\n\n")]
-    [TestCase("<>", "This server", "")]
-    [TestCase("", "This server", "")]
-    [TestCase(null, "This server", "")]
+    [TestCase("Blue Meadow", "Show what this server adds (Blue Meadow)", "Blue Meadow\n\n")]
+    [TestCase("The Server At The End Of The World", "Show what this server adds (The Server At The\u2026)", "The Server At The End Of The World\n\n")]
+    [TestCase("<b>A & B</b>", "Show what this server adds (bA  B/b)", "bA  B/b\n\n")]
+    [TestCase("<>", "Show what this server adds", "")]
+    [TestCase("", "Show what this server adds", "")]
+    [TestCase(null, "Show what this server adds", "")]
     public void TheOptionsNameTheServer(string server, string label, string tip)
     {
         static OwnRow Row(string server) => new OwnOptionSlice(OwnOptionTab.Server, new Store { ServerName = server }).Rows.Single(r => r.Name == ExperimentalOptionPage.ServerSourceRow);
