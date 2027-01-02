@@ -254,12 +254,23 @@ public partial class HudScene
     /// <summary>On a phone the lines stand where the ticker does, or under it while that shows a line: first the restart's, which stays, then the rates'.</summary>
     void PlaceServerNotice()
     {
-        PlaceLine(restartLine, TickerBoxNow);
-        PlaceLine(ratesLine, restartLine.Box.IsEmpty ? TickerBoxNow : restartLine.Box);
-        PlaceLine(serverNoticeLine, !ratesLine.Box.IsEmpty ? ratesLine.Box : restartLine.Box.IsEmpty ? TickerBoxNow : restartLine.Box);
+        // each button of the ring by itself, as the upper icons see them; under a window there is nothing to keep off
+        System.Span<RectD> ring = stackalloc RectD[(int)TouchButton.Cancel];
+        int n = 0;
+        if (touchPlaced && !PhoneWindows.Covers)
+            for (var b = TouchButton.Slot1; b < TouchButton.Cancel; b++)
+                if (touchLayout.Radius(b) is > 0 and var r) ring[n++] = new(touchLayout.X(b) - r, touchLayout.Y(b) - r, 2 * r, 2 * r);
+        RectD first = TickerBoxNow, above = first;
+        foreach (var line in (System.ReadOnlySpan<NoticeLine>)[restartLine, ratesLine, serverNoticeLine])
+        {
+            PlaceLine(line, first, above, ring[..n]);
+            if (line.Box.IsEmpty) continue;
+            if (first.IsEmpty) first = line.Box;
+            above = line.Box;
+        }
     }
 
-    void PlaceLine(NoticeLine line, RectD above)
+    void PlaceLine(NoticeLine line, RectD first, RectD above, System.ReadOnlySpan<RectD> buttons)
     {
         line.Box = default;
         line.Drawn = default;
@@ -273,10 +284,10 @@ public partial class HudScene
         var place = TickerPlaceOn(m);
         part.Reach = place.Reach;
         var panel = NativeServerNotice.Panel;
-        double more = (place.Reach - panel.H) / 2, down = above.IsEmpty ? 0 : above.Y + above.H - (place.Y - more * place.Scale);
-        line.Box = new(place.X, place.Y - more * place.Scale + down, panel.W * place.Scale, place.Reach * place.Scale);
-        line.Drawn = new(place.X, (float)(place.Y + down), (float)panel.W * place.Scale, (float)panel.H * place.Scale);
-        m.FitTo(new FitPlace(place.Scale, place.X - (float)at.x * place.Scale, place.Y + (float)down - (float)at.y * place.Scale));
+        var box = line.Box = place.Box(PhoneUi.ScreenOf(GetWindow()), panel.W, panel.H, first, above, buttons);
+        float x = (float)box.X, y = (float)(box.Y + (place.Reach - panel.H) / 2 * place.Scale);
+        line.Drawn = new(x, y, (float)panel.W * place.Scale, (float)panel.H * place.Scale);
+        m.FitTo(new FitPlace(place.Scale, x - (float)at.x * place.Scale, y - (float)at.y * place.Scale));
     }
 
     /// <summary>The ticker's box on a phone; empty while it shows nothing.</summary>

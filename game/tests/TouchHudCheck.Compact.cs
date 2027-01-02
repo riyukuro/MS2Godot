@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Godot;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Options;
@@ -620,6 +621,42 @@ public partial class TouchHudDriver
         ((TriggerTimerDialogController)Get("triggerTimer")).ServerTick = static () => 1000;
     }
 
+    /// <summary>Two of the server's lines on a phone, an announced restart and rates that are not 1x: they keep off each other and off the
+    /// buttons, and the help of the first use keeps its place, or stands right under the line that reaches into it.</summary>
+    IEnumerator<int> HelpUnderServerLines()
+    {
+        var (restart, rates) = ((NoticeLine)Get("restartLine"), (NoticeLine)Get("ratesLine"));
+        var windows = Settings.TouchWindows;
+        Settings.TouchWindows = TouchOptions.Mode.On;       // this computer has no touch screen, and the lines have a place of their own on a phone
+        yield return Settle(400);
+        var alone = HelpBox;
+        Call("RestartNoticeShot");
+        yield return Settle(900);
+        Shot("compact-help-line");
+        yield return 1;
+        Call("RatesShot", "ratesnotice");
+        yield return Settle(900);
+        var (first, second, help) = (restart.Drawn, rates.Drawn, HelpBox);
+        Say($"the help alone {alone}, the restart's line {first}, the rates' line {second}, the help under them {help}");
+        Check(first.Size.X > 0f && second.Size.X > 0f, $"help: the server's lines do not show: {first}, {second}");
+        Check(!first.Intersects(second), $"help: the server's lines lie on each other: {first}, {second}");
+        for (var b = TouchButton.Slot1; b < TouchButton.Cancel; b++)
+            if (layout.Radius(b) is > 0f and var radius)
+                foreach (var line in new[] { first, second })
+                    Check(!Meets(line, new Vector2(layout.X(b), layout.Y(b)), radius - 1f), $"help: the server's line at {line} lies on {b}");
+        Check(help.Size.X > 0f && !help.Intersects(first) && !help.Intersects(second), $"help: the help at {help} lies under the server's lines at {first} and {second}");
+        Check(help.Position.Y - second.End.Y < layout.Height * .05f || help.Position == alone.Position, $"help: the help at {help} is not right under the lines, which end at {second.End.Y}");
+        CheckCompact("help under the server's lines");
+        Shot("compact-help-lines");
+        yield return 1;
+        foreach (string held in new[] { "offlineRates", "offlineRestart" })
+            typeof(HudScene).GetField(held, BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, null);
+        yield return Settle(400);
+        Check(!restart.Stands && !rates.Stands, "help: the server's lines stay without a server");
+        Settings.TouchWindows = windows;
+        yield return Settle(400);
+    }
+
     IEnumerator<int> Compact()
     {
         Settings.TouchHelpRead = false;
@@ -648,6 +685,7 @@ public partial class TouchHudDriver
             Check(HelpBox.Size.X > 0f && !Settings.TouchHelpRead, "the help is not back after the chat");
         }
         else Check(false, "the chat has no phone form");
+        for (var each = HelpUnderServerLines(); each.MoveNext();) yield return each.Current;
         foreach (int w in Tap(HelpBox.GetCenter())) yield return w;
         yield return Settle(300);
         Check(HelpBox.Size.X <= 0f && Settings.TouchHelpRead, "a tap does not close the help");

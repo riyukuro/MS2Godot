@@ -113,4 +113,58 @@ public class TickerPlaceTests
         var box = Box(place);
         Assert.That(box.Y + box.H / 2 - place.Reach * place.Scale / 2, Is.GreaterThanOrEqualTo(-1));
     }
+
+    static readonly RectD Line = Ms2.Ui.ServerWindows.NativeServerNotice.Panel;
+    static bool Meets(RectD a, RectD b) => a.X < b.X + b.W && b.X < a.X + a.W && a.Y < b.Y + b.H && b.Y < a.Y + a.H;
+
+    /// <summary>The boxes of so many lines at the place, each under the one before it while the buttons leave room.</summary>
+    static RectD[] Lines(TickerPlace place, PhoneScreen screen, int count, params RectD[] ring)
+    {
+        var boxes = new RectD[count];
+        for (int i = 0; i < count; i++) boxes[i] = place.Box(screen, Line.W, Line.H, boxes[0], i == 0 ? default : boxes[i - 1], ring);
+        for (int i = 0; i < count; i++)
+        {
+            Assert.That((boxes[i].W, boxes[i].H), Is.EqualTo((Line.W * place.Scale, place.Reach * place.Scale)).Using<double>((a, b) => Math.Abs(a - b) <= .01 ? 0 : 1));
+            Assert.That(boxes[i].X, Is.GreaterThanOrEqualTo(screen.Left));
+            Assert.That(boxes[i].X + boxes[i].W, Is.LessThanOrEqualTo(screen.Width - screen.Right));
+            for (int j = 0; j < i; j++) Assert.That(Meets(boxes[i], boxes[j]), Is.False, $"{i} on {j}");
+        }
+        return boxes;
+    }
+
+    /// <summary>The lines stand one under the other, a finger's height each, where no button is in the way.</summary>
+    [Test]
+    public void FurtherLinesHangUnderTheFirst()
+    {
+        var place = TickerPlace.Of(Large, 1, Chat, default, Buttons);
+        var lines = Lines(place, Large, 3);
+        Assert.That(lines.Select(l => l.X), Is.All.EqualTo(lines[0].X));
+        Assert.That(lines[1].Y, Is.EqualTo(lines[0].Y + lines[0].H).Within(.01));
+        Assert.That(lines[2].Y, Is.EqualTo(lines[1].Y + lines[1].H).Within(.01));
+    }
+
+    /// <summary>The ring's upper buttons begin under the first line on a screen of 1080 pixels: the second line stands beside it, not on a skill, and the third under that.</summary>
+    [TestCase(false), TestCase(true)]
+    public void AFurtherLineStandsBesideTheFirstWhereAButtonIs(bool mirrored)
+    {
+        var screen = new PhoneScreen(2400, 1080, 400, mirrored ? 0 : 90, 0, mirrored ? 90 : 0, 0);
+        RectD At(double x, double y, double w, double h) => new(mirrored ? 2400 - x - w : x, y, w, h);
+        RectD left = At(1962, 425, 160, 160), right = At(2140, 425, 160, 160);
+        var place = TickerPlace.Of(screen, .5f, At(1919, 202, 478, 68), default, default);
+        var lines = Lines(place, screen, 3, left, right);
+        Assert.That(lines[1].Y, Is.EqualTo(lines[0].Y));
+        Assert.That(lines[1].X, mirrored ? Is.GreaterThan(lines[0].X + lines[0].W) : Is.LessThan(lines[0].X - lines[0].W));
+        Assert.That((lines[2].X, lines[2].Y), Is.EqualTo((lines[1].X, lines[1].Y + lines[1].H)).Using<double>((a, b) => Math.Abs(a - b) <= .01 ? 0 : 1));
+        foreach (var line in lines)
+            foreach (var button in new[] { left, right }) Assert.That(Meets(line, button), Is.False, $"{line.X},{line.Y} on {button.X},{button.Y}");
+    }
+
+    /// <summary>No room beside the first line either: the lines stay one under the other and on the screen.</summary>
+    [Test]
+    public void AFurtherLineStaysUnderTheFirstWhereNothingIsFree()
+    {
+        var place = TickerPlace.Of(Large, 1, Chat, default, default);
+        var lines = Lines(place, Large, 2, new RectD(0, 0, 3120, 1440));
+        Assert.That(lines[1].X, Is.EqualTo(lines[0].X));
+    }
 }
