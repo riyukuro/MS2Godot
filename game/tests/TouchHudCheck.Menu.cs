@@ -412,13 +412,22 @@ public partial class TouchHudDriver
         Check(rows > 0, $"{when}: no row of the list of {name} answers a guide's arrow");
     }
 
-    /// <summary>A menu made new, as after a quest or a level, is in its corner in the same frame.</summary>
+    /// <summary>A refresh that lists what the menu lists already keeps its entries, and they stay in their corner; a menu made new,
+    /// as after a quest or a level that adds or takes an entry, is in its corner in the same frame.</summary>
     IEnumerator<int> MenuMadeNew(string when, bool onLeft, bool byStick)
     {
+        var menu = (GameMenuController)Get("gameMenu");
         var old = MenuEntries().First().Entry;
-        hud.GetType().GetField("gameMenu", Private)!.GetValue(hud)!.GetType().GetMethod("MarkDirty")!.Invoke(Get("gameMenu"), null);
+        int builds = menu.Builds;
+        menu.MarkDirty();
+        for (int i = 0; i < 5; i++) yield return 0;
+        Check(menu.Builds == builds && MenuEntries().First().Entry == old, $"{when}: a refresh that lists the same entries made the menu new");
+        CheckMenuPlaces($"{when}, refreshed and kept", onLeft, byStick);
+        // the entries the view was given are not the ones listed now (a quest has added one): the menu is made new
+        typeof(GameMenuController).GetField("givenTo", Private)!.SetValue(menu, null);
+        menu.MarkDirty();
         for (int i = 0; i < 10 && MenuEntries().First().Entry == old; i++) yield return 0;
-        Check(MenuEntries().First().Entry != old, $"{when}: the menu was not made new");
+        Check(menu.Builds == builds + 1 && MenuEntries().First().Entry != old, $"{when}: the menu was not made new");
         CheckMenuPlaces($"{when}, made new", onLeft, byStick);
     }
 

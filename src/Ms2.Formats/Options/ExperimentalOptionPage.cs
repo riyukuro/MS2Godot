@@ -1188,6 +1188,9 @@ public static class ExperimentalOptionPage
     public static int LobbyPass(string key) => IsBackupAction(key) ? 0 : key is "quick_setup" or "whats_new" ? 2 : 1;
     const int LobbyPasses = 3;
 
+    /// <summary>The heading of the Backup &amp; Support page, and of its buttons where the lobby moves them.</summary>
+    public const string BackupHeading = "Backup & Support";
+
     /// <summary>The lobby buttons (<see cref="BackupActions"/>): lobby Simple Mode moves these, and only these, to Graphics.
     /// The other action buttons (house layout, pad buttons) are on their own tabs only.</summary>
     public static ActionItem[] Actions => BackupActions;
@@ -2259,14 +2262,27 @@ public static class ExperimentalOptionPage
                 }
         }
         if (lobbyBackup)
+        {
+            // the buttons keep the heading of the page they come from, so the options opened from the start page
+            // name them as What's new does: Backup & Support
+            bool headed = false;
+            section = BackupHeading;
             for (int pass = 0; pass < LobbyPasses; pass++)
                 for (int j = 0, n = 0; j < BackupActions.Length; j++)
                 {
                     var a = BackupActions[j];
                     if (LobbyPass(a.Key) != pass) continue;
-                    if (n++ == 0) Block();
+                    if (!headed)
+                    {
+                        if (started) rows.Add(new OwnRow(OwnRowKind.Line, null, null));
+                        rows.Add(new OwnRow(OwnRowKind.Header, null, BackupHeading));
+                        started = afterLabel = headed = true;
+                        n = 1;
+                    }
+                    else if (n++ == 0) Block();
                     Row(new OwnRow(OwnRowKind.Button, a.Control, a.Label), a.Key, a.Note, null);
                 }
+        }
         return rows.ToArray();
     }
 
