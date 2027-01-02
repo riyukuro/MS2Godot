@@ -303,6 +303,7 @@ club	picture|change|motion|time	deed 1|the rest|.*deed 1.*	key Enter|server refu
 club	sound	button_click	out|over .*|click .*	A press on a club that is slid away clicks in the movie though no club is picked. The native window is still.
 entrance	call	Send\(GlobalPortalEnter.*	(double-)?click entry.*|release	Within a second of a press on an entry the native notice asks nothing more: the field changes, or a notice says why not. The movie asks at each press.
 pad_menu	time	window	server (up|down|left|right)	The light round an entry with news begins at any of its places in the native bar, so that it costs nothing from frame to frame.
+pad_menu	picture	bar	.*	The movie cuts a caption that is longer than its text field ("Community" loses its last letter at the field's edge). The native bar makes the captions smaller until the longest stands whole.
 alliance	sound	button_click	(click|press) .*(accept|ticket) \d+|release	A button that lies inside another makes the movie ask for the click sound twice; one is heard.
 alliance	picture|change|motion	accept \d+	(click|press) .*accept \d+|release	A pressed button is off until the server answers: a press asks once.
 alliance	time	window	(click|press) .*|release	Under the box that asks, the original's button still goes through its light. Ours stands still.
