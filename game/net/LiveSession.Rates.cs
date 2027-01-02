@@ -49,6 +49,12 @@ public partial class LiveSession
         if (Rates.Trouble.Take() is { Length: > 0 } trouble) GD.PushWarning("live: extension rates does not read: " + trouble);
     }
 
+    /// <summary>A chat command: what the server opens now, the player asked for.</summary>
+    void NoteRatesCommand(IOutPacket packet)
+    {
+        if (packet is UserChatRequest { Message: ['/', ..] }) rates?.Asked();
+    }
+
     /// <summary>The client counts the exp and mesos of the quests' texts itself (QuestDataTable::FUN_14074ee30): with the rates of now.</summary>
     void ApplyRates()
     {

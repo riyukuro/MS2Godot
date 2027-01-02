@@ -51,6 +51,7 @@ public partial class HudScene
             offlineRatesPanel = new(offlineRates, ServerWindowsNow, UiAssets.OwnText, TimeZoneInfo.Local);
         }
         offlineRates.Say = SayRates;
+        offlineRates.Asked();
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var raised = new ServerRateSet(200, 200, 150, 100);
         offlineRates.Take(new RatesMessage(name == "ratesnotice" ? RatesKind.State : RatesKind.Open, false, "", name is "ratesadmin" or "ratesevent",

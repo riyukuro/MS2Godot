@@ -3907,6 +3907,7 @@ public partial class LiveSession : Node
         var g = game;
         if (g == null) return;
         NoteWindowCause(pk);
+        NoteRatesCommand(pk);
 #if MS2_TESTHOOKS
         SendTap?.Invoke(pk);
 #endif

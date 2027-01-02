@@ -33,6 +33,8 @@ public sealed class LiveRates
 
     /// <summary>So many changes are taken at once, and then one a second.</summary>
     public const int AtOnce = 8;
+    /// <summary>Seconds in which a window may follow a command.</summary>
+    public const double AskWait = 10;
 
     RatesMessage last;
     double takenAt;
@@ -40,7 +42,7 @@ public sealed class LiveRates
     ServerRateSet? folded;
     RatesMessage waiting;       // more came at once than is taken: the newest of it
     double waitingAt;
-    double room = AtOnce, roomAt = double.NegativeInfinity;
+    double room = AtOnce, roomAt = double.NegativeInfinity, askedAt = double.NegativeInfinity;
 
     /// <summary>What did not read, for the log.</summary>
     public readonly TroubleLine Trouble;
@@ -64,9 +66,17 @@ public sealed class LiveRates
     /// <summary>The line on the screen stands: rates that are not 1x, which the player has not put away.</summary>
     public bool Shown => !Now.IsOne && folded != Now;
 
+    /// <summary>The player sent a command: its answer may open the window.</summary>
+    public void Asked() => askedAt = Clock();
+
     public void Take(RatesMessage message)
     {
         double now = Clock();
+        if (message.Kind == RatesKind.Open)
+        {
+            if (now - askedAt > AskWait) message = message with { Kind = RatesKind.State };
+            askedAt = double.NegativeInfinity;
+        }
         // the window still has to open, or to hear the answer
         if (waiting != null && message.Kind == RatesKind.State) message = message with { Kind = waiting.Kind, Done = waiting.Done, Message = waiting.Message };
         (waiting, waitingAt) = (message, now);

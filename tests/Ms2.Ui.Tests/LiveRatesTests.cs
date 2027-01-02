@@ -203,6 +203,27 @@ public class LiveRatesTests
             }
     }
 
+    [Test]
+    public void TheServerOpensTheWindowOnlyAfterACommand()
+    {
+        var r = new Rig();
+        r.Rates.Take(State(One, kind: RatesKind.Open));
+        Assert.That((r.Panel.IsOpen, r.Rates.Known), Is.EqualTo((false, true)), "nobody asked; the state counts");
+        r.Rates.Asked();
+        r.Rates.Take(State(Double));
+        Assert.That(r.Panel.IsOpen, Is.False);
+        r.Now += LiveRates.AskWait - 1;
+        r.Rates.Take(State(One, kind: RatesKind.Open));
+        Assert.That(r.Panel.IsOpen, Is.True);
+        r.Windows.Close();
+        r.Rates.Take(State(One, kind: RatesKind.Open));
+        Assert.That(r.Panel.IsOpen, Is.False, "once for each command");
+        r.Rates.Asked();
+        r.Now += LiveRates.AskWait + 1;
+        r.Rates.Take(State(One, kind: RatesKind.Open));
+        Assert.That(r.Panel.IsOpen, Is.False, "long ago");
+    }
+
     // ---- the words
 
     [TestCase(10, "0.1x")] [TestCase(100, "1x")] [TestCase(150, "1.5x")] [TestCase(125, "1.25x")] [TestCase(10000, "100x")]
@@ -383,9 +404,11 @@ public class LiveRatesTests
         r.Rates.Take(State(One, kind: RatesKind.Answer, answer: "Set."));
         Assert.That(r.Panel.IsOpen, Is.False);
         r.Covered = true;
+        r.Rates.Asked();
         r.Rates.Take(State(One, kind: RatesKind.Open));
         Assert.That(r.Panel.IsOpen, Is.False, "not over a cutscene");
         r.Covered = false;
+        r.Rates.Asked();
         r.Rates.Take(State(One, kind: RatesKind.Open));
         Assert.That(r.Panel.IsOpen, Is.True);
         r.Windows.Close();
