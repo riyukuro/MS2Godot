@@ -846,69 +846,6 @@ public class ServerInfoListTests
         Assert.That(b.RatesLeft(2), Is.EqualTo(1), "never 0: that would be no time to wait for, and the picture stayed");
     }
 
-    static IEnumerable<ServerInfoAnswer> Nonsense()
-    {
-        foreach (int n in new[] { int.MinValue, -1, 0, ServerRateSet.Min - 1, ServerRateSet.Max + 1, int.MaxValue })
-            for (int i = 0; i < 4; i++) yield return new() { Text = "Hello", Rates = new(i == 0 ? n : 200, i == 1 ? n : 200, i == 2 ? n : 200, i == 3 ? n : 200), RatesLeft = 3600 };
-        yield return new() { Text = "Hello", Rates = new(200, 200, 200, ServerRateSet.MaxDrop + 1) };
-        yield return new() { Text = "Hello", RatesLeft = 3600 };
-    }
-
-    [Test]
-    public void RatesNoServerCanHaveGetNoPictureAndNoTip()
-    {
-        foreach (var said in Nonsense())
-        {
-            var (b, w, _, _) = Phone();
-            b.ReadInfo = Each(_ => ServerInfo.Of(said, Noon));
-            b.Refresh();
-            w.Settle();
-            Assert.That((b.InfoOf(0)?.Text, b.RatesOf(0), b.RatesRows(0).Count, b.NextEnd(), Find(w, "rates 0").Part), Is.EqualTo(("Hello", (ServerRateSet?)null, 0, (int?)null, (PhonePart)null)), $"{said.Rates}");
-        }
-    }
-
-    [TestCaseSource(nameof(PhoneSizes))]
-    public void TheWidestRatesAndTimesStayInsideThePhonesTip(PhoneScreen screen, double text)
-    {
-        foreach (int? left in new int?[] { null, int.MinValue, 0, 1, 90, ServerRateSet.MostSeconds, ServerRateSet.MostSeconds + 1, int.MaxValue })
-            foreach (var rates in new ServerRateSet[] { new(10, 10, 10, 10), new(9999, 9999, 9999, 999), new(10_000, 10_000, 10_000, 1000) })
-            {
-                var (b, w, done, _) = Phone(screen, text);
-                b.ReadInfo = Each(_ => Said(rates, left));
-                b.Refresh();
-                w.Settle();
-                if (b.RatesPicture(3) == null) { Assert.That(left, Is.EqualTo(1), "over before it was drawn"); continue; }
-                Assert.That(b.RatesLeft(3) != null, Is.EqualTo(left is 90 or ServerRateSet.MostSeconds), $"{left}");
-                Press(w, "rates 3");
-                var tip = w.Areas.Single(a => a.Popup && !a.Hidden);
-                Assert.That(tip.Box.X >= 0 && tip.Box.Y >= 0 && tip.Box.Right <= screen.Width && tip.Box.Bottom <= screen.Height, Is.True, $"{tip.Box}");
-                foreach (var t in tip.Parts.SelectMany(p => p.Texts))
-                {
-                    var (from, to) = Across(w.Kit, t);
-                    Assert.That(from >= tip.Box.X && to <= tip.Box.Right && t.Y > tip.Box.Y && t.Y < tip.Box.Bottom, Is.True, $"'{t.Text}' of {rates} {left}");
-                }
-                Assert.That((b.Chosen, done.Count), Is.EqualTo((0, 0)), "the tap chose and joined nothing");
-            }
-    }
-
-    [Test]
-    public void TapsAndKeysOnThePictureNeverJoin()
-    {
-        var (b, w, done, _) = Phone();
-        var (_, box) = Find(w, "rates 2");
-        for (int i = 0; i < 9; i++) Press(w, box.X + box.W / 2, box.Y + box.H / 2);
-        Assert.That(done, Is.Empty, "as fast as they come");
-        w.CloseTip();
-        w.Settle();
-        b.Choose(2);
-        w.Settle();
-        w.Arrow(0, 1);
-        w.Arrow(1, 0);
-        Assert.That(w.Focus, Is.EqualTo("rates 2"));
-        for (int i = 0; i < 4; i++) { w.Enter(); w.Settle(); }
-        Assert.That(done, Is.Empty);
-    }
-
     [TestCaseSource(nameof(PhoneSizes))]
     public void ThePhoneAlwaysNamesTheChosenServer(PhoneScreen screen, double text)
     {

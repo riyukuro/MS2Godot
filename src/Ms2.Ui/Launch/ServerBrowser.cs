@@ -168,8 +168,9 @@ public sealed class ServerBrowser
 
     long Seconds => new DateTimeOffset(Now()).ToUnixTimeSeconds();
     /// <summary>The rates of a server when one of them is not 1x; null when it does not say, does not answer, or they have ended since.</summary>
-    public ServerRateSet? RatesOf(int row) =>
-        StateOf(row) == ServerState.Up && InfoOf(row) is { Rates: { IsOne: false } rates } info && !(info.RatesEnd <= Seconds) ? rates : null;
+    public ServerRateSet? RatesOf(int row) => RatesOf(row, Seconds);
+    ServerRateSet? RatesOf(int row, long now) =>
+        StateOf(row) == ServerState.Up && InfoOf(row) is { Rates: { IsOne: false } rates } info && !(info.RatesEnd <= now) ? rates : null;
     /// <summary>The game's own picture (Resource/Image) that stands for a server's rates in its row, null for none.</summary>
     public string RatesPicture(int row) => RatesOf(row) is not { } rates ? null
         : rates.KillExp != ServerRateSet.One || rates.QuestExp != ServerRateSet.One ? ExpPicture : DropPicture;
@@ -177,7 +178,11 @@ public sealed class ServerBrowser
     /// <summary>What the picture's tip says, a name and a value each: the rates that are not 1x.</summary>
     public List<(string Name, string Value)> RatesRows(int row) => RatesOf(row) is { } rates ? RatesWords.Rows(rates, Text) : new();
     /// <summary>The seconds until they end, null when they stay.</summary>
-    public int? RatesLeft(int row) => RatesOf(row) != null && InfoOf(row).RatesEnd is { } end ? (int) Math.Min(int.MaxValue, end - Seconds) : null;
+    public int? RatesLeft(int row)
+    {
+        long now = Seconds;         // read once: what is left is never 0
+        return RatesOf(row, now) != null && InfoOf(row).RatesEnd is { } end ? (int) Math.Min(int.MaxValue, end - now) : null;
+    }
     /// <summary>"Until 18:00", "" when they stay.</summary>
     public string RatesUntil(int row) => RatesLeft(row) == null ? "" : Filled(LaunchText.RatesUntil, RatesWords.Time(InfoOf(row).RatesEnd.Value, Seconds, Text, Zone));
     /// <summary>The seconds until the first of the events in the list ends, null for none: its row changes then.</summary>
