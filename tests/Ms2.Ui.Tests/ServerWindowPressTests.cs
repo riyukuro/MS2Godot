@@ -1,5 +1,6 @@
 using Ms2.Net.Packets;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Pad;
 using Ms2.Ui.ServerWindows;
 using NUnit.Framework;
 
@@ -32,6 +33,13 @@ public partial class ServerWindowTests
             On($"button {of}/{button}", of, ServerPieceKind.Button, ServerSpot.Button, button: button);
             Tick();
             return Sent.OfType<ServerWindowPress>().Count() + Boxes.Count - had;
+        }
+
+        /// <summary>The server answers every press that is out, so that the same button takes another.</summary>
+        public void AnswerAll()
+        {
+            foreach (var p in Sent.OfType<ServerWindowPress>().ToArray()) Answer(p.Act, true, "{}");
+            Sent.Clear();
         }
 
         public int TryFoot(int i, string button)
@@ -75,6 +83,59 @@ public partial class ServerWindowTests
         Assert.That((r.Try("l/a", "go"), r.TryFoot(0, "next")), Is.EqualTo((0, 0)), "the window just opened");
         r.Wait(Late);
         Assert.That((r.Try("l/a", "go"), r.Try("l/b", "go"), r.TryFoot(0, "next")), Is.EqualTo((1, 1, 1)));
+    }
+
+    /// <summary>The pad's button is a press like any other: the half second after the window came, after a change, and a box of the game.</summary>
+    [Test, GameData]
+    public void ThePadWaitsAsTheMouseDoes()
+    {
+        var r = Gated(false);
+        var (row, piece) = r.Find("l/a", ServerPieceKind.Button, -1, "go");
+        var f = PadWalk.On((IPadWindow) r.Hand.PcHost);
+        int Confirm(int kind, int index)
+        {
+            Assert.That(f.StandOn(kind, index), Is.True);
+            f.Act(PadAct.Confirm);
+            r.Tick();
+            int sent = r.Sent.OfType<ServerWindowPress>().Count();
+            r.AnswerAll();
+            return sent;
+        }
+        int Button() => Confirm((int) ServerSpot.Button, ServerWindow.HitOf(ServerSpot.Button, row, piece).Index);
+        int Foot() => Confirm((int) ServerSpot.Foot, 0);
+        Assert.That((Button(), Foot()), Is.EqualTo((1, 1)));
+        r.Wait(2);
+        r.Change(2, """{"set":[{"id":"l/a","button":{"id":"go","text":"Give"}}]}""");
+        r.Wait(Early);
+        Assert.That((Button(), Foot()), Is.EqualTo((0, 1)), "the one that changed waits, the other stands as it did");
+        r.Wait(Late);
+        Assert.That(Button(), Is.EqualTo(1));
+        r.GameBox = true;
+        r.Wait(2);
+        Assert.That((Button(), Foot()), Is.EqualTo((0, 0)), "a box of the game asks");
+        r.GameBox = false;
+        r.Wait(Early);
+        Assert.That((Button(), Foot()), Is.EqualTo((0, 0)), "and has just gone");
+        r.Wait(Late);
+        Assert.That((Button(), Foot()), Is.EqualTo((1, 1)));
+    }
+
+    /// <summary>A pad's button held or hammered: five a second at most, as by every other way.</summary>
+    [Test, GameData]
+    public void ThePadSendsFiveASecondAtMost()
+    {
+        var r = Gated(false);
+        var f = PadWalk.On((IPadWindow) r.Hand.PcHost);
+        int sent = 0;
+        for (int i = 0; i < 40; i++)
+        {
+            Assert.That(f.StandOn((int) ServerSpot.Foot, 0), Is.True);
+            f.Act(PadAct.Confirm);
+            r.Tick();
+            sent += r.Sent.OfType<ServerWindowPress>().Count();
+            r.AnswerAll();
+        }
+        Assert.That(sent, Is.EqualTo(ServerBlockLimits.PressesPerSecond));
     }
 
     static readonly string[] Changes =

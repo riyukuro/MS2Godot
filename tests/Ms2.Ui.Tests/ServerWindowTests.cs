@@ -54,7 +54,7 @@ public partial class ServerWindowTests
         public void Change(uint revision, string json) { State.Take(new ServerWindowMessage.Change(1, revision, Encoding.UTF8.GetBytes(json))); Tick(); }
         public void Answer(uint act, bool done, string json) { State.Take(new ServerWindowMessage.Answer(1, act, done, Encoding.UTF8.GetBytes(json))); Tick(); }
 
-        (int Row, int Piece) Find(string of, ServerPieceKind kind, int index, string button)
+        public (int Row, int Piece) Find(string of, ServerPieceKind kind, int index, string button)
         {
             var blocks = Column.Blocks;
             for (int i = 0; i < blocks.Count; i++)
