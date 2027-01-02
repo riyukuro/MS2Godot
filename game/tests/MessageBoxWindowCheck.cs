@@ -306,6 +306,24 @@ public partial class MessageBoxWindowCheck : Node
         }
     }
 
+    /// <summary>What is wrong with the drawn box that is up, by the same measures, for the check of a window that asks with one.</summary>
+    /// <param name="finger">The least a finger needs in the picture's pixels, 0 with a mouse.</param>
+    internal static List<string> Faults(Image image, Vector2I size, int side, double finger, Action<string> tell)
+    {
+        if (MessageBoxLayer.NativeWindow is not { Laid: not null, Box: not null } w) return ["no drawn box is up"];
+        var c = new MessageBoxWindowCheck { size = size, side = side };
+        try
+        {
+            double unit = UiScale.For(new Vector2(size.X, size.Y)), k = unit * w.Scale;
+            var parts = c.Parts(w, unit);
+            var faults = c.Places(parts, k).Concat(Captions(image, parts, k, tell)).Concat(c.Cut(w, unit));
+            if (!w.HasScroll) faults = faults.Concat(Under(parts, k));
+            if (finger > 0) faults = faults.Concat(Reach(w, finger / k));
+            return faults.ToList();
+        }
+        finally { c.Free(); }
+    }
+
     /// <summary>What is wrong with a message that has a look of its own: not at the left where the box asks for that, or without the
     /// bar over its old price, a flat one of one colour and 2 units thick.</summary>
     static IEnumerable<string> Look(Image image, MessageBoxContent box, Rect2 at, double k, bool scrolls)

@@ -511,10 +511,11 @@ $s_ms2godot_server_ask_chinese	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_restarting	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_ask_close	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_server_not_started	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_restart_title	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_restart_waits	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_restart_back_in	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_restart_late	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_restart_turn	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_restart_login_in	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_restart_enters	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_restart_returns	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_restart_tells	de es fr ja ko pt_BR zh_Hans

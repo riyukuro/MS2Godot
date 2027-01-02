@@ -1595,11 +1595,11 @@
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>ゲームを再起動できませんでした。</value>
   </data>
-  <data name="$s_ms2godot_restart_title" xml:space="preserve">
-    <value>サーバーの再起動</value>
-  </data>
   <data name="$s_ms2godot_restart_waits" xml:space="preserve">
-    <value>サーバーを再起動しています。{0}ごろに再開する予定です。</value>
+    <value>{0}を再起動しています。{1}ごろに再開する予定です。</value>
+  </data>
+  <data name="$s_ms2godot_restart_back_in" xml:space="preserve">
+    <value>再開まで {0}</value>
   </data>
   <data name="$s_ms2godot_restart_late" xml:space="preserve">
     <value>サーバーはまだ再開していません。予定より時間がかかっています。</value>
@@ -1607,14 +1607,17 @@
   <data name="$s_ms2godot_restart_turn" xml:space="preserve">
     <value>サーバーが再開しました。まもなくログインします。</value>
   </data>
+  <data name="$s_ms2godot_restart_login_in" xml:space="preserve">
+    <value>ログインまで {0}</value>
+  </data>
   <data name="$s_ms2godot_restart_enters" xml:space="preserve">
     <value>ログインしています...</value>
   </data>
   <data name="$s_ms2godot_restart_returns" xml:space="preserve">
-    <value>再開すると自動でログインします。いつでもやめられます。</value>
+    <value>再開すると自動でログインします。</value>
   </data>
   <data name="$s_ms2godot_restart_tells" xml:space="preserve">
-    <value>再開するとこのウィンドウでお知らせします。その後、ご自身でログインしてください。</value>
+    <value>再開するとここでお知らせします。その後、ご自身でログインしてください。</value>
   </data>
   <data name="$s_ms2godot_restart_leave" xml:space="preserve">
     <value>待つのをやめる</value>

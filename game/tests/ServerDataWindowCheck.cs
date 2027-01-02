@@ -27,8 +27,7 @@ namespace Ms2Godot.Tests;
 /// Display check (res://tests/server_data_window.tscn; args after `--`: --sizes WxH,WxH, --langs NAME,NAME, --scales N,N, --shot-dir DIR,
 /// --phone): the question about a server's own data over the login screen, with the mouse, the keys and the fingers through the engine's
 /// input. No game server is asked: the offer is the check's, and its files are at a listener of its own that takes the call and says nothing.
-/// With --looks only the pictures of each step in each language, size and scale are made and measured. With --restart it is the wait for a
-/// server that restarts (<see cref="RestartWait"/>), which the same window shows.
+/// With --looks only the pictures of each step in each language, size and scale are made and measured.
 /// </summary>
 public partial class ServerDataWindowCheck : Node
 {
@@ -56,9 +55,6 @@ public partial class ServerDataWindowDriver : Node
     bool phone;
     LoginScene scene;
     ServerDataForm form;
-    /// <summary>What the window shows: the form, or the wait for a restart.</summary>
-    IAskForm shown;
-    bool restarts;
     TcpListener silent;
 
     void Check(bool ok, string what)
@@ -98,7 +94,6 @@ public partial class ServerDataWindowDriver : Node
         var args = OS.GetCmdlineUserArgs();
         shots = MailWindowCheck.Arg("--shot-dir");
         phone = args.Contains("--phone");
-        restarts = args.Contains("--restart");
         if (shots != null) DirAccess.MakeDirRecursiveAbsolute(shots);
         store = ProjectSettings.GlobalizePath("user://server-data-check");
         (silent = new TcpListener(IPAddress.Loopback, 0)).Start();
@@ -110,7 +105,7 @@ public partial class ServerDataWindowDriver : Node
         Check(ServerDataLayer.Page == null, "a server without data has the question");
         if (!args.Contains("--looks"))
         {
-            foreach (var size in sizes) { await Resize(size); if (restarts) await RestartWorks($"{size.X}x{size.Y}"); else await Works($"{size.X}x{size.Y}"); }
+            foreach (var size in sizes) { await Resize(size); await Works($"{size.X}x{size.Y}"); }
             return;
         }
         GameOptions.CanSwitchLanguage(0);      // reads the player's file first
@@ -130,7 +125,7 @@ public partial class ServerDataWindowDriver : Node
             {
                 Settings.TextSize = text;       // 150 at most
                 UiScale.SetExtraScale(text);
-                foreach (var size in sizes) { await Resize(size); string tag = $"{lang} {text} {size.X}x{size.Y}".Trim(); if (restarts) await RestartLooks(tag); else await Looks(tag); }
+                foreach (var size in sizes) { await Resize(size); await Looks($"{lang} {text} {size.X}x{size.Y}".Trim()); }
             }
         }
     }
@@ -168,7 +163,6 @@ public partial class ServerDataWindowDriver : Node
             Download = o => new PackDownload(new ServerPackStore(store), o, ServerDataPlace.Of(o.Address, "127.0.0.1", IPAddress.Loopback)),
         };
         ends.Clear();
-        shown = form;
         form.Ended = (how, _) => ends.Add(how.ToString());
         ServerDataLayer.Show(this, form);
         form.Start();
@@ -375,145 +369,6 @@ public partial class ServerDataWindowDriver : Node
         looked++;
     }
 
-    // ---- the wait for a restart
-
-    /// <summary>A reason as long as the server takes one.</summary>
-    static readonly string LongReason = string.Concat(Enumerable.Repeat("New maps and a new boss tonight. ", 7))[..200];
-
-    sealed class Wait
-    {
-        public long Now = 1_000_000;
-        public RestartWait Form;
-        public TaskCompletionSource<RestartLook> Look = new();
-        public bool Asked;
-        public TaskCompletionSource<RestartTry> Enter = new();
-    }
-
-    /// <summary>A note as the server gives one, with no signature: nothing here checks it.</summary>
-    static ReturnNote TakenNote()
-    {
-        var made = new ReturnNote(new byte[ReturnNote.PlanSize]);
-        byte[] note = [1, .. made.PlanId, .. new byte[sizeof(long)], .. made.ClientKey, .. new byte[ReturnNote.SignatureSize]];
-        if (!made.Take(new RestartNote(made.PlanId, new byte[ReturnNote.KeySize], note))) throw new InvalidOperationException("the note is not taken");
-        return made;
-    }
-
-    async Task<Wait> StartWait(string tag, string reason, bool note = true, string server = "Our small server")
-    {
-        var w = new Wait();
-        w.Form = new RestartWait(note ? TakenNote() : null, w.Now + 9 * 60_000 + 58_000, 60)
-        {
-            Text = Say, Server = server, Reason = reason, Now = () => w.Now, Chance = () => 0.5, LookAt = (_, _) => { w.Asked = true; return w.Look.Task; }, Enter = (_, _) => w.Enter.Task,
-        };
-        ends.Clear();
-        shown = w.Form;
-        w.Form.Ended += how => ends.Add(how.ToString());
-        ServerDataLayer.Show(this, w.Form);
-        w.Form.Start();
-        Check(await Until(() => ServerDataLayer.Page != null, 20), tag + ": the wait has no window");
-        Check(phone ? Page != null : Desk != null, tag + ": the window has another look");
-        await Seconds(0.45);
-        return w;
-    }
-
-    /// <summary>The next look at the server is due, and this is what it finds.</summary>
-    async Task Found(Wait w, RestartLook what, RestartStep then, string tag)
-    {
-        w.Now += RestartWait.LongestPauseMs * 2;
-        Check(await Until(() => w.Asked, 5), tag + ": it does not look for the server");
-        var asked = w.Look;
-        (w.Look, w.Asked) = (new(), false);
-        asked.SetResult(what);
-        Check(await Until(() => w.Form.Step == then, 5), $"{tag}: after {what} the wait is at {w.Form.Step}, not {then}");
-        await Seconds(0.45);
-    }
-
-    async Task RestartWorks(string tag)
-    {
-        // it can be left at each step, however often the button is pressed
-        var w = await StartWait(tag, "New maps");
-        await Picture(tag + " wait");
-        await Click(BoxOf(ServerDataSpot.No), 2);
-        Ended(tag + " leave", "Login");
-        w = await StartWait(tag, "");
-        if (phone) Check(scene.GoBack() || ServerDataLayer.GoBack(), tag + ": the back key is not taken"); else await Key(Godot.Key.Escape);
-        await Seconds(0.2);
-        Ended(tag + " back", "Login");
-        w = await StartWait(tag, "");
-        await Found(w, RestartLook.Ready, RestartStep.Turn, tag);
-        await Click(BoxOf(ServerDataSpot.No));
-        Ended(tag + " turn", "Login");
-        // back, its turn, and in
-        w = await StartWait(tag, "");
-        await Found(w, RestartLook.Ready, RestartStep.Turn, tag);
-        w.Now += 60_000;
-        Check(await Until(() => w.Form.Step == RestartStep.Entering, 5), tag + ": its turn came, and it is at " + w.Form.Step);
-        w.Enter.SetResult(RestartTry.In);
-        await Seconds(0.45);
-        Ended(tag + " in", "In");
-        // another server answers there: said, and read before the login screen comes
-        w = await StartWait(tag, "");
-        await Found(w, RestartLook.OtherServer, RestartStep.Stopped, tag);
-        Check(ends.Count == 0, tag + ": it ends before the player read why");
-        await Click(BoxOf(ServerDataSpot.Yes));
-        Ended(tag + " other", "Login");
-        // the login screen made anew under it
-        w = await StartWait(tag, "");
-        var before = scene;
-        GetTree().ReloadCurrentScene();
-        if (!await Open(tag + " ")) return;
-        Check(scene != before && ServerDataLayer.IsOpen && ends.Count == 0, tag + ": the wait does not stay over a new login screen: " + string.Join(' ', ends));
-        await Click(BoxOf(ServerDataSpot.No));
-        Ended(tag + " anew", "Login");
-        Check(!scene.Controller.Connecting, tag + ": a press went through to the login");
-        looked++;
-    }
-
-    async Task RestartLooks(string tag)
-    {
-        async Task<Wait> One(string name, string reason, bool note = true, string server = "Our small server")
-        {
-            (shown as RestartWait)?.Drop();
-            await Frames(2);
-            var w = await StartWait(tag, reason, note, server);
-            await Look($"{tag} {name}");
-            return w;
-        }
-        await One("wait", "New maps and a new boss");
-        await One("no reason", "");
-        await One("no note", "New maps and a new boss", note: false);
-        await One("long", LongReason, server: new string('W', 60));
-        var w = await One("korean", "\uC0C8 \uC9C0\uC5ED\uACFC \uC0C8 \uBCF4\uC2A4");
-        w.Now += 10 * 60_000;       // it should be back by now
-        await Found(w, RestartLook.NotYet, RestartStep.Waiting, tag);
-        await Look(tag + " late");
-        await Found(w, RestartLook.Ready, RestartStep.Turn, tag);
-        await Look(tag + " turn");
-        w.Now += 60_000;
-        Check(await Until(() => w.Form.Step == RestartStep.Entering, 5), tag + ": its turn came, and it is at " + w.Form.Step);
-        await Look(tag + " enter");
-        foreach (var what in new[] { RestartLook.Unknown, RestartLook.OtherServer })
-        {
-            w = await StartWait(tag, "");
-            await Found(w, what, RestartStep.Stopped, tag);
-            await Look($"{tag} {what}");
-            w.Form.Yes();
-            await Frames(2);
-        }
-        w = await StartWait(tag, "", note: false);
-        await Found(w, RestartLook.Ready, RestartStep.Stopped, tag);
-        await Look(tag + " is back");
-        w.Form.Yes();
-        await Frames(2);
-        w = await StartWait(tag, "");
-        w.Now += RestartWait.GiveUpMs + 10 * 60_000;
-        await Found(w, RestartLook.NotYet, RestartStep.Stopped, tag);
-        await Look(tag + " gone");
-        w.Form.Yes();
-        await Frames(2);
-        looked++;
-    }
-
     async Task Look(string name)
     {
         await Seconds(0.15);
@@ -523,7 +378,7 @@ public partial class ServerDataWindowDriver : Node
             var set = PhoneUi.For(UiAssets.Shared(PackSet.Shared(Settings.DataDir)), GetWindow(), ServerDataPhoneWindow.LayoutWidth);
             var c = PhoneMeasure.Of(page.Window, set.Ink, set.Art, picture);
             GD.Print($"   server data window {name}: {c.Buttons} buttons, {c.Texts} texts, {c.Pictures} pictures, {c.Rows} rows, {c.Faults.Count} faults");
-            foreach (var f in c.Faults) if (shown.YesText.Length + shown.NoText.Length > 0 || f != "window: nothing to measure") Check(false, $"{name}: {f}");     // no buttons while it starts again
+            foreach (var f in c.Faults) if (form.YesText.Length + form.NoText.Length > 0 || f != "window: nothing to measure") Check(false, $"{name}: {f}");     // no buttons while it starts again
             return;
         }
         if (Desk is not { } desk) { Check(false, name + ": no window"); return; }
@@ -546,12 +401,11 @@ public partial class ServerDataWindowDriver : Node
         Middle("title", OnScreen(x - 4, ServerDataWindow.TitleY, w + 8, ServerDataWindow.TitleHeight), 0, 90, 3);
         Middle("pack", OnScreen(x - 4, ServerDataWindow.NameY, w + 8, ServerDataWindow.NameHeight), 0, 90, 3.5);
         var (y, high) = desk.Window.LineRoom;
-        Middle("line", OnScreen(x - 4, y, w + 8, high), 0, 90, 5, shown.Line);
-        Check(shown.SizeText.Length == 0 || y + high <= ServerDataWindow.SizeY, name + ": the line's room reaches over the line under it");
-        if (shown.SizeText.Length > 0) Middle("size", OnScreen(x - 4, ServerDataWindow.SizeY, w + 8, ServerDataWindow.SizeHeight), 0, 90, 3.5);
-        if (shown.What.Length > 0) Middle("what", OnScreen(x - 4, ServerDataWindow.WhatY, w + 8, ServerDataWindow.WhatHeight), 0, 70, 5, shown.What);
-        if (shown.Note.Length > 0) Middle("note", OnScreen(x - 4, ServerDataWindow.NoteY, w + 8, ServerDataWindow.NoteHeight), 0, 70, 5, shown.Note);
-        if (shown.Progress.Length > 0) Middle("count", OnScreen(x - 4, ServerDataWindow.CountY, w + 8, ServerDataWindow.CountHeight), 0, 90, 3.5);
+        Middle("line", OnScreen(x - 4, y, w + 8, high), 0, 90, 5, form.Line);
+        if (form.SizeText.Length > 0) Middle("size", OnScreen(x - 4, ServerDataWindow.SizeY, w + 8, ServerDataWindow.SizeHeight), 0, 90, 3.5);
+        if (form.What.Length > 0) Middle("what", OnScreen(x - 4, ServerDataWindow.WhatY, w + 8, ServerDataWindow.WhatHeight), 0, 70, 5, form.What);
+        if (form.Note.Length > 0) Middle("note", OnScreen(x - 4, ServerDataWindow.NoteY, w + 8, ServerDataWindow.NoteHeight), 0, 70, 5, form.Note);
+        if (form.Progress.Length > 0) Middle("count", OnScreen(x - 4, ServerDataWindow.CountY, w + 8, ServerDataWindow.CountHeight), 0, 90, 3.5);
         foreach (var spot in new[] { ServerDataSpot.Yes, ServerDataSpot.No }) if (BoxOf(spot) is { Size.X: > 0 } b) Middle(spot.ToString(), b, 8, 40, 2.5);
     }
 

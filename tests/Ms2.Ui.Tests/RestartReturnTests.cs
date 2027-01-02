@@ -30,7 +30,7 @@ public class RestartReturnTests
     static RestartPlanned Said(int ms, byte[] plan = null, int down = 600, int spread = 20) => new(plan ?? Plan, ms, down, spread, "New maps");
 
     /// <summary>A note as the server makes it (the signatures are the server's matter: ServerRestartTests has them).</summary>
-    static RestartNote Note(RestartNoteRequest to)
+    internal static RestartNote Note(RestartNoteRequest to)
     {
         using var server = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var q = server.ExportParameters(false).Q;
@@ -285,17 +285,48 @@ public class RestartReturnTests
 
     void Run(RestartWait w, int ms) { for (long to = now + ms; now < to && w.Works && ends.Count == 0;) { now += 200; w.LookAsync().GetAwaiter().GetResult(); } }
 
-    /// <summary>The clock stands under the sentence, and the sentence never takes its room: with no reason given, and when it is this client's turn.</summary>
-    [Test] public void TheClockAndTheSentenceStandApart([Values("", "New maps")] string reason, [Values] bool turn)
+    static string WaitWords(string key) => key switch
     {
-        chance = .5;
-        var w = Wait(spread: 600, reason: reason);
-        server = () => turn ? RestartLook.Ready : RestartLook.NotYet;
-        for (int i = 0; turn && i < 1000 && w.Step != RestartStep.Turn; i++) Run(w, 200);
-        Assert.That(w.Step, Is.EqualTo(turn ? RestartStep.Turn : RestartStep.Waiting));
-        Assert.That(w.SizeText, Is.Not.Empty);
-        var (y, high) = new ServerDataWindow(w).LineRoom;
-        Assert.That(y + high, Is.LessThanOrEqualTo(ServerDataWindow.SizeY));
+        LaunchText.RestartWaits => "{0} is away until {1}.", LaunchText.RestartBackIn => "back {0}", LaunchText.RestartLoginIn => "login {0}", _ => key,
+    };
+
+    /// <summary>What the box says while the server is away: the server and the time, the owner's reason if there is one, the time left, and
+    /// what happens then. Nothing is empty, and the time over, no clock stands still at nought.</summary>
+    [Test] public void TheWaitSaysWhenWhyAndHowLong([Values("", "New maps")] string reason)
+    {
+        var w = Wait(down: 600, reason: reason);
+        w.Text = WaitWords;
+        string[] why = reason == "" ? [] : [reason];
+        string first = $"Garden is away until at {now + 600_000}.";
+        Assert.That(w.Message.Split('\n'), Is.EqualTo((string[])[first, .. why, "back 10:00", LaunchText.RestartReturns]));
+        now += 125_000;
+        Assert.That(w.Message.Split('\n'), Is.EqualTo((string[])[first, .. why, "back 7:55", LaunchText.RestartReturns]));
+        now += 600_000;
+        Assert.That(w.Message.Split('\n'), Is.EqualTo((string[])[LaunchText.RestartLate, .. why, LaunchText.RestartReturns]));
+    }
+
+    [Test] public void AnHourIsCountedInHours()
+    {
+        var w = Wait(down: 2 * 3600 + 5);
+        w.Text = WaitWords;
+        Assert.That(w.Message, Does.Contain("back 2:00:05"));
+    }
+
+    [Test] public void TheTurnSaysHowLongUntilTheLogin()
+    {
+        var w = Wait(spread: 600);
+        w.Text = WaitWords;
+        server = () => RestartLook.Ready;
+        for (int i = 0; i < 1000 && w.Step != RestartStep.Turn; i++) Run(w, 200);
+        Assert.That(w.Message.Split('\n'), Is.EqualTo(new[] { LaunchText.RestartTurn, "login 5:00" }));
+    }
+
+    /// <summary>The box reads markup: a name or a reason with signs of it is shown as it was typed.</summary>
+    [Test] public void TheNameAndTheReasonAreNoMarkup()
+    {
+        var w = Wait(reason: "<b>1 < 2</b> & more");
+        (w.Text, w.Server) = (WaitWords, "A<br>B");
+        Assert.That(w.Message, Does.Contain(PlayerText.Escape("A<br>B")).And.Contain(PlayerText.Escape("<b>1 < 2</b> & more")).And.Not.Contain("<b>"));
     }
 
     [Test] public void ItLooksAtGrowingPausesAndNotAtOnce()
@@ -353,10 +384,10 @@ public class RestartReturnTests
         var w = Wait(down: 60);
         long back = now + Minute;
         Run(w, 120 * Minute);
-        Assert.That((w.Step, w.Line, w.YesText, w.NoText, w.Warns), Is.EqualTo((RestartStep.Stopped, LaunchText.RestartGone, LaunchText.Ok, "", true)));
+        Assert.That((w.Step, w.Message, w.Button), Is.EqualTo((RestartStep.Stopped, LaunchText.RestartGone, LaunchText.Ok)));
         Assert.That(now - back, Is.InRange(30 * Minute, 32 * Minute));
         Assert.That(ends, Is.Empty, "the player reads it first");
-        w.Yes();
+        w.Answer();
         Assert.That(ends, Is.EqualTo(new[] { RestartEnd.Login }));
     }
 
@@ -391,7 +422,7 @@ public class RestartReturnTests
         var w = Wait();
         server = () => found;
         Run(w, 10 * Minute);
-        Assert.That((w.Step, w.Line, w.Warns, logins, looks.Count), Is.EqualTo((RestartStep.Stopped, line, true, 0, 1)));
+        Assert.That((w.Step, w.Message, logins, looks.Count), Is.EqualTo((RestartStep.Stopped, line, 0, 1)));
     }
 
     [TestCase(RestartTry.Unknown, LaunchText.RestartUnknown)] [TestCase(RestartTry.OtherServer, LaunchText.RestartOther)]
@@ -400,7 +431,7 @@ public class RestartReturnTests
         var w = Wait();
         (server, login) = (() => RestartLook.Ready, () => how);
         Run(w, 10 * Minute);
-        Assert.That((w.Step, w.Line, logins), Is.EqualTo((RestartStep.Stopped, line, 1)));
+        Assert.That((w.Step, w.Message, logins), Is.EqualTo((RestartStep.Stopped, line, 1)));
     }
 
     [Test] public void ARefusalTheLoginScreenTellsEndsTheWait()
@@ -414,10 +445,10 @@ public class RestartReturnTests
     [Test] public void WithoutANoteTheWaitOnlyTells()
     {
         var w = Wait(note: false);
-        Assert.That(w.Note, Is.EqualTo(LaunchText.RestartTells));
+        Assert.That(w.Message, Does.EndWith("\n" + LaunchText.RestartTells));
         server = () => RestartLook.Ready;
         Run(w, 10 * Minute);
-        Assert.That((w.Step, w.Line, w.Warns, logins), Is.EqualTo((RestartStep.Stopped, LaunchText.RestartIsBack, false, 0)));
+        Assert.That((w.Step, w.Message, w.Button, logins), Is.EqualTo((RestartStep.Stopped, LaunchText.RestartIsBack, LaunchText.Ok, 0)));
     }
 
     [TestCase(null, RestartLook.Ready, RestartLook.Ready)]
@@ -441,19 +472,19 @@ public class RestartReturnTests
         };
         w.Start();
         for (int i = 0; i < 100 && w.Step != at || i < 1; i++) { now += 200; _ = w.LookAsync(); }
-        Assert.That((w.Step, w.NoText), Is.EqualTo((at, LaunchText.RestartLeave)));
-        w.No();
+        Assert.That((w.Step, w.Button), Is.EqualTo((at, LaunchText.RestartLeave)));
+        w.Answer();
         Assert.That(over, Is.EqualTo(new[] { RestartEnd.Login }));
         Assert.That(() => mine.Show(1, new byte[32], new byte[32]), Throws.InstanceOf<ObjectDisposedException>());
         if (at == RestartStep.Entering) Assert.That(token.IsCancellationRequested);
         open.SetResult(RestartTry.In);      // a login that came through in the same moment changes nothing
         Assert.That(over, Has.Count.EqualTo(1));
-        w.Back(); w.Yes(); w.Drop();
+        w.Answer(); w.Drop();
         Assert.That(over, Has.Count.EqualTo(1));
     }
 
-    // the login that got through takes the login screen and its windows away: that is not the player leaving
-    [Test] public void TheWindowGoesInTheMiddleOfTheLoginAndTheLoginGoesOn()
+    // the login that got through takes the login screen and the box away: that is not the player leaving
+    [Test] public void TheBoxGoesInTheMiddleOfTheLoginAndTheLoginGoesOn()
     {
         var open = new TaskCompletionSource<RestartTry>();
         CancellationToken token = default;
@@ -467,18 +498,7 @@ public class RestartReturnTests
         Assert.That(w.Works && !token.IsCancellationRequested, Is.False, "nobody looks any more: it ends whatever the login brought");
     }
 
-    [Test] public void TheWindowShowsTheTimeTheReasonAndThatItMayBeLeft()
-    {
-        var w = Wait(down: 600);
-        Assert.That((w.Subject, w.What, w.SizeText, w.Line, w.Note), Is.EqualTo(("Garden", "New maps", "10:00", LaunchText.RestartWaits, LaunchText.RestartReturns)));
-        now += 125_000;
-        Assert.That(w.SizeText, Is.EqualTo("7:55"));
-        now += 600_000;
-        Assert.That((w.SizeText, w.Line), Is.EqualTo(("", LaunchText.RestartLate)));
-        Assert.That(w.KeepsAwake, Is.False, "a phone may go dark over it");
-    }
-
-    [Test] public void TheWindowIsToldOnceASecond()
+    [Test] public void TheBoxIsToldOnceASecond()
     {
         var w = Wait(down: 600);
         int told = 0;

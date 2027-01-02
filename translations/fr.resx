@@ -1596,11 +1596,11 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>Le jeu n'a pas pu redémarrer.</value>
   </data>
-  <data name="$s_ms2godot_restart_title" xml:space="preserve">
-    <value>Redémarrage du serveur</value>
-  </data>
   <data name="$s_ms2godot_restart_waits" xml:space="preserve">
-    <value>Le serveur redémarre. Il devrait être de retour vers {0}.</value>
+    <value>{0} redémarre. Le serveur devrait être de retour vers {1}.</value>
+  </data>
+  <data name="$s_ms2godot_restart_back_in" xml:space="preserve">
+    <value>De retour dans {0}</value>
   </data>
   <data name="$s_ms2godot_restart_late" xml:space="preserve">
     <value>Le serveur n'est pas encore de retour. Cela prend plus de temps que prévu.</value>
@@ -1608,14 +1608,17 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_restart_turn" xml:space="preserve">
     <value>Le serveur est de retour. Tu seras bientôt connecté.</value>
   </data>
+  <data name="$s_ms2godot_restart_login_in" xml:space="preserve">
+    <value>Connexion dans {0}</value>
+  </data>
   <data name="$s_ms2godot_restart_enters" xml:space="preserve">
     <value>Connexion en cours...</value>
   </data>
   <data name="$s_ms2godot_restart_returns" xml:space="preserve">
-    <value>Tu seras connecté automatiquement à son retour. Tu peux partir à tout moment.</value>
+    <value>Tu seras connecté automatiquement à son retour.</value>
   </data>
   <data name="$s_ms2godot_restart_tells" xml:space="preserve">
-    <value>Cette fenêtre te préviendra de son retour. Tu devras ensuite te reconnecter.</value>
+    <value>Tu seras prévenu ici de son retour. Tu devras ensuite te reconnecter.</value>
   </data>
   <data name="$s_ms2godot_restart_leave" xml:space="preserve">
     <value>Ne plus attendre</value>

@@ -1596,11 +1596,11 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>El juego no pudo reiniciarse.</value>
   </data>
-  <data name="$s_ms2godot_restart_title" xml:space="preserve">
-    <value>Reinicio del servidor</value>
-  </data>
   <data name="$s_ms2godot_restart_waits" xml:space="preserve">
-    <value>El servidor se está reiniciando. Debería volver sobre las {0}.</value>
+    <value>{0} se está reiniciando. Debería volver sobre las {1}.</value>
+  </data>
+  <data name="$s_ms2godot_restart_back_in" xml:space="preserve">
+    <value>Vuelve en {0}</value>
   </data>
   <data name="$s_ms2godot_restart_late" xml:space="preserve">
     <value>El servidor aún no ha vuelto. Está tardando más de lo previsto.</value>
@@ -1608,14 +1608,17 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   <data name="$s_ms2godot_restart_turn" xml:space="preserve">
     <value>El servidor ha vuelto. Iniciarás sesión en breve.</value>
   </data>
+  <data name="$s_ms2godot_restart_login_in" xml:space="preserve">
+    <value>Inicio de sesión en {0}</value>
+  </data>
   <data name="$s_ms2godot_restart_enters" xml:space="preserve">
     <value>Iniciando sesión...</value>
   </data>
   <data name="$s_ms2godot_restart_returns" xml:space="preserve">
-    <value>Cuando vuelva, iniciarás sesión automáticamente. Puedes salir en cualquier momento.</value>
+    <value>Cuando vuelva, iniciarás sesión automáticamente.</value>
   </data>
   <data name="$s_ms2godot_restart_tells" xml:space="preserve">
-    <value>Esta ventana te avisará cuando vuelva. Después tendrás que iniciar sesión tú.</value>
+    <value>Aquí se te avisará cuando vuelva. Después tendrás que iniciar sesión tú.</value>
   </data>
   <data name="$s_ms2godot_restart_leave" xml:space="preserve">
     <value>Dejar de esperar</value>
