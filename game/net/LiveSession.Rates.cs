@@ -45,7 +45,8 @@ public partial class LiveSession
             Rates.Take(said);
             if (LogPackets) GD.Print($"live: extension rates: {said.Kind} {said.Now}");
         }
-        catch (Exception ex) { GD.PushWarning("live: extension rates does not read: " + ex.Message); }
+        catch (Exception ex) { Rates.Trouble.Add(ex); }
+        if (Rates.Trouble.Take() is { Length: > 0 } trouble) GD.PushWarning("live: extension rates does not read: " + trouble);
     }
 
     /// <summary>The client counts the exp and mesos of the quests' texts itself (QuestDataTable::FUN_14074ee30): with the rates of now.</summary>

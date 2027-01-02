@@ -31,10 +31,21 @@ public sealed class LiveRates
     /// <summary>The server told its rates; null when they are gone with the connection.</summary>
     public event Action<RatesMessage> Told;
 
+    /// <summary>So many changes are taken at once, and then one a second.</summary>
+    public const int AtOnce = 8;
+
     RatesMessage last;
     double takenAt;
     ServerRateSet? said;        // what the player knows of
     ServerRateSet? folded;
+    RatesMessage waiting;       // more came at once than is taken: the newest of it
+    double waitingAt;
+    double room = AtOnce, roomAt = double.NegativeInfinity;
+
+    /// <summary>What did not read, for the log.</summary>
+    public readonly TroubleLine Trouble;
+
+    public LiveRates() => Trouble = new(() => Clock());
 
     /// <summary>The server has told its rates.</summary>
     public bool Known => last != null;
@@ -55,8 +66,30 @@ public sealed class LiveRates
 
     public void Take(RatesMessage message)
     {
+        double now = Clock();
+        // the window still has to open, or to hear the answer
+        if (waiting != null && message.Kind == RatesKind.State) message = message with { Kind = waiting.Kind, Done = waiting.Done, Message = waiting.Message };
+        (waiting, waitingAt) = (message, now);
+        Tick();
+    }
+
+    /// <summary>Each frame: what came faster than it is taken gets its turn.</summary>
+    public void Tick()
+    {
+        if (waiting == null) return;
+        double now = Clock();
+        (room, roomAt) = (Math.Min(AtOnce, room + Math.Max(0, now - roomAt)), now);
+        if (room < 1) return;
+        room--;
+        var message = waiting;
+        waiting = null;
+        Count(message, waitingAt);
+    }
+
+    void Count(RatesMessage message, double at)
+    {
         last = message;
-        takenAt = Clock();
+        takenAt = at;
         if (folded != Now) folded = null;
         SayHeld();
         Told?.Invoke(message);
@@ -65,6 +98,7 @@ public sealed class LiveRates
     /// <summary>A server without the extension, or none.</summary>
     public void Clear()
     {
+        waiting = null;
         if (last == null) return;
         (last, said, folded) = (null, null, null);
         Told?.Invoke(null);

@@ -131,6 +131,63 @@ public class LiveRatesTests
 
     // ---- a server that means no good
 
+    [Test]
+    public void AFloodOfChangesIsTakenAFewTimesASecondAndTheLastOneCounts()
+    {
+        var r = new Rig();
+        int told = 0;
+        r.Rates.Told += _ => told++;
+        for (int i = 0; i < 1000; i++)
+        {
+            r.Now += 0.01;
+            r.Rates.Take(State(One with { Drop = 101 + i % 800 }));
+            r.Rates.Tick();
+        }
+        Assert.That(told, Is.EqualTo(LiveRates.AtOnce + 10).Within(1), "in ten seconds");
+        Assert.That(r.Took(), Has.Length.EqualTo(told), "the chat says no more than that");
+        r.Rates.Take(State(Mixed));
+        r.Now += 1;
+        r.Rates.Tick();
+        Assert.That(r.Rates.Now, Is.EqualTo(Mixed));
+        told = 0;
+        r.Now += 60;
+        r.Rates.Tick();
+        Assert.That(told, Is.Zero, "nothing waits");
+    }
+
+    [Test]
+    public void AChangeThatWaitsKeepsItsClockAndGoesWithItsServer()
+    {
+        var r = new Rig();
+        for (int i = 0; i < 100; i++) r.Rates.Take(State(Double));
+        r.Rates.Take(State(Mixed, now: Noon + Hour));
+        Assert.That(r.Rates.Now, Is.EqualTo(Double));
+        r.Now += 30;
+        r.Rates.Tick();
+        Assert.That((r.Rates.Now, r.Rates.ServerNow), Is.EqualTo((Mixed, Noon + Hour + 30)));
+
+        for (int i = 0; i < 100; i++) r.Rates.Take(State(Double));
+        r.Rates.Clear();
+        r.Now += 30;
+        r.Rates.Tick();
+        Assert.That((r.Rates.Known, r.Rates.Now), Is.EqualTo((false, One)), "nothing of a server that is left");
+    }
+
+    [Test]
+    public void AnAnswerThatWaitsIsStillOneAfterTheNextState()
+    {
+        var r = new Rig();
+        r.Rates.Take(State(One, may: true));
+        r.Panel.Open();
+        r.Press("always_go", "set");
+        for (int i = 0; i < 100; i++) r.Rates.Take(State(Double, may: true));
+        r.Rates.Take(State(Mixed, may: true, kind: RatesKind.Answer, done: false, answer: "No."));
+        r.Rates.Take(State(Double, may: true));
+        r.Now += 1;
+        r.Rates.Tick();
+        Assert.That(((r.Windows.Shown.Line?.Text as ServerText.Plain)?.Value, r.Rates.Now), Is.EqualTo(("No.", Double)));
+    }
+
     /// <summary>The last time that is read, at both ends of the world's clocks: the days an admin chooses from go on after it.</summary>
     [TestCase(-12)] [TestCase(14)]
     public void TheLastTimeThatIsReadStillHasAWindow(int hours)
