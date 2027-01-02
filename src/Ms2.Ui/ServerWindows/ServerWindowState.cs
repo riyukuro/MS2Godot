@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
 
@@ -167,6 +168,32 @@ public sealed class ServerWindowState
         else Announce(opened, now);
     }
 
+    /// <summary>Shows a window of the client's own, made as a server describes one; a server's that is shown closes. Null, and nothing
+    /// shown, while something covers the screen.</summary>
+    public HeldWindow ShowOwn(JsonObject tree, OwnPress pressed)
+    {
+        ArgumentNullException.ThrowIfNull(pressed);
+        if (Covered()) return null;
+        Show(new HeldWindow(0, 0, tree, 0, clock()) { Own = pressed });
+        return Shown;
+    }
+
+    /// <summary>The client's own window with other contents. What the player entered stays, unless it is to begin <paramref name="afresh"/>.</summary>
+    public void RenewOwn(HeldWindow window, JsonObject tree, bool afresh)
+    {
+        if (window is not { IsOwn: true }) return;
+        window.Renew(0, tree, WindowReader.Window(tree), 0, clock());
+        if (afresh) window.Afresh();
+    }
+
+    /// <summary>The answer to a press in the client's own window: its buttons can be pressed again, and the line stands for a while.</summary>
+    public void AnswerOwn(HeldWindow window, string text, bool done)
+    {
+        if (window is not { IsOwn: true }) return;
+        while (window.Answered(0)) { }
+        if (text.Length > 0 || !done) window.Say(new(text.Length > 0 ? new ServerText.Plain(text) : null, done), clock() + LineStands);
+    }
+
     // the client did something a moment ago that this window follows from, and nothing followed from it yet
     bool Caused(ServerWindowMessage.Open m, double now, out string entry)
     {
@@ -275,6 +302,12 @@ public sealed class ServerWindowState
     void Send(HeldWindow window, string part, string row, string button, uint revision, IReadOnlyList<(string Part, int Value)> values)
     {
         double now = clock();
+        if (window.Own is { } own)
+        {
+            window.Out(part, row, button, 0, now + AnswerWait);
+            own(part, row, button, values);
+            return;
+        }
         acts[++act] = (now, null);
         window.Out(part, row, button, act, now + AnswerWait);
         send(new ServerWindowPress(act, window.Number, revision, part, row, button, values));
@@ -296,7 +329,11 @@ public sealed class ServerWindowState
     /// <summary>Once a frame.</summary>
     public void Tick()
     {
-        if (!agreed) return;
+        if (!agreed)
+        {
+            Shown?.Tick(clock());       // the client's own stands with every server
+            return;
+        }
         double now = clock(), passed = now - lastTick;
         lastTick = now;
         Shown?.Tick(now);
@@ -316,13 +353,15 @@ public sealed class ServerWindowState
                 if (now - done.At > CauseWait) acts.Remove(number);
     }
 
-    HeldWindow Held(uint window) => Shown?.Number == window ? Shown : Notice?.Number == window ? Notice : null;
+    // one of the server's: the client's own has no number a server could mean
+    HeldWindow Held(uint window) => Shown is { IsOwn: false } && Shown.Number == window ? Shown : Notice?.Number == window ? Notice : null;
 
     void Drop(HeldWindow window, bool tell)
     {
         if (window == null) return;
         if (Shown == window) Shown = null;
         if (Notice == window) Notice = null;
+        if (window.IsOwn) return;
         if (tell) SendClosed(window.Number);
         else Forget(window.Number);
     }

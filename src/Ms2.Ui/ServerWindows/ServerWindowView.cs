@@ -32,9 +32,10 @@ public sealed class ServerWindowView : WindowView
     int tab = -1, version = -1;
 
     public string Title => Held?.Now.Title.Line(Names, WindowLimits.ShortText) ?? "";
-    public string From => Words(FromKey);
+    /// <summary>The client's own word that a server speaks here; "" in a window of the client's own.</summary>
+    public string From => Held is { IsOwn: true } ? "" : Words(FromKey);
     /// <summary>The client's own line under the parts of a window that takes a number.</summary>
-    public string Warning => Held is { Now.HasNumber: true } ? Words(PasswordKey) : "";
+    public string Warning => Held is { IsOwn: false, Now.HasNumber: true } ? Words(PasswordKey) : "";
     /// <summary>What the client puts in place of the parts it does not draw.</summary>
     public string Newer => Words(NewerKey);
     /// <summary>The line that lies over the end of the column for a while, or "".</summary>

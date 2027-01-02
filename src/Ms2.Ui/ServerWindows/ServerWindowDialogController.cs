@@ -152,7 +152,7 @@ public sealed class ServerWindowDialogController : UiController
     /// price stands first because the server's text can be longer than the box, which then scrolls.</summary>
     public string QuestionText(ServerQuestion q)
     {
-        string text = $"<font color='{FromColor}'>{Localize(ServerWindowView.FromKey)}</font>\n";
+        string text = State?.Shown is { IsOwn: true } ? "" : $"<font color='{FromColor}'>{Localize(ServerWindowView.FromKey)}</font>\n";
         if (q.Button.Cost is { } cost)
             text += (q.Amount is not { } amount ? ClientFormat.Format(Localize(CostKey), Price(cost, cost.Each))
                 : ClientFormat.Format(Localize(TimesKey), Names.Number(amount), Price(cost, cost.Each), Price(cost, q.Total))) + "\n";

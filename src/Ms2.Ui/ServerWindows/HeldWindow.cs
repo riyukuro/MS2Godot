@@ -15,6 +15,9 @@ public sealed record ServerQuestion(string Part, string Row, ServerButton Button
 /// reason.</summary>
 public sealed record ServerLine(ServerText Text, bool Done);
 
+/// <summary>A button of a window of the client's own is pressed, with the value of every number and choice of it.</summary>
+public delegate void OwnPress(string part, string row, string button, IReadOnlyList<(string Part, int Value)> values);
+
 /// <summary>
 /// A window this client holds: shown, or waiting as a notice. The tree of the server's JSON is the truth; a change is made in it and
 /// the whole window is read and checked again, so a changed window obeys the same rules as a new one.
@@ -37,6 +40,10 @@ public sealed class HeldWindow
     }
 
     public uint Number { get; }
+    /// <summary>Who takes the presses of a window the client made itself; null for a server's, whose presses go to the server.</summary>
+    internal OwnPress Own { get; init; }
+    /// <summary>The client's own window: no server knows its number, and nothing in it is marked as a server's word.</summary>
+    public bool IsOwn => Own != null;
     public uint Revision { get; private set; }
     public WindowDescription Now { get; private set; }
     /// <summary>Counts what changes the picture: a server's change, a press that went out or came back, a line, an entered value.</summary>
@@ -64,6 +71,14 @@ public sealed class HeldWindow
         (tree, Now, Revision, arrived, size, Stale) = (from, read, revision, now, bytes, false);
         arrivals.Clear();
         Settle();
+    }
+
+    /// <summary>Forgets what the player entered: the window shows its own values again.</summary>
+    internal void Afresh()
+    {
+        numbers.Clear();
+        choices.Clear();
+        Version++;
     }
 
     /// <summary>Makes a change of the server; throws InvalidDataException when it does not fit, and the window is stale then.</summary>

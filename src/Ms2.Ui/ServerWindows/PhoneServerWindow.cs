@@ -131,8 +131,11 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
         var c = ContentOf(main);
         wide = Column.Layout.Pairs(View.Held, c.W) ? c.W : Math.Min(c.W, M.Text(Widest));
         int g = M.Gap, x = c.X + (c.W - wide) / 2, y = c.Y, own = M.Text(56), bottom = FootTop + M.Foot;
-        main.Parts.Add(Kit.Text("from", View.From, M.Text(SmallText), OwnWords, x + wide / 2, y + own / 2, PhoneAlign.Middle, width: wide));
-        y += own;
+        if (View.From is { Length: > 0 } from)
+        {
+            main.Parts.Add(Kit.Text("from", from, M.Text(SmallText), OwnWords, x + wide / 2, y + own / 2, PhoneAlign.Middle, width: wide));
+            y += own;
+        }
         if (View.Tabs > 0)
         {
             var tabs = new PhoneKit.Cell[View.Tabs];
