@@ -655,7 +655,7 @@ public partial class OwnWindowCheck : Node
         await PadKey(PadInput.LeftStickLeft);
         Check(Focus == GuardFocus.Yes, $"the stick stands on {Focus}");
         await Look("pad");
-        await ToSignal(GetTree().CreateTimer(WebQuestionBox.WaitSeconds + 0.5), SceneTreeTimer.SignalName.Timeout);
+        await FocusWaited();
         await PadKey(0, KeyTable.InteractAction);
         await Answered("the pad's button on Open", true);
 

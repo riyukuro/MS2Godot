@@ -233,7 +233,7 @@ public partial class MessageBoxTests
         Assert.That(lines, Has.Length.EqualTo(3 + Math.Min(2, WebQuestionBox.Notes(a).Count())));
         Assert.That(HtmlText.Parse(w.Box.Msg).Formats.Any(f => f.Bold || f.Url != null || f.Image != null), Is.False);
         Assert.That(Regex.Matches(w.Box.Msg, "<[^>]*>").Select(m => m.Value).Distinct().All(t => t == "</font>" || Regex.IsMatch(t, @"\A<font (?:color='#[0-9A-F]{6}'|size='7')>\z")));
-        Assert.That(w.Box.Msg.Split('\n').Where(l => l.Contains("size=")).Distinct(), Is.EqualTo(new[] { "<font size='7'> </font>" }), "one size for every word");
+        Assert.That(w.Box.Msg.Split('\n').Where(l => l.Contains("<font size")).Distinct(), Is.EqualTo(new[] { "<font size='7'> </font>" }), "one size for every word");
 
         var laid = s.Window.Laid;
         Assert.That(laid.Height * s.Window.Scale, Is.LessThanOrEqualTo(s.Shell.Player.StageH), "the box is on the screen");
