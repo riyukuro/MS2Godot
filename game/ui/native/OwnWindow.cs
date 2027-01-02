@@ -79,7 +79,11 @@ public sealed partial class OwnWindow : CanvasLayer
         var w = new OwnWindow(name, view);
         if (view.OverAll) top = w;
         tree.Root.AddChild(w);
-        return w;
+        if (w.IsInsideTree()) return w;
+        // the root takes no child at this moment: nobody would see the window or could answer it
+        if (top == w) top = null;
+        w.Free();
+        return null;
     }
 
     public override void _Ready()
