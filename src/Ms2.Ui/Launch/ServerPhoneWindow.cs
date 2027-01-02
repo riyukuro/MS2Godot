@@ -337,7 +337,7 @@ public sealed class ServerPhoneWindow : PhoneWindow
         if (rest < least)
         {
             y = Words(info.Text, new PhoneRect(x, y, w, bottom - note - y), ("chosen name", Servers.NameOf(row), M.Text(60), PhoneKit.White),
-                ("players", Servers.PlayersLine(row), M.Text(44), PhoneKit.Gold), ("info from", T(LaunchText.InfoFrom), M.Text(36), PhoneKit.Quiet));
+                ("players", Servers.PlayersLine(row), M.Text(44), PhoneKit.Gold), ("info from", own > 0 ? T(LaunchText.InfoFrom) : "", M.Text(36), PhoneKit.Quiet));
             Note();
             return;
         }
@@ -377,7 +377,7 @@ public sealed class ServerPhoneWindow : PhoneWindow
     int Words(string words, PhoneRect room, params (string Name, string Text, int Size, uint Color)[] above)
     {
         int size = M.Text(40), pitch = PhoneKit.LinePitch(size) + M.S(8), fit = room.H / pitch;
-        if (words.Length == 0 || fit < 1) return room.Y;
+        if (words.Length == 0 && above.Length == 0 || fit < 1) return room.Y;
         var l = side.List;
         int count = Fill(room.W);
         if (count > fit)
