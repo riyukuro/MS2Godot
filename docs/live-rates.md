@@ -39,6 +39,12 @@ The World server keeps the rates, over a restart too, and its clock starts and e
 times when the machine's clock is set. A server whose rates
 were never changed stores nothing and tells the original client nothing.
 
+**Servers on several hosts must have a `GRPC_SECRET`.** The World, Login and Game servers call each other on internal ports, and those calls need no
+login: whoever reaches such a port can do all an admin can, the rates included. The ports listen on the server's own machine only, so one host
+needs nothing. An owner who sets `GRPC_BIND_IP`, or runs the servers on more than one host in any other way, must set the same `GRPC_SECRET` on
+all of them and keep the ports on a private network. Without one these
+servers do not start and say what to write; `openssl rand -hex 32` makes a secret.
+
 ## For the player
 
 A line under the ticker shows the rates while they are not 1x, and until when. A press on it opens the window with the whole list; the cross puts the
