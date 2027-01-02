@@ -15,7 +15,7 @@ using Ms2Godot.Ui.Native;
 namespace Ms2Godot.Tests;
 
 /// <summary>
-/// Display check (res://tests/own_window.tscn; args after `--`: --window profiles, news or pins, --size WxH, --touch (the phone's size, with --dpi N
+/// Display check (res://tests/own_window.tscn; args after `--`: --window profiles, news, pins, web or sites, --size WxH, --touch (the phone's size, with --dpi N
 /// and --side N), --text N (text size in percent), --interface N (the larger interface in percent), --shot-dir DIR) of the small windows of ours, opened as the options open them.
 /// Every state is measured by its drawn pixels (<see cref="PhoneMeasure"/>), and mouse, keys and pad are the engine's own input, of
 /// which nothing behind the window may see a press. Quits with 0 when every step holds, else 1.
@@ -40,7 +40,7 @@ public partial class OwnWindowCheck : Node
     async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
 
     /// <summary>What the game behind the window would get.</summary>
-    public override void _UnhandledInput(InputEvent e) { if (e.IsPressed()) behind++; }
+    public override void _UnhandledInput(InputEvent e) { if (e.IsPressed()) { behind++; GD.Print($"own window: behind it comes {e.AsText()} at {open?.View.GetType().Name} {IsOpen}, step {shot}"); } }
 
     public override void _Ready() => _ = RunAll();
 
@@ -79,6 +79,8 @@ public partial class OwnWindowCheck : Node
             case "profiles": await Profiles(); break;
             case "news": await News(); break;
             case "pins": await Pins(); break;
+            case "web": await Web(); break;
+            case "sites": await Sites(); break;
             default: Check(false, "no such window"); break;
         }
         Check(behind == 0, $"{behind} presses reached what is behind the window");
@@ -331,7 +333,7 @@ public partial class OwnWindowCheck : Node
         Settings.SaveNewsSeen("2026-12-23");
         Check(NewsWindow.OpenAfterUpdate(), "no window after an update");
         await Opened(GetTree().Root.GetChildren().OfType<OwnWindow>().Single());
-        Check(open.View.List.Parts.Count(p => p.Name.StartsWith("version ")) == WhatsNew.All.Count(v => string.CompareOrdinal(v.Id, "2026-12-23") > 0), "not the versions since the last start");
+        Check(open.View.List.Parts.Count(p => p.Name.StartsWith("version ")) == WhatsNew.All.Count(v => v.Id.Length < 10 || string.CompareOrdinal(v.Id, "2026-12-23") > 0), "not the versions since the last start");
         await Measure("after an update");
         await Press(Key.Enter);
         await Closed("Enter");
@@ -453,6 +455,162 @@ public partial class OwnWindowCheck : Node
         await Measure("question");
         await Click("yes");
         Check(host.List().Count == MapPins.MaxPerMap - 1 && host.List().All(p => p.Name != "Pin 5"), "the pin is not removed");
+        await Press(JoyButton.B);
+        await Closed("the pad's B");
+    }
+
+    // ---- the question before a web address
+
+    readonly List<string> went = new();
+    long webClock;
+
+    /// <summary>A question is asked and stands on the screen; with <paramref name="wait"/> its Open takes a press.</summary>
+    async Task Asked(string url, WebReason reason = WebReason.Server, bool wait = true)
+    {
+        webClock += WebQuestions.LongPauseMs;
+        WebBrowser.Questions.May(url, reason, went.Add);
+        await Opened(GetTree().Root.GetNodeOrNull<OwnWindow>(WebBrowser.QuestionNode));
+        if (wait) await ToSignal(GetTree().CreateTimer(WebQuestionView.WaitSeconds), SceneTreeTimer.SignalName.Timeout);
+    }
+
+    async Task Answered(string by, bool opens)
+    {
+        await Closed(by);
+        Check(went.Count == (opens ? 1 : 0), $"{by}: {went.Count} addresses opened");
+        Check(WebBrowser.Questions.Open == null, by + " leaves the question open");
+        went.Clear();
+    }
+
+    async Task Web()
+    {
+        const string page = "https://guide.example/news?page=2";
+        WebBrowser.Questions.Clock = () => webClock;
+        WebBrowser.Questions.Sites.Clear();
+
+        // the first moment: a click that was meant for the game opens nothing
+        await Asked(page, wait: false);
+        if (((WebQuestionView)open.View).Ticks) { await Click("yes"); Check(went.Count == 0, "a click in the first moment opens the page"); }
+        else GD.Print("own window web: the first moment was over before the click");
+        await ToSignal(GetTree().CreateTimer(WebQuestionView.WaitSeconds), SceneTreeTimer.SignalName.Timeout);
+        await Measure("question");
+        await Click("yes");
+        await Answered("Open", true);
+
+        await Asked(page);
+        await Press(Key.Enter);
+        await Answered("Enter", false);
+        await Asked(page);
+        await Press(Key.Escape);
+        await Answered("Escape", false);
+        await Asked(page);
+        await Back();
+        await Answered("the back key", false);
+        await Asked(page);
+        await Click("no");
+        await Answered("No", false);
+
+        // the pad: A alone is a no, and the way to Open is open
+        await Asked(page);
+        await Press(JoyButton.A);
+        await Answered("the pad's A", false);
+        await Asked(page);
+        await Press(JoyButton.B);
+        await Answered("the pad's B", false);
+        await Asked(page);
+        await Press(JoyButton.DpadLeft);
+        for (int i = 0; i < 4 && open.View.Focus?.Name != "yes"; i++) await Press(i % 2 == 0 ? JoyButton.DpadLeft : JoyButton.DpadRight);
+        Check(open.View.Focus?.Name == "yes", $"the pad does not reach Open but {open.View.Focus?.Name}");
+        await Measure("pad");
+        await Press(JoyButton.A);
+        await Answered("the pad's A on Open", true);
+
+        // every note there is, and an address made to look like another
+        await Asked("http://www.google.com@xn--pple-43d.example:8080/<b>x</b>", WebReason.ChatLink);
+        await Measure("notes");
+        await Press(Key.Escape);
+        await Answered("Escape", false);
+        await Asked("http://192.168.0.1/admin");
+        await Measure("own network");
+        await Press(Key.Escape);
+        await Answered("Escape", false);
+
+        // the longest: all of it can be read
+        string longest = "https://" + string.Concat(Enumerable.Repeat(new string('w', 60) + ".", 4)) + "example/";
+        longest += new string('W', WebAddress.MaxLength - longest.Length);
+        await Asked(longest);
+        var list = open.View.List;
+        Check(list.Scroll.Max > 0, "the longest address does not scroll");
+        await Measure("longest");
+        for (int i = 0; i < 200 && list.Scroll.Offset < list.Scroll.Max; i++) { await Press(Key.Pagedown); await AtRest(); }
+        Check(list.Scroll.Offset >= list.Scroll.Max, "the end of the longest address is not reached");
+        await Measure("longest end");
+        await Press(Key.Escape);
+        await Answered("Escape", false);
+
+        // over a message box, which stays, and over the cover of the loading screen
+        MessageBoxLayer.Ensure(this);
+        await Frames(5);
+        CrashReport.Show();
+        await Frames(10);
+        await Asked(page);
+        await Picture("over a message box");
+        Check(!MessageBoxQueue.IsIdle && open.Layer > UiCanvasOrder.MessageBox && open.Layer > UiCanvasOrder.LoadingCover && open.Layer < UiCanvasOrder.MouseCursor, $"the question lies on {open.Layer}");
+        await Click("yes");
+        await Answered("Open over a message box", true);
+        Check(!MessageBoxQueue.IsIdle, "the press went to the message box too");
+        await Press(Key.Escape);
+        await ToSignal(GetTree().CreateTimer(0.8), SceneTreeTimer.SignalName.Timeout);
+        Check(MessageBoxQueue.IsIdle, "the message box takes no key after the question");
+
+        // over another window of ours, which takes the keys again afterwards
+        await Opened(WebSitesWindow.Open());
+        var under = open;
+        await Asked(page);
+        await Press(Key.Escape);
+        await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout);
+        Check(IsInstanceValid(under) && GetTree().Root.GetChildren().OfType<OwnWindow>().Single() == under, "Escape does not close the question alone");
+        open = under;
+        await Press(Key.Escape);
+        await Closed("Escape");
+
+        // always, and then unasked
+        await Asked(page);
+        await Click("always");
+        await Measure("always");
+        await Click("yes");
+        await Answered("Open with always", true);
+        Check(Settings.WebSites.Length == 1, "the site is not in the settings");
+        webClock += WebQuestions.LongPauseMs;
+        WebBrowser.Questions.May(page, WebReason.Server, went.Add);
+        await Answered("a remembered site", true);
+        WebBrowser.Questions.Sites.Clear();
+    }
+
+    async Task Sites()
+    {
+        var sites = WebBrowser.Questions.Sites;
+        sites.Clear();
+        await Opened(WebSitesWindow.Open());
+        await Measure("empty");
+        await Press(Key.Escape);
+        await Closed("Escape");
+        for (int i = 1; i <= 12; i++) sites.Add("home.example:6000", i == 2 ? string.Concat(Enumerable.Repeat(new string('w', 60) + ".", 4)) + "example:443" : $"site{i}.example:443");
+        await Opened(WebSitesWindow.Open());
+        await Measure("full");
+        await Click("site 1");
+        await Measure("chosen");
+        await Click("remove");
+        Check(sites.Count == 11 && Settings.WebSites.Length == 11, $"{sites.Count} sites after one was removed");
+        await Click("next");
+        await Measure("next page");
+        await Click("all");
+        await Measure("question");
+        await Back();
+        Check(IsOpen && sites.Count == 11, "the back key is not a no to the question alone");
+        await Click("all");
+        await Click("yes");
+        Check(sites.Count == 0 && Settings.WebSites.Length == 0, "the sites are not forgotten");
+        await Measure("forgotten");
         await Press(JoyButton.B);
         await Closed("the pad's B");
     }

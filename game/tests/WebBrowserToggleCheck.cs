@@ -16,7 +16,8 @@ namespace Ms2Godot.Tests;
 /// it and its browser;</item>
 /// <item>the community pop-up's link (UIWebBrowserPopup 0x4f40 Navigate(url, 1)) opens the pop-up, which asks for news type 5, and
 /// the news reply of type 5 opens browser 5 at the address with the token;</item>
-/// <item>without a page backend the toggle opens no window and the maview home goes to the system browser.</item>
+/// <item>without a page backend the toggle opens no window and the maview home goes to the system browser;</item>
+/// <item>each of the three openings asks once, and the close of a window asks nothing.</item>
 /// </list>
 /// Quits with 0 when all hold, else 1.
 /// </summary>
@@ -27,6 +28,7 @@ public partial class WebBrowserToggleCheck : Node
         FieldContents.ShowInputGuide = false;
         WebBrowser.Service.SetMaviewUrl("https://maview.invalid");
         WebBrowser.Service.Pages = WebBrowserToggleDriver.Pages;
+        WebBrowser.Questions.Show = ask => { WebBrowserToggleDriver.Asked.Add(ask.Address.Target); ask.Answer(true, false); return true; };
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new WebBrowserToggleDriver());
         GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://ui/hud.tscn");
     }
@@ -48,6 +50,7 @@ public partial class WebBrowserToggleDriver : Node
     }
 
     internal static readonly IWebPages Pages = new Recorder();
+    internal static readonly List<string> Asked = new();
     static List<string> Calls => ((Recorder)Pages).Calls;
 
     const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
@@ -73,6 +76,7 @@ public partial class WebBrowserToggleDriver : Node
             case 0:
                 if (wait < 40) return;
                 Calls.Clear();
+                Asked.Clear();
                 Call(hud, "GameMenuToggle", WebBrowserDialogController.UiId);
                 Next();
                 return;
@@ -116,6 +120,8 @@ public partial class WebBrowserToggleDriver : Node
                 if ((bool)Get(hud, "WebBrowserLoaded")) failures.Add("without a page backend the toggle opened the web browser");
                 string shell = System.IO.File.ReadAllText(shellLog).Trim();
                 if (shell.TrimEnd('/') != "https://maview.invalid") failures.Add($"without a page backend the system browser got \"{shell}\", not the maview home");
+                GD.Print("web browser toggle: asked " + string.Join(", ", Asked));
+                if (Asked.Count != 3 || !Asked.TrueForAll(a => a.StartsWith("https://maview.invalid/", StringComparison.Ordinal))) failures.Add($"{Asked.Count} questions for three openings: " + string.Join(", ", Asked));
                 Finish();
                 return;
         }
