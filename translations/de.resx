@@ -1596,6 +1596,60 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>Das Spiel konnte sich nicht selbst neu starten.</value>
   </data>
+  <data name="$s_ms2godot_restart_title" xml:space="preserve">
+    <value>Server-Neustart</value>
+  </data>
+  <data name="$s_ms2godot_restart_waits" xml:space="preserve">
+    <value>Der Server startet neu. Er sollte gegen {0} Uhr wieder da sein.</value>
+  </data>
+  <data name="$s_ms2godot_restart_late" xml:space="preserve">
+    <value>Der Server ist noch nicht wieder da. Es dauert länger als geplant.</value>
+  </data>
+  <data name="$s_ms2godot_restart_turn" xml:space="preserve">
+    <value>Der Server ist wieder da. Du wirst gleich angemeldet.</value>
+  </data>
+  <data name="$s_ms2godot_restart_enters" xml:space="preserve">
+    <value>Du wirst angemeldet...</value>
+  </data>
+  <data name="$s_ms2godot_restart_returns" xml:space="preserve">
+    <value>Sobald er da ist, wirst du von selbst angemeldet. Du kannst jederzeit gehen.</value>
+  </data>
+  <data name="$s_ms2godot_restart_tells" xml:space="preserve">
+    <value>Dieses Fenster sagt dir, wenn er wieder da ist. Dann meldest du dich selbst an.</value>
+  </data>
+  <data name="$s_ms2godot_restart_leave" xml:space="preserve">
+    <value>Nicht warten</value>
+  </data>
+  <data name="$s_ms2godot_restart_is_back" xml:space="preserve">
+    <value>Der Server ist wieder da. Melde dich an, um weiterzuspielen.</value>
+  </data>
+  <data name="$s_ms2godot_restart_unknown" xml:space="preserve">
+    <value>Der Server ist wieder da, aber die automatische Anmeldung ging nicht. Bitte melde dich neu an.</value>
+  </data>
+  <data name="$s_ms2godot_restart_other" xml:space="preserve">
+    <value>Der Server, der jetzt antwortet, konnte nicht beweisen, dass er der von vorhin ist. Du wurdest nicht angemeldet.</value>
+  </data>
+  <data name="$s_ms2godot_restart_gone" xml:space="preserve">
+    <value>Der Server ist nicht wiedergekommen. Schau zu einer anderen Zeit wieder vorbei.</value>
+  </data>
+  <data name="$s_ms2godot_restart_said" xml:space="preserve">
+    <value>Der Server startet um {0} Uhr neu, in {1} min: {2}</value>
+  </data>
+  <data name="$s_ms2godot_restart_moved" xml:space="preserve">
+    <value>Der Neustart wurde auf {0} Uhr verlegt, in {1} min.</value>
+  </data>
+  <data name="$s_ms2godot_restart_off" xml:space="preserve">
+    <value>Der Neustart wurde abgesagt.</value>
+  </data>
+  <data name="$s_ms2godot_restart_soon" xml:space="preserve">
+    <value>Der Server startet in {0} min neu.</value>
+  </data>
+  <data name="$s_ms2godot_restart_in" xml:space="preserve">
+    <value>Server-Neustart in {0}</value>
+  </data>
+  <data name="$s_ms2godot_restart_now" xml:space="preserve">
+    <value>Server startet jetzt neu</value>
+  </data>
   <data name="$s_ms2godot_server_web" xml:space="preserve">
     <value>Sichere Anmeldung</value>
   </data>

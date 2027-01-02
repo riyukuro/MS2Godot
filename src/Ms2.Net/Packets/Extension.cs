@@ -1,4 +1,3 @@
-using System.Globalization;
 using Maple2.PacketLib.Tools;
 using Ms2.Net.Wire;
 
@@ -28,6 +27,8 @@ public enum ExtensionCommand : byte {
     ServerData = 11,
     /// <summary>Extension bit ServerWindows: windows the server describes, and the player's presses in them (<see cref="ServerWindowMessage"/>).</summary>
     ServerWindows = 12,
+    /// <summary>Extension bit ServerRestart: an announced restart, and the login without a password after it (<see cref="RestartMessage"/>).</summary>
+    ServerRestart = 14,
     /// <summary>Extension bit ServerInfo: what a server tells of itself in the server list (<see cref="ServerInfoAnswer"/>).</summary>
     ServerInfo = 16,
 }
@@ -234,14 +235,10 @@ public sealed record ServerDataOffer(string List, bool Needed, long Size, string
         if (hash.All(b => b == 0)) throw new InvalidDataException("a server data offer without a hash");
         if (needed > 1) throw new InvalidDataException($"a server data offer with needed {needed}");
         if (size < 0) throw new InvalidDataException($"server data of {size} bytes");
-        if (string.IsNullOrWhiteSpace(name) || name.Length > MaxName || !Showable(name)) throw new InvalidDataException("server data with a name that does not show");
+        if (string.IsNullOrWhiteSpace(name) || name.Length > MaxName || !SeenText.Shows(name)) throw new InvalidDataException("server data with a name that does not show");
         if (address.Length > MaxAddress) throw new InvalidDataException($"a server data address of {address.Length} characters");
         return new(Convert.ToHexString(hash).ToLowerInvariant(), needed == 1, size, name, address);
     }
-
-    // the same characters a pack's own name may have: none that hide, break the line or turn the writing direction
-    static bool Showable(string text) => !text.EnumerateRunes().Any(r => r.Value == 0xFFFD || System.Text.Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.Format
-        or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned);
 }
 
 /// <summary>

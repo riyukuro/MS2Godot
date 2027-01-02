@@ -325,6 +325,7 @@ WantedBoardDialog	WantedBoardWindowHost	bar
 DamageCountDialog	DamageCountWindowHost	bar
 ServerWindowDialog	ServerWindowHost	bar
 ServerNotice	NativeServerNotice	fixed
+RestartNotice	NativeServerNotice	fixed
 WebBrowserPopup	movie	bar
 WeddingAffinityDialog	WeddingHistoryWindowHost	bar
 WeddingBillboardDialog	movie	forgets

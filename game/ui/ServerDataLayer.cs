@@ -19,7 +19,7 @@ public sealed partial class ServerDataLayer : CanvasLayer
 
     static ServerDataLayer instance;
 
-    ServerDataForm form;
+    IAskForm form;
     UiAssets assets;
     ServerDataPage page;
     Task<NativeWindowArt> art;
@@ -32,14 +32,13 @@ public sealed partial class ServerDataLayer : CanvasLayer
     internal static ServerDataPage Page => IsOpen ? instance.page : null;
 
     /// <summary>Shows the form until it ends. A question that is still open ends first, as if the player went back.</summary>
-    public static void Show(Node any, ServerDataForm form)
+    public static void Show(Node any, IAskForm form)
     {
         Drop();
         var layer = new ServerDataLayer { Name = "ServerDataLayer", Layer = UiCanvasOrder.Dialogs, ProcessMode = ProcessModeEnum.Always, form = form };
         layer.assets = UiAssets.Shared(PackSet.Shared(Settings.DataDir));
         instance = layer;
-        form.Changed = layer.Follow;
-        form.Ended += (_, _) => layer.Leave();
+        form.Bind(layer.Follow, layer.Leave);
         layer.StartArt(any.GetTree().Root);
         any.GetTree().Root.CallDeferred(Node.MethodName.AddChild, layer);
     }
@@ -149,7 +148,7 @@ public sealed partial class ServerDataLayer : CanvasLayer
     {
         if (form == null || page == null) return;
         page.Follow();
-        KeepScreen(form.Works);
+        KeepScreen(form.KeepsAwake);
     }
 
     /// <summary>A phone that goes dark stops the game, and the download with it.</summary>

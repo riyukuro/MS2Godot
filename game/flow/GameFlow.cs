@@ -1022,6 +1022,31 @@ public partial class GameFlow : Node
         }
     }
 
+    /// <summary>The way back after a restart (docs/planned-restarts.md): the session is logged in again, so character select comes, and the
+    /// character of before enters from it as if it was picked. One that is not in the list leaves the player at the list.</summary>
+    /// <returns>False when the player or a lost connection went another way before.</returns>
+    public static async Task<bool> ReturnInto(Net.LiveSession live, long characterId)
+    {
+        if (instance is not { } flow) return false;
+        flow.WireSessionBoxes(live);
+        flow.Go(State.Lobby);
+        int gen = flow.transitionGen;
+        ulong until = Time.GetTicksMsec() + ReturnListMs;
+        while (live.Busy || flow.GetTree().CurrentScene is not CharacterListScene { ListReady: true })
+        {
+            if (gen != flow.transitionGen) return false;
+            if (Time.GetTicksMsec() > until) return true;       // the list is there for the player
+            await flow.ToSignal(flow.GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+        if (gen != flow.transitionGen) return false;
+        if (Session.List().FirstOrDefault(c => c.User.CharacterId == characterId) is not { } before) { GD.Print("flow: the character of before the restart is not in the list"); return true; }
+        Session.Choose(before);
+        flow.EnterLive(live, before);
+        return true;
+    }
+
+    const int ReturnListMs = 30_000;
+
     /// <summary>
     /// The rename box's request (SendCharacterManagementMode5) on the live session, and the login server's answer for the list:
     /// CharacterList 7 goes to the dialog (<see cref="Ms2.Ui.CharacterListController.OnNameChanged"/>); a list sent again

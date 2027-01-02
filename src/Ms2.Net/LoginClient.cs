@@ -142,6 +142,9 @@ public sealed class LoginClient {
     /// https host that took the password, "" while no login got that far. On a connection where the server does not offer it, or names
     /// another host, nothing is sent and <see cref="PasswordHeldException"/> is thrown, for the player to be asked.</summary>
     public string WebLoginBefore { get; init; }
+    /// <summary>The way back after an announced restart: both logins show this note instead of an id and a password, which are not sent then,
+    /// whatever was given. One that cannot be shown throws <see cref="ReturnStoppedException"/>.</summary>
+    public ReturnNote Return { get; init; }
     /// <summary>The https host that gave the ticket of this login, "" when there was none.</summary>
     public string WebLoginHost { get; private set; } = "";
     /// <summary>The https address the login server offered for the web login (extension command WebLogin) on this connection.</summary>
@@ -174,6 +177,7 @@ public sealed class LoginClient {
                     OnVersionResult?.Invoke();
                     throw new VersionMismatchException();
                 case Inbound.WaitingTicketUpdate: {
+                    if (Return != null) throw new ReturnStoppedException(ReturnStop.Wait);     // a queue: the wait asks again later
                     var w = WaitingTicketUpdate.Read(p.Reader());
                     OnWaitingTicketUpdate?.Invoke(w.WaitingCount);
                     deadline = Environment.TickCount64 + timeoutMs;
@@ -185,6 +189,7 @@ public sealed class LoginClient {
                     break;
                 case Inbound.RequestLogin: {
                     data.Hold(true);
+                    if (Return != null) { await ShowReturnAsync(ServerListType, machineId, deadline, ct); break; }
                     var (login, refusal) = await LoginPacketAsync(ServerListType, user, password, machineId, ct);
                     if (refusal != null) return new ServerListAnswer(null, refusal);
                     await transport.SendAsync(login, ct);
@@ -267,6 +272,71 @@ public sealed class LoginClient {
         }, null);
     }
 
+    /// <summary>
+    /// RequestLogin answered with <see cref="Return"/> (docs/planned-restarts.md): the server proves first that it is the one which gave the
+    /// note, then it gets the note, this client's signature and a login form without an id and a password.
+    /// </summary>
+    async Task ShowReturnAsync(byte type, byte[] machineId, long deadline, CancellationToken ct) {
+        if (!Return.Ready) throw new ReturnStoppedException(ReturnStop.Unknown);        // it never got its note: that one can only ask
+        var (nonce, serverNonce) = await ProveAsync(deadline, ct);
+        await transport.SendAsync(Return.Show(type, nonce, serverNonce), ct);
+        await transport.SendAsync(new ResponseLogin(type, "", "", type == ServerListType ? (short) 0 : Channel, machineId, 0, 0, "en"), ct);
+    }
+
+    /// <summary>
+    /// Asks a login server whether it takes <see cref="Return"/> now, and shows it nothing: null when it does, else why not. For a connection
+    /// of its own, which ends after it. A server that is not there is the connect error of any login. A client that never got its note can
+    /// ask too: it hears whether the plan is over, and has no key to check the proof with.
+    /// </summary>
+    public async Task<ReturnStop?> AskReturnAsync(string host, int port, CancellationToken ct = default, int timeoutMs = 15000) {
+        if (transport.Session == null) await transport.ConnectAsync(host, port, ct);
+        var deadline = Environment.TickCount64 + timeoutMs;
+        while (true) {
+            ct.ThrowIfCancellationRequested();
+            if (!transport.TryNext(out var p, out bool ended)) {
+                if (ended) throw new IOException("login connection closed before it asked for a login", transport.Failure);
+                if (Environment.TickCount64 > deadline) throw new TimeoutException("the login server asked for no login");
+                await Task.Delay(5, ct);
+                continue;
+            }
+            switch (transport.OpOf(p)) {
+                case Inbound.VersionResult: throw new VersionMismatchException();
+                case Inbound.WaitingTicketUpdate: return ReturnStop.Wait;       // a queue: it is full
+                case Inbound.RequestLogin:
+                    try { await ProveAsync(deadline, ct); }
+                    catch (ReturnStoppedException stop) { return stop.Why; }
+                    return null;
+            }
+        }
+    }
+
+    /// <summary>The server's proof, for two numbers used once: this client's and the server's.</summary>
+    async Task<(byte[] Nonce, byte[] ServerNonce)> ProveAsync(long deadline, CancellationToken ct) {
+        var agreed = transport.Session?.Extensions ?? ExtensionSet.Empty;
+        if (!agreed.Has(ServerExtension.ServerRestart)) throw new ReturnStoppedException(ReturnStop.OtherServer);
+        var nonce = System.Security.Cryptography.RandomNumberGenerator.GetBytes(ReturnNote.NonceSize);
+        await transport.SendAsync(new ReturnAsk(Return.PlanId, nonce), ct);
+        while (true) {
+            ct.ThrowIfCancellationRequested();
+            if (!transport.TryNext(out var p, out bool ended)) {
+                if (ended) throw new IOException("login connection closed before the return", transport.Failure);
+                if (Environment.TickCount64 > deadline) throw new TimeoutException("the return timed out");
+                await Task.Delay(5, ct);
+                continue;
+            }
+            if (transport.OpOf(p) is not Inbound.Extension) continue;
+            RestartMessage answer;
+            try { answer = RestartMessage.Accept(agreed, p); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { throw new ReturnStoppedException(ReturnStop.OtherServer); }   // an answer that does not read proves nothing
+            switch (answer) {
+                case ReturnNotNow no: throw new ReturnStoppedException(no.Never ? ReturnStop.Unknown : ReturnStop.Wait);
+                case ReturnProven proof:
+                    if (Return.Ready && !Return.IsServer(nonce, proof)) throw new ReturnStoppedException(ReturnStop.OtherServer);
+                    return (nonce, proof.ServerNonce);
+            }
+        }
+    }
+
     ResponseLogin BuildLogin(byte type, string user, string password, byte[] machineId) {
         if (Ticket == null || !transport.Profile.IsGms2) return new ResponseLogin(type, user, password, type == ServerListType ? (short) 0 : Channel, machineId, 0, 0, "en");
         return new ResponseLogin(type, user, password, (short) (type == CharacterListType ? 1 : 0), machineId, 0, 0, "EN") {
@@ -309,6 +379,7 @@ public sealed class LoginClient {
                     OnVersionResult?.Invoke();
                     throw new VersionMismatchException();
                 case Inbound.WaitingTicketUpdate: {
+                    if (Return != null) throw new ReturnStoppedException(ReturnStop.Wait);     // a queue: the wait asks again later
                     var w = WaitingTicketUpdate.Read(p.Reader());
                     OnWaitingTicketUpdate?.Invoke(w.WaitingCount);
                     deadline = Environment.TickCount64 + timeoutMs;
@@ -320,6 +391,7 @@ public sealed class LoginClient {
                     break;
                 case Inbound.RequestLogin: {
                     data.Hold(true);
+                    if (Return != null) { await ShowReturnAsync(CharacterListType, machineId, deadline, ct); break; }
                     var (login, refusal) = await LoginPacketAsync(CharacterListType, user, password, machineId, ct);
                     if (refusal != null) return new LoginOutcome(refusal, list);
                     await transport.SendAsync(login, ct);

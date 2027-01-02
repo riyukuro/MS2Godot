@@ -6,6 +6,7 @@ using Ms2.Avm2;
 using Ms2.Avm2.Flash;
 using Ms2.Ui;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
 using Ms2.Ui.Touch;
 
 namespace Ms2Godot.Ui;
@@ -167,11 +168,34 @@ public partial class HudScene
                 || l.Matrix.Tx != touchMovedX[(int)part] || l.Matrix.Ty != touchMovedY[(int)part])) bits |= 1ul;
             if (!WidgetsWait(part, m) && MovieDialog.IsShownOrFolded(m) && m.Host?.Entity is AsDisplayObject { EffectivelyVisible: true }) bits |= 1ul << (int)part;
         }
+        for (int i = 0; i < EventTiles; i++)
+            if (EventTileShows(EventTile(i))) bits |= 1ul << (63 - i);
         return bits;
+    }
+
+    /// <summary>The tiles of the events in the upper corner beside the map: the event's gift, the attendance's clock and the way to the
+    /// event's map. No touch part moves or folds them, so a line of text there keeps off them.</summary>
+    const int EventTiles = 3;
+    MovieDialog EventTile(int i) => i switch { 0 => dtEventMovie, 1 => dtAttendMovie, _ => enterEventFieldMovie };
+    static bool EventTileShows(MovieDialog m) => m is { Released: false, Folded: false, Visible: true, View: not null, Host.Entity: AsDisplayObject { EffectivelyVisible: true } };
+
+    /// <summary>What those tiles take, in window pixels; empty without one. Measured with the parts.</summary>
+    RectD eventTilesBox;
+
+    void MeasureEventTiles()
+    {
+        eventTilesBox = default;
+        for (int i = 0; i < EventTiles; i++)
+        {
+            if (EventTile(i) is not { } m || !EventTileShows(m)) continue;
+            var b = TouchRect(m, (AsDisplayObject)m.Host.Entity);
+            eventTilesBox = TickerPlace.Corner(eventTilesBox, new(b.Position.X, b.Position.Y, b.Size.X, b.Size.Y));
+        }
     }
 
     void PlaceTouchParts()
     {
+        MeasureEventTiles();
         SetMeterTouch(true);
         touchPlaces.Clear();
         touchPlaces.AllBuffs = touchOpen == TouchOpen.Buffs;
@@ -898,6 +922,7 @@ public partial class HudScene
         if (!touchPlaced) return;
         HomeTouchPopup();
         touchPlaced = false;
+        eventTilesBox = default;
         SetMeterTouch(false);
         bool minimapMoved = touchMoved[(int)TouchHudPart.Minimap] is { } map && IsInstanceValid(map) && !map.Released;
         for (int i = 0; i < touchMoved.Length; i++)

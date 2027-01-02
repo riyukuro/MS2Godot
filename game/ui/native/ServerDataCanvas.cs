@@ -63,9 +63,9 @@ sealed partial class ServerDataCanvas : PlacedCanvas
         var form = win.Form;
         const double x = ServerDataWindow.Side, w = ServerDataWindow.Wide - 2 * ServerDataWindow.Side;
         One(form.Title, 20, ServerDataWindow.TitleY, ServerDataWindow.TitleHeight, Dark);
-        One(form.PackName, 17, ServerDataWindow.NameY, ServerDataWindow.NameHeight, Dark);
+        One(form.Subject, 17, ServerDataWindow.NameY, ServerDataWindow.NameHeight, Dark);
         var (lineY, lineHigh) = win.LineRoom;
-        Lines(form.Line, 15, lineY, lineHigh, form.Step == ServerDataStep.Failed ? Warns : Dark);
+        Lines(form.Line, 15, lineY, lineHigh, form.Warns ? Warns : Dark);
         One(form.SizeText, 15, ServerDataWindow.SizeY, ServerDataWindow.SizeHeight, Dark);
         Lines(form.What, 13, ServerDataWindow.WhatY, ServerDataWindow.WhatHeight, Soft);
         Lines(form.Note, 13, ServerDataWindow.NoteY, ServerDataWindow.NoteHeight, Soft);
