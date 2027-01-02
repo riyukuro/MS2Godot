@@ -327,6 +327,7 @@ ServerWindowDialog	ServerWindowHost	bar
 ServerNotice	NativeServerNotice	fixed
 RestartNotice	NativeServerNotice	fixed
 WebBrowserPopup	movie	bar
+WebSites	RoomPickWindowHost	bar
 WeddingAffinityDialog	WeddingHistoryWindowHost	bar
 WeddingBillboardDialog	movie	forgets
 WeddingDialog	WeddingWindowHost	bar

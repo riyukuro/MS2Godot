@@ -224,6 +224,7 @@ public class DialogTweenTests
         (typeof(ReportDialogController), true, "UIReportDialog ctor SetTweenEnabled(1) uireportdialog.cpp:71"),
         (typeof(RevivalDialogController), false, "UIRevivalDialog ctor uirevivaldialog.cpp:152: no SetTweenEnabled (UIDialog ctor m_c4 0)"),
         (typeof(RewardDashboardDialogController), false, "an extended server's window, made by UIBossRewardPreviewDialog's ctor uibossrewardpreviewdialog.cpp:178: no SetTweenEnabled (UIDialog ctor m_c4 0)"),
+        (typeof(WebSitesController), true, "ours, in the window of UIDungeonSearchSelectDialog, which eases in"),
         (typeof(WantedBoardDialogController), true, "an extended server's window with no class in the client: it eases in as the windows of the player's progress do"),
         (typeof(DamageCountDialogController), true, "our own window beside an extended server's damage meters: it eases in as the windows of the player's progress do"),
         (typeof(ServerWindowDialogController), true, "our own window a server describes: it eases in as the windows of the player's progress do"),

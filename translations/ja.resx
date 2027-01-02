@@ -4768,20 +4768,8 @@
   <data name="$s_ms2godot_say_sites_that_open_without_a_question" xml:space="preserve">
     <value>確認なしで開くサイト</value>
   </data>
-  <data name="$s_ms2godot_say_no_site_yet_every_address_asks_first" xml:space="preserve">
-    <value>まだありません。どのアドレスも先に確認します。</value>
-  </data>
-  <data name="$s_ms2godot_say_choose_a_site_first" xml:space="preserve">
-    <value>先にサイトを選んでください。</value>
-  </data>
-  <data name="$s_ms2godot_say_choose_a_site_to_take_it_off_the" xml:space="preserve">
-    <value>リストから外すサイトを選んでください。</value>
-  </data>
-  <data name="$s_ms2godot_say_forget_all" xml:space="preserve">
-    <value>すべて消す</value>
-  </data>
-  <data name="$s_ms2godot_say_every_address_asks_first_again_forget_all_sites" xml:space="preserve">
-    <value>どのアドレスも再び先に確認します。サイトをすべて消しますか？</value>
+  <data name="$s_ms2godot_say_every_address_asks_first" xml:space="preserve">
+    <value>どのアドレスも先に確認する</value>
   </data>
   <data name="$s_ms2godot_say_house_layout" xml:space="preserve">
     <value>家の配置</value>

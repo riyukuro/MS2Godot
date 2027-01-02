@@ -4769,20 +4769,8 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_say_sites_that_open_without_a_question" xml:space="preserve">
     <value>Sites ouverts sans question</value>
   </data>
-  <data name="$s_ms2godot_say_no_site_yet_every_address_asks_first" xml:space="preserve">
-    <value>Aucun site : chaque adresse pose d'abord la question.</value>
-  </data>
-  <data name="$s_ms2godot_say_choose_a_site_first" xml:space="preserve">
-    <value>Choisis d'abord un site.</value>
-  </data>
-  <data name="$s_ms2godot_say_choose_a_site_to_take_it_off_the" xml:space="preserve">
-    <value>Choisis un site pour le retirer de la liste.</value>
-  </data>
-  <data name="$s_ms2godot_say_forget_all" xml:space="preserve">
-    <value>Tout oublier</value>
-  </data>
-  <data name="$s_ms2godot_say_every_address_asks_first_again_forget_all_sites" xml:space="preserve">
-    <value>Chaque adresse posera de nouveau la question. Oublier tous les sites ?</value>
+  <data name="$s_ms2godot_say_every_address_asks_first" xml:space="preserve">
+    <value>Chaque adresse pose d'abord la question</value>
   </data>
   <data name="$s_ms2godot_say_house_layout" xml:space="preserve">
     <value>Plan de maison</value>

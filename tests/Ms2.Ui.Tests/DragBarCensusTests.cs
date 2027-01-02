@@ -40,6 +40,7 @@ public class DragBarCensusTests
         ("m_dragBar", "ItemBillboard", () => new ItemBillboardDialogController()),
         ("m_dragBar", "TokenPocket", () => new TokenPocketController()),
         ("m_dragBar", "WatchAGame", () => new WatchAGameDialogController()),
+        ("m_dragBar", "WebSites", () => new WebSitesController()),
         ("m_dragBar", "WorldChampionReward", () => new WorldChampionRewardDialogController()),
         // these two were missed by the first census (the controller never called BindDragBar)
         ("m_dragBar", "UgcPvpControl", () => new UgcPvpControlDialogController { Send = _ => true }),

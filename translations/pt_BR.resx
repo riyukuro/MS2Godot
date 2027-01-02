@@ -4769,20 +4769,8 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_say_sites_that_open_without_a_question" xml:space="preserve">
     <value>Sites que abrem sem perguntar</value>
   </data>
-  <data name="$s_ms2godot_say_no_site_yet_every_address_asks_first" xml:space="preserve">
-    <value>Nenhum site ainda: todo endereço pergunta antes.</value>
-  </data>
-  <data name="$s_ms2godot_say_choose_a_site_first" xml:space="preserve">
-    <value>Escolha um site primeiro.</value>
-  </data>
-  <data name="$s_ms2godot_say_choose_a_site_to_take_it_off_the" xml:space="preserve">
-    <value>Escolha um site para tirá-lo da lista.</value>
-  </data>
-  <data name="$s_ms2godot_say_forget_all" xml:space="preserve">
-    <value>Esquecer todos</value>
-  </data>
-  <data name="$s_ms2godot_say_every_address_asks_first_again_forget_all_sites" xml:space="preserve">
-    <value>Todo endereço voltará a perguntar. Esquecer todos os sites?</value>
+  <data name="$s_ms2godot_say_every_address_asks_first" xml:space="preserve">
+    <value>Todo endereço pergunta antes</value>
   </data>
   <data name="$s_ms2godot_say_house_layout" xml:space="preserve">
     <value>Planta da casa</value>

@@ -41,7 +41,7 @@ public sealed class PhoneRoomPickWindow : PhonePlainWindow<RoomPickModel>
         var box = area.Box.Less(M.Gap);
         if (!Model.HasGroups)
         {
-            area.Parts.Add(Kit.Button("recommended", box, T("$s_dungeonSearchSelect_radio_recommend"), () => Model.AllAsked(), Model.All ? PhoneLook.CellOn : PhoneLook.Cell, size: M.S(42)));
+            area.Parts.Add(Kit.Button("recommended", box, T(Model.AllText), () => Model.AllAsked(), Model.All ? PhoneLook.CellOn : PhoneLook.Cell, size: M.S(42)));
             return;
         }
         var cells = new PhoneKit.Cell[Model.Groups.Count];

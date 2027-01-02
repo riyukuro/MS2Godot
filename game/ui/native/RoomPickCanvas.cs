@@ -67,7 +67,7 @@ public sealed partial class RoomPickCanvas : PlacedCanvas
         RoomPickPart.Row => RowFace(p.Index),
         RoomPickPart.Group => new(DropDown, win.Model.Groups[win.Model.Group]) { Wide = DropDownWide, Selected = win.GroupsOpen },
         RoomPickPart.GroupRow => new(ListRow, win.Model.Groups[p.Index]) { Wide = ListRowWide, Selected = win.Chosen(p.Hit) },
-        RoomPickPart.All => new(Radio, "$s_dungeonSearchSelect_radio_recommend") { Selected = win.Model.All, Room = Box(25, 1, 367, 22) },
+        RoomPickPart.All => new(Radio, win.Model.AllText) { Selected = win.Model.All, Room = Box(25, 1, 367, 22) },
         RoomPickPart.Ok => new(ButtonA, "$s_common_confirm"),
         RoomPickPart.Close => new(ButtonA, "$s_common_cancel"),
         _ => null,

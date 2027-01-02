@@ -4767,20 +4767,8 @@
   <data name="$s_ms2godot_say_sites_that_open_without_a_question" xml:space="preserve">
     <value>묻지 않고 여는 사이트</value>
   </data>
-  <data name="$s_ms2godot_say_no_site_yet_every_address_asks_first" xml:space="preserve">
-    <value>아직 없습니다. 모든 주소를 먼저 묻습니다.</value>
-  </data>
-  <data name="$s_ms2godot_say_choose_a_site_first" xml:space="preserve">
-    <value>먼저 사이트를 선택하세요.</value>
-  </data>
-  <data name="$s_ms2godot_say_choose_a_site_to_take_it_off_the" xml:space="preserve">
-    <value>목록에서 뺄 사이트를 선택하세요.</value>
-  </data>
-  <data name="$s_ms2godot_say_forget_all" xml:space="preserve">
-    <value>모두 지우기</value>
-  </data>
-  <data name="$s_ms2godot_say_every_address_asks_first_again_forget_all_sites" xml:space="preserve">
-    <value>모든 주소를 다시 먼저 묻습니다. 사이트를 모두 지울까요?</value>
+  <data name="$s_ms2godot_say_every_address_asks_first" xml:space="preserve">
+    <value>모든 주소를 먼저 묻기</value>
   </data>
   <data name="$s_ms2godot_say_house_layout" xml:space="preserve">
     <value>집 배치</value>

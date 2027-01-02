@@ -6403,25 +6403,9 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Sites that open without a question</value>
     <comment>Options, window "Sites that open without a question": title.</comment>
   </data>
-  <data name="$s_ms2godot_say_no_site_yet_every_address_asks_first" xml:space="preserve">
-    <value>No site yet: every address asks first.</value>
-    <comment>Options, window "Sites that open without a question": stands in the empty list.</comment>
-  </data>
-  <data name="$s_ms2godot_say_choose_a_site_first" xml:space="preserve">
-    <value>Choose a site first.</value>
-    <comment>Options, window "Sites that open without a question": message.</comment>
-  </data>
-  <data name="$s_ms2godot_say_choose_a_site_to_take_it_off_the" xml:space="preserve">
-    <value>Choose a site to take it off the list.</value>
-    <comment>Options, window "Sites that open without a question": help line.</comment>
-  </data>
-  <data name="$s_ms2godot_say_forget_all" xml:space="preserve">
-    <value>Forget all</value>
-    <comment>Options, window "Sites that open without a question": button, takes all sites off the list.</comment>
-  </data>
-  <data name="$s_ms2godot_say_every_address_asks_first_again_forget_all_sites" xml:space="preserve">
-    <value>Every address asks first again. Forget all sites?</value>
-    <comment>Options, window "Sites that open without a question": question after "Forget all".</comment>
+  <data name="$s_ms2godot_say_every_address_asks_first" xml:space="preserve">
+    <value>Every address asks first</value>
+    <comment>Options, window "Sites that open without a question": button above the list, takes the tick off every site.</comment>
   </data>
   <data name="$s_ms2godot_say_house_layout" xml:space="preserve">
     <value>House layout</value>

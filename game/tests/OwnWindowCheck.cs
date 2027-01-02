@@ -113,8 +113,13 @@ public partial class OwnWindowCheck : Node
     async Task Click(string part)
     {
         if (open.View.Find(part) is not { } p) { Check(false, "no " + part); return; }
-        var at = open.PanelBox.Position + new Vector2(p.Box.X + p.Box.W / 2f, p.Box.Y + p.Box.H / 2f);
-        at /= (float)(ScreenMode.PixelSize(GetWindow()).X / GetViewport().GetVisibleRect().Size.X);
+        await ClickPixel(open.PanelBox.Position + new Vector2(p.Box.X + p.Box.W / 2f, p.Box.Y + p.Box.H / 2f));
+    }
+
+    Task ClickPixel(Vector2 pixel) => ClickAt(pixel / (float)(ScreenMode.PixelSize(GetWindow()).X / GetViewport().GetVisibleRect().Size.X));
+
+    async Task ClickAt(Vector2 at)
+    {
         Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
         foreach (bool down in new[] { true, false })
         {
@@ -622,12 +627,12 @@ public partial class OwnWindowCheck : Node
         Check(MessageBoxQueue.IsIdle, "a message box stays");
 
         // over a window of ours: the keys are the question's, and the window stays
-        await Opened(WebSitesWindow.Open());
+        await Opened(OwnWindow.Open(NewsWindow.NodeName, new NewsView(WhatsNew.All, false)));
         await Asked(page);
         await Look("over a window");
         await Press(Key.Escape);
         await Answered("Escape over a window", false);
-        Check(GetTree().Root.GetNodeOrNull<OwnWindow>(WebSitesWindow.NodeName) != null, "the question's Escape closes the window under it");
+        Check(GetTree().Root.GetNodeOrNull<OwnWindow>(NewsWindow.NodeName) != null, "the question's Escape closes the window under it");
         await Press(Key.Escape);
         await Closed("Escape");
 
@@ -644,32 +649,85 @@ public partial class OwnWindowCheck : Node
         WebBrowser.Questions.Sites.Clear();
     }
 
+    async Task<WebSitesWindow> List(string name)
+    {
+        var w = WebSitesWindow.Open();
+        Check(w != null && WebSitesWindow.Open() == w, $"{name}: not one window");
+        if (w == null) return null;
+        for (ulong end = Time.GetTicksMsec() + 60_000; !w.IsViewShown && Time.GetTicksMsec() < end;) await Frames(1);
+        await LookAtList(name);
+        return w;
+    }
+
+    async Task LookAtList(string name)
+    {
+        await ToSignal(GetTree().CreateTimer(0.6), SceneTreeTimer.SignalName.Timeout);
+        var w = WebSitesWindow.Current;
+        Check(w is { IsViewShown: true }, $"{name}: the window does not show");
+        if (w == null) return;
+        bool phone = PhoneUi.Chosen(GetWindow());
+        Check((w.Phone != null) == phone && (w.Desktop != null) != phone, $"{name}: the wrong kind of window");
+        using var image = await Picture(name);
+        var rows = w.Controller.Native.Rows;
+        GD.Print($"own window sites {name}: {rows.Count} lines, {w.Controller.Ticked.Count} ticked");
+        if (w.Movie.View.Native is not PhonePageCanvas canvas) return;
+        foreach (string f in PhoneMeasure.Of(canvas.Page, canvas.Set.Ink, canvas.Set.Art, image).Faults) Check(false, $"{name}: {f}");
+    }
+
+    /// <summary>A press on a part of the list: <paramref name="name"/> on a phone, <paramref name="place"/> on a desktop.</summary>
+    async Task ClickList(string name, ChatRect place)
+    {
+        if (WebSitesWindow.Current is not { IsViewShown: true } w) { Check(false, $"no window for a press on {name}"); return; }
+        if (w.Phone is { } page)
+        {
+            var p = page.Areas.Select(a => a.Find(name)).FirstOrDefault(static p => p != null);
+            if (p == null) { Check(false, "no " + name); return; }
+            await ClickPixel(new Vector2(p.Box.X + p.Box.W / 2f, p.Box.Y + p.Box.H / 2f));
+        }
+        else await ClickAt(w.Movie.View.Native.GetGlobalTransformWithCanvas() * new Vector2((float)(place.X + place.W / 2), (float)(place.Y + place.H / 2)));
+    }
+
+    Task ClickSite(int row) =>
+        ClickList("room " + row, new(RoomPickWindow.Rows.X, RoomPickWindow.Rows.Y + row * RoomPickWindow.RowHeight, RoomPickWindow.Rows.W, RoomPickWindow.RowHeight));
+
+    async Task ListGone(string by)
+    {
+        await ToSignal(GetTree().CreateTimer(1), SceneTreeTimer.SignalName.Timeout);
+        Check(WebSitesWindow.Current == null && GetTree().Root.GetNodeOrNull(WebSitesWindow.NodeName) == null, by + " does not close the list");
+    }
+
     async Task Sites()
     {
         var sites = WebBrowser.Questions.Sites;
         sites.Clear();
-        await Opened(WebSitesWindow.Open());
-        await Measure("empty");
+        await List("empty");
         await Press(Key.Escape);
-        await Closed("Escape");
-        for (int i = 1; i <= 12; i++) sites.Add("home.example:6000", i == 2 ? string.Concat(Enumerable.Repeat(new string('w', 60) + ".", 4)) + "example:443" : $"site{i}.example:443");
-        await Opened(WebSitesWindow.Open());
-        await Measure("full");
-        await Click("site 1");
-        await Measure("chosen");
-        await Click("remove");
-        Check(sites.Count == 11 && Settings.WebSites.Length == 11, $"{sites.Count} sites after one was removed");
-        await Click("next");
-        await Measure("next page");
-        await Click("all");
-        await Measure("question");
+        await ListGone("Escape");
+        for (int i = 0; i < 12; i++) sites.Add("home.example:6000", i == 1 ? string.Concat(Enumerable.Repeat(new string('w', 60) + ".", 4)) + "example:443" : $"site{i}.example:443");
+        await List("full");
+        await ClickSite(0);
+        await LookAtList("one without its tick");
+        await ClickList("cancel", RoomPickWindow.CancelButton);
+        await ListGone("Cancel");
+        Check(sites.Count == 12, "Cancel takes a site off the list");
+        await List("again");
+        await ClickSite(0);
+        await ClickList("ok", RoomPickWindow.OkButton);
+        await ListGone("OK");
+        Check(sites.Count == 11 && Settings.WebSites.Length == 11, $"{sites.Count} sites after one was taken off");
+        await List("before the back key");
+        await ClickList("recommended", RoomPickWindow.AllWideBox);
+        await LookAtList("every address asks");
         await Back();
-        Check(IsOpen && sites.Count == 11, "the back key is not a no to the question alone");
-        await Click("all");
-        await Click("yes");
+        await ListGone("the back key");
+        Check(sites.Count == 11, "the back key takes the sites off");
+        await List("before all");
+        await ClickList("recommended", RoomPickWindow.AllWideBox);
+        await ClickList("ok", RoomPickWindow.OkButton);
+        await ListGone("OK with no tick");
         Check(sites.Count == 0 && Settings.WebSites.Length == 0, "the sites are not forgotten");
-        await Measure("forgotten");
+        await List("before the pad");
         await Press(JoyButton.B);
-        await Closed("the pad's B");
+        await ListGone("the pad's B");
     }
 }

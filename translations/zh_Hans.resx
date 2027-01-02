@@ -4767,20 +4767,8 @@
   <data name="$s_ms2godot_say_sites_that_open_without_a_question" xml:space="preserve">
     <value>无需询问即可打开的网站</value>
   </data>
-  <data name="$s_ms2godot_say_no_site_yet_every_address_asks_first" xml:space="preserve">
-    <value>暂无网站：每个网址都会先询问。</value>
-  </data>
-  <data name="$s_ms2godot_say_choose_a_site_first" xml:space="preserve">
-    <value>请先选择一个网站。</value>
-  </data>
-  <data name="$s_ms2godot_say_choose_a_site_to_take_it_off_the" xml:space="preserve">
-    <value>选择一个网站，将其移出列表。</value>
-  </data>
-  <data name="$s_ms2godot_say_forget_all" xml:space="preserve">
-    <value>全部清除</value>
-  </data>
-  <data name="$s_ms2godot_say_every_address_asks_first_again_forget_all_sites" xml:space="preserve">
-    <value>每个网址都会重新询问。要清除所有网站吗？</value>
+  <data name="$s_ms2godot_say_every_address_asks_first" xml:space="preserve">
+    <value>每个网址都先询问</value>
   </data>
   <data name="$s_ms2godot_say_house_layout" xml:space="preserve">
     <value>房屋布局</value>
