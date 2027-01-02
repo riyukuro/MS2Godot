@@ -195,9 +195,10 @@ public partial class MessageBoxWindowCheck : Node
     IEnumerable<string> Places(List<Part> parts, double k)
     {
         var box = parts[0].At;
-        // the box stands on whole units of the stage, which are not whole pixels
+        // the stage begins a pixel outside the screen, ends on a whole unit, and the box stands on one: half a unit and one off at most
+        var middle = box.GetCenter() + UiScale.MovieOrigin - (Vector2)size / 2;
         if (box.Position.X < side - 2.5 || box.End.X > size.X - side + 2.5 || box.Position.Y < -Math.Max(1, k + 0.01) || box.End.Y > size.Y + Math.Max(1, k + 0.01)) yield return $"the box {box} is off the screen";
-        if (Math.Abs(box.GetCenter().X - size.X / 2.0) > k + 0.01 || Math.Abs(box.GetCenter().Y - size.Y / 2.0) > k + 0.01) yield return $"the box {box} is not in the middle of the screen";
+        if (Math.Abs(middle.X) > 1.5 * k + 0.01 || Math.Abs(middle.Y) > 1.5 * k + 0.01) yield return $"the box {box} is not in the middle of the screen";
         var own = parts.Skip(1).ToList();
         foreach (var p in own.Where(p => !box.Grow(1).Encloses(p.At))) yield return $"{p.Name} {p.At} leaves the box {box}";
         var solid = own.Where(p => !Behind(p.Item)).ToList();
@@ -304,6 +305,24 @@ public partial class MessageBoxWindowCheck : Node
             if (Math.Abs(off.X) > Allowed(k)) yield return $"the caption of {p.Name} is {off.X:0.0} px beside the middle";
             if (!wide && Math.Abs(off.Y) > Allowed(k)) yield return $"the caption of {p.Name} is {off.Y:0.0} px off the middle of its height";
         }
+    }
+
+    /// <summary>What is wrong with the drawn box that is up, by the same measures, for the check of a window that asks with one.</summary>
+    /// <param name="finger">The least a finger needs in the picture's pixels, 0 with a mouse.</param>
+    internal static List<string> Faults(Image image, Vector2I size, int side, double finger, Action<string> tell)
+    {
+        if (MessageBoxLayer.NativeWindow is not { Laid: not null, Box: not null } w) return ["no drawn box is up"];
+        var c = new MessageBoxWindowCheck { size = size, side = side };
+        try
+        {
+            double unit = UiScale.For(new Vector2(size.X, size.Y)), k = unit * w.Scale;
+            var parts = c.Parts(w, unit);
+            var faults = c.Places(parts, k).Concat(Captions(image, parts, k, tell)).Concat(c.Cut(w, unit));
+            if (!w.HasScroll) faults = faults.Concat(Under(parts, k));
+            if (finger > 0) faults = faults.Concat(Reach(w, finger / k));
+            return faults.ToList();
+        }
+        finally { c.Free(); }
     }
 
     /// <summary>What is wrong with a message that has a look of its own: not at the left where the box asks for that, or without the

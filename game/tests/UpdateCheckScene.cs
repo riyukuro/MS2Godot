@@ -1,12 +1,15 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
 using Godot;
 using Ms2.Formats.Options;
+using Ms2.Formats.Update;
 using Ms2.Formats.World;
+using Ms2.Ui.Launch;
 using Ms2Godot.Flow;
 using Ms2Godot.Ui;
 using Ms2Godot.Ui.Native;
@@ -113,6 +116,9 @@ public partial class UpdateCheckDriver : Node
         // no package of a release: nothing to press but the notes, the page and Later
         string[] names = Array.ConvertAll<string, string>(["What's new", "Open release", "Later"], OwnWords.Of);
         if (!banner.ButtonTexts.AsSpan().SequenceEqual(names)) Fail($"buttons {string.Join(", ", banner.ButtonTexts)}, not {string.Join(", ", names)}");
+        // the notes of the higher number, and not those of the date, however late it is
+        string ahead = string.Join(", ", WhatsNew.Ahead(banner.ShownNotice?.Notes, WhatsNew.All).Select(v => v.Id));
+        if (ahead != FakeFeed.Number) Fail($"the notes ahead of this build are of '{ahead}', not of '{FakeFeed.Number}'");
         banner.ClickNews();
         await Frames(20);
         var notes = GetTree().Root.FindChild(NewsWindow.NodeName, true, false) as OwnWindow;
@@ -213,10 +219,24 @@ public partial class UpdateCheckDriver : Node
     }
 }
 
-/// <summary>A release feed on a loopback port: every request gets one client release, published a day from now.</summary>
+/// <summary>A release feed on a loopback port: every request gets one client release, published a day from now. Its number is one above the running
+/// game's, whatever that is, and its notes also have a version with a date, which no game with a number may take for a newer one.</summary>
 sealed class FakeFeed : IDisposable
 {
-    public const string Tag = "client-0123456789ab";
+    public static readonly string Number = After(UpdateCheckHost.Version.Split(' ')[0], WhatsNew.Newest);
+    public static readonly string Tag = "version-" + Number;
+    public const string Dated = "2099-01-02";
+
+    /// <summary>The number after the highest of these; what is none (a date, a build without a number) does not count.</summary>
+    static string After(params string[] versions)
+    {
+        string highest = "0.0";
+        foreach (string v in versions)
+            if (ReleaseName.IsNumber(v) && v != ReleaseName.None && ReleaseName.Compare(v, highest) > 0) highest = v;
+        int dot = highest.LastIndexOf('.') + 1;
+        return highest[..dot] + (int.Parse(highest[dot..], System.Globalization.CultureInfo.InvariantCulture) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     readonly TcpListener listener = new(IPAddress.Loopback, 0);
     readonly byte[] answer;
     volatile int asked;
@@ -227,9 +247,7 @@ sealed class FakeFeed : IDisposable
     public FakeFeed(string repo)
     {
         string published = DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
-        // numbered like every release the banner meets: a date would sort before every number of the build's own notes
-        string next = int.TryParse(Ms2.Ui.Launch.WhatsNew.Newest.Split('.')[0], out int major) ? $"{major + 1}.0" : "99.0";
-        string notes = System.Text.Json.JsonSerializer.Serialize($"Text\n<!-- whats-new\n[{next}]\nen: A new thing that this build has not.\nko: \\uC0C8\nen: And one more.\nko: \\uB610\n-->\n");
+        string notes = System.Text.Json.JsonSerializer.Serialize($"Text\n<!-- whats-new\n[{Number}]\nen: A new thing that this build has not.\nko: \\uC0C8\nen: And one more.\nko: \\uB610\n\n[{Dated}]\nen: A thing from before the numbers.\nko: \\uC61B\n-->\n");
         string body = $"[{{\"tag_name\":\"{Tag}\",\"html_url\":\"https://github.com/{repo}/releases/tag/{Tag}\",\"published_at\":\"{published}\",\"body\":{notes}}}]";
         answer = Encoding.ASCII.GetBytes(
             $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}");

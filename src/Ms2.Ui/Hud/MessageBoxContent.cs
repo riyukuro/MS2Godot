@@ -268,6 +268,7 @@ public sealed partial class MessageBoxContent
     public bool Ready(int button)
     {
         if (button != 0) return true;
+        if (Data.Waiting) return false;
         if (Agrees || Type == InputChecked) return Checks[0]?.On ?? true;
         return !Flag("mustCheck", false) || Array.TrueForAll(Checks, c => c == null) || Array.Exists(Checks, c => c is { On: true });
     }

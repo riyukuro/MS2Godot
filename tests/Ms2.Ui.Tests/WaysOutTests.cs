@@ -51,18 +51,19 @@ public class WaysOutTests
         "src/Ms2.Ui/Hud/NativeWindowHost.Pad.cs OwnPress.Begin 1",
         "src/Ms2.Ui/Hud/NativeWindowHost.cs OwnPress.Begin 1",
         "game/ui/HudScene.NoticesNative.cs WebReason.Press 1",
-        "game/ui/LauncherScene.cs WebReason.Press 1",
+        "game/ui/LauncherScene.cs WebReason.ServerPage 1",
         "src/Ms2.Ui/Hud/ChatLinks.cs WebReason.ChatLink 1",
         "src/Ms2.Ui/Hud/OwnPress.cs WebReason.Press 1",
         // the gate and its window ask for the reason
         "src/Ms2.Ui/Hud/WebQuestions.cs WebReason.ChatLink 1",
         "src/Ms2.Ui/Hud/WebQuestions.cs WebReason.Press 2",
-        "src/Ms2.Ui/Phone/WebQuestionView.cs WebReason.ChatLink 1",
-        "src/Ms2.Ui/Phone/WebQuestionView.cs WebReason.Press 1",
+        "src/Ms2.Ui/Hud/WebQuestions.cs WebReason.ServerPage 2",
+        "src/Ms2.Ui/Hud/WebQuestionBox.cs WebReason.ChatLink 1",
+        "src/Ms2.Ui/Hud/WebQuestionBox.cs WebReason.ServerPage 1",
     ];
 
     static readonly Regex Out = new(@"\bOS\.(?:ShellOpen|ShellShowInFileManager|Execute|ExecuteWithPipe|CreateProcess|CreateInstance)\b|\bProcess\.Start\b|\bnew (?:System\.Diagnostics\.)?Process(?:StartInfo)?\b|\bJava(?:ClassWrapper|ScriptBridge)\b|\bLinkButton\b|\busing static (?:Godot\.OS|System\.Diagnostics\.Process)\b|= ?(?:Godot\.)?OS;|\bUseShellExecute\s*=\s*(?!false)\w+|(?i:\bshell_open\b|\bshell32\b|ShellExecute(?:Ex)?[AW]?\(|startActivity|android\.intent)");
-    static readonly Regex Press = new(@"\bWebReason\.(?:Press|ChatLink)\b|\bOwnPress\.Begin\b");
+    static readonly Regex Press = new(@"\bWebReason\.(?:Press|ServerPage|ChatLink)\b|\bOwnPress\.Begin\b");
 
     static string Root()
     {

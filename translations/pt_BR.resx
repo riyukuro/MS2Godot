@@ -1489,9 +1489,6 @@ Tentar conectar mesmo assim?</value>
   <data name="$s_ms2godot_server_website" xml:space="preserve">
     <value>Site</value>
   </data>
-  <data name="$s_ms2godot_server_open_link" xml:space="preserve">
-    <value>Abrir</value>
-  </data>
   <data name="$s_ms2godot_server_info_from" xml:space="preserve">
     <value>Do servidor</value>
   </data>
@@ -1500,10 +1497,6 @@ Tentar conectar mesmo assim?</value>
   </data>
   <data name="$s_ms2godot_server_info_hidden" xml:space="preserve">
     <value>Oculto no modo streamer.</value>
-  </data>
-  <data name="$s_ms2godot_server_ask_web" xml:space="preserve">
-    <value>"{0}" aponta para este endereço. Abrir no navegador?
-{1}</value>
   </data>
   <data name="$s_ms2godot_server_no_address" xml:space="preserve">
     <value>Digite o endereço como host:porta.</value>
@@ -1596,38 +1589,41 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>O jogo não conseguiu se reiniciar.</value>
   </data>
-  <data name="$s_ms2godot_restart_title" xml:space="preserve">
-    <value>Reinício do servidor</value>
-  </data>
   <data name="$s_ms2godot_restart_waits" xml:space="preserve">
-    <value>O servidor está reiniciando. Deve voltar por volta das {0}.</value>
+    <value>{0} está reiniciando.</value>
+  </data>
+  <data name="$s_ms2godot_restart_back_in" xml:space="preserve">
+    <value>Retorno por volta das {0} ({1})</value>
   </data>
   <data name="$s_ms2godot_restart_late" xml:space="preserve">
     <value>O servidor ainda não voltou. Está demorando mais que o previsto.</value>
   </data>
   <data name="$s_ms2godot_restart_turn" xml:space="preserve">
-    <value>O servidor voltou. Você será conectado em breve.</value>
+    <value>O servidor voltou. Você será conectado em {0} segundos.</value>
+  </data>
+  <data name="$s_ms2godot_restart_turn_last" xml:space="preserve">
+    <value>O servidor voltou. Você será conectado em 1 segundo.</value>
+  </data>
+  <data name="$s_ms2godot_restart_turn_long" xml:space="preserve">
+    <value>O servidor voltou. Você será conectado em {0}.</value>
   </data>
   <data name="$s_ms2godot_restart_enters" xml:space="preserve">
     <value>Conectando...</value>
   </data>
   <data name="$s_ms2godot_restart_returns" xml:space="preserve">
-    <value>Quando ele voltar, você será conectado automaticamente. Pode sair a qualquer momento.</value>
+    <value>Você será conectado automaticamente.</value>
   </data>
   <data name="$s_ms2godot_restart_tells" xml:space="preserve">
-    <value>Esta janela avisa quando ele voltar. Depois, conecte-se você mesmo.</value>
+    <value>Conecte-se de novo quando ele voltar.</value>
   </data>
   <data name="$s_ms2godot_restart_leave" xml:space="preserve">
     <value>Parar de esperar</value>
   </data>
   <data name="$s_ms2godot_restart_is_back" xml:space="preserve">
-    <value>O servidor voltou. Conecte-se para continuar.</value>
-  </data>
-  <data name="$s_ms2godot_restart_unknown" xml:space="preserve">
-    <value>O servidor voltou, mas a conexão automática falhou. Conecte-se de novo.</value>
+    <value>O servidor voltou. Conecte-se de novo.</value>
   </data>
   <data name="$s_ms2godot_restart_other" xml:space="preserve">
-    <value>O servidor que responde agora não conseguiu provar que é o mesmo em que você jogava. Você não foi conectado.</value>
+    <value>Este servidor não conseguiu provar que é o mesmo em que você jogava, por isso você não foi conectado.</value>
   </data>
   <data name="$s_ms2godot_restart_gone" xml:space="preserve">
     <value>O servidor não voltou. Tente de novo mais tarde.</value>
@@ -4740,8 +4736,23 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_say_could_not_collect_the_debug_info" xml:space="preserve">
     <value>Não foi possível reunir as informações de depuração</value>
   </data>
-  <data name="$s_ms2godot_say_open_a_web_page" xml:space="preserve">
-    <value>Abrir uma página da web?</value>
+  <data name="$s_ms2godot_say_open_this_web_page_from_the_server" xml:space="preserve">
+    <value>Abrir esta página da web do servidor?</value>
+  </data>
+  <data name="$s_ms2godot_say_open_this_link_from_another_player" xml:space="preserve">
+    <value>Abrir este link de outro jogador?</value>
+  </data>
+  <data name="$s_ms2godot_say_open_this_server_s_web_page" xml:space="preserve">
+    <value>Abrir a página da web deste servidor?</value>
+  </data>
+  <data name="$s_ms2godot_say_this_is_not_n0" xml:space="preserve">
+    <value>Isto não é {0}.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_name_may_imitate_a_site_you_know" xml:space="preserve">
+    <value>O nome pode imitar um site que você conhece.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_connection_is_not_encrypted" xml:space="preserve">
+    <value>A conexão não é criptografada.</value>
   </data>
   <data name="$s_ms2godot_say_do_not_open" xml:space="preserve">
     <value>Não abrir</value>
@@ -4749,23 +4760,8 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_say_always_open_this_site" xml:space="preserve">
     <value>Sempre abrir este site</value>
   </data>
-  <data name="$s_ms2godot_say_the_server_wants_to_open_this_address" xml:space="preserve">
-    <value>O servidor quer abrir este endereço.</value>
-  </data>
-  <data name="$s_ms2godot_say_another_player_put_this_address_here" xml:space="preserve">
-    <value>Outro jogador colocou este endereço aqui.</value>
-  </data>
-  <data name="$s_ms2godot_say_another_player_wrote_this_address_in_the_chat" xml:space="preserve">
-    <value>Outro jogador escreveu este endereço no chat.</value>
-  </data>
-  <data name="$s_ms2godot_say_the_button_you_pressed_opens_this_address_the" xml:space="preserve">
-    <value>O botão que você pressionou abre este endereço. O servidor pode escolher para onde ele leva.</value>
-  </data>
   <data name="$s_ms2godot_say_the_text_before_the_is_not_the_site" xml:space="preserve">
     <value>O texto antes do @ não é o site.</value>
-  </data>
-  <data name="$s_ms2godot_say_the_name_of_the_site_is_written_in" xml:space="preserve">
-    <value>O nome do site está escrito em outro alfabeto (xn--). As letras podem parecer as de um site que você conhece.</value>
   </data>
   <data name="$s_ms2godot_say_the_site_uses_the_unusual_port_n0" xml:space="preserve">
     <value>O site usa a porta incomum {0}.</value>
@@ -4773,32 +4769,11 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_say_the_site_is_on_your_own_computer_or" xml:space="preserve">
     <value>O site está no seu próprio computador ou rede.</value>
   </data>
-  <data name="$s_ms2godot_say_the_connection_is_not_encrypted_http" xml:space="preserve">
-    <value>A conexão não é criptografada (http).</value>
-  </data>
-  <data name="$s_ms2godot_say_the_address_is_long_scroll_to_read_all" xml:space="preserve">
-    <value>O endereço é longo: role para ler tudo.</value>
-  </data>
   <data name="$s_ms2godot_say_sites_that_open_without_a_question" xml:space="preserve">
     <value>Sites que abrem sem perguntar</value>
   </data>
-  <data name="$s_ms2godot_say_no_site_yet_every_address_asks_first" xml:space="preserve">
-    <value>Nenhum site ainda: todo endereço pergunta antes.</value>
-  </data>
-  <data name="$s_ms2godot_say_choose_a_site_first" xml:space="preserve">
-    <value>Escolha um site primeiro.</value>
-  </data>
-  <data name="$s_ms2godot_say_choose_a_site_to_take_it_off_the" xml:space="preserve">
-    <value>Escolha um site para tirá-lo da lista.</value>
-  </data>
-  <data name="$s_ms2godot_say_forget_all" xml:space="preserve">
-    <value>Esquecer todos</value>
-  </data>
-  <data name="$s_ms2godot_say_every_address_asks_first_again_forget_all_sites" xml:space="preserve">
-    <value>Todo endereço voltará a perguntar. Esquecer todos os sites?</value>
-  </data>
-  <data name="$s_ms2godot_say_site_n0" xml:space="preserve">
-    <value>Site: {0}</value>
+  <data name="$s_ms2godot_say_every_address_asks_first" xml:space="preserve">
+    <value>Todo endereço pergunta antes</value>
   </data>
   <data name="$s_ms2godot_say_house_layout" xml:space="preserve">
     <value>Planta da casa</value>

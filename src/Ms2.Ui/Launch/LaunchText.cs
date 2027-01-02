@@ -39,13 +39,14 @@ public static class LaunchText
         PackBadAddress = P + "pack_bad_address", PackUnreachable = P + "pack_unreachable", PackMoved = P + "pack_moved", PackBroken = P + "pack_broken",
         PackNewer = P + "pack_newer", PackLarger = P + "pack_larger", PackNoSpace = P + "pack_no_space", PackDisk = P + "pack_disk",
         Restarting = P + "restarting", AskClose = P + "ask_close", NotStarted = P + "not_started",
-        Players = P + "players", PlayersOnline = P + "players_online", Discord = P + "discord", Website = P + "website", OpenLink = P + "open_link",
-        InfoFrom = P + "info_from", InfoNone = P + "info_none", InfoHidden = P + "info_hidden", AskWeb = P + "ask_web";
+        Players = P + "players", PlayersOnline = P + "players_online", Discord = P + "discord", Website = P + "website",
+        InfoFrom = P + "info_from", InfoNone = P + "info_none", InfoHidden = P + "info_hidden";
 
     // an announced restart of the server (RestartCount, RestartWait)
     const string R = "$s_ms2godot_restart_";
-    public const string Restart = R + "title", RestartWaits = R + "waits", RestartLate = R + "late", RestartTurn = R + "turn", RestartEnters = R + "enters",
-        RestartReturns = R + "returns", RestartTells = R + "tells", RestartLeave = R + "leave", RestartIsBack = R + "is_back", RestartUnknown = R + "unknown",
+    public const string RestartWaits = R + "waits", RestartBackIn = R + "back_in", RestartLate = R + "late", RestartTurn = R + "turn",
+        RestartTurnLast = R + "turn_last", RestartTurnLong = R + "turn_long", RestartEnters = R + "enters",
+        RestartReturns = R + "returns", RestartTells = R + "tells", RestartLeave = R + "leave", RestartIsBack = R + "is_back",
         RestartOther = R + "other", RestartGone = R + "gone", RestartSaid = R + "said", RestartMoved = R + "moved", RestartOff = R + "off", RestartSoon = R + "soon",
         RestartIn = R + "in", RestartNow = R + "now";
 

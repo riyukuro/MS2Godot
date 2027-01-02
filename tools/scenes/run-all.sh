@@ -13,8 +13,16 @@
 #                      a profile of its own in its folder under SCENES_OUT, removed again when the scene passed; any other folder
 #                      you set is used as given (a scene row's own XDG_DATA_HOME still wins)
 #   SCENES_UIGEN_SEED  a script that fills a profile with the windows' cache, called as "fill FOLDER": the profiles made here
-#                      start from it, not cold
+#                      start from it, not cold. It also answers "seed -" with the folder of the shared cache (no answer: the
+#                      steps below that need it are left out). The cache is linked into a profile on the same disk and
+#                      copied (about 4.5 GB a run) onto another, so the profiles of the scenes that start from it are made on
+#                      the seed's disk (below SCENES_PROFILE_ROOT, or beside the seed folder when that is another disk than
+#                      the logs'), and a profile is deleted as soon as its run has been read. Files of the seed that a run
+#                      changed fail the list: a linked file must be replaced by a new one, never written in place.
+#   SCENES_PROFILE_ROOT  the folder for those profiles (used even on the disk of the logs)
 #   MS2_PERF_SYNCCHECK when set (here or in a scene's row), a scene whose full syncs logged differences fails (rc 3)
+#   SCENES_PHASE       a regular expression: of a scene's runs (the phases of its row, split by ;;) only those that match it run
+#                      (before-merge.sh runs the one window of window_behaviour that way); a scene without a match fails
 #   MS2_SCENES_SERVER  ip:port of a login server, with MS2_RETRY_ACCOUNT=user:password: runs the live scenes; else skipped
 # Needs an X display below 2560x1440 (window_row), on your own Xvnc with x11, and a window manager on it (e.g. openbox) for the
 # full screen steps of native_res_ui and screen_mode; without one those are skipped. hud_resize needs the opposite, a display of
@@ -34,6 +42,22 @@ own_profile=${XDG_DATA_HOME:-}
 out=${SCENES_OUT:-$(dirname "$tree")/tmp/scenes-$(date +%H%M%S)}
 tmo=${SCENES_TIMEOUT:-600}
 mkdir -p "$out" && out=$(cd "$out" && pwd) || exit 2   # a full path: Godot takes no other as XDG_DATA_HOME, and would use the player's profile
+# profiles on the disk of the client cache seed (the linked cache costs nothing there, a copy on another disk 4.5 GB a run, all kept
+# until the scene ended): proot is the folder of this list's profiles, empty when they stay in the scenes' folders under $out
+proot=; seed_dir=
+if [ -n "${SCENES_UIGEN_SEED:-}" ]; then
+  seed_dir=$(bash "$SCENES_UIGEN_SEED" seed - 2>/dev/null | head -1)
+  [ -d "$seed_dir/files" ] || seed_dir=
+  base=${SCENES_PROFILE_ROOT:-${seed_dir:+$(dirname "$seed_dir")/scenes-profiles}}
+  if [ -n "$base" ] && mkdir -p "$base/$$" 2>/dev/null; then
+    if [ -n "${SCENES_PROFILE_ROOT:-}" ] || [ "$(stat -c %d "$base")" != "$(stat -c %d "$out")" ]; then proot=$(cd "$base/$$" && pwd)
+    else rmdir "$base/$$"; fi
+  fi
+fi
+# the seed's files as they are before the first run: name, size and time (a hard link shares them with the profile's file, so a
+# write in place shows here)
+seed_snap() { [ -z "$seed_dir" ] || find "$seed_dir/files" -type f -printf '%p\t%s\t%T@\n' 2>/dev/null | LC_ALL=C sort; }
+[ -z "$seed_dir" ] || seed_snap > "$out/seed-before.tsv"
 size=$(xdpyinfo -display "$DISPLAY" 2>/dev/null | awk '/dimensions:/{print $2; exit}')
 dw=${size%x*}; dh=${size#*x}; [ -n "$size" ] || { dw=0; dh=0; size=unknown; }
 echo "run-all: display $DISPLAY $size, data $MS2_DATA, out $out"
@@ -65,7 +89,8 @@ own_start() {
   return 1
 }
 own_stop() { [ -z "$own_pid" ] || { kill "$own_pid" 2>/dev/null; wait "$own_pid" 2>/dev/null; own_pid=; }; }
-trap own_stop EXIT
+# the profiles are gone with their runs; this removes what an interrupted list left
+trap 'own_stop; [ -z "$proot" ] || rm -rf -- "$proot"' EXIT
 
 # the scenes.tsv row of a scene: sets need, env, args, limit, engine (empty when the scene has no row)
 row() {
@@ -113,10 +138,11 @@ for s in "${scenes[@]}"; do
     printf 'SKIP\t%s\t-\t0\t%s\n' "$s" "$why" | tee -a "$out/results.tsv"; continue
   fi
   tmp=$out/$s.d; mkdir -p "$tmp"
+  pdir=$tmp; [ -z "$proot" ] || { pdir=$proot/$s; mkdir -p "$pdir"; }   # where this scene's profiles are made
   denv=
   if [ -z "$own_profile" ]; then
-    denv="XDG_DATA_HOME=$tmp/profile"
-    [ -z "${SCENES_UIGEN_SEED:-}" ] || [[ " $env " == *" XDG_DATA_HOME="* ]] || bash "$SCENES_UIGEN_SEED" fill "$tmp/profile" > "$tmp/seed.log" 2>&1
+    denv="XDG_DATA_HOME=$pdir/profile"
+    [ -z "${SCENES_UIGEN_SEED:-}" ] || [[ " $env " == *" XDG_DATA_HOME="* ]] || bash "$SCENES_UIGEN_SEED" fill "$pdir/profile" > "$tmp/seed.log" 2>&1
   fi
   if [[ $need == bare\>=* ]] && ! bare_ok "${need#bare>=}"; then
     if ! own_start "${need#bare>=}" "$tmp"; then
@@ -125,10 +151,18 @@ for s in "${scenes[@]}"; do
     fi
     denv="-u MS2_SCENES_WM DISPLAY=$own_display $denv"
   fi
-  start=$(date +%s); rc=0; run=0; seeded=()
+  start=$(date +%s); rc=0; run=0
   opts=$tmp/opts-$start.xml   # a new option file for every run of the scene
   lim=${limit:-$tmo}; [ "$lim" -ge "$tmo" ] || lim=$tmo
   IFS=$'\n' read -r -d '' -a phases < <(printf '%s' "$args" | sed 's/ ;; /\n/g'; printf '\0')
+  if [ -n "${SCENES_PHASE:-}" ]; then
+    kept=(); for ph in "${phases[@]}"; do [[ $ph =~ $SCENES_PHASE ]] && kept+=("$ph"); done
+    if [ ${#kept[@]} = 0 ]; then
+      printf 'FAIL\t%s\t-\t0\tno run of the scene matches SCENES_PHASE=%s\n' "$s" "$SCENES_PHASE" | tee -a "$out/results.tsv"
+      fails=$((fails + 1)); own_stop; continue
+    fi
+    phases=("${kept[@]}")
+  fi
   [ ${#phases[@]} -gt 0 ] || phases=("")
   for ph in "${phases[@]}"; do
     run=$((run + 1))
@@ -137,13 +171,12 @@ for s in "${scenes[@]}"; do
     # and an address alone is not the live mode: it takes a ticket or MS2_LIVE_ACCOUNT (LiveSession.CommandLineLogin), else the
     # scene logs in to the offline list and passes with no server
     e=${env//@TMP@/$tmp}; e=${e//@RUN@/$run}
+    # a profile of the row's own that starts from the cache is made on the seed's disk too
+    if [ -n "$proot" ] && [[ " $e " == *" SEED_UIGEN=1 "* ]]; then e=${e//"XDG_DATA_HOME=$tmp/"/"XDG_DATA_HOME=$pdir/"}; fi
     # SEED_UIGEN=1 in a scene's env, with its own XDG_DATA_HOME: the run starts from the shared client cache (the script named by
     # SCENES_UIGEN_SEED, called as "fill FOLDER"), not from a cold profile whose windows run interpreted
     if [[ " $e " == *" SEED_UIGEN=1 "* && -n "${SCENES_UIGEN_SEED:-}" ]]; then
-      for w in $e; do
-        [[ $w == XDG_DATA_HOME=* ]] || continue
-        bash "$SCENES_UIGEN_SEED" fill "${w#XDG_DATA_HOME=}"; seeded+=("${w#XDG_DATA_HOME=}")
-      done
+      for w in $e; do [[ $w == XDG_DATA_HOME=* ]] && bash "$SCENES_UIGEN_SEED" fill "${w#XDG_DATA_HOME=}"; done
     fi
     drv="--display-driver x11"; [ "$need" != headless ] || drv=--headless
     if [ "$need" = live ]; then a="$a --ip=${MS2_SCENES_SERVER%:*} --port=${MS2_SCENES_SERVER#*:}"; e="MS2_LIVE_ACCOUNT=$MS2_RETRY_ACCOUNT $e"; fi
@@ -153,10 +186,6 @@ for s in "${scenes[@]}"; do
         DOTNET_ROLL_FORWARD=Major DRI_PRIME=0 $e godot-mono $drv $engine --audio-driver Dummy --resolution 1280x720 \
         --position 0,0 --log-file "$tmp/godot-$run.log" --path . "res://tests/$s.tscn" ${a:+-- $a} > "$tmp/run-$run.out" 2>&1 )
     rc=$?
-    # a profile seeded from the shared cache holds gigabytes (copied when it lies on another disk than the seed) and nothing to look
-    # at: a folder made for this run alone goes now, pass or fail (the logs and pictures are elsewhere); one shared by the runs goes
-    # with the scene's last
-    if [[ "$env" == *"XDG_DATA_HOME="*"@RUN@"* ]]; then for d in "${seeded[@]}"; do rm -rf -- "$d"; done; seeded=(); fi
     # NO_LOAD_ERRORS=1 in a scene's env: an engine "Failed loading resource" line in its log fails the scene, even when the
     # scene itself passed (a font or texture it asked for was not loadable and it fell back without noticing)
     if [ $rc = 0 ] && [[ " $e " == *" NO_LOAD_ERRORS=1 "* ]] && grep -a -q 'Failed loading resource' "$tmp/godot-$run.log" "$tmp/run-$run.out" 2>/dev/null; then
@@ -176,12 +205,17 @@ for s in "${scenes[@]}"; do
       diffs=$(grep -a -c -E '^MS2_PERF_SYNCCHECK [^:]*: ' "$tmp/run-$run.out")
       [ "$diffs" = 0 ] || { rc=3; echo "FAIL: the sync check logged $diffs differences (MS2_PERF_SYNCCHECK lines)" >> "$tmp/run-$run.out"; }
     fi
+    # a profile of its own for every run (@RUN@ in the row): nothing reads it again, and it is a copy of the cache
+    if [ -n "$proot" ] && [[ "$env" == *@RUN@* ]]; then
+      for w in $e; do [[ $w == XDG_DATA_HOME="$pdir"/* ]] && rm -rf -- "${w#XDG_DATA_HOME=}"; done
+    fi
     [ $rc = 0 ] || break
   done
   own_stop
-  for d in "${seeded[@]}"; do rm -rf -- "$d"; done
-  # the profile made for this scene holds nothing to look at once it passed, and a run of all scenes would keep a hundred of them
-  if [ $rc = 0 ] && [ -z "$own_profile" ] && [ -d "$out/$s.d/profile" ]; then rm -rf -- "$out/$s.d/profile"; fi
+  # the profile made for this scene holds nothing to look at once it passed, and a run of all scenes would keep a hundred of them;
+  # those on the seed's disk go whatever the result (the log is in the scene's folder), each is 4.5 GB there
+  if [ -n "$proot" ]; then rm -rf -- "$pdir"
+  elif [ $rc = 0 ] && [ -z "$own_profile" ] && [ -d "$out/$s.d/profile" ]; then rm -rf -- "$out/$s.d/profile"; fi
   secs=$(( $(date +%s) - start ))
   # rc 2 with a "<check>: SKIP <reason>" line: the scene cannot run in this setup (e.g. path tracing is off in the engine settings),
   # unless it printed a failure as well
@@ -197,5 +231,14 @@ for s in "${scenes[@]}"; do
   [ $rc != 3 ] || note=$(tail -1 "$tmp/run-$run.out")
   printf '%s\t%s\trc=%s\t%s s\t%s\n' "$st" "$s" "$rc" "$secs" "$note" | tee -a "$out/results.tsv"
 done
+# a run that wrote into the shared cache (a linked file changed in place) fails the list: name, size and time of every file it had
+if [ -n "$seed_dir" ]; then
+  seed_snap > "$out/seed-after.tsv"
+  changed=$(LC_ALL=C comm -23 "$out/seed-before.tsv" "$out/seed-after.tsv" | head -5 | cut -f1)
+  if [ -n "$changed" ]; then
+    printf 'FAIL\t-\t-\t0\tthe shared client cache changed during the run (%s ...)\n' "$(printf '%s' "$changed" | head -1)" | tee -a "$out/results.tsv"
+    fails=$((fails + 1))
+  fi
+fi
 echo "run-all: $(grep -c '^PASS' "$out/results.tsv") passed, $fails failed, $(grep -c '^SKIP' "$out/results.tsv") skipped of ${#scenes[@]}"
 [ "$fails" = 0 ]

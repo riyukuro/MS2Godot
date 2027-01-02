@@ -223,6 +223,49 @@ public partial class ServerWindowTests
         Assert.That((r.Try("l/a", "go"), r.TryFoot(0, "next")), Is.EqualTo((1, 1)));
     }
 
+    /// <summary>The question before a web address is a message box of the game, and so holds a server's window still as every other does.</summary>
+    [Test, GameData, NonParallelizable]
+    public void TheQuestionBeforeAWebAddressIsTheGameAsking([Values] bool phone)
+    {
+        var common = MessageBoxData.CommonByKey;
+        var (h, _) = MessageBoxTests.Load();
+        try
+        {
+            var r = Gated(phone);
+            r.Asks.Open = () => !MessageBoxQueue.IsIdle && !r.C.Asks(MessageBoxQueue.Current());
+            r.Wait(Late);
+            MessageBoxData box = null;
+            var urls = new List<string>();
+            var questions = new WebQuestions
+            {
+                Show = ask =>
+                {
+                    MessageBoxQueue.Show(box = WebQuestionBox.Make(ask));
+                    return MessageBoxQueue.Current() == box;
+                },
+            };
+            questions.May("https://guide.example/a", WebReason.Server, urls.Add);
+            Assert.That((MessageBoxQueue.Current(), MessageBoxQueue.IsIdle), Is.EqualTo((box, false)));
+            r.Wait(2);
+            Assert.That((r.Try("l/a", "go"), r.TryFoot(0, "next"), r.Try("l/c", "go")), Is.EqualTo((0, 0, 0)), "nothing while it stands");
+            MessageBoxQueue.Withdraw(box);
+            for (int i = 0; i < 60 && !MessageBoxQueue.IsIdle; i++) h.Player.Tick();
+            Assert.That((MessageBoxQueue.IsIdle, urls.Count), Is.EqualTo((true, 0)));
+            r.Wait(Early);
+            Assert.That((r.Try("l/a", "go"), r.TryFoot(0, "next")), Is.EqualTo((0, 0)), "it went just now");
+            r.Wait(Late);
+            Assert.That((r.Try("l/a", "go"), r.TryFoot(0, "next")), Is.EqualTo((1, 1)));
+        }
+        finally
+        {
+            MessageBoxQueue.Clear(0);
+            MessageBoxQueue.Layer = null;   // parallel-ok: the test is [NonParallelizable]
+            MessageBoxData.CommonByKey = common;   // parallel-ok: the test is [NonParallelizable]
+            MessageBoxData.ClearModalessPosition();
+            KeyInput.ReleaseAll();
+        }
+    }
+
     [Test, GameData]
     public void AWindowThatWasPutAwayIsNewAgain([Values] bool phone)
     {

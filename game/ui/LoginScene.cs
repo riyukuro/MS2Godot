@@ -251,7 +251,7 @@ public partial class LoginScene : Control, ILanguageScene
     /// <summary>What the last build of this screen held, until the login dialog gets it.</summary>
     LoginDialogController.Input? kept;
 
-    public bool LanguageReloadHeld => Controller.Connecting || ServerListOpen || accountPage != null || ServerDataLayer.IsOpen || ILanguageScene.Held(options);
+    public bool LanguageReloadHeld => Controller.Connecting || ServerListOpen || accountPage != null || ServerDataLayer.IsOpen || RestartBoxLayer.IsOpen || ILanguageScene.Held(options);
 
     /// <summary>
     /// The scene's movie over the backdrop. vfunc_49 (entering the scene) starts the progress; the backdrop is already
@@ -290,7 +290,7 @@ public partial class LoginScene : Control, ILanguageScene
 
     internal void PassportConnect()
     {
-        if (ServerDataLayer.IsOpen) { GD.Print("login: a wait for the server is open; the ticket login waits for its end"); return; }
+        if (ServerDataLayer.IsOpen || RestartBoxLayer.IsOpen) { GD.Print("login: a wait for the server is open; the ticket login waits for its end"); return; }
         GD.Print("login: the scene's movie hid; the ticket login connects");
         UiBridge.Raise(UILoginDialogContract.Movie, UILoginDialogContract.ToHost.OnConnect);
     }

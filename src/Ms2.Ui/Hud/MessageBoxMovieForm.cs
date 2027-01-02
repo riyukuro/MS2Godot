@@ -32,6 +32,31 @@ public sealed class MessageBoxMovieForm : IMessageBoxForm
     public void SetError(string text) => Host.Invoke(Host.Entity, "onProcessFunction", "updateErrorMsg", text);
     public void Key(string method) => Host.Invoke(Host.Entity, "onProcessKey", method);
 
+    /// <summary>The clip of a part of the shown box.</summary>
+    internal AsDisplayObject PartOf(GuardFocus part, int no) => Current is not { } box ? null : part switch
+    {
+        GuardFocus.Yes => Host.Child(ButtonNames[0], box) as AsDisplayObject,
+        GuardFocus.No when (uint)no < (uint)ButtonNames.Length => Host.Child(ButtonNames[no], box) as AsDisplayObject,
+        GuardFocus.Check => CheckOf(box, 0) as AsDisplayObject,
+        _ => null,
+    };
+
+    /// <summary>Where the focus put the movie's mouse.</summary>
+    (double X, double Y) shownAt = (double.NaN, double.NaN);
+    public void ShowFocus(GuardFocus part, int no)
+    {
+        var p = Host.Player;
+        if (PartOf(part, no) is { } clip)
+        {
+            var b = clip.GetBounds(null);
+            shownAt = (b.X + b.W / 2, b.Y + b.H / 2);
+            p.MouseMove(shownAt.X, shownAt.Y);
+        }
+        else if (p.MouseX == shownAt.X && p.MouseY == shownAt.Y) p.MouseMove(-1, -1);
+    }
+
+    public void ToggleCheck(int n) { if (CheckOf(Current, n) is { } check) Host.Set(check, "selected", !On(check)); }
+
     /// <summary>MessageBoxFactory.getCurMsgBox: the movie's last box (m_msgBoxArray's tail).</summary>
     public object Current
     {

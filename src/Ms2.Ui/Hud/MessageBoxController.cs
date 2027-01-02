@@ -30,6 +30,13 @@ public static class MessageBoxQueue
     /// <summary>FUN_14151f200: show the newest queued box that is still live; close the layer when none is left.</summary>
     public static void Next()
     {
+        var was = Current();
+        MoveUp();
+        if (was != null && Current() != was) was.End();
+    }
+
+    static void MoveUp()
+    {
         lock (Lock)
         {
             if (Queue.Count == 0)
@@ -42,7 +49,7 @@ public static class MessageBoxQueue
             {
                 if (data.IsLive)
                 {
-                    if (ShowNow(data) == 0) { data = Queue.Count == 0 ? null : RemoveTail(); continue; }
+                    if (ShowNow(data) == 0) { data.End(); data = Queue.Count == 0 ? null : RemoveTail(); continue; }
                     Layer?.PutBack(data);
                     Layer?.StartInputGrace();      // it moved up by itself: what the player presses now was meant for the box before
                     return;
@@ -51,6 +58,7 @@ public static class MessageBoxQueue
                 {
                     data.InvokeCallback(1, data.MovieBox);     // FUN_141a04a30
                 }
+                data.End();
                 data = Queue.Count == 0 ? null : RemoveTail();
             }
             Layer?.CloseBox();
@@ -67,11 +75,31 @@ public static class MessageBoxQueue
     /// <summary>FUN_14151f460: drop the queue and close every box with <paramref name="result"/>.</summary>
     public static void Clear(int result)
     {
+        MessageBoxData[] dropped;
         lock (Lock)
         {
+            dropped = [.. Queue];
             Queue.Clear();
             if (Layer is { } l && !l.IsIdle) l.CloseAll(result);
         }
+        foreach (var d in dropped) d.End();
+    }
+
+    /// <summary>The layer goes away with its box. What waits in the queue waits for the next layer, but a guarded question
+    /// (<see cref="MessageBoxData.Guarded"/>) ends unanswered: nobody would look for it there.</summary>
+    public static void LayerGone(MessageBoxController layer)
+    {
+        if (layer == null || Layer != layer) return;
+        var shown = layer.CurrentBox;
+        MessageBoxData[] dropped;
+        lock (Lock)
+        {
+            dropped = [.. Queue.Where(d => d is { Guarded: true })];
+            foreach (var d in dropped) Queue.Remove(d);
+            Layer = null;
+        }
+        shown?.End();
+        foreach (var d in dropped) d.End();
     }
 
     /// <summary>FUN_14151f6e0: no box is shown (true without the layer).</summary>
@@ -85,7 +113,9 @@ public static class MessageBoxQueue
     /// <summary>RemoveFromQueue @0x14151f720.</summary>
     public static void Remove(MessageBoxData data)
     {
-        lock (Lock) Queue.Remove(data);
+        bool dropped;
+        lock (Lock) dropped = Queue.Remove(data);
+        if (dropped) data.End();
     }
 
     /// <summary>
@@ -99,7 +129,7 @@ public static class MessageBoxQueue
         lock (Lock)
         {
             if (Current() == data) Next();
-            else Queue.Remove(data);
+            else Remove(data);
         }
     }
 
@@ -266,7 +296,7 @@ public static class MessageBoxQueue
 /// opens and closes them with the box record's members and answers their OnClick. Of the tag handlers "gameexit",
 /// "useBindFuncItem", "useBindEquipItem", "useBindGemEquipItem" and "learn_emotion" are ported; the others are logged.
 /// </summary>
-public sealed class MessageBoxController : UiController
+public sealed partial class MessageBoxController : UiController
 {
     public override string Movie => "uimessagebox";
     public override bool OpensKeyboard => data is not { InputByTap: true };
@@ -335,6 +365,9 @@ public sealed class MessageBoxController : UiController
     int count;              // m_count
     bool closing;           // m_closing
 
+    /// <summary>Every box closes now (<see cref="CloseAll"/>): the answer that a box gets is not the player's.</summary>
+    public bool ClosesAll => closing;
+
     /// <summary>The box shown now (GetCurrentBox @0x1419f8470).</summary>
     public MessageBoxData CurrentBox => data;
 
@@ -358,11 +391,13 @@ public sealed class MessageBoxController : UiController
     public Func<bool> PlayerInputNow;
 
     /// <summary>The shown box opened by itself less than <see cref="InputGraceMs"/> ago: Enter, Space and clicks on it
-    /// are dropped (<see cref="ProcessKey"/>, and the host's mouse path).</summary>
+    /// are dropped (<see cref="ProcessKey"/>, and the host's mouse path). So they are while a guarded box waits
+    /// (<see cref="MessageBoxData.GuardSeconds"/>).</summary>
     public bool InputGuarded
     {
         get
         {
+            if (data is { Waiting: true }) return true;
             if (!graceArmed || data == null || InputGraceMs <= 0) return false;
             if (NowMs() - graceFromMs < InputGraceMs) return true;
             graceArmed = false;
@@ -374,6 +409,40 @@ public sealed class MessageBoxController : UiController
     /// press of a double click or a second Enter comes right behind the first), or nothing the player pressed brought it.</summary>
     bool Unasked(bool tookOver) =>
         playerInput > 0 || answeredMs is { } at && NowMs() - at < InputGraceMs || !(PlayerInputNow?.Invoke() ?? !tookOver);
+
+    /// <summary>A guarded box counts its wait for this long in one frame at most: in a longer one nobody saw it.</summary>
+    public const double LongestGuardFrame = 0.1;
+    bool guardSeen;         // a frame was drawn with the guarded box in it
+    /// <summary>A guarded box began to wait: the host calls <see cref="GuardFrame"/> in every frame until that says it is over.</summary>
+    public event Action GuardStarted;
+
+    void StartGuard()
+    {
+        if (data is not { Guarded: true } box) return;
+        box.GuardLeft = box.GuardSeconds;
+        (box.Focus, box.FocusLeft) = (GuardFocus.None, 0);
+        guardSeen = false;
+        GuardStarted?.Invoke();
+    }
+
+    /// <summary>One frame of the host while a guarded box waits, for itself or on the part the keys went to. The first one only brings
+    /// it onto the screen.</summary>
+    /// <param name="seen">The box can be seen and takes input; no time passes without.</param>
+    /// <returns>Whether it still waits.</returns>
+    public bool GuardFrame(double seconds, bool seen)
+    {
+        if (data is not { Guarded: true } box || !box.Waiting && box.FocusLeft <= 0) return false;
+        if (!seen) return true;
+        if (!guardSeen) { guardSeen = true; return true; }
+        double passed = Math.Min(seconds, LongestGuardFrame);
+        box.FocusLeft = Math.Max(0, box.FocusLeft - passed);
+        if (box.Waiting)
+        {
+            box.GuardLeft = Math.Max(0, box.GuardLeft - passed);
+            if (!box.Waiting) box.WaitOver?.Invoke();
+        }
+        return box.Waiting || box.FocusLeft > 0;
+    }
 
     /// <summary>The grace of the box just shown starts.</summary>
     internal void StartInputGrace()
@@ -637,6 +706,7 @@ public sealed class MessageBoxController : UiController
     public IMessageBoxForm Native;
     readonly MessageBoxMovieForm movie;
     IMessageBoxForm form;      // the one that draws the shown box, or the last one
+    internal IMessageBoxForm Form => form;
 
     public MessageBoxController() => form = movie = new MessageBoxMovieForm(() => Host);
 
@@ -686,6 +756,7 @@ public sealed class MessageBoxController : UiController
         var box = data;
         var (seconds, armed) = (box.Timer.Sec, box.Timer.Armed);
         if (secondsLeft is { } left) (box.Timer.Sec, box.Timer.Armed) = (left, -1);
+        StartGuard();
         form.Open(box, FieldsOf(box), KeyHints);
         (box.Timer.Sec, box.Timer.Armed) = (seconds, armed);
         if (data != box) return;        // its time was up as it opened
@@ -740,8 +811,10 @@ public sealed class MessageBoxController : UiController
     public void ShowIfIdle(MessageBoxData box)
     {
         if (IsIdle) return;
+        var was = data;
         CloseCurrent(0, replacing: true);
         Open(box, true);
+        if (was != box) was?.End();
     }
 
     /// <summary>UpdateErrorMessage @0x1419f82b0.</summary>
@@ -784,6 +857,7 @@ public sealed class MessageBoxController : UiController
         shownModal = !(data.Modaless && allModaless);
         UpdateDrawLayer();
         var obj = FieldsOf(data);
+        StartGuard();
         TakeForm(FormFor(data));
         form.Open(data, obj, KeyHints);
         SetShown(true);
@@ -820,6 +894,7 @@ public sealed class MessageBoxController : UiController
     void ResetAfterClose(bool tweening = false, object clip = null, bool replacing = false)
     {
         bool fade = false;
+        var gone = replacing ? null : data;
         if (!IsIdle)
         {
             fade = tweening && CloseFade && HasRoot && !replacing;
@@ -840,11 +915,13 @@ public sealed class MessageBoxController : UiController
             fadeFromMs = NowMs();
             FadingChanged?.Invoke(true);
             MessageBoxQueue.NotifyShownChanged();    // idle now: a banner the box hid comes back over the tween
+            gone?.End();
             return;
         }
         shownModal = false;
         UpdateDrawLayer();
         MessageBoxQueue.NotifyShownChanged();
+        gone?.End();
     }
 
     /// <summary>FUN_1419f9250 (@0x1419f9250, uimessagebox.cpp:787-801): the movie closes the current box
@@ -953,6 +1030,11 @@ public sealed class MessageBoxController : UiController
         }
         bool close = closing;
         var box = data;
+        if (box.Guarded && button == 0)
+        {
+            if (closing) button = 1;
+            else if (box.Waiting) return;
+        }
         box.Answered = true;
         SyncCheckboxes(box, extra);
         // closing all boxes presses the last button of each, and the player pressed nothing
@@ -1657,8 +1739,9 @@ public sealed class MessageBoxController : UiController
     }
 
     /// <summary>vfunc_13 @0x1419f7560: a shown box's keys go to the movie's onProcessKey. <paramref name="key"/> is
-    /// "enter", "escape", "up", "left", "down", "right" or "tab"; true when the key is used.</summary>
-    public bool ProcessKey(string key)
+    /// "enter", "escape", "up", "left", "down", "right", "tab" or "backtab" (Shift+Tab); true when the key is used.</summary>
+    /// <param name="steps">The key may move the focus of a guarded box: not for a letter that walks, whose player may jump next.</param>
+    public bool ProcessKey(string key, bool steps = true)
     {
         if (IsIdle) return false;
         if (data == null || !HasRoot)
@@ -1667,15 +1750,16 @@ public sealed class MessageBoxController : UiController
             if (data == null || !HasRoot) return false;
         }
         if (key == "enter" && InputGuarded) return true;   // the grace of a box that took over: the key is used, the box keeps it
+        if (data.Guarded && GuardedKey(key, steps)) return true;
         string method = key switch
         {
-            "enter" => data.EnterAllowed ? "onEnterKey" : null,
+            "enter" => !data.EnterAllowed ? null : data.Guarded ? "onEscapeKey" : "onEnterKey",
             "escape" => data.NoEscape ? null : data.SafeFirst ? "onEnterKey" : "onEscapeKey",       // the movie's Escape answers with the last button
             "up" => "onUpKey",
             "left" => "onLeftKey",
             "down" => "onDownKey",
             "right" => "onRightKey",
-            "tab" => "onTabKey",
+            "tab" or "backtab" => "onTabKey",
             _ => "",
         };
         if (method == "") return false;

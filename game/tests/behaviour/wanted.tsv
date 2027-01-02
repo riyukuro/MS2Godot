@@ -114,6 +114,7 @@ character	tooltip	movie	drag slot 1 -> slot 2	The movie explains the character t
 character@1280x720	change	stats	reopen	The button's light and the opening end on another picture of the check at this size.
 character@1280x720	tooltip	movie|native	over figure	On its way there the pointer grazes a corner of the wardrobe button at this size; either form may take it for that moment.
 character@text150	picture	point 5	.*	The movie writes the larger names of the last values over each other. The native window keeps them in their lines.
+character	state	cursor	over (screenshot|news)|click news|pull bar by .*	Both show the four arrows over the title bar. The movie brings a cursor class of its own, which this check does not read. A button that is not shown (the screenshot, the news) is put at the bar by the check.
 talk@1280x720	change	name	click scroll (down|up)	The window lies between two pixels at this size, and what stands on the half is rounded the other way.
 talk@text150	picture|change	line \d	.*	The movie's choices run into the larger text and are cut. In the native window they stand below it, and the chosen one is always whole.
 talk@text150	picture|change	scroll bar|the rest	server key (down|up)|wheel line 1 9	The same: with less room for the choices there is more to scroll.
@@ -302,6 +303,7 @@ club	picture|change|motion|time	deed 1|the rest|.*deed 1.*	key Enter|server refu
 club	sound	button_click	out|over .*|click .*	A press on a club that is slid away clicks in the movie though no club is picked. The native window is still.
 entrance	call	Send\(GlobalPortalEnter.*	(double-)?click entry.*|release	Within a second of a press on an entry the native notice asks nothing more: the field changes, or a notice says why not. The movie asks at each press.
 pad_menu	time	window	server (up|down|left|right)	The light round an entry with news begins at any of its places in the native bar, so that it costs nothing from frame to frame.
+pad_menu	picture	bar	.*	The movie cuts a caption that is longer than its text field ("Community" loses its last letter at the field's edge). The native bar makes the captions smaller until the longest stands whole.
 alliance	sound	button_click	(click|press) .*(accept|ticket) \d+|release	A button that lies inside another makes the movie ask for the click sound twice; one is heard.
 alliance	picture|change|motion	accept \d+	(click|press) .*accept \d+|release	A pressed button is off until the server answers: a press asks once.
 alliance	time	window	(click|press) .*|release	Under the box that asks, the original's button still goes through its light. Ours stands still.

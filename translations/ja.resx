@@ -1488,9 +1488,6 @@
   <data name="$s_ms2godot_server_website" xml:space="preserve">
     <value>サイト</value>
   </data>
-  <data name="$s_ms2godot_server_open_link" xml:space="preserve">
-    <value>開く</value>
-  </data>
   <data name="$s_ms2godot_server_info_from" xml:space="preserve">
     <value>サーバーより</value>
   </data>
@@ -1499,10 +1496,6 @@
   </data>
   <data name="$s_ms2godot_server_info_hidden" xml:space="preserve">
     <value>配信者モード中は表示しません。</value>
-  </data>
-  <data name="$s_ms2godot_server_ask_web" xml:space="preserve">
-    <value>「{0}」のリンク先です。ウェブブラウザーで開きますか？
-{1}</value>
   </data>
   <data name="$s_ms2godot_server_no_address" xml:space="preserve">
     <value>アドレスを「ホスト:ポート」の形で入力してください。</value>
@@ -1595,38 +1588,41 @@
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>ゲームを再起動できませんでした。</value>
   </data>
-  <data name="$s_ms2godot_restart_title" xml:space="preserve">
-    <value>サーバーの再起動</value>
-  </data>
   <data name="$s_ms2godot_restart_waits" xml:space="preserve">
-    <value>サーバーを再起動しています。{0}ごろに再開する予定です。</value>
+    <value>{0}を再起動しています。</value>
+  </data>
+  <data name="$s_ms2godot_restart_back_in" xml:space="preserve">
+    <value>{0}ごろ再開予定（{1}）</value>
   </data>
   <data name="$s_ms2godot_restart_late" xml:space="preserve">
     <value>サーバーはまだ再開していません。予定より時間がかかっています。</value>
   </data>
   <data name="$s_ms2godot_restart_turn" xml:space="preserve">
-    <value>サーバーが再開しました。まもなくログインします。</value>
+    <value>サーバーが再開しました。{0}秒後に自動でログインします。</value>
+  </data>
+  <data name="$s_ms2godot_restart_turn_last" xml:space="preserve">
+    <value>サーバーが再開しました。1秒後に自動でログインします。</value>
+  </data>
+  <data name="$s_ms2godot_restart_turn_long" xml:space="preserve">
+    <value>サーバーが再開しました。{0}後に自動でログインします。</value>
   </data>
   <data name="$s_ms2godot_restart_enters" xml:space="preserve">
     <value>ログインしています...</value>
   </data>
   <data name="$s_ms2godot_restart_returns" xml:space="preserve">
-    <value>再開すると自動でログインします。いつでもやめられます。</value>
+    <value>再開すると自動でログインします。</value>
   </data>
   <data name="$s_ms2godot_restart_tells" xml:space="preserve">
-    <value>再開するとこのウィンドウでお知らせします。その後、ご自身でログインしてください。</value>
+    <value>再開したら、もう一度ログインしてください。</value>
   </data>
   <data name="$s_ms2godot_restart_leave" xml:space="preserve">
     <value>待つのをやめる</value>
   </data>
   <data name="$s_ms2godot_restart_is_back" xml:space="preserve">
-    <value>サーバーが再開しました。続けるにはログインしてください。</value>
-  </data>
-  <data name="$s_ms2godot_restart_unknown" xml:space="preserve">
-    <value>サーバーは再開しましたが、自動ログインできませんでした。もう一度ログインしてください。</value>
+    <value>サーバーが再開しました。もう一度ログインしてください。</value>
   </data>
   <data name="$s_ms2godot_restart_other" xml:space="preserve">
-    <value>今応答しているサーバーは、先ほどまで遊んでいたサーバーだと証明できませんでした。ログインしていません。</value>
+    <value>先ほどまで遊んでいたサーバーだと確認できなかったため、ログインしませんでした。</value>
   </data>
   <data name="$s_ms2godot_restart_gone" xml:space="preserve">
     <value>サーバーが再開しませんでした。しばらくしてからもう一度お試しください。</value>
@@ -4739,8 +4735,23 @@
   <data name="$s_ms2godot_say_could_not_collect_the_debug_info" xml:space="preserve">
     <value>デバッグ情報を集められませんでした</value>
   </data>
-  <data name="$s_ms2godot_say_open_a_web_page" xml:space="preserve">
-    <value>ウェブページを開きますか？</value>
+  <data name="$s_ms2godot_say_open_this_web_page_from_the_server" xml:space="preserve">
+    <value>サーバーからのウェブページを開きますか？</value>
+  </data>
+  <data name="$s_ms2godot_say_open_this_link_from_another_player" xml:space="preserve">
+    <value>他のプレイヤーのリンクを開きますか？</value>
+  </data>
+  <data name="$s_ms2godot_say_open_this_server_s_web_page" xml:space="preserve">
+    <value>このサーバーのウェブページを開きますか？</value>
+  </data>
+  <data name="$s_ms2godot_say_this_is_not_n0" xml:space="preserve">
+    <value>これは {0} ではありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_name_may_imitate_a_site_you_know" xml:space="preserve">
+    <value>知っているサイトに似せた名前かもしれません。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_connection_is_not_encrypted" xml:space="preserve">
+    <value>接続は暗号化されません。</value>
   </data>
   <data name="$s_ms2godot_say_do_not_open" xml:space="preserve">
     <value>開かない</value>
@@ -4748,23 +4759,8 @@
   <data name="$s_ms2godot_say_always_open_this_site" xml:space="preserve">
     <value>このサイトは常に開く</value>
   </data>
-  <data name="$s_ms2godot_say_the_server_wants_to_open_this_address" xml:space="preserve">
-    <value>サーバーがこのアドレスを開こうとしています。</value>
-  </data>
-  <data name="$s_ms2godot_say_another_player_put_this_address_here" xml:space="preserve">
-    <value>他のプレイヤーが設定したアドレスです。</value>
-  </data>
-  <data name="$s_ms2godot_say_another_player_wrote_this_address_in_the_chat" xml:space="preserve">
-    <value>他のプレイヤーがチャットに書いたアドレスです。</value>
-  </data>
-  <data name="$s_ms2godot_say_the_button_you_pressed_opens_this_address_the" xml:space="preserve">
-    <value>押したボタンはこのアドレスを開きます。行き先はサーバーが決めることができます。</value>
-  </data>
   <data name="$s_ms2godot_say_the_text_before_the_is_not_the_site" xml:space="preserve">
     <value>@ の前の文字はサイトではありません。</value>
-  </data>
-  <data name="$s_ms2godot_say_the_name_of_the_site_is_written_in" xml:space="preserve">
-    <value>サイト名が別の文字で書かれています（xn--）。知っているサイトの文字に似て見えることがあります。</value>
   </data>
   <data name="$s_ms2godot_say_the_site_uses_the_unusual_port_n0" xml:space="preserve">
     <value>このサイトは通常と異なるポート {0} を使います。</value>
@@ -4772,32 +4768,11 @@
   <data name="$s_ms2godot_say_the_site_is_on_your_own_computer_or" xml:space="preserve">
     <value>このサイトは自分のパソコンかネットワークの中にあります。</value>
   </data>
-  <data name="$s_ms2godot_say_the_connection_is_not_encrypted_http" xml:space="preserve">
-    <value>接続は暗号化されません（http）。</value>
-  </data>
-  <data name="$s_ms2godot_say_the_address_is_long_scroll_to_read_all" xml:space="preserve">
-    <value>アドレスが長いため、スクロールして全体を確認してください。</value>
-  </data>
   <data name="$s_ms2godot_say_sites_that_open_without_a_question" xml:space="preserve">
     <value>確認なしで開くサイト</value>
   </data>
-  <data name="$s_ms2godot_say_no_site_yet_every_address_asks_first" xml:space="preserve">
-    <value>まだありません。どのアドレスも先に確認します。</value>
-  </data>
-  <data name="$s_ms2godot_say_choose_a_site_first" xml:space="preserve">
-    <value>先にサイトを選んでください。</value>
-  </data>
-  <data name="$s_ms2godot_say_choose_a_site_to_take_it_off_the" xml:space="preserve">
-    <value>リストから外すサイトを選んでください。</value>
-  </data>
-  <data name="$s_ms2godot_say_forget_all" xml:space="preserve">
-    <value>すべて消す</value>
-  </data>
-  <data name="$s_ms2godot_say_every_address_asks_first_again_forget_all_sites" xml:space="preserve">
-    <value>どのアドレスも再び先に確認します。サイトをすべて消しますか？</value>
-  </data>
-  <data name="$s_ms2godot_say_site_n0" xml:space="preserve">
-    <value>サイト：{0}</value>
+  <data name="$s_ms2godot_say_every_address_asks_first" xml:space="preserve">
+    <value>どのアドレスも先に確認する</value>
   </data>
   <data name="$s_ms2godot_say_house_layout" xml:space="preserve">
     <value>家の配置</value>
