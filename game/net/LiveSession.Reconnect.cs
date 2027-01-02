@@ -33,6 +33,7 @@ public partial class LiveSession
         BalanceConnected(g);
         ServerWindowsConnected(g);
         RestartConnected(g);
+        RatesConnected(g);
         UpdateReconnectIdentity(g);
         g.ClientClosing = ShutdownNotices.Closing;   // g_socketClosing outlives a server move
         g.ReconnectProgress += (attempt, max) =>

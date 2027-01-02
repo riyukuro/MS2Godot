@@ -1648,6 +1648,120 @@
   <data name="$s_ms2godot_restart_now" xml:space="preserve">
     <value>服务器正在重启</value>
   </data>
+  <data name="$s_ms2godot_rates_title" xml:space="preserve">
+    <value>服务器倍率</value>
+  </data>
+  <data name="$s_ms2godot_rates_exp" xml:space="preserve">
+    <value>经验值</value>
+  </data>
+  <data name="$s_ms2godot_rates_kill" xml:space="preserve">
+    <value>怪物经验值</value>
+  </data>
+  <data name="$s_ms2godot_rates_quest" xml:space="preserve">
+    <value>任务经验值</value>
+  </data>
+  <data name="$s_ms2godot_rates_meso" xml:space="preserve">
+    <value>金币</value>
+  </data>
+  <data name="$s_ms2godot_rates_drop" xml:space="preserve">
+    <value>物品掉落</value>
+  </data>
+  <data name="$s_ms2godot_rates_stand" xml:space="preserve">
+    <value>本服务器的倍率：{0}</value>
+  </data>
+  <data name="$s_ms2godot_rates_stand_until" xml:space="preserve">
+    <value>本服务器的倍率（至 {1}）：{0}</value>
+  </data>
+  <data name="$s_ms2godot_rates_changed" xml:space="preserve">
+    <value>倍率已更改：{0}</value>
+  </data>
+  <data name="$s_ms2godot_rates_changed_until" xml:space="preserve">
+    <value>倍率已更改（至 {1}）：{0}</value>
+  </data>
+  <data name="$s_ms2godot_rates_ended" xml:space="preserve">
+    <value>服务器倍率已恢复为 1x。</value>
+  </data>
+  <data name="$s_ms2godot_rates_until" xml:space="preserve">
+    <value>至 {0}</value>
+  </data>
+  <data name="$s_ms2godot_rates_what" xml:space="preserve">
+    <value>类型</value>
+  </data>
+  <data name="$s_ms2godot_rates_now" xml:space="preserve">
+    <value>当前</value>
+  </data>
+  <data name="$s_ms2godot_rates_always" xml:space="preserve">
+    <value>常驻</value>
+  </data>
+  <data name="$s_ms2godot_rates_event" xml:space="preserve">
+    <value>活动</value>
+  </data>
+  <data name="$s_ms2godot_rates_from_to" xml:space="preserve">
+    <value>活动：{0} 至 {1}</value>
+  </data>
+  <data name="$s_ms2godot_rates_ends_in" xml:space="preserve">
+    <value>活动剩余时间</value>
+  </data>
+  <data name="$s_ms2godot_rates_starts_in" xml:space="preserve">
+    <value>距活动开始</value>
+  </data>
+  <data name="$s_ms2godot_rates_ending" xml:space="preserve">
+    <value>活动即将结束。</value>
+  </data>
+  <data name="$s_ms2godot_rates_starting" xml:space="preserve">
+    <value>活动即将开始。</value>
+  </data>
+  <data name="$s_ms2godot_rates_local" xml:space="preserve">
+    <value>时间为你的本地时间。</value>
+  </data>
+  <data name="$s_ms2godot_rates_percent" xml:space="preserve">
+    <value>100 为正常数量，200 为两倍。</value>
+  </data>
+  <data name="$s_ms2godot_rates_apply" xml:space="preserve">
+    <value>应用</value>
+  </data>
+  <data name="$s_ms2godot_rates_all_one" xml:space="preserve">
+    <value>全部恢复 1x</value>
+  </data>
+  <data name="$s_ms2godot_rates_ask_all_one" xml:space="preserve">
+    <value>要把所有倍率恢复为 1x 吗？活动也会结束。</value>
+  </data>
+  <data name="$s_ms2godot_rates_at_once" xml:space="preserve">
+    <value>立即</value>
+  </data>
+  <data name="$s_ms2godot_rates_as_set" xml:space="preserve">
+    <value>保持：{0}</value>
+  </data>
+  <data name="$s_ms2godot_rates_start_day" xml:space="preserve">
+    <value>开始日期</value>
+  </data>
+  <data name="$s_ms2godot_rates_start_hour" xml:space="preserve">
+    <value>开始时刻</value>
+  </data>
+  <data name="$s_ms2godot_rates_end_day" xml:space="preserve">
+    <value>结束日期</value>
+  </data>
+  <data name="$s_ms2godot_rates_end_hour" xml:space="preserve">
+    <value>结束时刻</value>
+  </data>
+  <data name="$s_ms2godot_rates_hours" xml:space="preserve">
+    <value>选择日期后时刻才生效，按你的本地时间。</value>
+  </data>
+  <data name="$s_ms2godot_rates_start_event" xml:space="preserve">
+    <value>设置活动</value>
+  </data>
+  <data name="$s_ms2godot_rates_change_event" xml:space="preserve">
+    <value>更改活动</value>
+  </data>
+  <data name="$s_ms2godot_rates_end_event" xml:space="preserve">
+    <value>结束活动</value>
+  </data>
+  <data name="$s_ms2godot_rates_ask_end" xml:space="preserve">
+    <value>要结束活动吗？将恢复常驻倍率。</value>
+  </data>
+  <data name="$s_ms2godot_rates_days" xml:space="preserve">
+    <value>周日 周一 周二 周三 周四 周五 周六</value>
+  </data>
   <data name="$s_ms2godot_server_web" xml:space="preserve">
     <value>安全登录</value>
   </data>

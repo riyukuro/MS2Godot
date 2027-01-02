@@ -42,6 +42,7 @@ public partial class HudScene
         TickWantedBoard();
         TickSnapshotMeter();
         TickRestartNotice();
+        TickRatesNotice();
         TickServerWindows();
     }
 
@@ -53,6 +54,7 @@ public partial class HudScene
         CloseDamageCountMovie();
         LeaveServerWindows();
         LeaveRestart();
+        LeaveRates();
     }
 
     /// <summary>The settings files were taken over from another installation.</summary>
@@ -66,5 +68,6 @@ public partial class HudScene
         if (name == "serverwindow") ServerWindowShot();
         if (name == "servernotice") ServerNoticeShot();
         if (name == "restartnotice") RestartNoticeShot();
+        if (name.StartsWith("rates", System.StringComparison.Ordinal)) RatesShot(name);
     }
 }

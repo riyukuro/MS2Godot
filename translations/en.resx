@@ -2236,6 +2236,158 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Server restarts now</value>
     <comment>The same line once it is time.</comment>
   </data>
+  <data name="$s_ms2godot_rates_title" xml:space="preserve" weblate-flags="max-length:28">
+    <value>Server Rates</value>
+    <comment>Title of the window with the rates of the server: how much more experience, mesos and items it gives. Also over the line that shows them.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_exp" xml:space="preserve">
+    <value>Experience</value>
+    <comment>Name of a rate; a number follows: Experience 2x. For monsters and quests together.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_kill" xml:space="preserve" weblate-flags="max-length:28">
+    <value>Monster Experience</value>
+    <comment>Name of a rate: the experience for defeated monsters.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_quest" xml:space="preserve" weblate-flags="max-length:28">
+    <value>Quest Experience</value>
+    <comment>Name of a rate: the experience for completed quests.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_meso" xml:space="preserve" weblate-flags="max-length:28">
+    <value>Mesos</value>
+    <comment>Name of a rate: the mesos that monsters drop and quests give.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_drop" xml:space="preserve" weblate-flags="max-length:28">
+    <value>Item Drops</value>
+    <comment>Name of a rate: the items that monsters drop.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_stand" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>This server's rates: {0}.</value>
+    <comment>A message in the chat when the player enters. {0} is a list: Experience 2x, Mesos 1.5x.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_stand_until" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>This server's rates until {1}: {0}.</value>
+    <comment>The same during an event. {0} is the list, {1} the time it ends: 18:00 or Sun 2027-01-03 18:00.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_changed" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The rates have changed: {0}.</value>
+    <comment>A message in the chat when the rates change. {0} is a list: Experience 2x, Mesos 1.5x.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_changed_until" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The rates have changed until {1}: {0}.</value>
+    <comment>The same for an event. {0} is the list, {1} the time it ends.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_ended" xml:space="preserve">
+    <value>The server's rates are back to 1x.</value>
+    <comment>A message in the chat: nothing is raised or lowered any more.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_until" xml:space="preserve" weblate-flags="c-sharp-format, max-length:28">
+    <value>Until {0}</value>
+    <comment>Small line at the top of the screen, over the rates of an event. {0} is a time: 18:00 or Sun 2027-01-03 18:00.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_what" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Rate</value>
+    <comment>Head of the table's first column: the names of the rates stand under it.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_now" xml:space="preserve" weblate-flags="max-length:10">
+    <value>Now</value>
+    <comment>Head of a column, and a tab: the rates that count now.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_always" xml:space="preserve" weblate-flags="max-length:10">
+    <value>Always</value>
+    <comment>Head of a column, and a tab: the rates outside of an event.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_event" xml:space="preserve" weblate-flags="max-length:10">
+    <value>Event</value>
+    <comment>Head of a column, and a tab: the rates of an event with a start and an end.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_from_to" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Event from {0} to {1}</value>
+    <comment>{0} and {1} are times: 18:00 or Sun 2027-01-03 18:00.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_ends_in" xml:space="preserve" weblate-flags="max-length:30">
+    <value>Event ends in</value>
+    <comment>A countdown follows.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_starts_in" xml:space="preserve" weblate-flags="max-length:30">
+    <value>Event starts in</value>
+    <comment>A countdown follows.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_ending" xml:space="preserve" weblate-flags="max-length:30">
+    <value>The event ends now.</value>
+    <comment>In place of the countdown once it is over.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_starting" xml:space="preserve" weblate-flags="max-length:30">
+    <value>The event starts now.</value>
+    <comment>In place of the countdown once it is over.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_local" xml:space="preserve">
+    <value>Times are in your local time.</value>
+    <comment>Small text under the times.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_percent" xml:space="preserve">
+    <value>100 is the normal amount, 200 is double.</value>
+    <comment>Small text over the entries of an admin.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_apply" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Apply</value>
+    <comment>Button: sets the entered rates.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_all_one" xml:space="preserve" weblate-flags="max-length:18">
+    <value>All to 1x</value>
+    <comment>Button: sets every rate to 1x.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_ask_all_one" xml:space="preserve">
+    <value>Set every rate to 1x? An event ends too.</value>
+    <comment>Question after that button.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_at_once" xml:space="preserve" weblate-flags="max-length:30">
+    <value>At once</value>
+    <comment>Choice for the start of an event.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_as_set" xml:space="preserve" weblate-flags="c-sharp-format, max-length:38">
+    <value>As set: {0}</value>
+    <comment>Choice: the time stays as it is. {0} is a time: Sun 2027-01-03 18:00.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_start_day" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Start</value>
+    <comment>Name of a choice of days.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_start_hour" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Start Hour</value>
+    <comment>Name of a number from 0 to 23.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_end_day" xml:space="preserve" weblate-flags="max-length:18">
+    <value>End</value>
+    <comment>Name of a choice of days.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_end_hour" xml:space="preserve" weblate-flags="max-length:18">
+    <value>End Hour</value>
+    <comment>Name of a number from 0 to 23.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_hours" xml:space="preserve">
+    <value>The hours count with a chosen day, in your local time.</value>
+    <comment>Small text under these entries.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_start_event" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Set Event</value>
+    <comment>Button: sets the event.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_change_event" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Change Event</value>
+    <comment>Button: changes the event that is set.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_end_event" xml:space="preserve" weblate-flags="max-length:18">
+    <value>End Event</value>
+    <comment>Button: takes the event away.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_ask_end" xml:space="preserve">
+    <value>End the event? The rates outside of it count again.</value>
+    <comment>Question after that button.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_days" xml:space="preserve">
+    <value>Sun Mon Tue Wed Thu Fri Sat</value>
+    <comment>The seven days, short, from Sunday on, with one space between them.</comment>
+  </data>
   <data name="$s_ms2godot_server_web" xml:space="preserve" weblate-flags="max-length:18">
     <value>Secure Login</value>
     <comment>Server page: name of a line in the dialog for a server. The line stands there when the server once took passwords over a protected (https) connection.</comment>

@@ -1,0 +1,137 @@
+using System.Globalization;
+using Ms2.Net;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+
+namespace Ms2.Ui.Launch;
+
+/// <summary>What the rates have to say in the chat.</summary>
+public enum RatesSay
+{
+    /// <summary>The player came to a server whose rates are not 1x.</summary>
+    Stand,
+    /// <summary>They are others than was said.</summary>
+    Changed,
+    /// <summary>They are 1x again.</summary>
+    Ended,
+}
+
+/// <summary>
+/// The rates of the server the player is on, as the server told them last (docs/live-rates.md). Nothing here changes an amount the server
+/// gives; it is what the client shows. It has no looks and no connection of its own.
+/// </summary>
+public sealed class LiveRates
+{
+    /// <summary>Seconds that only go forward.</summary>
+    public Func<double> Clock = () => Environment.TickCount64 / 1000.0;
+    /// <summary>Sends to the game server.</summary>
+    public Action<IOutPacket> Send = _ => { };
+    /// <summary>Null while there is no chat to say it in: <see cref="SayHeld"/> says it once there is.</summary>
+    public Action<RatesSay> Say;
+    /// <summary>The server told its rates; null when they are gone with the connection.</summary>
+    public event Action<RatesMessage> Told;
+
+    RatesMessage last;
+    double takenAt;
+    ServerRateSet? said;        // what the player knows of
+    ServerRateSet? folded;
+
+    /// <summary>The server has told its rates.</summary>
+    public bool Known => last != null;
+    /// <summary>The rates that count now; 1x as long as no server says otherwise.</summary>
+    public ServerRateSet Now => last?.Now ?? ServerRateSet.AllOne;
+    public ServerRateSet Always => last?.Always ?? ServerRateSet.AllOne;
+    public RatesEvent Event => last?.Event;
+    /// <summary>The window has entries: the player is an admin, by the server's word.</summary>
+    public bool MayChange => last is { MayChange: true };
+    /// <summary>Unix seconds of the server's clock.</summary>
+    public long ServerNow => last == null ? 0 : last.ServerNow + (long) Math.Max(0, Clock() - takenAt);
+    /// <summary>When the rates of now end; null when they last.</summary>
+    public long? Until => last is { Event: { } e } m && e.Start <= m.ServerNow && m.ServerNow < e.End ? e.End : null;
+    /// <summary>The factors for the amounts in the quests' texts, which the client counts itself.</summary>
+    public (float Exp, float Meso) QuestFactors => (Now.QuestExp / 100f, Now.Meso / 100f);
+    /// <summary>The line on the screen stands: rates that are not 1x, which the player has not put away.</summary>
+    public bool Shown => !Now.IsOne && folded != Now;
+
+    public void Take(RatesMessage message)
+    {
+        last = message;
+        takenAt = Clock();
+        if (folded != Now) folded = null;
+        SayHeld();
+        Told?.Invoke(message);
+    }
+
+    /// <summary>A server without the extension, or none.</summary>
+    public void Clear()
+    {
+        if (last == null) return;
+        (last, said, folded) = (null, null, null);
+        Told?.Invoke(null);
+    }
+
+    /// <summary>The player puts the line away: it comes again when the rates change.</summary>
+    public void Fold() => folded = Now;
+
+    /// <summary>Says what the player does not know yet.</summary>
+    public void SayHeld()
+    {
+        if (Say == null || !Known || said == Now) return;
+        RatesSay what = Now.IsOne ? RatesSay.Ended : said == null ? RatesSay.Stand : RatesSay.Changed;
+        bool news = said != null || !Now.IsOne;     // that a server has the usual rates is none
+        said = Now;
+        if (news) Say(what);
+    }
+}
+
+/// <summary>The words of the rates.</summary>
+public static class RatesWords
+{
+    /// <summary>150 percent as 1.5x.</summary>
+    public static string Times(int percent) => (percent / 100m).ToString("0.##", CultureInfo.InvariantCulture) + "x";
+
+    /// <summary>Those that are not 1x: "Experience 2x, Mesos 1.5x".</summary>
+    public static string List(ServerRateSet rates, Func<string, string> text)
+    {
+        var parts = new List<string>(4);
+        void Add(string key, int percent) { if (percent != ServerRateSet.One) parts.Add(text(key) + " " + Times(percent)); }
+        if (rates.KillExp == rates.QuestExp) Add(LaunchText.RatesExp, rates.KillExp);
+        else
+        {
+            Add(LaunchText.RatesKill, rates.KillExp);
+            Add(LaunchText.RatesQuest, rates.QuestExp);
+        }
+        Add(LaunchText.RatesMeso, rates.Meso);
+        Add(LaunchText.RatesDrop, rates.Drop);
+        return string.Join(", ", parts);
+    }
+
+    /// <summary>The line of the chat.</summary>
+    public static string Of(RatesSay what, LiveRates rates, Func<string, string> text, TimeZoneInfo zone)
+    {
+        if (what == RatesSay.Ended) return text(LaunchText.RatesEnded);
+        string list = List(rates.Now, text);
+        return rates.Until is { } until
+            ? RestartWords.Fill(text, what == RatesSay.Stand ? LaunchText.RatesStandUntil : LaunchText.RatesChangedUntil, list, Time(until, rates.ServerNow, text, zone))
+            : RestartWords.Fill(text, what == RatesSay.Stand ? LaunchText.RatesStand : LaunchText.RatesChanged, list);
+    }
+
+    /// <summary>A time on the player's own clock: 18:00, and on another day than now Sat 2027-01-02 18:00.</summary>
+    public static string Time(long at, long now, Func<string, string> text, TimeZoneInfo zone)
+    {
+        DateTime time = Local(at, zone);
+        string hour = time.ToString("HH:mm", CultureInfo.InvariantCulture);
+        return time.Date == Local(now, zone).Date ? hour : Day(time, text) + " " + hour;
+    }
+
+    /// <summary>Sat 2027-01-02.</summary>
+    public static string Day(DateTime day, Func<string, string> text)
+    {
+        string date = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        string[] names = text(LaunchText.RatesDays).Split(' ');
+        return names.Length == 7 ? names[(int) day.DayOfWeek] + " " + date : date;
+    }
+
+    public static DateTime Local(long at, TimeZoneInfo zone) => TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeSeconds(at), zone).DateTime;
+    public static long Unix(DateTime local, TimeZoneInfo zone) => new DateTimeOffset(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), zone.GetUtcOffset(local)).ToUnixTimeSeconds();
+}

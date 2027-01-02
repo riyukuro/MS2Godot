@@ -172,7 +172,7 @@ public partial class HudScene
 
     // ---- the notice lines -----------------------------------------------------------------------------------------------
 
-    readonly NoticeLine serverNoticeLine = new(), restartLine = new();
+    readonly NoticeLine serverNoticeLine = new(), restartLine = new(), ratesLine = new();
     HeldWindow spokenNotice;
     /// <summary>The ticker's pictures; the lines have no movie of their own.</summary>
     readonly DrawnLook serverNoticeLook = new(Native.ServerNoticeCanvas.Movie, Native.ServerNoticeCanvas.Ask) { NoMovie = true };
@@ -181,6 +181,7 @@ public partial class HudScene
     {
         ui.AddChild(serverNoticeLine.Slot = new DepthSlot { Name = "servernotice", Layer = Ms2.Ui.CommonDepth.Damage, MouseFilter = Control.MouseFilterEnum.Ignore });
         ui.AddChild(restartLine.Slot = new DepthSlot { Name = "restartnotice", Layer = Ms2.Ui.CommonDepth.Damage, MouseFilter = Control.MouseFilterEnum.Ignore });
+        ui.AddChild(ratesLine.Slot = new DepthSlot { Name = "ratesnotice", Layer = Ms2.Ui.CommonDepth.Damage, MouseFilter = Control.MouseFilterEnum.Ignore });
     }
 
     bool TickerShown => CommunityPopup is { IsOpen: true };
@@ -190,7 +191,7 @@ public partial class HudScene
         if (!TickLine(serverNoticeLine, state.NoticeVisible)) return;
         if (!serverNoticeLine.Stands) LoadLine(serverNoticeLine, new ServerNoticeController
         {
-            State = state, Names = ServerTextNames, Words = assets.Str, Above = () => (TickerShown ? 1 : 0) + (restartLine.Stands ? 1 : 0),
+            State = state, Names = ServerTextNames, Words = assets.Str, Above = () => (TickerShown ? 1 : 0) + (restartLine.Stands ? 1 : 0) + (ratesLine.Stands ? 1 : 0),
         });
         if (serverNoticeLine.Movie is not { Released: false } || serverNoticeLine.Now is not ServerNoticeController notice || spokenNotice == state.Notice) return;
         spokenNotice = state.Notice;
@@ -227,6 +228,7 @@ public partial class HudScene
     {
         UnloadLine(serverNoticeLine);
         UnloadLine(restartLine);
+        UnloadLine(ratesLine);
     }
 
     static void UnloadLine(NoticeLine line)
@@ -241,11 +243,12 @@ public partial class HudScene
         m.QueueFree();
     }
 
-    /// <summary>On a phone the lines stand where the ticker does, or under it while that shows a line: first the restart's, which stays.</summary>
+    /// <summary>On a phone the lines stand where the ticker does, or under it while that shows a line: first the restart's, which stays, then the rates'.</summary>
     void PlaceServerNotice()
     {
         PlaceLine(restartLine, TickerBoxNow);
-        PlaceLine(serverNoticeLine, restartLine.Box.IsEmpty ? TickerBoxNow : restartLine.Box);
+        PlaceLine(ratesLine, restartLine.Box.IsEmpty ? TickerBoxNow : restartLine.Box);
+        PlaceLine(serverNoticeLine, !ratesLine.Box.IsEmpty ? ratesLine.Box : restartLine.Box.IsEmpty ? TickerBoxNow : restartLine.Box);
     }
 
     void PlaceLine(NoticeLine line, RectD above)
@@ -269,9 +272,9 @@ public partial class HudScene
     /// <summary>The ticker's box on a phone; empty while it shows nothing.</summary>
     RectD TickerBoxNow => CommunityPopup is { IsOpen: true, Native: not null } ? tickerBox : default;
     /// <summary>What a finger hits of the lines on a phone, in pixels.</summary>
-    RectD ServerLinesBox => restartLine.Box.Union(serverNoticeLine.Box);
+    RectD ServerLinesBox => restartLine.Box.Union(ratesLine.Box).Union(serverNoticeLine.Box);
 
-    bool ServerNoticeAt(Vector2 at) => LineAt(serverNoticeLine, at) || LineAt(restartLine, at);
+    bool ServerNoticeAt(Vector2 at) => LineAt(serverNoticeLine, at) || LineAt(restartLine, at) || LineAt(ratesLine, at);
     static bool LineAt(NoticeLine line, Vector2 at) => line.Movie is { } m && IsInstanceValid(m) && MovieDialog.IsViewShown(m) && m.View.HitsShapesAt(at);
 }
 

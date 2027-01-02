@@ -254,6 +254,7 @@ public partial class LiveSession
         TriggerEditor.Reset();   // the trigger editor's dialog goes with the character's UI
         entry = null;
         restart?.Clear();   // the next game connection tells the plan again
+        rates?.Clear();     // and the rates
         fieldEntry.TornDown();   // OnGameToLogin runs FUN_141bbc580 too: WorldService's field id is 0 until the next entry
         chosen = null;
         Party.ClearPartyAndRecruitment();
