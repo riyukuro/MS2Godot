@@ -377,13 +377,15 @@ public class AuthorToolTests
                 "{`file`:`itemdata/200.xml`,`set`:`item[@id='20000001']/property`,`to`:{`type`:`3`}}",
                 "{`file`:`table/fielddata.xml`,`add`:`<fieldData id='2099901'><cubes/></fieldData>`,`key`:[`id`]}",
                 "{`file`:`npcdata/110.xml`,`add`:`<npc id='11099901'/>`,`key`:[`id`]}",
-                "{`file`:`string/en/itemname.xml`,`add`:`<key id='20099901' name='Coin'/>`,`key`:[`id`]}")
+                "{`file`:`string/en/itemname.xml`,`add`:`<key id='20099901' name='Coin'/>`,`key`:[`id`]}",
+                "{`file`:`skilldata/103.xml`,`set`:`skill[@id='10300001']/level[@value='1']/consume/stat`,`to`:{`sp`:`5`}}")
             .Put("Resource/Exported/xblock/server/new.xblock", "<game><entitySet/></game>").Put("Resource/Image/server/x.png", PackFolder.Png(3, 3)).Put("Sound/mine.fev", [.. "RIFF"u8, 0, 0, 0, 0, .. "FEV more"u8]);
         var (code, text) = Run("merge", a.Folder, "--data", game.Dir, "--out", a.Built, "--import");
         TestContext.Out.WriteLine(text);
         Assert.That(code, Is.Zero, text);
         foreach (string line in (string[])["itemdata/200.xml: 1 new row written as a file in item/", "table/fielddata.xml: 1 new row written as a file in map/", "2 pictures and sounds not merged",
-            "warning: rows/a.json: change 2: ", "there is a item/2/00/20000001.xml already; it stays", "warning: itemdata/200.xml: 1 change left out", "warning: npcdata/110.xml: 1 change left out", "0 errors, 3 warnings"])
+            "warning: rows/a.json: change 2: ", "there is a item/2/00/20000001.xml already; it stays", "warning: itemdata/200.xml: 1 change left out", "warning: npcdata/110.xml: 1 change left out",
+            "skilldata/103.xml: 1 change not written here, the server's import takes them from the played client's merged folder", "0 errors, 3 warnings"])
             Assert.That(text, Does.Contain(line));
         using var merged = new PackSet(a.Built);
         Assert.That(Text(merged, "Xml", "item/2/00/20099901.xml"), Is.EqualTo("<ms2><property type=\"1\" /><limit /></ms2>"));
