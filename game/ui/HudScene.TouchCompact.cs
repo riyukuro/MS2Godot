@@ -322,7 +322,7 @@ public partial class HudScene
 
     int touchHelpAt;        // the place it has
 
-    /// <summary>The help's box in the middle of the window: under the boss bar's place and a meter there, in that (the help is away in a fight), above
+    /// <summary>The help's box in the middle of the window: under the boss bar's place and a meter or the server's lines there, in that (the help is away in a fight), above
     /// the cast bar's, or under the Design Lab's window. It takes the first that is clear of the other parts and keeps it while it is.</summary>
     Rect2 TouchHelpPlace(Vector2 size)
     {
@@ -357,7 +357,7 @@ public partial class HudScene
                 _ => (touchPlaces.Width(TouchHudPart.CastBar) > 0f ? touchPlaces.Y(TouchHudPart.CastBar) : touchLayout.Height * .75f) - gap - size.Y,
             };
             var r = new Rect2(new Vector2((touchLayout.Width - size.X) * .5f, y).Round(), size);
-            return place == 0 ? BesideChat(BelowMeters(r, gap), gap) : r;
+            return place == 0 ? BesideChat(BelowMeters(BelowServerLines(r, gap), gap), gap) : r;
         }
 
         // a meter may have been put in the middle: the place under it is nearer than the one at the window's foot
@@ -428,7 +428,8 @@ public partial class HudScene
     /// <summary>A fight meter is drawn over the help, which would be there and not be read.</summary>
     bool UnderMeter(TouchHudPart part, Rect2 r) => TouchPlaceBox(part).Intersects(r) && MovieDialog.IsViewShown(TouchPartMovie(part));
 
-    bool UnderNotices(Rect2 r) => NoticeButtonsBox is { Size.X: > 0f } notices && notices.Intersects(r);
+    /// <summary>The notice buttons and the server's standing lines are drawn over the help.</summary>
+    bool UnderNotices(Rect2 r) => NoticeButtonsBox is { Size.X: > 0f } notices && notices.Intersects(r) || UnderServerLines(r);
 
     bool TouchHelpFree(Rect2 r)
     {

@@ -237,6 +237,7 @@ public partial class HudScene
         line.Movie = null;
         line.Now.Gone();
         line.Box = default;
+        line.Drawn = default;
         if (!IsInstanceValid(m)) return;
         m.Host.Unload();
         m.GetParent()?.RemoveChild(m);
@@ -254,6 +255,7 @@ public partial class HudScene
     void PlaceLine(NoticeLine line, RectD above)
     {
         line.Box = default;
+        line.Drawn = default;
         if (line.Movie is not { Released: false } m || line.Now?.Native is not { } part || m.Host?.Entity is not AsDisplayObject at) return;
         if (PhoneWindows.Form != WindowForm.Phone)
         {
@@ -266,6 +268,7 @@ public partial class HudScene
         var panel = NativeServerNotice.Panel;
         double more = (place.Reach - panel.H) / 2, down = above.IsEmpty ? 0 : above.Y + above.H - (place.Y - more * place.Scale);
         line.Box = new(place.X, place.Y - more * place.Scale + down, panel.W * place.Scale, place.Reach * place.Scale);
+        line.Drawn = new(place.X, (float)(place.Y + down), (float)panel.W * place.Scale, (float)panel.H * place.Scale);
         m.FitTo(new FitPlace(place.Scale, place.X - (float)at.x * place.Scale, place.Y + (float)down - (float)at.y * place.Scale));
     }
 
@@ -273,6 +276,18 @@ public partial class HudScene
     RectD TickerBoxNow => CommunityPopup is { IsOpen: true, Native: not null } ? tickerBox : default;
     /// <summary>What a finger hits of the lines on a phone, in pixels.</summary>
     RectD ServerLinesBox => restartLine.Box.Union(ratesLine.Box).Union(serverNoticeLine.Box);
+
+    /// <summary>A line on a phone lies over the place, with what is seen of it.</summary>
+    bool UnderServerLines(Rect2 r) => Under(restartLine, r) || Under(ratesLine, r) || Under(serverNoticeLine, r);
+    static bool Under(NoticeLine line, Rect2 r) => line.Drawn.Size.X > 0f && line.Drawn.Intersects(r);
+
+    /// <summary>The place, or the one right below the lines that lie over it: they stand one under the other.</summary>
+    Rect2 BelowServerLines(Rect2 r, float gap)
+    {
+        foreach (var line in (System.ReadOnlySpan<NoticeLine>)[restartLine, ratesLine, serverNoticeLine])
+            if (Under(line, r)) r.Position = r.Position with { Y = Mathf.Ceil(line.Drawn.End.Y + gap) };
+        return r;
+    }
 
     bool ServerNoticeAt(Vector2 at) => LineAt(serverNoticeLine, at) || LineAt(restartLine, at) || LineAt(ratesLine, at);
     static bool LineAt(NoticeLine line, Vector2 at) => line.Movie is { } m && IsInstanceValid(m) && MovieDialog.IsViewShown(m) && m.View.HitsShapesAt(at);
@@ -286,5 +301,7 @@ sealed class NoticeLine
     public NoticeLineController Now;
     /// <summary>What a finger hits of it on a phone, in pixels.</summary>
     public RectD Box;
+    /// <summary>What is seen of it on a phone, in pixels.</summary>
+    public Rect2 Drawn;
     public bool Stands => Movie != null;
 }
