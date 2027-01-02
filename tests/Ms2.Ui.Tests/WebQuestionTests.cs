@@ -266,6 +266,9 @@ public class WebQuestionTests
         yield return new("https://[2001:db8::1]:444/", "https://[2001:db8::1]:444/", "[2001:db8::1]:444", "port");
         yield return new("https://xn--pple-43d.example/", "https://xn--pple-43d.example/", "xn--pple-43d.example", "alphabet");
         yield return new(Cyrillic, "https://xn--pple-43d.example/", "xn--pple-43d.example", "alphabet");
+        yield return new("https://guide.example/%2e%2e/%252e%zz%PATH%", "https://guide.example/%252e%25zz%25PATH%25", "guide.example", "");
+        yield return new("https://guide.example:443@evil.example/", "https://guide.example:443@evil.example/", "evil.example", "user");
+        yield return new("https://guide.example/?a=https://evil.example#@evil.example", "https://guide.example/?a=https://evil.example#@evil.example", "guide.example", "");
         yield return new("https://guide.example/a b<i>", "https://guide.example/a%20b%3Ci%3E", "guide.example", "");
     }
 
@@ -291,7 +294,26 @@ public class WebQuestionTests
     [TestCase("https:///a")]
     [TestCase("\\\\host\\share")]
     [TestCase("https://guide.example:99999/")]
+    [TestCase("https://guide.example./")]
+    [TestCase("https://guide.example%2eevil.example/")]
+    [TestCase("https://guide.example%00.evil.example/")]
+    [TestCase("https://guide.example;evil.example/")]
+    [TestCase("http://1.2.3.4.5/")]
+    [TestCase("http://[fe80::1%25eth0]/")]
+    [TestCase("--help")]
+    [TestCase("//\u202E")]
     public void WhatIsNoWebAddressDoesNotOpen(string url) => Assert.That(WebAddress.Read(url), Is.Null);
+
+    /// <summary>.NET's own reader throws on "//" and a direction mark on Linux: an address of a server must not end a packet half way.</summary>
+    [TestCase("//\u202E")]
+    [TestCase("\n//\u202E")]
+    public void AnAddressThatBreaksTheReaderIsNone(string url)
+    {
+        Assert.That(WebPage.Target(url), Is.Null);
+        Assert.That(WebHostPages.WebScheme(url), Is.False);
+        Assert.That(Ms2.Ui.Shop.BannerImages.IsAllowedUrl(url), Is.False);
+        Assert.That(Ms2.Net.ServerDataPlace.Of(url, "play.example", System.Net.IPAddress.Parse("192.0.2.1")), Is.Null);
+    }
 
     /// <summary>Nobody reads two sites in one address: either it does not open, or the site shown is the one of the finished form, which has
     /// no backslash, no space and nothing outside ASCII.</summary>

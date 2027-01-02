@@ -41,9 +41,8 @@ public sealed record WebAddress(string Target, string Site, string Host, int Por
         if (string.IsNullOrWhiteSpace(url) || url.Length > MaxLength) return null;
         try
         {
-            if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var u)) return null;
+            if (Ms2.Net.WebUri.Read(url.Trim()) is not { } u) return null;
             bool https = u.Scheme == Uri.UriSchemeHttps;
-            if (!https && u.Scheme != Uri.UriSchemeHttp) return null;
             string host = u.IdnHost.ToLowerInvariant();
             if (u.HostNameType == UriHostNameType.IPv6)
             {
@@ -58,7 +57,7 @@ public sealed record WebAddress(string Target, string Site, string Host, int Por
             string target = u.Scheme + "://" + (user.Length > 0 ? user + "@" : "") + site + rest;
             if (target.Length > MaxLength || target.AsSpan().IndexOfAnyExceptInRange('!', '~') >= 0) return null;
             // the finished form must read as the same site again
-            if (!Uri.TryCreate(target, UriKind.Absolute, out var again) || again.Port != u.Port
+            if (Ms2.Net.WebUri.Read(target) is not { } again || again.Port != u.Port
                 || !string.Equals(again.IdnHost.Trim('[', ']'), host.Trim('[', ']'), StringComparison.OrdinalIgnoreCase)) return null;
             return new WebAddress(target, site, host, u.Port, https, user.Length > 0, ChatWebLinks.IsOwnNetwork(host));
         }

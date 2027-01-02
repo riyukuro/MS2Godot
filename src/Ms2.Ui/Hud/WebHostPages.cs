@@ -97,7 +97,7 @@ public sealed class WebHostPages : IWebPages
     /// which opens only http and https too.</summary>
     public static bool WebScheme(string url) =>
         string.Equals(url, "about:blank", StringComparison.OrdinalIgnoreCase)
-        || Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps);
+        || Ms2.Net.WebUri.Read(url) != null;
     static string Clean(string s) => (s ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
     static string I(long v) => v.ToString(CultureInfo.InvariantCulture);
 
