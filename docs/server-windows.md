@@ -235,7 +235,9 @@ server sends here ends the connection or stops the client.
   server's can lie over the sign or the cross, a press on the sign is never sent, and the sign's picture is none a server can use. The
   server's title has its own place and is cut before the sign.
 - Each yes/no question of such a window and each notice carries the words "From the server" themselves.
-- There is no part to enter text in, hidden or not. A window with a `number` part always shows the client's line "Never enter a password or PIN here."
+- There is no part to enter text in, hidden or not. A window with a `number` part always shows the client's line "Never enter a password or PIN here.",
+  and so does one with ten or more things to press, which could be a number pad: the buttons of all tabs, rows and the foot and the answers of
+  a `choice`, on or off. Once there, the line stays until the window closes.
 - There are no links, and no server window opens a web address.
 - It does not open over a login, purchase or trade window, and none of those can be opened by a press in it.
 - A button takes no press in the first half second after it came, moved or changed (its text, picture, cost, `ask`, `why`, whether it is on, or

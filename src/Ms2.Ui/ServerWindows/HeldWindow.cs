@@ -49,6 +49,9 @@ public sealed class HeldWindow
     public int Version { get; private set; }
     /// <summary>A change did not fit: the window stays as it is until the server sends it whole.</summary>
     public bool Stale { get; internal set; }
+    /// <summary>It could take a password or a PIN, now or at some time since it opened: what the client says about that does not go away
+    /// under a player who has begun to enter one.</summary>
+    public bool CouldTakeAPin { get; private set; }
     /// <summary>The menu entry it was asked for by, or null.</summary>
     public string Entry { get; internal set; }
     public ServerQuestion Question { get; private set; }
@@ -108,6 +111,7 @@ public sealed class HeldWindow
     // what the player did stays, unless what it belongs to is gone
     void Settle()
     {
+        CouldTakeAPin |= Now.CouldTakeAPin;
         if (Question?.StandsIn(Now) == false) Question = null;
         foreach (string id in numbers.Keys.Where(id => !Now.Entries.Any(e => e is ServerPart.Number && e.Id == id)).ToArray()) numbers.Remove(id);
         foreach (string id in choices.Keys.Where(id => !Now.Entries.Any(e => e is ServerPart.Choice && e.Id == id)).ToArray()) choices.Remove(id);

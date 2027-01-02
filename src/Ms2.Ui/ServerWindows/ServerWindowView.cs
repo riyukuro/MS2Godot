@@ -47,8 +47,8 @@ public sealed class ServerWindowView : WindowView
     /// <summary>The client's own line over everything a server drew: that it is a server's, and the name of that server.</summary>
     public static string FromLine(Func<string, string> words, string server) =>
         server is { Length: > 0 } && ServerBlockMessage.IsLine(server) ? words(FromKey) + ": " + server : words(FromKey);
-    /// <summary>The client's own line under the parts of a window that takes a number.</summary>
-    public string Warning => Held is { Now.HasNumber: true } ? Words(PasswordKey) : "";
+    /// <summary>The client's own line under the parts of a window that could take a password or a PIN.</summary>
+    public string Warning => Held is { CouldTakeAPin: true } ? Words(PasswordKey) : "";
     /// <summary>What the client puts in place of the parts it does not draw.</summary>
     public string Newer => Words(NewerKey);
     /// <summary>The line that lies over the end of the column for a while, or "".</summary>

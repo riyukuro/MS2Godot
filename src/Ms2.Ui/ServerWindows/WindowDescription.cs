@@ -138,7 +138,13 @@ public sealed record WindowDescription(ServerText Title, IReadOnlyList<ServerPar
     public static readonly IReadOnlyList<string> Kinds =
         ["text", "picture", "items", "bar", "countdown", "buttons", "list", "table", "choice", "number"];
 
-    public bool HasNumber => Entries.Any(e => e is ServerPart.Number);
+    /// <summary>So many things to press could be the keys of a number pad.</summary>
+    public const int PadKeys = 10;
+
+    /// <summary>A password or a PIN could be entered in it: it has a number, or as many things to press as a number pad has. The buttons of
+    /// every tab count, also those that are off, and each answer of a choice.</summary>
+    public bool CouldTakeAPin => Entries.Any(e => e is ServerPart.Number)
+        || Foot.Count + All.Sum(p => p is ServerPart.Choice c ? c.Options.Count : p.Pressable.Count()) >= PadKeys;
 
     public IEnumerable<ServerPart> All => Tabs.Aggregate((IEnumerable<ServerPart>) Parts, (all, tab) => all.Concat(tab.Parts));
 

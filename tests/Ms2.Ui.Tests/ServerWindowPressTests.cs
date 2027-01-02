@@ -318,14 +318,15 @@ public partial class ServerWindowTests
         string rows = string.Join(",", Enumerable.Range(0, 40).Select(i => $$"""{"id":"r{{i}}","title":"Row {{i}}","button":{"id":"go","text":"Go"} }"""));
         var r = Gated(false, $$"""{"title":"Long","parts":[{"part":"list","id":"l","rows":[{{rows}}]}]}""");
         r.Try("l/r0", "go");
-        r.Answer(r.Pressed().Act, true, """{"text":"Good."}""");
+        r.Answer(r.Pressed().Act, true, $$"""{"text":"{{string.Join(' ', Enumerable.Repeat("Good.", 40))}}"}""");
         r.Wait(1);
         var (w, line) = (r.Pc, r.Pc.LineBox);
         Assert.That(line.H, Is.Positive);
         int under = Enumerable.Range(w.List.First, w.List.End - w.List.First).Last(i => w.List.YOf(i) + w.Column.Blocks[i].Height <= w.List.Y + w.List.Height);
         string row = "l/" + w.Column.Blocks[under].Row;
         double at = w.List.YOf(under);
-        Assert.That(at + w.Column.Blocks[under].Height, Is.GreaterThan(line.Y), "the line lies over it");
+        var button = w.Column.Blocks[under].Pieces.Single(p => p.Kind == ServerPieceKind.Button);
+        Assert.That(at + button.Y + button.H, Is.GreaterThan(line.Y), "the line lies over its button");
         r.Later(ServerWindowState.LineStands);
         Assert.That((w.LineBox.H, w.List.YOf(under)), Is.EqualTo((0d, at)));
         Assert.That((r.Try(row, "go"), w.List.YOf(under)), Is.EqualTo((0, at)));
