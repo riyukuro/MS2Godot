@@ -125,7 +125,7 @@ for s in "${scenes[@]}"; do
     fi
     denv="-u MS2_SCENES_WM DISPLAY=$own_display $denv"
   fi
-  start=$(date +%s); rc=0; run=0
+  start=$(date +%s); rc=0; run=0; seeded=()
   opts=$tmp/opts-$start.xml   # a new option file for every run of the scene
   lim=${limit:-$tmo}; [ "$lim" -ge "$tmo" ] || lim=$tmo
   IFS=$'\n' read -r -d '' -a phases < <(printf '%s' "$args" | sed 's/ ;; /\n/g'; printf '\0')
@@ -140,7 +140,10 @@ for s in "${scenes[@]}"; do
     # SEED_UIGEN=1 in a scene's env, with its own XDG_DATA_HOME: the run starts from the shared client cache (the script named by
     # SCENES_UIGEN_SEED, called as "fill FOLDER"), not from a cold profile whose windows run interpreted
     if [[ " $e " == *" SEED_UIGEN=1 "* && -n "${SCENES_UIGEN_SEED:-}" ]]; then
-      for w in $e; do [[ $w == XDG_DATA_HOME=* ]] && bash "$SCENES_UIGEN_SEED" fill "${w#XDG_DATA_HOME=}"; done
+      for w in $e; do
+        [[ $w == XDG_DATA_HOME=* ]] || continue
+        bash "$SCENES_UIGEN_SEED" fill "${w#XDG_DATA_HOME=}"; seeded+=("${w#XDG_DATA_HOME=}")
+      done
     fi
     drv="--display-driver x11"; [ "$need" != headless ] || drv=--headless
     if [ "$need" = live ]; then a="$a --ip=${MS2_SCENES_SERVER%:*} --port=${MS2_SCENES_SERVER#*:}"; e="MS2_LIVE_ACCOUNT=$MS2_RETRY_ACCOUNT $e"; fi
@@ -150,6 +153,10 @@ for s in "${scenes[@]}"; do
         DOTNET_ROLL_FORWARD=Major DRI_PRIME=0 $e godot-mono $drv $engine --audio-driver Dummy --resolution 1280x720 \
         --position 0,0 --log-file "$tmp/godot-$run.log" --path . "res://tests/$s.tscn" ${a:+-- $a} > "$tmp/run-$run.out" 2>&1 )
     rc=$?
+    # a profile seeded from the shared cache holds gigabytes (copied when it lies on another disk than the seed) and nothing to look
+    # at: a folder made for this run alone goes now, pass or fail (the logs and pictures are elsewhere); one shared by the runs goes
+    # with the scene's last
+    if [[ "$env" == *"XDG_DATA_HOME="*"@RUN@"* ]]; then for d in "${seeded[@]}"; do rm -rf -- "$d"; done; seeded=(); fi
     # NO_LOAD_ERRORS=1 in a scene's env: an engine "Failed loading resource" line in its log fails the scene, even when the
     # scene itself passed (a font or texture it asked for was not loadable and it fell back without noticing)
     if [ $rc = 0 ] && [[ " $e " == *" NO_LOAD_ERRORS=1 "* ]] && grep -a -q 'Failed loading resource' "$tmp/godot-$run.log" "$tmp/run-$run.out" 2>/dev/null; then
@@ -172,6 +179,7 @@ for s in "${scenes[@]}"; do
     [ $rc = 0 ] || break
   done
   own_stop
+  for d in "${seeded[@]}"; do rm -rf -- "$d"; done
   # the profile made for this scene holds nothing to look at once it passed, and a run of all scenes would keep a hundred of them
   if [ $rc = 0 ] && [ -z "$own_profile" ] && [ -d "$out/$s.d/profile" ]; then rm -rf -- "$out/$s.d/profile"; fi
   secs=$(( $(date +%s) - start ))
