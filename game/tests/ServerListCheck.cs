@@ -10,6 +10,7 @@ using Ms2.Formats.Pack;
 using Ms2.Ui.Launch;
 using Ms2Godot.Ui;
 using Ms2Godot.Ui.Launch;
+using ServerRateSet = Ms2.Net.Packets.ServerRateSet;
 
 namespace Ms2Godot.Tests;
 
@@ -132,12 +133,13 @@ public partial class ServerListCheck : Node
 
     static bool infos;
     static string Filled(string pattern, int n) => string.Concat(Enumerable.Repeat(pattern, n / pattern.Length + 1))[..n];
+    static readonly ServerRateSet Weekend = new(200, 200, 150, 100);
     static readonly ServerInfo[] Infos =
     {
-        new() { Players = 37, Most = 200, Text = "Friendly server for evenings after work. Dungeons every night at eight, housing contest every month. Beginners are welcome!",
+        new() { Players = 37, Most = 200, Rates = Weekend, RatesEnd = 4_070_952_000, Text = "Friendly server for evenings after work. Dungeons every night at eight, housing contest every month. Beginners are welcome!",
             Discord = "https://discord.gg/example", Web = "https://maple-island.example", Picture = "wide", PictureWidth = 1024, PictureHeight = 512 },
         null, null,
-        new() { Players = 12345, Most = 99999, Text = Filled("The longest words an owner may write here fill the whole field. ", ServerInfo.TextLength), Discord = "https://discord.gg/" + Filled("longest", ServerInfo.LinkLength - 19),
+        new() { Players = 12345, Most = 99999, Rates = new(125, 9950, 10000, 1000), RatesEnd = 4_070_952_000, Text = Filled("The longest words an owner may write here fill the whole field. ", ServerInfo.TextLength), Discord = "https://discord.gg/" + Filled("longest", ServerInfo.LinkLength - 19),
             Web = "https://" + Filled("longest-address.example/", ServerInfo.LinkLength - 8), Picture = "square", PictureWidth = 512, PictureHeight = 512 },
         new() { Players = 0 },
         new() { Players = 8, Text = "No picture, only a website.", Web = "https://sleepywood.example" },
@@ -241,7 +243,7 @@ public partial class ServerListCheck : Node
         Near("picture's middle from the panel's", OnScreen(place).GetCenter().X - panel.GetCenter().X);
         // the head, the name, the players and the words begin on one line
         double left = Seen(picture, OnScreen(new ServerBox(ServerWindow.InfoX + 4, ServerWindow.HeadY, ServerWindow.InfoWidth - 8, ServerWindow.HeadHeight)), 0, 50).Left;
-        foreach (var (what, top, high) in new[] { ("name", 8, 28), ("players", 36, 20), ("words", 64, 14) })     // their first line: it begins with a stem, as the others do
+        foreach (var (what, top, high) in new[] { ("name", 8, 28), ("players", 36, 20), ("rates", 56, 20), ("words", 84, 14) })     // their first line: it begins with a stem, as the others do
             Near("info " + what + " from the head's line", Seen(picture, OnScreen(new ServerBox(place.X, place.Bottom + top, place.W, high)), 0, 50).Left - left);
         page.Servers.AskDiscord();
         picture = await Picture("measured-info-web");
