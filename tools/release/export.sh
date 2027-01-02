@@ -136,8 +136,8 @@ dotnet build "$(native "$root/game/MS2Godot.csproj")" -c Debug --nologo -v quiet
     || { echo "export.sh: the C# build failed ($logs/debug-build.out)" >&2; tail -n 30 "$logs/debug-build.out" >&2; exit 1; }
 # a library made for another engine build lacks its newer classes, and the game then goes the slow way round without a word
 (cd "$logs" && rm -f extension_api.json && "$eng/$editor" --headless --dump-extension-api) > "$logs/api.out" 2>&1
-"$py" -I "$(native "$root/engine/check-sharp.py")" "$(native "$logs/extension_api.json")" "$(native "${sharp%/*}")" \
-    || { echo "export.sh: the C# library in $eng is not the one of its editor (engine/fetch.sh)" >&2; exit 1; }
+"$py" -I "$(native "$root/engine/check-sharp.py")" "$(native "$logs/extension_api.json")" "$(native "${sharp%/*}")" AudioStreamMPEGFrames \
+    || { echo "export.sh: the engine in $eng is too old, or its C# library is not the one of its editor (engine/fetch.sh)" >&2; exit 1; }
 godot=("$eng/$editor" --headless --path "$(native "$root/game")")
 echo "export.sh: importing the project"
 "${godot[@]}" --log-file "$(native "$logs/import.log")" --import > "$logs/import.out" 2>&1
