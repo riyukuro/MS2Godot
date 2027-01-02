@@ -22,6 +22,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
+import release_name  # noqa: E402
+import test_package_tool  # noqa: E402
 import update_text  # noqa: E402
 
 
@@ -587,6 +589,71 @@ sys.exit(open(sys.argv[-1], 'rb').read().endswith(b'BAD'))
         self.about()
         self.refused(f"the release has no {linux}")
 
+    def test_the_tool_for_server_data_is_checked_and_stays_out_of_the_signed_text(self):
+        """Both, one or none of its files: the client is signed all the same, and the text the games read is no other."""
+        beside = list(release_name.tools(self.tag).values())
+        said = "in the release, not in the signed text: "
+        for there in ([], beside[:1], beside[1:], beside):
+            self.release()
+            for name in there:
+                write(self.path("release", name), "the tool")
+            self.sums()
+            self.about()
+            r = self.sign()
+            self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+            self.assertEqual([said + n for n in there], [line for line in r.stdout.splitlines() if said in line])
+            # where the person who signs sees it: below the lines of the package checks, right above the signed text
+            lines = r.stdout.splitlines()
+            at = lines.index("MS2Godot update 1")
+            self.assertEqual([said + n for n in there], lines[at - len(there):at])
+            self.assertTrue(lines[at - len(there) - 1].startswith("checked --platform "), r.stdout)
+            with open(self.path("uploaded"), "rb") as f:
+                text = f.read()
+            self.assertNotIn(b"server-data", text)
+            files = update_text.check(text, "o/r", self.tag, [self.key("right", "pub")])
+            self.assertEqual({n: (os.path.getsize(self.path("release", n)), sha256(self.path("release", n))) for n in update_text.archives(self.tag).values()}, files)
+
+        write(self.path("release", beside[0]), "another tool")
+        self.refused(f"{beside[0]} has another checksum")
+        os.remove(self.path("release", beside[0]))
+        self.about()
+        self.refused(f"{beside[0]} is only in SHA256SUMS.txt")
+
+    def test_no_other_name_passes_for_the_tool_for_server_data(self):
+        linux, windows = release_name.tools(self.tag).values()
+        other = release_name.tools("client-" + "0" * 9)["linux"]
+        for name in (other, linux + ".txt", "x" + linux, linux.upper(), linux.replace(".tar.xz", ".zip"), windows.replace(".zip", ".exe"),
+                     windows.replace("windows", "android"), release_name.tools("version-0.826")["windows"], "server-data", "server-data.exe"):
+            self.release()
+            write(self.path("release", name), "x")
+            self.sums()
+            self.about()
+            self.refused(f"{name} is no file of a release")
+
+    def test_the_tool_for_server_data_in_a_release_named_by_its_number(self):
+        write(self.path("repo/tools/release/version.txt"), "number 0.827\ntag version\n")
+        self.git("commit", "-qam", "0.827")
+        self.git("push", "-q", "origin", "main")
+        beside = list(release_name.tools("version-0.827").values())
+        self.assertEqual(["server-data-0.827-linux-x86_64.tar.xz", "server-data-0.827-windows-x86_64.zip"], beside)
+        for there in ([], beside[:1], beside):
+            self.release("version-0.827")
+            for name in there:
+                write(self.path("release", name), "the tool")
+            self.sums()
+            self.about()
+            r = self.sign(commit=self.sha)
+            self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+            self.assertEqual(there, re.findall("not in the signed text: (.*)", r.stdout))
+            self.assertNotIn("server-data", read(self.path("uploaded")))
+        for name in (release_name.tools("version-0.826")["linux"], release_name.tools("client-" + self.sha[:9])["linux"], beside[0].replace("0.827", "0.827.0"), beside[0] + " ", " " + beside[0], "S" + beside[0][1:]):
+            self.release("version-0.827")
+            write(self.path("release", name), "x")
+            self.sums()
+            self.about()
+            # a name with a space at an end does not get as far as the names of a release
+            self.refused("a line of another form" if name != name.strip() else "is no file of a release", commit=self.sha)
+
     def test_a_package_of_another_release_is_not_signed(self):
         for other in ({"listed": "client-123456789"}, {"repository": "o/other"}, {"time": "1700000000"}):
             self.release(**other)
@@ -663,7 +730,7 @@ esac
         super().setUp()
         os.makedirs(self.path("repo/tools/release"))
         os.makedirs(self.path("repo/tools/android"))
-        for name in ("publish.sh", "package.py", "package-check.py", "release_name.py", "update_pack.py"):
+        for name in ("publish.sh", "package.py", "package-check.py", "package-tool.py", "release_name.py", "update_pack.py"):
             shutil.copy(os.path.join(HERE, name), self.path("repo/tools/release"))
         for name in self.SCRIPTS:
             shutil.copy(os.path.join(REPO, "tools", "android", name), self.path("repo/tools/android"))
@@ -745,14 +812,44 @@ esac
         self.is_out(self.by_commit(first))
         _, notes, _ = self.publish()
         size = len(json.dumps(notes))
-        self.assertLess(size, 15000)
-        self.assertGreater(size, 14500)
-        self.assertLess(8 * (13500 + 15000) + 2 * 15200, 256 * 1024)
+        self.assertLess(size, 13500)
+        self.assertGreater(size, 13000)
+        self.assertLess(7 * (17000 + 13500) + 3 * 15200, 256 * 1024)
         listed = re.findall(r'(?m)^- [0-9a-f]{7,} ([0-9]+) "w+"$', notes)
         self.assertEqual([str(119 - i) for i in range(len(listed))], listed)     # the newest, each whole
         self.assertIn("## Changes since 0.826 (120 commits)\n\n- ", notes)
         self.assertIn(f"\n- ... and {120 - len(listed)} more: [full list](https://github.com/o/r/compare/{first}...{self.sha})\n\n<!-- whats-new\n", notes)
         self.assertTrue(notes.endswith("\n-->\n"))
+
+    def tool_tree(self):
+        test_package_tool.tree(self.path("repo"))
+        self.git("add", "-A")
+        self.numbered("0.827")
+
+    def test_the_server_data_tool_goes_out_beside_the_client(self):
+        self.tool_tree()
+        for p in ("linux", "windows"):
+            test_package_tool.packed(self.path("repo"), self.path("dist"), p, self.sha)
+        calls, notes, sums = self.publish()
+        for name in ("server-data-0.827-linux-x86_64.tar.xz", "server-data-0.827-windows-x86_64.zip"):
+            self.assertIn(f"/dist/{name} ", calls[0])
+            self.assertIn(f"{sha256(self.path('dist', name))}  {name}\n", sums)
+        self.assertEqual(1, notes.count("`server-data-0.827-...`"))
+
+    def test_a_server_data_tool_that_is_missing_or_wrong_stops_no_release(self):
+        self.tool_tree()
+        good = os.path.basename(test_package_tool.packed(self.path("repo"), self.path("dist"), "windows", self.sha))
+        write(self.path("dist/server-data-0.827-linux-x86_64.tar.xz"), "broken")
+        write(self.path("dist/server-data-0.826-windows-x86_64.zip"), "another one's")
+        calls, notes, sums = self.publish()
+        self.assertEqual(["server-data-0.827-windows-x86_64.zip"], re.findall(r"  (server-data\S+)", sums))
+        self.assertEqual([good], re.findall(r"/dist/(server-data\S+)", calls[0]))
+        self.assertIn("MS2Godot-0.827-linux-x86_64.tar.xz", sums)
+        os.remove(self.path("calls"))
+        os.remove(self.path("dist", good))
+        calls, notes, sums = self.publish()
+        self.assertNotIn("server-data", calls[0] + notes + sums)
+        self.assertIn("gh release create version-0.827 ", calls[0])
 
     def test_copy_scripts_that_do_not_pass_stop_no_release(self):
         write(self.path("dist", self.name + "android-arm64.apk"), "apk")

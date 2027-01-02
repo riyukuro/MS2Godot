@@ -39,9 +39,22 @@ public class AuthorToolTests
 
     static (int Code, string Text) Run(params string[] args)
     {
+        if (Environment.GetEnvironmentVariable("MS2_SERVER_DATA_TOOL") is { Length: > 0 } program) return Published(program, args);
         var to = new StringWriter();
         int code = Tool.Run(args, to);
         return (code, to.ToString());
+    }
+
+    /// <summary>The same with the program of a release, which MS2_SERVER_DATA_TOOL names: tools/release/package-tool.py makes it.</summary>
+    static (int Code, string Text) Published(string program, string[] args)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, StandardOutputEncoding = System.Text.Encoding.UTF8 };
+        foreach (string a in args) start.ArgumentList.Add(a);
+        using var p = System.Diagnostics.Process.Start(start);
+        var errors = p.StandardError.ReadToEndAsync();
+        string text = p.StandardOutput.ReadToEnd();
+        p.WaitForExit();
+        return (p.ExitCode, text.Replace("\r\n", "\n") + errors.Result);
     }
 
     [Test]
@@ -66,6 +79,7 @@ public class AuthorToolTests
 
         // the same folder gives the same list, and a file that is no longer in it goes from the built one
         byte[] list = File.ReadAllBytes(Path.Combine(a.Built, "list.json"));
+        Assert.That(list, Does.Not.Contain((byte)'\r'), "the same on every system");
         Assert.That(Run("build", a.Folder, "--data", game.Dir, "--out", a.Built).Code, Is.Zero);
         Assert.That(File.ReadAllBytes(Path.Combine(a.Built, "list.json")), Is.EqualTo(list));
         File.Delete(Path.Combine(a.Folder, "Resource/image/server/mine/x.png"));
@@ -200,7 +214,7 @@ public class AuthorToolTests
         TestContext.Out.WriteLine(text);
         Assert.That(code, Is.EqualTo(1));
         Assert.That(Directory.Exists(a.Built), Is.False);
-        foreach (string line in (string[])["rows/a.json: change 1: ", "rows/a.json: change 3: ", "table/none.xml: ", "rows/b.json: change 1: ", "Resource/Image/server/copy.png: it is the game's own Resource/Image/item/icon/1.png",
+        foreach (string line in (string[])["rows/a.json: change 1: ", "rows/a.json: change 3: ", "rows/a.json: change 4: table/none.xml: ", "rows/b.json: change 1: ", "Resource/Image/server/copy.png: it is the game's own Resource/Image/item/icon/1.png",
             "Resource/Image/server/no.png: ", "Xml/table/a.xml: the game has this file", "Resource/Model/Item/x.nif: ", "Resource/Shaders/x.png: ", "Resource/Image/server/x.exe: "])
             Assert.That(text, Does.Contain("\nerror: " + line));
         // the rows that a too short name fits, and the languages a * change is not for
@@ -225,6 +239,69 @@ public class AuthorToolTests
         var (code, text) = Run("check", a.Folder, "--data", game.Dir);
         Assert.That(code, Is.EqualTo(1));
         Assert.That(text, Does.Contain(says));
+    }
+
+    [Test]
+    public void Help_explains_each_command_and_is_no_fault()
+    {
+        foreach (string command in (string[])["show", "check", "build", "merge", "compare"])
+            foreach (string[] line in (string[][])[[command, "--help"], ["help", command], [command, "x", "-h"]])
+            {
+                var (code, text) = Run(line);
+                Assert.That(code, Is.Zero, text);
+                Assert.That(text, Does.StartWith("server-data " + command + " <").And.Contain("Example: server-data " + command + " "));
+            }
+        foreach (string[] line in (string[][])[["--help"], ["-h"], ["help"]])
+        {
+            var (code, text) = Run(line);
+            Assert.That(code, Is.Zero, text);
+            Assert.That(text, Does.Contain("server-data compare <game folder>").And.Contain("2 when the command line is wrong"));
+        }
+        Assert.That(Run("mend", "--help").Code, Is.EqualTo(2));
+        Assert.That(Run("help", "mend").Code, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void The_version_says_for_which_clients_the_packs_are()
+    {
+        var (code, text) = Run("--version");
+        Assert.That(code, Is.Zero, text);
+        Assert.That(text, Does.StartWith("server-data ").And.Contain("format 1").And.Contain("MS2Godot 0.826 and later").And.Contain("KMS").And.Contain("GMS2"));
+    }
+
+    [Test]
+    public void A_built_pack_has_the_clients_it_is_for()
+    {
+        using var game = Game();
+        using var a = new Author();
+        a.Put("Xml/table/server/new.xml", "<ms2><own/></ms2>");
+        string to = Path.Combine(a.Dir, "built");
+        Assert.That(Run("build", a.Folder, "--data", game.Dir, "--out", to).Text, Does.Contain("the pack is for MS2Godot 0.826 and later, with KMS game data\n"));
+        Assert.That(Run("check", a.Folder, "--data", game.Dir).Text, Does.Not.Contain("the pack is for"));
+    }
+
+    [Test]
+    public void A_message_has_the_line_of_the_file()
+    {
+        using var game = Game();
+        using var a = new Author();
+        a.Put("rows/a.json", "\ufeff{\n  \"note\": [1,\n 2],\n  \"changes\": [\n    { \"file\": \"string/*/itemname.xml\", \"set\": \"key[@id='2']\", \"to\": { \"name\": \"x\" } },\n\n"
+            + "    {\n      \"file\": \"table/none.xml\", \"remove\": \"a\" }\n  ]\n}\n");
+        a.Put("rows/b.json", "{ \"changes\": [\n  { \"file\": \"string/*/itemname.xml\" }\n] }");
+        a.Put("rows/c.json", "{ \"changes\": [\n  { \"file\": \"string/*/itemname.xml\",\n ! } ] }");
+        a.Put("Xml/table/server/new.xml", "<ms2>\n  <a/>\n  <b c='http://x'/>\n</ms2>");
+        var (code, text) = Run("check", a.Folder, "--data", game.Dir);
+        Assert.That(code, Is.EqualTo(1));
+        Assert.That(text, Does.Match(@"(?m)^error: rows/b\.json: change 1: .*\(line 2\)$").And.Match(@"(?m)^error: rows/c\.json: .*[^|]\(line 3\)$")
+            .And.Match(@"(?m)^error: Xml/table/server/new\.xml: .*web address.*\(line 3\)$").And.Not.Contain("LineNumber"));
+        File.Delete(Path.Combine(a.Folder, "rows", "b.json"));
+        File.Delete(Path.Combine(a.Folder, "rows", "c.json"));
+        File.Delete(Path.Combine(a.Folder, "Xml", "table", "server", "new.xml"));
+        Assert.That(Run("check", a.Folder, "--data", game.Dir).Text, Does.Match(@"(?m)^error: rows/a\.json: change 2: .*\(line 7\)$"));
+        File.Delete(Path.Combine(a.Folder, "rows", "a.json"));
+        a.Put("pack.json", "{\n  \"id\": \"a\",\n  \"name\": \"A\",\n  \"revision\": 1,\n  \"base\": \"GMS2\",\n  \"needed\": true,\n  \"odd\": 1\n}");
+        a.Put("Xml/table/server/new.xml", "<ms2><own/></ms2>");
+        Assert.That(Run("check", a.Folder, "--data", game.Dir).Text, Does.Match(@"(?m)^error: pack\.json: ""base"" .*\(line 5\)$").And.Match(@"(?m)^warning: pack\.json: ""odd"" .*\(line 7\)$"));
     }
 
     [Test]
@@ -318,7 +395,7 @@ public class AuthorToolTests
 
         (code, text) = Run("merge", a.Folder, "--data", game.Dir, "--out", Path.Combine(a.Dir, "plain"));
         Assert.That((code, Directory.Exists(Path.Combine(a.Dir, "plain"))), Is.EqualTo((1, false)), "without the word it is the client's layout");
-        Assert.That(text, Does.Contain("error: npcdata/110.xml: "));
+        Assert.That(text, Does.Contain("error: rows/a.json: change 5: npcdata/110.xml: "));
         a.Put("pack.json", "{`id`:`mine`,`name`:`M`,`revision`:1,`base`:{`region`:`GMS2`,`version`:12},`needed`:true}");
         Assert.That(Run("merge", a.Folder, "--data", game.Dir, "--out", Path.Combine(a.Dir, "plain")).Text, Does.Contain("made for GMS2 game data").And.Contain("merged with --import"));
     }
@@ -375,7 +452,7 @@ public class AuthorToolTests
         Assert.That(Run("merge", a.Folder, "--data", game.Dir, "--out", a.Built).Text, Does.Contain("error: table/a,b.xml: an archive can not have a name with a comma"));
         Assert.That(Directory.GetFileSystemEntries(a.Dir), Has.Length.EqualTo(1), "and the half of a folder is gone");
         a.Put("Server/a.txt", "");
-        Assert.That(Run("merge", a.Folder, "--data", game.Dir, "--out", a.Built).Text, Does.Contain("error: a.txt: an archive can not have an empty file"));
+        Assert.That(Run("merge", a.Folder, "--data", game.Dir, "--out", a.Built).Text, Does.Contain("error: Server/a.txt: a file of 0 bytes"));
         File.Delete(Path.Combine(a.Folder, "Server/a.txt"));
         File.Delete(Path.Combine(a.Folder, "Xml/table/a,b.xml"));
         Directory.CreateDirectory(a.Built);
@@ -515,6 +592,98 @@ public class AuthorToolTests
         string sky = Encoding.UTF8.GetString(laid.Read("Xml", "mapxblock/server_example_meadow.xml"));
         Assert.That(plain.FindByFileName("Resource/Image", System.Xml.Linq.XDocument.Parse(sky.TrimStart('\ufeff')).Descendants("clientProperty").First().Attribute("bgDay")?.Value ?? "none"), Is.Not.Null, "the sky's picture is the game's");
         Assert.That(FieldData.FindById(plain, 90099901), Is.Null, "and the game itself does not know it");
+    }
+
+    /// <summary>A folder from a stranger. Each of these once hung the tool, ended it or packed a file of its user without a word.</summary>
+    [Test, Platform(Exclude = "Win", Reason = "links need rights there")]
+    public void Links_in_an_author_folder_do_no_harm()
+    {
+        using var game = Game();
+        (int, string) Of(Action<Author> with, params string[] more)
+        {
+            using var a = new Author();
+            a.Put("Xml/server/own.xml", "<ms2><own/></ms2>");
+            with(a);
+            return Run([more.Length > 0 ? "build" : "check", a.Folder, "--data", game.Dir, .. more.Length > 0 ? (string[])["--out", a.Built] : []]);
+        }
+        static void Link(Author a, string rel, string to)
+        {
+            string at = Path.Combine(a.Folder, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(at));
+            File.CreateSymbolicLink(at, to);
+        }
+
+        // in circles: two of them are 2^40 folders
+        var (code, text) = Of(a => { Link(a, "Xml/a", "."); Link(a, "Xml/b", ".."); Link(a, "Xml/server/c", a.Folder); Link(a, "Xml/d", "d"); });
+        Assert.That((code, text), Is.EqualTo((1, text)));
+        Assert.That(text, Does.Contain("error: Xml/d: ").And.Contains("1 error, "));
+        // no circle, and still more folders than anybody can read
+        (code, text) = Of(a =>
+        {
+            for (int i = 0; i < 30; i++) { Directory.CreateDirectory(Path.Combine(a.Dir, $"s{i}")); foreach (string n in (string[])["a", "b"]) File.CreateSymbolicLink(Path.Combine(a.Dir, $"s{i}", n), Path.Combine(a.Dir, $"s{i + 1}")); }
+            Directory.CreateDirectory(Path.Combine(a.Dir, "s30"));
+            Link(a, "Xml/many", Path.Combine(a.Dir, "s0"));
+        });
+        Assert.That(code, Is.EqualTo(1), text);
+        Assert.That(text, Does.Contain("has more than 200000 files and folders"));
+
+        // a device has no end, and a link may lead to nothing
+        (code, text) = Of(a => { Link(a, "Xml/server/zero.xml", "/dev/zero"); Link(a, "Xml/server/none.xml", "nowhere.xml"); });
+        Assert.That(code, Is.EqualTo(1), text);
+        Assert.That(text, Does.Contain("Xml/server/zero.xml: a file of 0 bytes").And.Contains("Xml/server/none.xml: a link to a file that is not there").And.Contains("2 errors"));
+        (code, text) = Of(a => { File.Delete(Path.Combine(a.Folder, "pack.json")); Link(a, "pack.json", "/dev/zero"); });
+        Assert.That(code, Is.EqualTo(1), text);
+        Assert.That(text, Does.Contain("error: pack.json: a file of 0 bytes"));
+
+        // own links work, and what they bring from outside the folder is said
+        (code, text) = Of(a =>
+        {
+            foreach (string n in (string[])["x", "shared/y"]) { Directory.CreateDirectory(Path.Combine(a.Dir, "shared")); File.WriteAllText(Path.Combine(a.Dir, n + ".xml"), $"<ms2 a=\"{n}\"/>"); }
+            Link(a, "Xml/server/x.xml", Path.Combine(a.Dir, "x.xml"));
+            Link(a, "Xml/server/shared", "../../../shared");
+            Link(a, "Xml/server/inside.xml", "own.xml");
+        }, "build");
+        Assert.That(code, Is.Zero, text);
+        Assert.That(text, Does.Contain("warning: Xml/server/x.xml: it lies outside this folder, at ").And.Contains("warning: Xml/server/shared/y.xml: it lies outside").And.Contains("2 warnings"));
+    }
+
+    /// <summary>A game folder that was not copied whole, or is a stranger's: the command says what is wrong with it.</summary>
+    [Test]
+    public void A_damaged_game_folder_is_said()
+    {
+        using var whole = MergeGame();
+        using var a = new Author();
+        a.Rows("{`file`:`string/*/itemname.xml`,`set`:`key[@id='2'][not(@feature)]`,`to`:{`name`:`Helm`}}");
+        void Says(SmallPack game, string what)
+        {
+            foreach (string[] args in (string[][])[["check", a.Folder, "--data", game.Dir], ["build", a.Folder, "--data", game.Dir, "--out", a.Built], ["merge", a.Folder, "--data", game.Dir, "--out", a.Built],
+                ["show", "table/a.xml", "--data", game.Dir], ["compare", whole.Dir, game.Dir, "--out", a.Built]])
+            {
+                var (code, text) = Run(args);
+                Assert.That(code, Is.EqualTo(1), $"{args[0]}: {text}");
+                Assert.That(text, Does.Contain("error: ").And.Contains(what), args[0]);
+                Assert.That(Directory.Exists(a.Built), Is.False, args[0]);
+            }
+        }
+        using (var g = MergeGame()) { File.WriteAllBytes(g.Body, new byte[9]); Says(g, "a damaged or incomplete game data file"); }
+        byte[] list = File.ReadAllBytes(whole.List);
+        foreach (int keep in (int[])[list.Length - 9, 70])
+            using (var g = MergeGame()) { File.WriteAllBytes(g.List, list[..keep]); Says(g, "Xml.m2h: the archive's list does not read"); }
+        for (int at = 4; at < 64; at += 4)
+            using (var g = MergeGame()) { byte[] b = [.. list]; b.AsSpan(at, 4).Fill(0xff); File.WriteAllBytes(g.List, b); Assert.That(Run("show", "table/a.xml", "--data", g.Dir).Code, Is.InRange(0, 1), $"byte {at}"); }
+        if (!OperatingSystem.IsWindows())
+            using (var g = MergeGame()) { foreach (string n in (string[])["a", "b"]) Directory.CreateSymbolicLink(Path.Combine(g.Dir, "Resource", n), "."); Says(g, "a link that leads in a circle"); }
+    }
+
+    [Test, Platform(Exclude = "Win", Reason = "no such names there")]
+    public void A_name_does_not_steer_the_terminal()
+    {
+        using var game = Game();
+        using var a = new Author();
+        a.Put("\u001b[2Jx.txt", "x");
+        string text = Run("check", a.Folder, "--data", game.Dir).Text;
+        Assert.That(text, Does.Contain("?[2Jx.txt: it is left out"));
+        Assert.That(text.Contains('\u001b'), Is.False);
     }
 
     /// <summary>On the game's own data: an icon of the game under a new name is found among all its archives, and an own one is not.</summary>

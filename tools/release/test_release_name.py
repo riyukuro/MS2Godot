@@ -44,6 +44,14 @@ class NamesTest(unittest.TestCase):
                 self.assertEqual(tag, rn.tag_of_files(name.split("-")[1]))
         self.assertIsNone(rn.tag_of_files("trial"))
 
+    def test_the_tool_for_server_data_is_no_file_of_the_client(self):
+        self.assertEqual({"linux": "server-data-0.826-linux-x86_64.tar.xz", "windows": "server-data-0.826-windows-x86_64.zip"}, rn.tools("version-0.826"))
+        self.assertEqual({"linux": "server-data-7a8a77729-linux-x86_64.tar.xz", "windows": "server-data-7a8a77729-windows-x86_64.zip"}, rn.tools("client-7a8a77729"))
+        for tag in ("version-0.826", "client-7a8a77729"):
+            self.assertFalse({*rn.tools(tag).values()} & {*rn.archives(tag).values()})
+        told = subprocess.run([sys.executable, "-IB", os.path.join(HERE, "release_name.py"), "tools"], capture_output=True, text=True, check=True).stdout
+        self.assertEqual([*rn.tools(rn.tag_at("HEAD")).values()], told.splitlines())
+
     def test_a_tag_that_names_another_commit_does_not_fit(self):
         commit = "7a8a77729" + "0" * 31
         self.assertTrue(rn.fits("client-7a8a77729", commit))
@@ -127,6 +135,22 @@ class CommitsTest(unittest.TestCase):
                             (self.commit("0.826"), b), (self.before, b)):
             with self.assertRaises(rn.Wrong, msg=out):
                 rn.check(commit, [out], self.repo)
+
+    def test_the_players_notes_name_no_version_that_is_still_to_come(self):
+        """A player who has read [0.900] by a slip would not be shown the notes of 0.829 to 0.899."""
+        self.pushed()
+        notes = os.path.join(self.repo, "docs", "whats-new.txt")
+        os.makedirs(os.path.dirname(notes))
+        for headings, good in (("[0.828]\n[0.827]\n[2027-01-05.2]\n", True), ("[0.827]\n", True), ("[2027-01-05]\n", True),
+                               ("[0.829]\n[0.828]\n", False), ("[0.828]\r\n[0.1000]\r\n", False), ("[1.0]\n", False)):
+            with open(notes, "w", encoding="utf-8", newline="") as f:
+                f.write("# [0.900] is no heading\n" + headings)
+            commit = self.commit("0.828")
+            for asked in (lambda: rn.check(commit, [], self.repo), lambda: rn.before_push(self.repo)):
+                if good:
+                    asked()
+                else:
+                    self.assertRaisesRegex(rn.Wrong, "heading", asked)
 
     def test_a_release_is_committed_after_those_that_are_out(self):
         """The games compare these times (UpdateCheck.cs), so one with an earlier time is offered to nobody."""

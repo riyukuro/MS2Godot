@@ -30,6 +30,8 @@ public enum ExtensionCommand : byte {
     ServerWindows = 12,
     /// <summary>Extension bit ServerBlocks: panels, marks and words the server describes, and the player's presses (<see cref="ServerBlockMessage"/>).</summary>
     ServerBlocks = 13,
+    /// <summary>Extension bit ServerInfo: what a server tells of itself in the server list (<see cref="ServerInfoAnswer"/>).</summary>
+    ServerInfo = 16,
 }
 
 /// <summary>

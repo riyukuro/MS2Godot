@@ -395,12 +395,23 @@ Server/...             files for the server only (Server/Xml/: for the import's 
 
 The last two are left out of the players' pack. The tool says how many there are; `merge` uses them.
 
-The tool is `tools/server-data` in the source of this client; no release has it. It needs the .NET SDK, version 8 or later,
-and for models the source's `external/nifxml` (`git submodule update --init external/nifxml`). From the folder of the source:
+The tool is a download of its own beside the client in each [release](https://github.com/riyukuro/MS2Godot/releases):
+`server-data-<number>-windows-x86_64.zip` or `server-data-<number>-linux-x86_64.tar.xz`. It needs no .NET and no source. Unpack it, open a
+command prompt or a terminal in its folder and type
 
 ```
-dotnet run --project tools/server-data -- <command> ...
+server-data <command> ...          (Linux: ./server-data)
 ```
+
+`README.txt` in it says how to check the download. `server-data --help` lists the commands, `server-data check --help` explains one, and
+`server-data --version` says for which clients its packs are. A release can be without the tool when it could not be made; take the one of an
+earlier release then.
+
+The exit code is 0 when all is well, 1 when something is wrong, with a line for each fault that names the file, the line where there is one, and
+the reason, and 2 when the command itself is not right.
+
+From the source (`tools/server-data`) it runs with the .NET SDK, version 8 or later, and for models the source's `external/nifxml`
+(`git submodule update --init external/nifxml`): `dotnet run --project tools/server-data -- <command> ...`
 
 `<game folder>` is the game's `Data` folder, the one with `Xml.m2d`.
 
@@ -418,13 +429,16 @@ can not be in a pack, `compare` writes `left-out.txt` into the new folder, which
 Models are checked with `nif.xml`, the description of the model files that the client has too. The tool takes the one of `--nifxml`, else the one
 the variable `MS2_NIFXML` names, else the copy beside itself. A pack with models that cannot be checked is refused, by the tool and by the client.
 
-`tools/server-data/example` has a small author's folder for each of the two data sets: a potion with another name, a new item with an own icon,
+The folder `example` beside the program (`tools/server-data/example` in the source) has a small author's folder for each of the two data sets: a potion with another name, a new item with an own icon,
 and a small map laid out by us from parts the game has. The map file names those parts and holds nothing of them.
 
 A map of your own needs, besides its ground: a `SpawnPointPC`, where players arrive; two `MS2Bounding` objects, one at a low corner and one at a high
 corner around everything a player may reach (without them nobody can take a step); a row for the map (`table/fielddata.xml` in KMS data, a file of its
 own in `map/` in GMS2 data); and `Xml/mapxblock/<name of the map file>.xml` for the sky, the fog and the small map. The tool names the first,
 second and last when they are missing.
+
+A file or a folder in the author's folder may be a link. The tool follows it, and warns of each file that lies outside the folder, as it would be
+given away with the pack: read these lines before you build a folder that came from somebody else.
 
 To try a pack, start the client with the user argument `--server-data=<built folder>`. It is a setting for developers and authors and in no menu.
 
@@ -433,7 +447,7 @@ files, and it names those that stand in the place of one. It cannot know who mad
 
 ### First steps
 
-Take the example of your data set as the start: copy `tools/server-data/example/kms` or `.../gms2`, and give the pack an `id` and a `name` of its own
+Take the example of your data set as the start: copy `example/kms` or `example/gms2`, and give the pack an `id` and a `name` of its own
 in `pack.json`. The name of a file in `rows/` is free, and one file may hold changes for many tables.
 
 **Finding things.** `show` takes a part of a table's name, and `--find` a text or a number that stands in the row:

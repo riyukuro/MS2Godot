@@ -2,7 +2,7 @@
 """The names of the client's releases, in this one place (ReleaseName.cs is the same for the game). tools/release/version.txt says the
 number of the client in a tree and which form its release has:
 
-    python3 tools/release/release_name.py number|tag|files|title [<commit>]
+    python3 tools/release/release_name.py number|tag|files|title|tools [<commit>]
     python3 tools/release/release_name.py clients < tags
     python3 tools/release/release_name.py check <commit> < releases
     python3 tools/release/release_name.py raise [<number>]
@@ -10,6 +10,7 @@ number of the client in a tree and which form its release has:
 
 number, tag, files, title: of the client at that commit (HEAD): 0.826, version-0.826, what stands for it in the names of its files, and
 "MS2Godot 0.826 (January 2, 2027)" with the day of the commit. A commit from before the numbers has the first 9 letters of its name.
+tools: the names of the two files with the tool for server data, which are beside the client's in a release, for Linux and for Windows.
 clients: the lines that are tags of the client, not of the engine.
 check: may this commit be published? releases has a line "<tag> <commit>" for every client release that is out ("<tag>" alone when its
 commit is not known). Exit code 1 when a release of another commit has the same number or a higher one, or was committed at the same
@@ -18,6 +19,8 @@ raise: sets the number in version.txt for the next push: one above what main on 
 number that is above it already stays, so it can run twice.
 before-push: exit code 1 when HEAD has no higher number than main on GitHub: two builds would have the same one. What main has is what
 origin/main says here, so "git fetch" comes first. The commit has to be a later one than main's too.
+check and before-push also refuse a heading in docs/whats-new.txt above the number of the client: players who have read it would never be
+shown the versions up to it.
 """
 import os
 import re
@@ -28,6 +31,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 FILE = "tools/release/version.txt"
+NOTES = "docs/whats-new.txt"
 MAIN = "refs/remotes/origin/main"
 # no leading zeros: each number has one way to be written. It always has a dot, which the letters of a commit never have
 NUMBER = re.compile(r"(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){1,2}", re.ASCII)
@@ -89,6 +93,13 @@ def archives(tag):
     return {"linux": f"{name}-linux-x86_64.tar.xz", "windows": f"{name}-windows-x86_64.zip", "android": f"{name}-android-arm64.apk"}
 
 
+def tools(tag):
+    """platform -> the name of the file with the tool for server data. Not in archives(): no game asks for it, no update brings it and
+    the signed text does not name it. A release can be without one or both."""
+    name = "server-data-" + in_files(tag)
+    return {"linux": f"{name}-linux-x86_64.tar.xz", "windows": f"{name}-windows-x86_64.zip"}
+
+
 def parse(text):
     """(number, form) of a version.txt."""
     rows = [line.split(" ") for line in text.splitlines() if line.strip() and not line.startswith("#")]
@@ -142,6 +153,13 @@ def title(commit, repo=REPO):
     return f"MS2Godot {number_at(commit, repo)} ({MONTHS[month - 1]} {day}, {year})"
 
 
+def check_notes(commit, number, repo=REPO):
+    """Raises Wrong when the players' notes at a commit name a version that is after its own."""
+    for heading in re.findall(r"(?m)^\[(.*)\]\r?$", git(repo, "show", f"{commit}:{NOTES}").stdout):
+        if is_number(heading) and key(heading) > key(number):
+            raise Wrong(f"{NOTES} has the heading [{heading}], and this client is {number}")
+
+
 def committed(commit, repo=REPO):
     """When it was, in seconds. The games go by it (UpdateCheck.cs), so a commit made with a wrong clock can block the way."""
     return int(git(repo, "show", "-s", "--format=%ct", full(commit, repo)).stdout)
@@ -163,6 +181,7 @@ def check(commit, releases, repo=REPO):
     own = at(commit, repo)
     if own is None:
         raise Wrong(f"{commit} has no {FILE}")
+    check_notes(commit, own[0], repo)
     check_time(commit, {}, repo)
     for line in releases:
         tag, _, made = line.strip().partition(" ")
@@ -211,13 +230,15 @@ def before_push(repo=REPO):
         raise Wrong(f"HEAD has no {FILE}")
     if main is not None and key(own[0]) <= key(main) and full("HEAD", repo) != full(MAIN, repo):
         raise Wrong(f"HEAD is {own[0]} and main has {main} already: python3 tools/release/release_name.py raise, and commit {FILE}")
+    check_notes("HEAD", own[0], repo)
     if full("HEAD", repo) != full(MAIN, repo):
         check_time("HEAD", {"main": MAIN}, repo)
     return own[0]
 
 
 def main(argv):
-    names = {"number": number_at, "tag": tag_at, "files": lambda c: in_files(tag_at(c)), "title": title}
+    names = {"number": number_at, "tag": tag_at, "files": lambda c: in_files(tag_at(c)), "title": title,
+             "tools": lambda c: "\n".join(tools(tag_at(c)).values())}
     try:
         if len(argv) in (1, 2) and argv[0] in names:
             print(names[argv[0]](argv[1] if len(argv) == 2 else "HEAD"))

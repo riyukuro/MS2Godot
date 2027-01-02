@@ -1475,6 +1475,34 @@
   <data name="$s_ms2godot_server_no_name" xml:space="preserve">
     <value>请输入名称。</value>
   </data>
+  <data name="$s_ms2godot_server_players" xml:space="preserve">
+    <value>人数</value>
+  </data>
+  <data name="$s_ms2godot_server_players_online" xml:space="preserve">
+    <value>在线人数：{0}</value>
+  </data>
+  <data name="$s_ms2godot_server_discord" xml:space="preserve">
+    <value>Discord</value>
+  </data>
+  <data name="$s_ms2godot_server_website" xml:space="preserve">
+    <value>网站</value>
+  </data>
+  <data name="$s_ms2godot_server_open_link" xml:space="preserve">
+    <value>打开</value>
+  </data>
+  <data name="$s_ms2godot_server_info_from" xml:space="preserve">
+    <value>来自服务器</value>
+  </data>
+  <data name="$s_ms2godot_server_info_none" xml:space="preserve">
+    <value>此服务器没有提供介绍。</value>
+  </data>
+  <data name="$s_ms2godot_server_info_hidden" xml:space="preserve">
+    <value>主播模式下已隐藏。</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_web" xml:space="preserve">
+    <value>“{0}”链接到此地址。要在浏览器中打开吗？
+{1}</value>
+  </data>
   <data name="$s_ms2godot_server_no_address" xml:space="preserve">
     <value>请按“主机:端口”的格式输入地址。</value>
   </data>

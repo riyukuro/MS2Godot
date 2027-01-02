@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 
 sys.dont_write_bytecode = True
@@ -212,6 +213,26 @@ esac
         self.assertEqual(["actions: read", "contents: read"], rights(self.ci))
         self.assertEqual(["contents: write"], rights(self.release))
         self.assertEqual("contents: read", block(workflow("client.yml"), "permissions").strip())
+
+    def test_the_server_data_tool_holds_up_no_client(self):
+        steps = self.steps(block(block(workflow("client.yml"), "jobs"), "export", 2))
+        names = [value(s, "name") if s.startswith("name:") else s.split("\n")[0] for s in steps]
+        at = names.index("Server data tool")
+        self.assertEqual("Package check", names[at - 1])
+        self.assertTrue(names[at + 1].startswith("uses: actions/upload-artifact@"), names[at + 1])      # it takes dist/ with the tool in it
+        self.assertIn("continue-on-error: true", steps[at])
+        self.assertRegex(steps[at], r"timeout-minutes: [0-9]+\n")
+        script = textwrap.dedent(steps[at].split("run: |\n")[1]).replace("${{ matrix.platform }}", "linux")
+        with tempfile.TemporaryDirectory() as d:
+            for rc in (0, 1):
+                with open(os.path.join(d, "python"), "w", encoding="utf-8") as f:
+                    f.write(f"#!/bin/bash\necho \"$*\"\nexit {rc}\n")
+                os.chmod(os.path.join(d, "python"), 0o755)
+                r = subprocess.run(["bash", "-e", "-c", script], capture_output=True, text=True,
+                                   env={"PATH": d + os.pathsep + os.environ["PATH"], "SHA": self.SHA})
+                self.assertEqual(0, r.returncode, r.stderr)
+                self.assertIn(f"-I tools/release/package-tool.py make linux dist {self.SHA}\n", r.stdout)
+                self.assertEqual(rc == 1, "::warning" in r.stdout)
 
     def test_the_named_workflow_exists_and_runs_on_main(self):
         self.assertIn("branches: [main]", block(block(workflow("ci.yml"), "on"), "push", 2))

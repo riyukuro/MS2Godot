@@ -1477,6 +1477,34 @@ Trotzdem verbinden?</value>
   <data name="$s_ms2godot_server_no_name" xml:space="preserve">
     <value>Gib einen Namen ein.</value>
   </data>
+  <data name="$s_ms2godot_server_players" xml:space="preserve">
+    <value>Spieler</value>
+  </data>
+  <data name="$s_ms2godot_server_players_online" xml:space="preserve">
+    <value>Spieler online: {0}</value>
+  </data>
+  <data name="$s_ms2godot_server_discord" xml:space="preserve">
+    <value>Discord</value>
+  </data>
+  <data name="$s_ms2godot_server_website" xml:space="preserve">
+    <value>Website</value>
+  </data>
+  <data name="$s_ms2godot_server_open_link" xml:space="preserve">
+    <value>Öffnen</value>
+  </data>
+  <data name="$s_ms2godot_server_info_from" xml:space="preserve">
+    <value>Vom Server</value>
+  </data>
+  <data name="$s_ms2godot_server_info_none" xml:space="preserve">
+    <value>Dieser Server gibt keine Auskunft über sich.</value>
+  </data>
+  <data name="$s_ms2godot_server_info_hidden" xml:space="preserve">
+    <value>Im Streamer-Modus ausgeblendet.</value>
+  </data>
+  <data name="$s_ms2godot_server_ask_web" xml:space="preserve">
+    <value>„{0}“ verweist auf diese Adresse. Im Webbrowser öffnen?
+{1}</value>
+  </data>
   <data name="$s_ms2godot_server_no_address" xml:space="preserve">
     <value>Gib die Adresse als Host:Port ein.</value>
   </data>
