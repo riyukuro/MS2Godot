@@ -10,7 +10,7 @@ namespace Ms2Godot.Tests;
 /// reload opens the learning quest dialog (UILearningQuestDialog), whose guide video (table/learningquest.xml's movie, played as
 /// "Common/{movie}.usm" by the dialog's VideoPlayer) the HUD starts through VideoPlayerNode.Play in the same frame; reading the whole
 /// file there took 150-200 ms of that frame. With the largest of the table's movies:
-/// - Play returns at once (at most 10 ms, 64 KB allocated on the main thread) and the read runs on a worker;
+/// - Play returns at once (at most 10 ms, 128 KB allocated on the main thread) and the read runs on a worker;
 /// - no frame from Play until the picture shows, and 10 frames after it, allocates over 512 KB or takes over 50 ms on the main thread;
 /// - the movie that starts is the file's (its size as a direct read gives it); playing the same movie again while it is read keeps that read;
 /// - a movie stopped while it is read never starts, and a name the movie archives do not have returns false.
@@ -19,7 +19,9 @@ namespace Ms2Godot.Tests;
 public partial class MovieStartCostCheck : Node
 {
     const double PlayMs = 10, FrameMs = 50;
-    const long PlayBytes = 64 << 10, FrameBytes = 512 << 10;
+    // Play itself allocates 6 KB. Once in a process the runtime's table of static object fields grows to its step of 8160 entries
+    // (65304 bytes, coreclr's PinnedHeapHandleTable), on whichever thread loads the next type: that may fall into Play.
+    const long PlayBytes = 128 << 10, FrameBytes = 512 << 10;
     readonly System.Collections.Generic.List<string> fails = new();
     PackSet packs;
     VideoPlayerNode player, stopped;
