@@ -143,6 +143,11 @@ public static class TabOutAlerts
         return sb.ToString();
     }
 
+    /// <summary>The text of a Linux notification as letters alone: its markup knows links, pictures and styles, and notify-send reads
+    /// backslash forms in it before that (\074 is a &lt;).</summary>
+    public static string EscapeMarkup(string text) =>
+        string.IsNullOrEmpty(text) ? "" : text.Replace("\\", "\\\\").Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+
     /// <summary>Escapes XML special characters for Windows toast templates.</summary>
     public static string EscapeXml(string text)
     {
@@ -209,7 +214,8 @@ public static class TabOutAlerts
             psi.ArgumentList.Add("--app-name=" + AppName);
             psi.ArgumentList.Add("--");
             psi.ArgumentList.Add(safeTitle);
-            psi.ArgumentList.Add(safeBody);
+            // a desktop may read the text as markup, where a name of another player could be a link that opens a page
+            psi.ArgumentList.Add(EscapeMarkup(safeBody));
             return psi;
         }
 
