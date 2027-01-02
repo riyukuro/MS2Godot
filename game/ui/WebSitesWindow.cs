@@ -46,7 +46,7 @@ public sealed partial class WebSitesWindow : CanvasLayer
         var root = ((SceneTree)Engine.GetMainLoop()).Root;
         if (!NativeUi.Init()) return null;
         var w = new WebSitesWindow { Name = NodeName, Layer = UiCanvasOrder.Dialogs, assets = NativeUi.Assets, c = new WebSitesController(WebBrowser.Questions.Sites) };
-        w.model = new UiModel(GameTables.Shared(w.assets.Packs, w.assets.Language));
+        w.model = StreamerView.Model(new UiModel(GameTables.Shared(w.assets.Packs, w.assets.Language)));
         root.AddChild(w);
         w.c.Unloaded += w.Leave;
         try { w.AddChild(w.Movie = w.Make()); }
