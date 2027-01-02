@@ -7,6 +7,7 @@ using Godot;
 using Ms2.Audio;
 using Ms2.Formats.Options;
 using Ms2.Formats.Pack;
+using Ms2.Formats.World;
 using Ms2.Ui.Launch;
 using Ms2Godot.Ui;
 using Ms2Godot.Ui.Launch;
@@ -16,7 +17,7 @@ namespace Ms2Godot.Tests;
 
 /// <summary>
 /// Display check (res://tests/server_list.tscn; args after `--`: --size WxH, --touch (with --dpi N and --side N), --text N (text size in
-/// percent), --scale N (interface size in percent), --shot-dir DIR, --long for long names and texts, --only options for what lies over it, --only info for what servers tell of themselves) of the page before the login. The servers are made up
+/// percent), --scale N (interface size in percent), --shot-dir DIR, --long for long names and texts, --korean for our own texts in Korean, --only options for what lies over it, --only info for what servers tell of themselves) of the page before the login. The servers are made up
 /// and nothing is contacted: the check gives the answers. Quits with 0 when every step holds, else 1.
 /// </summary>
 public partial class ServerListCheck : Node
@@ -64,6 +65,8 @@ public partial class ServerListCheck : Node
         "Freundeskreis der K\u00f6nigreichsabenteurer", "\uba54\uc774\ud50c\uc2a4\ud1a0\ub9ac2 \uce5c\uad6c\ub4e4\uacfc \ud568\uaed8\ud558\ub294 \uc6d4\ub4dc \uc11c\ubc84",
         "Donaudampfschifffahrtsgesellschaft Nr. 2",
     };
+    /// <summary>--korean: our own texts in Korean with every data set; the Korean folder of a translated one is in English, and our texts follow it.</summary>
+    static readonly bool InKorean = OS.GetCmdlineUserArgs().Contains("--korean");
     static string Longer(string key)
     {
         string s = LaunchText.Of(key);
@@ -146,7 +149,16 @@ public partial class ServerListCheck : Node
         new() { Players = 8, Rates = new(100, 100, 100, 300), Text = "No picture, only a website.", Web = "https://sleepywood.example" },
         new() { Players = 64, Most = 64, Text = "Full most evenings.", Discord = "https://discord.gg/example2", Picture = "strip", PictureWidth = 1024, PictureHeight = 256 },
         null,
+        // two rates, one and four, with an end and without
+        new() { Players = 3, Rates = new(200, 150, 100, 100), RatesEnd = Evening },
+        new() { Players = 21, Rates = new(100, 100, 300, 200) },
+        new() { Players = 150, Most = 200, Rates = new(200, 100, 100, 100), RatesEnd = Evening, Text = "Double experience tonight." },
+        new() { Players = 1, Rates = new(150, 200, 250, 300) },
     };
+
+    /// <summary>The servers with rates, the name of their picture, and how many lines their tip has over its end.</summary>
+    static readonly (int Server, string Name, int Rates)[] Rated = { (0, "tip", 2), (3, "tip-longest", 4), (5, "tip-one", 1) },
+        MoreRated = { (8, "tip-two-end", 2), (9, "tip-two", 2), (10, "tip-one-end", 1), (11, "tip-four", 4) };
 
     int RowOfServer(int i) => Enumerable.Range(0, page.Servers.Count).First(r => page.Servers.AddressOf(r) == $"192.0.2.{10 + i}:6553");
 
@@ -187,11 +199,12 @@ public partial class ServerListCheck : Node
                 using var picture = await Picture("measured-info-" + name);
                 var c = PhoneMeasure.Of(p.Window, p.Look.Ink, p.Look.Art, picture);
                 GD.Print($"server list info {name}: {c.Buttons} buttons, {c.Texts} texts, {c.Pictures} pictures, {c.Rows} rows, {c.Faults.Count} faults");
-                foreach (var f in c.Faults) Check(false, $"info {name}: {f}");
+                // a tip covers a part of the list's rows, so what is seen there is the tip's
+                foreach (var f in c.Faults) if (!(name.StartsWith("tip", StringComparison.Ordinal) && f.StartsWith("servers / ", StringComparison.Ordinal))) Check(false, $"info {name}: {f}");
             }
             var s = page.Servers;
             foreach (var (i, name) in new[] { (0, "full"), (1, "nothing"), (2, "offline"), (3, "longest"), (4, "players"), (5, "words"), (6, "strip") }) { s.Choose(RowOfServer(i)); await Shot(name); }
-            await Tips(Shot);
+            await Tips(Shot, Rated);
             await Words(Shot);
             s.Choose(RowOfServer(0));
             s.AskDiscord();
@@ -202,6 +215,9 @@ public partial class ServerListCheck : Node
             s.AskWebsite();
             await Shot("open-link-longest");
             s.No();
+            await Informing(12);
+            if (measured) page.GetNode<Control>("Behind").Visible = false;
+            await Tips(Shot, MoreRated);
         }
         Check(done.Count == 0, "nothing was opened: " + string.Join(", ", done));
         await Open(7);
@@ -214,15 +230,16 @@ public partial class ServerListCheck : Node
     }
 
     /// <summary>The servers whose rates are not 1x have a picture in their row, and it shows its tip: at the mouse, or by a finger.</summary>
-    async Task Tips(Func<string, Task> shot)
+    async Task Tips(Func<string, Task> shot, (int Server, string Name, int Rates)[] rated)
     {
         var s = page.Servers;
-        foreach (var (server, name) in new[] { (0, "tip"), (3, "tip-longest"), (5, "tip-one") })
+        foreach (var (server, name, rates) in rated)
         {
             int row = RowOfServer(server);
             s.Choose(row);
             await Frames(3);
             Check(s.RatesPicture(row) != null, $"{name}: the row has no picture");
+            Check(s.RatesRows(row).Count == rates, $"{name}: {s.RatesRows(row).Count} rates, not {rates}");
             if (page.Page is ServerDesktopPage d)
             {
                 var win = d.Window;
@@ -253,7 +270,7 @@ public partial class ServerListCheck : Node
         foreach (int server in new[] { 1, 2, 4, 6 }) Check(s.RatesPicture(RowOfServer(server)) == null, $"server {server} has no rates and a picture");
     }
 
-    /// <summary>The longest words an owner can write have the size of all others, and scroll to their end.</summary>
+    /// <summary>The longest words an owner can write have the size of all others: they are whole in their place, or scroll to their end.</summary>
     async Task Words(Func<string, Task> shot)
     {
         page.Servers.Choose(RowOfServer(3));
@@ -261,7 +278,9 @@ public partial class ServerListCheck : Node
         if (page.Page is ServerDesktopPage d)
         {
             var words = d.Window.Words;
-            Check(d.Window.HasWordsBar && words.First == 0, $"the longest words scroll: {words.First} of {words.Last}");
+            Check(words.First == 0, $"the longest words begin at their top: {words.First} of {words.Last}");
+            GD.Print($"server list longest words: {words.ShownRows} of {words.Rows} lines are seen at once");
+            Check(words.Rows > 0 && d.Window.HasWordsBar == words.ShownRows < words.Rows, $"the longest words have a bar when a line of them is out of sight: {words.ShownRows} of {words.Rows}");
             var at = OnScreen(d.Window.WordsBox).GetCenter();
             for (int i = 0; i < 200 && words.First < words.Last; i++) { Turn(at, MouseButton.WheelDown); await Frames(1); }
             Check(words.First == words.Last, $"the wheel goes to their end: {words.First} of {words.Last}");
@@ -270,7 +289,7 @@ public partial class ServerListCheck : Node
         {
             p.Window.Settle();
             var l = p.Window.Areas.First(a => a.Name == "chosen").List;
-            Check(l.Content > l.View.H, $"the longest words scroll: {l.Content} in {l.View.H}");
+            GD.Print($"server list longest words: a page of {l.Content} in {l.View.H}");
             var at = new Vector2(l.View.X + l.View.W / 2f, l.View.Y + l.View.H / 2f);
             for (int i = 0; i < 200 && l.Scroll.Offset < l.Content - l.View.H; i++) { Turn(at, MouseButton.WheelDown); await Frames(2); }
             Check(l.Scroll.Offset >= l.Content - l.View.H, $"they go to their end: {l.Scroll.Offset} of {l.Content - l.View.H}");
@@ -312,7 +331,7 @@ public partial class ServerListCheck : Node
         // as far from their panel's edge as the buttons under the list are from the list's
         var add = Seen(picture, OnScreen(new ServerBox(win.ListPanel.X - 6, ServerWindow.ButtonY + 19, 60, 4)), 0, 40);
         Near("links from the panel's left, beside those under the list", links.Left - panel.Position.X - (add.Left - OnScreen(win.ListPanel).Position.X));
-        var players = OnScreen(win.RowBox(0) with { X = win.ListPanel.Right - ServerWindow.ListEdge - ServerWindow.RowEnd - ServerWindow.SignalWidth - 12 - ServerWindow.PlayersWidth, W = ServerWindow.PlayersWidth });
+        var players = OnScreen(win.RowBox(0) with { X = win.ListPanel.Right - ServerWindow.ListEdge - ServerWindow.RowEnd - ServerWindow.SignalWidth - 12 - ServerWindow.PlayersWidth, W = 14 * win.TextScale });     // the digits before the slash, which hangs below the line
         int full = RowOfServer(0);
         Middle(picture, "players", players with { Position = players.Position + new Vector2(0, (float)(full * win.RowHeight * d.Unit)) }, 0, true, false);
         Middle(picture, "info heads", OnScreen(new ServerBox(ServerWindow.RowX, ServerWindow.HeadY, win.FullRowWidth, ServerWindow.HeadHeight)), 0, true, false);
@@ -320,10 +339,12 @@ public partial class ServerListCheck : Node
         var place = ServerWindow.PictureBox;
         Near("picture's middle from the panel's", OnScreen(place).GetCenter().X - panel.GetCenter().X);
         // the head, the name, the players and the words begin on one line
-        double left = Seen(picture, OnScreen(new ServerBox(ServerWindow.InfoX + 4, ServerWindow.HeadY, ServerWindow.InfoWidth - 8, ServerWindow.HeadHeight)), 0, 50).Left;
-        foreach (var (what, top, high) in new[] { ("name", 8, 28), ("players", 36, 20), ("words", 64, 14) })     // their first line: it begins with a stem, as the others do
-            Near("info " + what + " from the head's line", Seen(picture, OnScreen(new ServerBox(place.X, place.Bottom + top, place.W, high)), 0, 50).Left - left);
-        await MeasureRates(open);
+        double left = HalfSeen(picture, OnScreen(new ServerBox(ServerWindow.InfoX + 4, ServerWindow.HeadY, ServerWindow.InfoWidth - 8, ServerWindow.HeadHeight))).Left;
+        foreach (var (what, top, high) in new[] { ("name", 8, 28 * win.TextScale), ("players", 8 + 28 * win.TextScale, 20 * win.TextScale), ("words", 16 + 48 * win.TextScale, 14 * win.TextScale) })     // their first line: it begins with a stem, as the others do
+            if (HalfSeen(picture, OnScreen(new ServerBox(place.X, place.Bottom + top, place.W, high))) is { } seen) Near($"info {what} from the head's line", seen.Left - left);
+            else Check(false, $"info {what}: nothing is seen");
+        await MeasureRates(open, 7, Rated);
+        await MeasureRates(open, 12, MoreRated);
         win = ((ServerDesktopPage)page.Page).Window;
         page.Servers.Choose(RowOfServer(0));
         page.Servers.AskDiscord();
@@ -334,36 +355,39 @@ public partial class ServerListCheck : Node
     }
 
     /// <summary>The picture of the rates, its tip and the scrolled words on the page without anything behind it.</summary>
-    async Task MeasureRates(Func<int, Func<string, string>, Task> open)
+    async Task MeasureRates(Func<int, Func<string, string>, Task> open, int servers, (int Server, string Name, int Rates)[] rated)
     {
-        await open(7, null);
+        await open(servers, null);
         page.GetNode<Control>("Behind").Visible = false;
         var d = (ServerDesktopPage)page.Page;
         var (s, win) = (page.Servers, d.Window);
-        s.Choose(RowOfServer(3));
-        var picture = await Picture("measured-rates");
+        bool longest = servers == 7;
+        s.Choose(RowOfServer(longest ? 3 : servers - 1));
+        var picture = await Picture("measured-rates-" + servers);
         double unit = Math.Max(1, d.Unit);
         for (int shown = 0; shown < Math.Min(win.ShownRows, s.Count); shown++)
         {
             int row = win.Scroll.First + shown;
             var (box, icon) = (win.RowBox(shown), win.IconBox(shown));
-            bool rated = s.RatesPicture(row) != null;
+            bool has = s.RatesPicture(row) != null;
             Check(Math.Abs(icon.Y + icon.H / 2 - box.Y - box.H / 2) <= 1 && icon.Y >= box.Y && icon.Bottom <= box.Bottom, $"row {row}: the picture stands at {icon} in {box}");
             double bars = box.Right - 48, top = box.Y + 5, high = box.H - 10;
             var free = Seen(picture, OnScreen(new ServerBox(icon.X - 11, top, 10, high)), 0, 50);
             Check(free == null, $"row {row}: something stands between the players and the picture");
-            if (!rated) continue;
+            if (!has) continue;
             Check(Seen(picture, OnScreen(icon with { X = icon.X - 2, W = icon.W + 2 }), 0, 50) != null, $"row {row}: no picture is seen");
             Check(Seen(picture, OnScreen(new ServerBox(icon.Right + 1, top, ServerWindow.IconRoom - 2, high)), 0, 50) == null, $"row {row}: the words of the signal touch the picture");
             var words = Seen(picture, OnScreen(new ServerBox(icon.Right + 1, top, bars - icon.Right - 2, high)), 0, 60);
             GD.Print($"server list rates row {row}: {(words == null ? 0 : (words.Left - OnScreen(icon).End.X) / d.Unit):0.0} units free between the picture and the words of the signal, text size {win.TextScale:0.00}");
         }
-        // the words end before their bar
-        Check(win.HasWordsBar, "the longest words have their bar");
-        var (place, bar) = (win.WordsBox, win.Words.X);
-        Check(Seen(picture, OnScreen(new ServerBox(bar - 5, place.Y, 4, place.H)), 0, 50) == null, "the words touch their bar");
-        Check(Seen(picture, OnScreen(new ServerBox(place.X, place.Bottom + 1, bar - place.X - 6, ServerWindow.InfoPanel.Bottom - 3 - place.Bottom)), 0, 50) == null, "the words leave their panel");
-        foreach (int server in new[] { 0, 3, 5 })
+        if (longest && win.HasWordsBar)
+        {
+            // the words end before their bar
+            var (place, bar) = (win.WordsBox, win.Words.X);
+            Check(Seen(picture, OnScreen(new ServerBox(bar - 5, place.Y, 4, place.H)), 0, 50) == null, "the words touch their bar");
+            Check(Seen(picture, OnScreen(new ServerBox(place.X, place.Bottom + 1, bar - place.X - 6, ServerWindow.InfoPanel.Bottom - 3 - place.Bottom)), 0, 50) == null, "the words leave their panel");
+        }
+        foreach (var (server, _, _) in rated)
         {
             int row = RowOfServer(server);
             s.Choose(row);
@@ -397,6 +421,7 @@ public partial class ServerListCheck : Node
         page.Servers.PickFiles = () => done.Add("pick");
         page.Servers.Restart = (e, dir) => { done.Add($"restart {e.Address} {dir ?? "common"}"); return RestartAnswer.Cannot; };
         if (text == null && Long) { var tables = page.Servers.Text; text = key => key.StartsWith("$s_ms2godot", StringComparison.Ordinal) ? Longer(key) : tables(key); }
+        else if (text == null && InKorean) { var (tables, korean) = (page.Servers.Text, OwnTexts.Of("kr")); text = key => korean.TryGetValue(key, out string t) && t.Length > 0 ? t : tables(key); }
         if (text != null) { page.Servers.Text = text; page.Page.Relayout(); page.Servers.StreamingChanged(); }
         for (int i = 0; i < 600 && !page.BackdropDone; i++) await Frames(1);
         await Frames(30);
@@ -839,6 +864,14 @@ public partial class ServerListCheck : Node
             }
         }
         return x1 < 0 ? null : new Ink(x0, y0, x1 + 1, y1 + 1);
+    }
+
+    /// <summary>The same at half of the box's own strongest contrast: the soft edge of a grey letter then counts as that of a black one.</summary>
+    static Ink HalfSeen(Image p, Rect2 box)
+    {
+        float most = 250;
+        while (most > 20 && Seen(p, box, 0, most) == null) most -= 10;
+        return Seen(p, box, 0, most / 2);
     }
 
     async Task Measure()
