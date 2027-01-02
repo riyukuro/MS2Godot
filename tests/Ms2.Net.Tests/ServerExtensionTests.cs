@@ -205,7 +205,7 @@ public class ServerExtensionTests {
     [Test] public async Task AnOfferingServersLoadComesWithTheList() {
         var srv = new FakeServer(1, 2, offer: ExtensionSet.Of(ServerExtension.ChannelLoad));
         var (answer, version, _, agreed) = await ServerListFrom(srv, s => s.Write(LoadFrame(srv)));
-        Assert.That(version.Length, Is.EqualTo(18), "ResponseVersion and the request block (two bit bytes: ChannelLoad and WebLogin)");
+        Assert.That(version.Length, Is.EqualTo(19), "ResponseVersion and the request block (three bit bytes: ServerRates is the highest bit)");
         Assert.That(agreed.Has(ServerExtension.ChannelLoad), Is.True);
         Assert.That(answer.ChannelLoad, Is.EqualTo(new Dictionary<int, int> { [1] = 80, [2] = 5 }));
     }
@@ -221,7 +221,7 @@ public class ServerExtensionTests {
     [Test] public async Task AnOfferOfOnlyUnknownBitsAgreesOnNothing() {
         var srv = new FakeServer(1, 2, offer: new ExtensionSet(1UL << 40));
         var (answer, version, _, agreed) = await ServerListFrom(srv, s => s.Write(LoadFrame(srv)));
-        Assert.That(version.Length, Is.EqualTo(18), "the client still says what it has");
+        Assert.That(version.Length, Is.EqualTo(19), "the client still says what it has");
         Assert.That(agreed.IsEmpty);
         Assert.That(answer.ChannelLoad, Is.Null);
     }

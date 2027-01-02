@@ -234,6 +234,7 @@ public class SessionResetTests
         // Process-lifetime infrastructure & log redaction
         ["machine"] = "process-lifetime machine id bytes",
         ["returning"] = "the way back after a restart: set only while its two logins run, emptied in ReturnAsync's finally",
+        ["ratesPanel"] = "holds no session data: it follows rates, which the reset empties",
         ["exitCts"] = "node lifetime cancellation token source (cancelled on _ExitTree)",
         ["leavesTree"] = "the last built field's own handler: it runs when that field leaves the tree and is taken off when the field is built again",
         ["moveCts"] = "cancelled and disposed inside CancelPendingMove() at top of ResetSessionCaches()",

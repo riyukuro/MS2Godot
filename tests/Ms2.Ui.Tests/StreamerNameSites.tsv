@@ -74,6 +74,7 @@ game/ui/native/RoomCanvas.cs	b.Missions[i].Name ?? ""	-	game data
 game/ui/native/ServerCanvas.cs	part == ServerSpot.Name ? LaunchText.Name : LaunchText.Address	1	not a name: the label of a field
 game/ui/native/SidePopupCanvas.cs	part.NameOf(p.Bride)	1	masked: NameOf is ShownName
 game/ui/native/SidePopupCanvas.cs	part.NameOf(p.Groom)	1	masked: NameOf is ShownName
+game/ui/ServerWindows/HudScene.Rates.cs	name is "ratesadmin" or "ratesevent"	1	not a player: the name of a picture of the scene check
 src/Ms2.Ui/Accessibility/UiReader.cs	Get(it.Target, LabelName)	-	game data
 src/Ms2.Ui/AchieveNotices.cs	name	-	game data
 src/Ms2.Ui/AchieveTexts.cs	(int)(target / 60)	-	game data
@@ -620,6 +621,8 @@ src/Ms2.Ui/QuestUserFindAction.cs	targetName	2	masked where it is drawn: the cal
 src/Ms2.Ui/ServerListDialogController.cs	s.Name	-	game data
 src/Ms2.Ui/ServerListDialogController.cs	server.Name	-	game data
 src/Ms2.Ui/ServerWindows/PhoneServerWindow.cs	"text " + name + " " + Id(i)	1	the name of a part of the page
+src/Ms2.Ui/ServerWindows/RatesWindow.cs	name	1	not a player: the name of a rate or a button in our own texts
+src/Ms2.Ui/ServerWindows/RatesWindow.cs	text(name)	2	not a player: the name of a rate or a button in our own texts
 src/Ms2.Ui/Shop/BannerImages.cs	name	-	game data
 src/Ms2.Ui/Shop/MarketBillDialogController.cs	name	3	the name the user typed: the recipient of a gift, in the question and the request
 src/Ms2.Ui/Shop/MarketBillDialogController.cs	r.Name	-	game data

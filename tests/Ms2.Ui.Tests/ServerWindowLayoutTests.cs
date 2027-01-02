@@ -14,7 +14,7 @@ public class ServerWindowLayoutTests
         public double Height(string text, ServerInk ink, double width) => 16 * text.Split('\n').Sum(l => Math.Max(1, (int) Math.Ceiling(10.0 * l.Length / width)));
     }
 
-    sealed class Rig
+    internal sealed class Rig
     {
         public double Now = 100;
         public readonly HeldWindow Held;

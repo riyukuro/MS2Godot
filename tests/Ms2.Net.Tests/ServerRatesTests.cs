@@ -66,7 +66,7 @@ public class ServerRatesTests {
         Assert.That(() => Read(Body(0, planned: new RatesEvent(Weekend, 10, 10))), Throws.InstanceOf<InvalidDataException>());
         Assert.That(() => Read(Body(2, w => { w.WriteBool(true); w.WriteUnicodeString("two\nlines"); })), Throws.InstanceOf<InvalidDataException>());
         Assert.That(() => Read(Body(2, w => { w.WriteBool(true); w.WriteUnicodeString(new string('x', 301)); })), Throws.InstanceOf<InvalidDataException>());
-        Assert.That(() => Read([.. Body(0), 0]), Throws.InstanceOf<InvalidDataException>());
+        Assert.That(() => Read([.. Body(0), 0]), Throws.InstanceOf<PacketLayoutException>());
         Assert.That(() => Read(Body(0)[..^1]), Throws.Exception);
     }
 

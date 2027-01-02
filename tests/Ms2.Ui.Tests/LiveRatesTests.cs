@@ -1,0 +1,330 @@
+using Ms2.Formats.World;
+using Ms2.Net.Packets;
+using Ms2.Net.Wire;
+using Ms2.Ui.Launch;
+using Ms2.Ui.ServerWindows;
+using NUnit.Framework;
+
+namespace Ms2.Ui.Tests;
+
+/// <summary>What the client shows of a server's live rates, and what an admin's window asks for (docs/live-rates.md).</summary>
+public class LiveRatesTests
+{
+    internal static readonly ServerRateSet One = ServerRateSet.AllOne, Double = new(200, 200, 200, 200), Mixed = new(300, 150, 100, 1000);
+    internal static readonly TimeZoneInfo Zone = TimeZoneInfo.CreateCustomTimeZone("t", TimeSpan.FromHours(-6), "t", "t");
+    /// <summary>Friday 2027-01-01 12:30 on the player's clock.</summary>
+    internal const long Noon = 1_798_828_200;
+    const long Hour = 3600, Day = 24 * Hour;
+
+    internal static RatesMessage State(ServerRateSet always, RatesEvent planned = null, bool may = false, RatesKind kind = RatesKind.State, string answer = "", bool done = true, long now = Noon) =>
+        new(kind, done, answer, may, always, planned, now, planned != null && planned.Start <= now && now < planned.End ? planned.Rates : always);
+    static RatesEvent Weekend(long start = Noon - Hour, long end = Noon + 2 * Day) => new(Double, start, end);
+
+    sealed class Rig
+    {
+        public double Now = 100;
+        public readonly List<string> Said = [];
+        public readonly List<IOutPacket> Sent = [], ToServer = [];
+        public readonly LiveRates Rates;
+        public readonly ServerWindowState Windows;
+        public readonly RatesPanel Panel;
+        public bool Covered;
+
+        public Rig(bool chat = true)
+        {
+            Rates = new() { Clock = () => Now, Send = Sent.Add };
+            if (chat) Chat();
+            Windows = new(ToServer.Add, () => "en", () => Now) { Covered = () => Covered };
+            Panel = new(Rates, Windows, English, Zone);
+        }
+
+        public void Chat() => Rates.Say = what => Said.Add(RatesWords.Of(what, Rates, English, Zone));
+        public string[] Took() { var said = Said.ToArray(); Said.Clear(); return said; }
+        public void Press(string part, string button) => Windows.Press(part, "", button);
+    }
+
+    static string English(string key) => LaunchText.Of(key, k => OwnTexts.English.GetValueOrDefault(k));
+
+    // ---- the chat
+
+    [Test]
+    public void TheUsualRatesAreNoNews()
+    {
+        var r = new Rig();
+        r.Rates.Take(State(One));
+        Assert.That((r.Took(), r.Rates.Shown, r.Rates.QuestFactors), Is.EqualTo((Array.Empty<string>(), false, (1f, 1f))));
+        r.Rates.Take(State(Double));
+        Assert.That((r.Took().Length, r.Rates.Shown, r.Rates.QuestFactors), Is.EqualTo((1, true, (2f, 2f))));
+        r.Rates.Take(State(Double));
+        Assert.That(r.Took(), Is.Empty, "the next channel says the same");
+        r.Rates.Take(State(One));
+        Assert.That((r.Took(), r.Rates.Shown, r.Rates.QuestFactors), Is.EqualTo((new[] { English(LaunchText.RatesEnded) }, false, (1f, 1f))));
+    }
+
+    [Test]
+    public void WhatCameBeforeTheChatIsSaidInIt()
+    {
+        var r = new Rig(chat: false);
+        r.Rates.Take(State(One, Weekend()));
+        r.Rates.Take(State(Mixed));
+        r.Chat();
+        r.Rates.SayHeld();
+        r.Rates.SayHeld();
+        string[] said = r.Took();
+        Assert.That(said, Has.Length.EqualTo(1));
+        Assert.That(said[0], Does.Contain(RatesWords.List(Mixed, English)));
+    }
+
+    [Test]
+    public void ARunningEventIsSaidWithItsEndAndAPlannedOneIsNot()
+    {
+        var r = new Rig();
+        r.Rates.Take(State(One, Weekend(start: Noon + Hour)));
+        Assert.That((r.Took(), r.Rates.Until), Is.EqualTo((Array.Empty<string>(), (long?) null)));
+        r.Rates.Take(State(One, Weekend()));
+        Assert.That(r.Rates.Until, Is.EqualTo(Noon + 2 * Day));
+        Assert.That(r.Took().Single(), Does.Contain("2027-01-03 12:30"));
+    }
+
+    [Test]
+    public void AnotherServerStartsAnew()
+    {
+        var r = new Rig();
+        r.Rates.Take(State(Double));
+        r.Rates.Clear();
+        Assert.That((r.Rates.Known, r.Rates.Now, r.Rates.QuestFactors, r.Rates.Shown), Is.EqualTo((false, One, (1f, 1f), false)));
+        r.Took();
+        r.Rates.Take(State(One));
+        Assert.That(r.Took(), Is.Empty, "not the end of the last server's");
+    }
+
+    [Test]
+    public void TheLinePutAwayComesWithOtherRates()
+    {
+        var r = new Rig();
+        r.Rates.Take(State(Double));
+        r.Rates.Fold();
+        r.Rates.Take(State(Double));
+        Assert.That(r.Rates.Shown, Is.False);
+        r.Rates.Take(State(Mixed));
+        Assert.That(r.Rates.Shown, Is.True);
+        r.Rates.Take(State(Double));
+        Assert.That(r.Rates.Shown, Is.True, "they came anew");
+    }
+
+    [Test]
+    public void TheQuestsTextsTakeTheirOwnRates()
+    {
+        var r = new Rig();
+        r.Rates.Take(State(new(1000, 150, 250, 300)));
+        Assert.That(r.Rates.QuestFactors, Is.EqualTo((1.5f, 2.5f)));
+    }
+
+    [Test]
+    public void TheServersClockGoesOnWithOurs()
+    {
+        var r = new Rig();
+        r.Rates.Take(State(One));
+        r.Now += 90.9;
+        Assert.That(r.Rates.ServerNow, Is.EqualTo(Noon + 90));
+    }
+
+    // ---- the words
+
+    [TestCase(10, "0.1x")] [TestCase(100, "1x")] [TestCase(150, "1.5x")] [TestCase(125, "1.25x")] [TestCase(10000, "100x")]
+    public void APercentIsAFactor(int percent, string shown) => Assert.That(RatesWords.Times(percent), Is.EqualTo(shown));
+
+    [Test]
+    public void OnlyWhatIsNotOneIsListed()
+    {
+        static string Key(string key) => key;
+        Assert.That(RatesWords.List(One, Key), Is.Empty);
+        Assert.That(RatesWords.List(Double with { Drop = 100 }, Key), Is.EqualTo($"{LaunchText.RatesExp} 2x, {LaunchText.RatesMeso} 2x"));
+        Assert.That(RatesWords.List(Mixed, Key), Is.EqualTo($"{LaunchText.RatesKill} 3x, {LaunchText.RatesQuest} 1.5x, {LaunchText.RatesDrop} 10x"));
+        Assert.That(RatesWords.List(One with { QuestExp = 50 }, Key), Is.EqualTo($"{LaunchText.RatesQuest} 0.5x"));
+    }
+
+    [Test]
+    public void ATimeIsOnThePlayersClockWithItsDayWhenItIsAnother()
+    {
+        Assert.That(RatesWords.Time(Noon + Hour, Noon, English, Zone), Is.EqualTo("13:30"));
+        Assert.That(RatesWords.Time(Noon + Day, Noon, English, Zone), Is.EqualTo("Sat 2027-01-02 12:30"));
+        Assert.That(RatesWords.Unix(RatesWords.Local(Noon, Zone), Zone), Is.EqualTo(Noon));
+    }
+
+    // ---- the window
+
+    static IEnumerable<RatesMessage> Every() =>
+    [
+        State(One), State(Mixed), State(One, Weekend()), State(Mixed, Weekend(start: Noon + 300 * Day, end: Noon + 365 * Day)),
+        State(One, may: true), State(Mixed, may: true), State(new(10000, 10, 2345, 15), Weekend(), may: true), State(One, Weekend(start: Noon + Hour), may: true),
+    ];
+
+    static IEnumerable<string> Folders => OwnTexts.Languages.Select(l => l.Folder);
+
+    /// <summary>The window is held to the same limits as a server's: in every state, in every language, on the desktop and on a phone.</summary>
+    [TestCaseSource(nameof(Folders))]
+    public void TheWindowReadsAndFitsInEveryLanguage(string folder)
+    {
+        var table = OwnTexts.Of(folder);
+        string Words(string key) => LaunchText.Of(key, k => table.GetValueOrDefault(k));
+        foreach (var message in Every())
+            foreach (bool phone in new[] { false, true })
+            {
+                var rates = new LiveRates { Clock = () => 0 };
+                rates.Take(message);
+                var tree = new RatesWindow(rates, Words, Zone).Tree;
+                var rig = new ServerWindowLayoutTests.Rig(tree.ToJsonString(), phone ? 560 : 400, phone ? new() { Columns = 3 } : null);
+                Assert.That(rig.View.Tabs, Is.EqualTo(message.MayChange ? 3 : 0));
+                for (int t = 0; t < Math.Max(1, rig.View.Tabs); t++)
+                {
+                    rig.View.ShowTab(t);
+                    Assert.That(rig.Blocks, Is.Not.Empty);
+                    rig.Fits();
+                }
+            }
+    }
+
+    [Test]
+    public void APlayerHasNothingToPress()
+    {
+        var r = new Rig();
+        r.Rates.Take(State(Double, Weekend()));
+        r.Panel.Open();
+        Assert.That(r.Panel.IsOpen, Is.True);
+        Assert.That(r.Windows.Shown.Now.Entries, Is.Empty);
+        r.Press("always_go", "set");
+        r.Press("event_go", "end");
+        Assert.That((r.Sent.Count, r.ToServer.Count), Is.EqualTo((0, 0)));
+    }
+
+    [Test]
+    public void AnAdminSetsTheLastingRates()
+    {
+        var r = new Rig();
+        r.Rates.Take(State(Mixed, may: true));
+        r.Panel.Open();
+        r.Windows.Shown.Enter("a_kill", 250);
+        r.Windows.Shown.Enter("a_drop", 200);
+        r.Press("always_go", "set");
+        Assert.That(r.Sent, Is.EqualTo(new[] { new RatesRequest(RatesAction.Always, new(250, 150, 100, 200)) }));
+        r.Press("always_go", "set");
+        Assert.That(r.Sent, Has.Count.EqualTo(1), "one at a time");
+        Assert.That(r.ToServer, Is.Empty, "nothing of it goes out as a press in a server's window");
+    }
+
+    [Test]
+    public void BackToOneIsAskedFirst()
+    {
+        var r = new Rig();
+        r.Rates.Take(State(Mixed, may: true));
+        r.Panel.Open();
+        r.Press("always_go", "one");
+        Assert.That((r.Sent.Count, r.Windows.Shown.Question != null), Is.EqualTo((0, true)));
+        r.Windows.Answer(false);
+        Assert.That(r.Sent, Is.Empty);
+        r.Press("always_go", "one");
+        r.Windows.Answer(true);
+        Assert.That(r.Sent, Is.EqualTo(new[] { new RatesRequest(RatesAction.AllOne) }));
+    }
+
+    [Test]
+    public void AnEventStartsNowOrAtADayAndHourOfThePlayersClock()
+    {
+        var r = new Rig();
+        r.Rates.Take(State(One, may: true));
+        r.Panel.Open();
+        foreach (string id in new[] { "e_kill", "e_quest", "e_meso", "e_drop" }) r.Windows.Shown.Enter(id, 200);
+        r.Press("event_go", "set");
+        Assert.That(r.Sent.Single(), Is.EqualTo(new RatesRequest(RatesAction.Event, Double, 0, Noon - Hour / 2 + Day)), "from now to this hour tomorrow");
+
+        r.Sent.Clear();
+        r.Rates.Take(State(One, may: true, kind: RatesKind.Answer, done: false, answer: "No."));
+        r.Windows.Shown.Enter("start_day", 2);          // now, today, tomorrow
+        r.Windows.Shown.Enter("start_hour", 18);
+        r.Windows.Shown.Enter("end_day", 3);            // today, tomorrow, ...
+        r.Windows.Shown.Enter("end_hour", 0);
+        r.Press("event_go", "set");
+        long midnight = Noon - 12 * Hour - Hour / 2;
+        Assert.That(r.Sent.Single(), Is.EqualTo(new RatesRequest(RatesAction.Event, Double, midnight + Day + 18 * Hour, midnight + 3 * Day)), "what was entered stayed after the no");
+    }
+
+    [Test]
+    public void AnEventThatIsSetKeepsItsTimesUntilOthersAreChosen()
+    {
+        var r = new Rig();
+        var planned = Weekend(start: Noon + Hour + 7);
+        r.Rates.Take(State(One, planned, may: true));
+        r.Panel.Open();
+        r.Windows.Shown.Enter("e_kill", 500);
+        r.Press("event_go", "set");
+        Assert.That(r.Sent.Single(), Is.EqualTo(new RatesRequest(RatesAction.Event, Double with { KillExp = 500 }, planned.Start, planned.End)), "to the second");
+        r.Sent.Clear();
+        r.Press("event_go", "end");
+        r.Windows.Answer(true);
+        Assert.That(r.Sent, Is.EqualTo(new[] { new RatesRequest(RatesAction.NoEvent) }));
+    }
+
+    [Test]
+    public void ADayChosenBeforeTheWindowWasRenewedIsStillThatDay()
+    {
+        var r = new Rig();
+        r.Rates.Take(State(One, may: true));
+        r.Panel.Open();
+        r.Windows.Shown.Enter("end_day", 2);
+        r.Windows.Shown.Enter("end_hour", 20);
+        r.Rates.Take(State(One, Weekend(start: Noon + Hour), may: true));       // another admin: a row "as set" stands before the days now
+        r.Press("event_go", "set");
+        Assert.That(((RatesRequest) r.Sent.Single()).End, Is.EqualTo(Noon + 2 * Day + 7 * Hour + Hour / 2));
+    }
+
+    [Test]
+    public void TheWindowFollowsAndTellsTheAnswer()
+    {
+        var r = new Rig();
+        r.Rates.Take(State(One, may: true));
+        r.Panel.Open();
+        var held = r.Windows.Shown;
+        held.Enter("a_kill", 300);
+        r.Press("always_go", "set");
+        Assert.That(held.IsOut("always_go", "", "set"), Is.True);
+        r.Rates.Take(State(new(300, 100, 100, 100), may: true, kind: RatesKind.Answer, answer: "Set."));
+        Assert.That((held.IsOut("always_go", "", "set"), (held.Line.Text as ServerText.Plain)?.Value, held.Line.Done), Is.EqualTo((false, "Set.", true)));
+        r.Rates.Take(State(Mixed, may: true));
+        Assert.That(held.Now.Entries.OfType<ServerPart.Number>().First(n => n.Id == "a_kill").Value, Is.EqualTo(300));
+        Assert.That(r.Windows.Shown, Is.SameAs(held));
+        r.Rates.Take(State(Mixed));
+        Assert.That(held.Now.Entries, Is.Empty, "the right was taken away");
+        r.Rates.Clear();
+        Assert.That((r.Panel.IsOpen, r.Windows.Shown), Is.EqualTo((false, (HeldWindow) null)));
+        Assert.That(r.ToServer, Is.Empty);
+    }
+
+    [Test]
+    public void TheServerOpensItAndAnAnswerAloneDoesNot()
+    {
+        var r = new Rig();
+        r.Panel.Open();
+        Assert.That(r.Panel.IsOpen, Is.False, "no rates are known");
+        r.Rates.Take(State(One, kind: RatesKind.Answer, answer: "Set."));
+        Assert.That(r.Panel.IsOpen, Is.False);
+        r.Covered = true;
+        r.Rates.Take(State(One, kind: RatesKind.Open));
+        Assert.That(r.Panel.IsOpen, Is.False, "not over a cutscene");
+        r.Covered = false;
+        r.Rates.Take(State(One, kind: RatesKind.Open));
+        Assert.That(r.Panel.IsOpen, Is.True);
+        r.Windows.Close();
+        Assert.That(r.Panel.IsOpen, Is.False);
+        r.Rates.Take(State(Double));
+        Assert.That(r.Panel.IsOpen, Is.False, "a change does not bring it back");
+    }
+
+    [Test]
+    public void AnUnknownButtonAsksNothing()
+    {
+        var rates = new LiveRates { Clock = () => 0 };
+        rates.Take(State(One, may: true));
+        Assert.That(new RatesWindow(rates, English, Zone).Request("always_go", "other", []), Is.Null);
+    }
+}

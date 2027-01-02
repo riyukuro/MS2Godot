@@ -326,6 +326,7 @@ DamageCountDialog	DamageCountWindowHost	bar
 ServerWindowDialog	ServerWindowHost	bar
 ServerNotice	NativeServerNotice	fixed
 RestartNotice	NativeServerNotice	fixed
+RatesNotice	NativeServerNotice	fixed
 WebBrowserPopup	movie	bar
 WeddingAffinityDialog	WeddingHistoryWindowHost	bar
 WeddingBillboardDialog	movie	forgets

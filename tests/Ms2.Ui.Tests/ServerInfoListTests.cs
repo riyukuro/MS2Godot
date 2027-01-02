@@ -300,6 +300,47 @@ public class ServerInfoListTests
         Assert.That(told.Opened, Is.EqualTo(new[] { "https://discord.gg/example", "https://sleepywood.example/" }));
     }
 
+    static readonly DateTimeOffset Noon = DateTimeOffset.FromUnixTimeSeconds(LiveRatesTests.Noon);
+
+    [Test]
+    public void RatesThatAreOneOrThatNoServerHasAreNotShown()
+    {
+        ServerInfo Of(ServerRateSet rates, int? left = null) => ServerInfo.Of(new ServerInfoAnswer { Rates = rates, RatesLeft = left }, Noon);
+        Assert.That(Of(ServerRateSet.AllOne, 60), Is.Null);
+        Assert.That(Of(new(9, 100, 100, 100)), Is.Null);
+        Assert.That(Of(new(100, 100, 100, 1001)), Is.Null);
+        Assert.That(Of(LiveRatesTests.Double), Is.EqualTo(new ServerInfo { Rates = LiveRatesTests.Double }));
+        Assert.That(Of(LiveRatesTests.Double, 3570)?.RatesEnd, Is.EqualTo(LiveRatesTests.Noon + 3600), "to the minute: what is left was counted before it came");
+        foreach (int left in new[] { 0, -5, int.MaxValue }) Assert.That(Of(LiveRatesTests.Double, left)?.RatesEnd, Is.Null, left.ToString());
+    }
+
+    [Test]
+    public void TheRatesStandWithTheirEndWhileTheServerAnswers()
+    {
+        var now = Noon;
+        var info = Full with { Rates = LiveRatesTests.Double };
+        var told = new Told { Says = () => Say(info) };
+        var b = Page(told, "192.0.2.1:6553");
+        (b.Zone, b.Now, b.Text) = (LiveRatesTests.Zone, () => now.UtcDateTime, k => k == LaunchText.RatesUntil ? "until {0}" : k);
+        Assert.That(b.RatesLine(0), Is.Empty);
+        b.Refresh();
+        string list = RatesWords.List(LiveRatesTests.Double, b.Text);
+        Assert.That(b.RatesLine(0), Is.EqualTo(list));
+        info = info with { RatesEnd = LiveRatesTests.Noon + 3600 };
+        b.Refresh();
+        Assert.That(b.RatesLine(0), Is.EqualTo(list + " - until 13:30"));
+        b.Streaming = () => true;
+        Assert.That(b.RatesLine(0), Is.Empty, "nothing of a server's while streaming");
+        b.Streaming = () => false;
+        now += TimeSpan.FromHours(1);
+        Assert.That(b.RatesLine(0), Is.Empty, "the event is over");
+        b.Close();
+        told.Up = false;
+        b = Page(told);
+        Assert.That((b.RatesLine(0), b.InfoOf(0)), Is.EqualTo(("", Full with { Players = null, Most = null })), "the list does not keep them");
+        b.Close();
+    }
+
     [Test]
     public void WhatAServerSaidIsThereAtTheNextStartWithoutItsPlayers()
     {
