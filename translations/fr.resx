@@ -2920,13 +2920,13 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
     <value>Masquer tout ce qu'un serveur ajoute</value>
   </data>
   <data name="$s_ms2godot_opt_hides_the_panels_and_marks_of_every" xml:space="preserve">
-    <value>Masque les panneaux et les repères de tous les serveurs jusqu'à ce que vous désactiviez l'option. Les fenêtres et les avis d'un serveur restent. Aussi avec une touche et, sur téléphone, dans le menu.</value>
+    <value>Masque les panneaux et les repères de tous les serveurs jusqu'à ce que tu désactives l'option. Les fenêtres et les avis d'un serveur restent. Aussi avec une touche et, sur téléphone, dans le menu.</value>
   </data>
   <data name="$s_ms2godot_opt_show_what_this_server_adds" xml:space="preserve">
     <value>Afficher ce que ce serveur ajoute</value>
   </data>
   <data name="$s_ms2godot_opt_shows_the_panels_and_marks_of_the" xml:space="preserve">
-    <value>Affiche les panneaux et les repères du serveur sur lequel vous jouez en ce moment. Vos autres serveurs gardent leur propre réglage.</value>
+    <value>Affiche les panneaux et les repères du serveur sur lequel tu joues en ce moment. Tes autres serveurs gardent leur propre réglage.</value>
   </data>
   <data name="$s_ms2godot_opt_panels_on_the_screen" xml:space="preserve">
     <value>Panneaux à l'écran</value>
@@ -3988,7 +3988,7 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
     <value>Fixé dans local.cfg.</value>
   </data>
   <data name="$s_ms2godot_say_only_while_you_are_on_a" xml:space="preserve">
-    <value>Seulement quand vous êtes sur un serveur.</value>
+    <value>Seulement quand tu es sur un serveur.</value>
   </data>
   <data name="$s_ms2godot_say_set_by_the_environment_n0" xml:space="preserve">
     <value>Fixé par l'environnement ({0}).</value>
