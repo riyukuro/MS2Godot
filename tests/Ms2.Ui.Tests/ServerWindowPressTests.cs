@@ -224,7 +224,7 @@ public partial class ServerWindowTests
     }
 
     /// <summary>The question before a web address is a message box of the game, and so holds a server's window still as every other does.</summary>
-    [Test, GameData]
+    [Test, GameData, NonParallelizable]
     public void TheQuestionBeforeAWebAddressIsTheGameAsking([Values] bool phone)
     {
         var common = MessageBoxData.CommonByKey;
@@ -259,8 +259,8 @@ public partial class ServerWindowTests
         finally
         {
             MessageBoxQueue.Clear(0);
-            MessageBoxQueue.Layer = null;
-            MessageBoxData.CommonByKey = common;
+            MessageBoxQueue.Layer = null;   // parallel-ok: the test is [NonParallelizable]
+            MessageBoxData.CommonByKey = common;   // parallel-ok: the test is [NonParallelizable]
             MessageBoxData.ClearModalessPosition();
             KeyInput.ReleaseAll();
         }
