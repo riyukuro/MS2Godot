@@ -99,6 +99,7 @@ public partial class TouchHudDriver
                     if (behind == "chat") chat.Open(); else chat.Close();
                     yield return Settle(600);
                     string State() => $"list {Panel.Open}, chat {chat.IsOpen}, {Get("compactAt")} {Panel.Now}";
+                    string start = State();
                     bool aside = name == "skills" && behind == "strip";
                     if (aside)
                     {
@@ -106,7 +107,7 @@ public partial class TouchHudDriver
                         yield return Settle(1000);
                         foreach (string m in Aside) Check(Shows(m) != null, $"{when}: {m} is not there before the window opens");
                     }
-                    // after the aside: its coming may move the strip to its other place (an own rule of the places), the window must not
+                    // after the aside: its coming may move the strip to its other place (an own rule of the places), the window must not; the end state is the one before the aside
                     string before = State();
                     Call(toggle);
                     yield return Settle(1500);
@@ -162,7 +163,7 @@ public partial class TouchHudDriver
                         AsideGo();
                         yield return Settle(800);
                     }
-                    Check(State() == before, $"{when}: the back key closes more than the window: {State()}, before {before}");
+                    Check(State() == start, $"{when}: the back key closes more than the window: {State()}, before {start}");
                     Check((bool)Get("touchUp") && (bool)Get("compactOn"), $"{when}: the back key puts the controls away");
                     if (!(bool)Get("touchUp")) { foreach (int f in Tap(layout.Width * new Vector2(.5f, .22f))) yield return f; Panel.OpenList(behind == "list"); yield return Settle(300); }
                     if (Get(movie) is MovieDialog { Released: false }) { Call(toggle); yield return Settle(900); }
