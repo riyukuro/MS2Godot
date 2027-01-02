@@ -153,6 +153,28 @@ public class UpdateCheckTests
         Assert.That(UpdateCheck.IsNewer(At("version-0.826"), "0.827", 0), Is.False);
     }
 
+    /// <summary>A game from before the numbers, one that is the kept release by commit, and one with a number, each before the releases that are out: the
+    /// first two are told of the number, the last is not told of the kept release, in whatever order the page lists them.</summary>
+    [Test]
+    public void AGameFromBeforeTheNumbersSeesThemAndNotTheOtherWayRound()
+    {
+        static string One(string tag, string time) => JsonSerializer.Serialize(new { tag_name = tag, html_url = "https://github.com/o/r/releases/tag/" + tag, created_at = time, published_at = time });
+        static long Unix(int day) => new DateTimeOffset(2026, 12, day, 0, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+        string kept = One("client-bbbbbbbbb", "2026-12-12T00:00:00Z"), number = One("version-0.829", "2026-12-14T00:00:00Z");
+        foreach (string feed in new[] { $"[{kept},{number}]", $"[{number},{kept}]" })
+        {
+            var latest = UpdateCheck.ParseLatestClientRelease(feed, "o/r")!.Value;
+            Assert.That(latest.Tag, Is.EqualTo("version-0.829"));
+            Assert.That(UpdateCheck.IsNewer(latest, "1.0.0+aaaaaaaaa", Unix(10), "o/r"), Is.True, "before the numbers");
+            Assert.That(UpdateCheck.IsNewer(latest, "1.0.0+aaaaaaaaa", 0, "o/r"), Is.True, "before the numbers, its time not known");
+            Assert.That(UpdateCheck.IsNewer(latest, "0.827+bbbbbbbbb", Unix(12), "o/r"), Is.True, "the kept release");
+            Assert.That(UpdateCheck.IsNewer(latest, "0.829+ccccccccc", Unix(14), "o/r"), Is.False, "itself");
+        }
+        var alone = UpdateCheck.ParseLatestClientRelease($"[{kept}]", "o/r")!.Value;
+        Assert.That(UpdateCheck.IsNewer(alone, "1.0.0+aaaaaaaaa", Unix(10), "o/r"), Is.True);
+        Assert.That(UpdateCheck.IsNewer(alone, "0.828+ccccccccc", Unix(13), "o/r"), Is.False);
+    }
+
     sealed class FakeHandler : HttpMessageHandler
     {
         public int Calls;
