@@ -6,8 +6,10 @@ using System.Threading.Tasks;
 using Godot;
 using Ms2.Formats.Options;
 using Ms2.Formats.Pack;
+using Ms2.Ui;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Launch;
+using Ms2.Ui.Pad;
 using Ms2.Ui.Phone;
 using Ms2Godot.Ui;
 using Ms2Godot.Ui.Native;
@@ -81,9 +83,37 @@ public partial class OwnWindowCheck : Node
             case "pins": await Pins(); break;
             case "web": await Web(); break;
             case "sites": await Sites(); break;
+            case "plain": await Plain(); break;
             default: Check(false, "no such window"); break;
         }
         Check(behind == 0, $"{behind} presses reached what is behind the window");
+    }
+
+    /// <summary>What still has the engine's own look, only for its pictures: the quick setup's pages, settings out and in, the note about the
+    /// size of the interface.</summary>
+    async Task Plain()
+    {
+        var setup = QuickSetup.Open();
+        foreach (string page in new[] { "display", "controls", "text size" })
+        {
+            await Frames(20);
+            (await Picture("setup " + page)).Dispose();
+            if (setup.Page < 2) setup.PressNext();
+        }
+        setup.QueueFree();
+        foreach (bool export in new[] { true, false })
+        {
+            var backup = export ? SettingsBackupDialog.OpenExport() : SettingsBackupDialog.OpenImport();
+            await Frames(20);
+            (await Picture(export ? "settings out" : "settings in")).Dispose();
+            backup.QueueFree();
+            await Frames(3);
+        }
+        Settings.FirstRunUiScaleSuggested = 150;
+        var note = FirstRunScaleBanner.Ensure(this);
+        await Frames(20);
+        Check(note is { Shown: true }, "the note about the size is not there");
+        (await Picture("size note")).Dispose();
     }
 
     /// <summary>The kind of windows and the text size as the player's own settings, so a profile holds them.</summary>
@@ -113,8 +143,13 @@ public partial class OwnWindowCheck : Node
     async Task Click(string part)
     {
         if (open.View.Find(part) is not { } p) { Check(false, "no " + part); return; }
-        var at = open.PanelBox.Position + new Vector2(p.Box.X + p.Box.W / 2f, p.Box.Y + p.Box.H / 2f);
-        at /= (float)(ScreenMode.PixelSize(GetWindow()).X / GetViewport().GetVisibleRect().Size.X);
+        await ClickPixel(open.PanelBox.Position + new Vector2(p.Box.X + p.Box.W / 2f, p.Box.Y + p.Box.H / 2f));
+    }
+
+    Task ClickPixel(Vector2 pixel) => ClickAt(pixel / (float)(ScreenMode.PixelSize(GetWindow()).X / GetViewport().GetVisibleRect().Size.X));
+
+    async Task ClickAt(Vector2 at)
+    {
         Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
         foreach (bool down in new[] { true, false })
         {
@@ -274,7 +309,7 @@ public partial class OwnWindowCheck : Node
         await Measure("pad");
         await Press(JoyButton.B);
         await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout);
-        Check(!GetTree().Root.GetChildren().OfType<OwnWindow>().Any(), "the pad's B does not close the window");
+        Check(!GetTree().Root.GetChildren().OfType<OwnWindow>().Any(), "the pad's cancel does not close the window");
         Check(Settings.TextSize == text, "the text size changed");
     }
 
@@ -397,7 +432,7 @@ public partial class OwnWindowCheck : Node
             await Opened(OwnWindow.Open(NewsWindow.NodeName, new NewsView(WhatsNew.All, korean)));
             await Measure(korean ? "korean" : "english");
             await Press(JoyButton.A);
-            await Closed("the pad's A");
+            await Closed("the pad's button");
         }
     }
 
@@ -456,7 +491,7 @@ public partial class OwnWindowCheck : Node
         await Click("yes");
         Check(host.List().Count == MapPins.MaxPerMap - 1 && host.List().All(p => p.Name != "Pin 5"), "the pin is not removed");
         await Press(JoyButton.B);
-        await Closed("the pad's B");
+        await Closed("the pad's cancel");
     }
 
     // ---- the question before a web address
@@ -464,23 +499,65 @@ public partial class OwnWindowCheck : Node
     readonly List<string> went = new();
     long webClock;
 
-    /// <summary>A question is asked and stands on the screen; with <paramref name="wait"/> its Open takes a press.</summary>
+    /// <summary>A question is asked and stands on the screen in a message box; with <paramref name="wait"/> its Open takes a press.</summary>
     async Task Asked(string url, WebReason reason = WebReason.Server, bool wait = true)
     {
         webClock += WebQuestions.LongPauseMs;
         WebBrowser.Questions.May(url, reason, went.Add);
-        await Opened(GetTree().Root.GetNodeOrNull<OwnWindow>(WebBrowser.QuestionNode));
+        for (ulong end = Time.GetTicksMsec() + 60_000; !Stands && Time.GetTicksMsec() < end;) await Frames(1);
+        Check(Stands, "no question stands on the screen");
+        Check(Boxes.Controller.DrawnNative, "the question is not drawn by the engine");
         if (wait) await Waited();
     }
 
-    /// <summary>The view counts no more of a long frame than a part, so its own clock is the one to wait for.</summary>
+    static MessageBoxLayer Boxes => MessageBoxLayer.Instance;
+    static MessageBoxWindow Box => MessageBoxLayer.NativeWindow;
+    static bool Stands => MessageBoxQueue.Current() is { Guarded: true } && Boxes is { Drawn: true };
+
+    /// <summary>The box counts no more of a long frame than a part, so its own clock is the one to wait for.</summary>
     async Task Waited()
     {
-        for (int i = 0; i < 600 && open.View.Ticks; i++) await Frames(1);
-        Check(!open.View.Ticks, "Open never takes a press");
+        for (int i = 0; i < 6000 && MessageBoxQueue.Current() is { Waiting: true }; i++) await Frames(1);
+        Check(MessageBoxQueue.Current() is { Waiting: false }, "Open never takes a press");
+        await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout);      // it slides in
     }
 
-    /// <summary>An arrow key that was held down before the window came.</summary>
+    /// <summary>A click of the engine's own on a button of the box.</summary>
+    async Task ClickBox(int button)
+    {
+        if (Boxes.ButtonPoint(button) is not { } at) { Check(false, $"no button {button}"); return; }
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+        foreach (bool down in new[] { true, false })
+        {
+            await Frames(2);
+            Input.ParseInputEvent(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = down, ButtonMask = down ? MouseButtonMask.Left : 0 });
+        }
+        await Frames(2);
+    }
+
+    static GuardFocus? Focus => MessageBoxQueue.Current()?.Focus;
+
+    async Task FocusWaited()
+    {
+        for (int i = 0; i < 6000 && MessageBoxQueue.Current() is { FocusLeft: > 0 }; i++) await Frames(1);
+        Check(MessageBoxQueue.Current() is { FocusLeft: <= 0 }, "the keys never answer");
+    }
+
+    /// <summary>A box of the game as it is, answered with Escape.</summary>
+    async Task Ordinary(string name, MessageBoxData box)
+    {
+        MessageBoxLayer.Ensure(GetTree().Root);
+        MessageBoxQueue.Show(box);
+        for (int i = 0; i < 6000 && !(MessageBoxQueue.Current() == box && Boxes is { Drawn: true }); i++) await Frames(1);
+        await Frames(30);
+        await ToSignal(GetTree().CreateTimer(0.6), SceneTreeTimer.SignalName.Timeout);
+        await Look(name);
+        await Press(Key.Escape);
+        for (int i = 0; i < 600 && !MessageBoxQueue.IsIdle; i++) await Frames(1);
+        Check(MessageBoxQueue.IsIdle, name + " stays");
+    }
+
+    /// <summary>An arrow key that was held down before the box came.</summary>
     async Task Held(Key key)
     {
         GetViewport().PushInput(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true, Echo = true });
@@ -489,10 +566,41 @@ public partial class OwnWindowCheck : Node
 
     async Task Answered(string by, bool opens)
     {
-        await Closed(by);
+        for (int i = 0; i < 600 && MessageBoxQueue.Current() is { Guarded: true }; i++) await Frames(1);
+        Check(MessageBoxQueue.Current() is not { Guarded: true }, by + " leaves the box up");
         Check(went.Count == (opens ? 1 : 0), $"{by}: {went.Count} addresses opened");
         Check(WebBrowser.Questions.Open == null, by + " leaves the question open");
         went.Clear();
+        await ToSignal(GetTree().CreateTimer(0.5), SceneTreeTimer.SignalName.Timeout);
+    }
+
+    /// <summary>The box is whole on the screen.</summary>
+    async Task Look(string name)
+    {
+        using var image = await Picture(name);
+        var laid = Box.Laid;
+        var (x, y) = Box.PlaceOf(Box.Current);
+        var seen = GetViewport().GetVisibleRect().Size;
+        double right = x + laid.Width * Box.Scale, bottom = y + laid.Height * Box.Scale;
+        GD.Print($"own window web {name}: the box stands at {x:0},{y:0} to {right:0},{bottom:0} of {seen}, scrolls {Box.HasScroll}");
+        Check(x >= -1 && y >= -1 && right <= seen.X + 2 && bottom <= seen.Y + 2, $"{name}: the box leaves the screen");
+        Check(Box.HasScroll || laid.Message.Height >= laid.Message.Content, $"{name}: a part of the text is cut off");
+    }
+
+    KeyTable padKeys;
+    static bool GamePad(int id) => id is GamePadKeys.North or GamePadKeys.South or GamePadKeys.West or GamePadKeys.East;
+
+    /// <summary>A pad key as the HUD hands it to a box: by the action the game's own pad layout gives it.</summary>
+    async Task PadKey(int id, long action = 0)
+    {
+        if (padKeys == null)
+        {
+            padKeys = new KeyTable(PackSet.Shared(Settings.DataDir), "en");
+            padKeys.LoadDefaultPadKeys(1);
+        }
+        if (action != 0) id = padKeys.KeysOfAction(action).FirstOrDefault(GamePad);
+        Check(Boxes.PadAction(padKeys.GetKeyAction(id)), $"the box does not take the pad key {id:x}");
+        await Frames(2);
     }
 
     async Task Web()
@@ -501,13 +609,26 @@ public partial class OwnWindowCheck : Node
         WebBrowser.Questions.Clock = () => webClock;
         WebBrowser.Questions.Sites.Clear();
 
+        // the first box of a start has the longest frames: what it asks is on the screen before it takes an answer
+        await Asked(page, wait: false);
+        for (int i = 0; i < 6000 && MessageBoxQueue.Current() is { Waiting: true }; i++) await Frames(1);
+        await Look("first question as it takes an answer");
+        await Press(Key.Escape);
+        await Answered("Escape on the first", false);
+
+        // two questions of the game itself, to hold ours against
+        await Ordinary("game box", MessageBoxQueue.CreateWithCallback(MessageBoxData.Common(0xa8), 1, static (_, _) => true));
+        var ticked = MessageBoxQueue.CreateWithCallback(MessageBoxData.Common(0xa8), WebQuestionBox.BoxType, static (_, _) => true);
+        ticked.SetCheckbox0(MessageBoxData.Common(0x29e), false);
+        await Ordinary("game box with a check", ticked);
+
         // the first moment: a click that was meant for the game opens nothing
         await Asked(page, wait: false);
-        if (((WebQuestionView)open.View).Ticks) { await Click("yes"); Check(went.Count == 0, "a click in the first moment opens the page"); }
+        if (MessageBoxQueue.Current().GuardLeft > 0.3) { await ClickBox(0); Check(went.Count == 0, "a click in the first moment opens the page"); }
         else GD.Print("own window web: the first moment was over before the click");
         await Waited();
-        await Measure("question");
-        await Click("yes");
+        await Look("question");
+        await ClickBox(0);
         await Answered("Open", true);
 
         await Asked(page);
@@ -520,90 +641,121 @@ public partial class OwnWindowCheck : Node
         await Back();
         await Answered("the back key", false);
         await Asked(page);
-        await Click("no");
+        await ClickBox(1);
         await Answered("No", false);
 
-        // the pad: A alone is a no, and the way to Open is open
+        // the pad: its button for boxes (interact; A jumps) alone is a no, and the way to Open is open
         await Asked(page);
-        await Press(JoyButton.A);
-        await Answered("the pad's A", false);
+        await PadKey(0, KeyTable.InteractAction);
+        await Answered("the pad's button", false);
         await Asked(page);
-        await Press(JoyButton.B);
-        await Answered("the pad's B", false);
+        await PadKey(0, KeyTable.CancelAction);
+        await Answered("the pad's cancel", false);
         await Asked(page);
-        await Press(JoyButton.DpadLeft);
-        for (int i = 0; i < 4 && open.View.Focus?.Name != "yes"; i++) await Press(i % 2 == 0 ? JoyButton.DpadLeft : JoyButton.DpadRight);
-        Check(open.View.Focus?.Name == "yes", $"the pad does not reach Open but {open.View.Focus?.Name}");
-        await Measure("pad");
-        await Waited();
-        await Press(JoyButton.A);
-        await Answered("the pad's A on Open", true);
+        await PadKey(PadInput.LeftStickLeft);
+        Check(Focus == GuardFocus.Yes, $"the stick stands on {Focus}");
+        await Look("pad");
+        await FocusWaited();
+        await PadKey(0, KeyTable.InteractAction);
+        await Answered("the pad's button on Open", true);
 
         // somebody who walks with the arrow keys, and presses Enter for the chat
         await Asked(page, wait: false);
         await Press(Key.Left);
-        await Press(Key.Left);
-        Check(!open.View.Ticks || open.View.Focus == null, "an arrow key in the first moment chooses something");
         await Waited();
         for (int i = 0; i < 3; i++) await Held(Key.Left);
-        Check(open.View.Focus?.Name != "yes", "a held arrow key chooses Open");
         await Press(Key.Enter);
         await Answered("Enter after a held arrow key", false);
 
+        // the keys: on Open they answer after they stood there, on the check as well, and a press before that is none
+        foreach (var (key, name) in new[] { (Key.Left, "the left key"), (Key.Tab, "Tab") })
+        {
+            await Asked(page);
+            await Press(key);
+            if (key == Key.Tab)
+            {
+                Check(Focus == GuardFocus.Check, $"Tab stands on {Focus}");
+                await Look("keys on the check");
+                await Press(Key.Tab);
+            }
+            Check(Focus == GuardFocus.Yes, $"{name} stands on {Focus}");
+            if (MessageBoxQueue.Current() is { FocusLeft: > 0.3 }) { await Press(Key.Enter); Check(Stands && went.Count == 0, $"Enter right after {name} answers"); }
+            await FocusWaited();
+            await Look("keys on Open");
+            await Press(Key.Enter);
+            await Answered("Enter on Open by " + name, true);
+        }
+        await Asked(page);
+        await Press(Key.Up);
+        await FocusWaited();
+        await Press(Key.Enter);
+        Check(Stands, "Enter on the check answers");
+        await Look("check by the keys");
+        await Press(Key.Right);
+        await Press(Key.Enter);
+        await Answered("Enter on the no", false);
+        Check(WebBrowser.Questions.Sites.Count == 0, "a no keeps the site");
+
         // every note there is, and an address made to look like another
         await Asked("http://www.google.com@xn--pple-43d.example:8080/<b>x</b>", WebReason.ChatLink);
-        await Measure("notes");
+        await Look("notes");
+        if (Box.HasScroll)
+        {
+            Box.Scroll.MoveTo(Box.Scroll.Last);
+            await Look("notes end");
+        }
         await Press(Key.Escape);
         await Answered("Escape", false);
         await Asked("http://192.168.0.1/admin");
-        await Measure("own network");
+        await Look("own network");
         await Press(Key.Escape);
         await Answered("Escape", false);
 
-        // the longest: all of it can be read
+        // the longest: the end of the site and the start of the address show, and all of it opens
         string longest = "https://" + string.Concat(Enumerable.Repeat(new string('w', 60) + ".", 4)) + "example/";
+        await Asked(longest);
+        await Look("long site");
+        await Press(Key.Escape);
+        await Answered("Escape", false);
         longest += new string('W', WebAddress.MaxLength - longest.Length);
         await Asked(longest);
-        var list = open.View.List;
-        Check(list.Scroll.Max > 0, "the longest address does not scroll");
-        await Measure("longest");
-        for (int i = 0; i < 200 && list.Scroll.Offset < list.Scroll.Max; i++) { await Press(Key.Pagedown); await AtRest(); }
-        Check(list.Scroll.Offset >= list.Scroll.Max, "the end of the longest address is not reached");
-        await Measure("longest end");
-        await Press(Key.Escape);
-        await Answered("Escape", false);
+        Check(!Box.HasScroll, "the longest address scrolls");
+        await Look("longest");
+        await ClickBox(0);
+        for (int i = 0; i < 600 && went.Count == 0; i++) await Frames(1);
+        Check(went.Count == 1 && went[0] == longest, "the longest address does not open whole");
+        await Answered("Open of the longest", true);
 
-        // over a message box, which stays, and over the cover of the loading screen
-        MessageBoxLayer.Ensure(this);
-        await Frames(5);
+        // another message box takes the place of the question, which then comes back and waits again
+        await Asked(page);
         CrashReport.Show();
-        await Frames(10);
-        await Asked(page);
-        await Picture("over a message box");
-        Check(!MessageBoxQueue.IsIdle && open.Layer > UiCanvasOrder.MessageBox && open.Layer > UiCanvasOrder.LoadingCover && open.Layer < UiCanvasOrder.MouseCursor, $"the question lies on {open.Layer}");
-        await Click("yes");
-        await Answered("Open over a message box", true);
-        Check(!MessageBoxQueue.IsIdle, "the press went to the message box too");
-        await Press(Key.Escape);
         await ToSignal(GetTree().CreateTimer(0.8), SceneTreeTimer.SignalName.Timeout);
-        Check(MessageBoxQueue.IsIdle, "the message box takes no key after the question");
+        bool over = MessageBoxQueue.Current() is { Guarded: false };
+        Check(over || Stands, "neither of the two boxes stands");
+        GD.Print("own window web: " + (over ? "the other box stands over the question" : "the question stays"));
+        if (over) await Press(Key.Escape);
+        for (int i = 0; i < 600 && !Stands; i++) await Frames(1);
+        await Waited();
+        await ClickBox(0);
+        await Answered("Open beside another message box", true);
+        if (!MessageBoxQueue.IsIdle) { await Press(Key.Escape); await ToSignal(GetTree().CreateTimer(0.8), SceneTreeTimer.SignalName.Timeout); }
+        Check(MessageBoxQueue.IsIdle, "a message box stays");
 
-        // over another window of ours, which takes the keys again afterwards
-        await Opened(WebSitesWindow.Open());
-        var under = open;
+        // over a window of ours: the keys are the question's, and the window stays
+        await Opened(OwnWindow.Open(NewsWindow.NodeName, new NewsView(WhatsNew.All, false)));
         await Asked(page);
+        await Look("over a window");
         await Press(Key.Escape);
-        await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout);
-        Check(IsInstanceValid(under) && GetTree().Root.GetChildren().OfType<OwnWindow>().Single() == under, "Escape does not close the question alone");
-        open = under;
+        await Answered("Escape over a window", false);
+        Check(GetTree().Root.GetNodeOrNull<OwnWindow>(NewsWindow.NodeName) != null, "the question's Escape closes the window under it");
         await Press(Key.Escape);
         await Closed("Escape");
 
         // always, and then unasked
         await Asked(page);
-        await Click("always");
-        await Measure("always");
-        await Click("yes");
+        Boxes.Tick(0);
+        await Look("always");
+        await ClickBox(0);
         await Answered("Open with always", true);
         Check(Settings.WebSites.Length == 1, "the site is not in the settings");
         webClock += WebQuestions.LongPauseMs;
@@ -612,32 +764,92 @@ public partial class OwnWindowCheck : Node
         WebBrowser.Questions.Sites.Clear();
     }
 
+    async Task<WebSitesWindow> List(string name)
+    {
+        var w = WebSitesWindow.Open();
+        Check(w != null && WebSitesWindow.Open() == w, $"{name}: not one window");
+        if (w == null) return null;
+        for (ulong end = Time.GetTicksMsec() + 60_000; !w.IsViewShown && Time.GetTicksMsec() < end;) await Frames(1);
+        await LookAtList(name);
+        return w;
+    }
+
+    async Task LookAtList(string name)
+    {
+        await ToSignal(GetTree().CreateTimer(0.6), SceneTreeTimer.SignalName.Timeout);
+        var w = WebSitesWindow.Current;
+        Check(w is { IsViewShown: true }, $"{name}: the window does not show");
+        if (w == null) return;
+        bool phone = PhoneUi.Chosen(GetWindow());
+        Check((w.Phone != null) == phone && (w.Desktop != null) != phone, $"{name}: the wrong kind of window");
+        using var image = await Picture(name);
+        var rows = w.Controller.Native.Rows;
+        GD.Print($"own window sites {name}: {rows.Count} lines, {w.Controller.Ticked.Count} ticked");
+        if (w.Movie.View.Native is not PhonePageCanvas canvas) return;
+        foreach (string f in PhoneMeasure.Of(canvas.Page, canvas.Set.Ink, canvas.Set.Art, image).Faults) Check(false, $"{name}: {f}");
+    }
+
+    /// <summary>A press on a part of the list: <paramref name="name"/> on a phone, <paramref name="place"/> on a desktop.</summary>
+    async Task ClickList(string name, ChatRect place)
+    {
+        if (WebSitesWindow.Current is not { IsViewShown: true } w) { Check(false, $"no window for a press on {name}"); return; }
+        if (w.Phone is { } page)
+        {
+            var area = page.Areas.FirstOrDefault(a => a.Find(name) != null);
+            if (area == null) { Check(false, "no " + name); return; }
+            var p = area.Find(name);
+            var box = area.Parts.Contains(p) ? p.Box : p.Box.Moved(area.List.View.X, area.List.View.Y - area.List.Scroll.Offset);
+            await ClickPixel(new Vector2(box.X + box.W / 2f, box.Y + box.H / 2f));
+        }
+        else await ClickAt(((Node2D)w.Movie.View.Native).GetGlobalTransformWithCanvas() * new Vector2((float)(place.X + place.W / 2), (float)(place.Y + place.H / 2)));
+    }
+
+    Task ClickSite(int row) =>
+        ClickList("room " + row, new(RoomPickWindow.Rows.X, RoomPickWindow.Rows.Y + row * RoomPickWindow.RowHeight, RoomPickWindow.Rows.W, RoomPickWindow.RowHeight));
+
+    async Task ListGone(string by)
+    {
+        await ToSignal(GetTree().CreateTimer(1), SceneTreeTimer.SignalName.Timeout);
+        Check(WebSitesWindow.Current == null && GetTree().Root.GetNodeOrNull(WebSitesWindow.NodeName) == null, by + " does not close the list");
+    }
+
     async Task Sites()
     {
         var sites = WebBrowser.Questions.Sites;
         sites.Clear();
-        await Opened(WebSitesWindow.Open());
-        await Measure("empty");
+        await List("empty");
         await Press(Key.Escape);
-        await Closed("Escape");
-        for (int i = 1; i <= 12; i++) sites.Add("home.example:6000", i == 2 ? string.Concat(Enumerable.Repeat(new string('w', 60) + ".", 4)) + "example:443" : $"site{i}.example:443");
-        await Opened(WebSitesWindow.Open());
-        await Measure("full");
-        await Click("site 1");
-        await Measure("chosen");
-        await Click("remove");
-        Check(sites.Count == 11 && Settings.WebSites.Length == 11, $"{sites.Count} sites after one was removed");
-        await Click("next");
-        await Measure("next page");
-        await Click("all");
-        await Measure("question");
+        await ListGone("Escape");
+        for (int i = 0; i < 12; i++) sites.Add("home.example:6000", i == 1 ? string.Concat(Enumerable.Repeat(new string('w', 60) + ".", 4)) + "example:443" : $"site{i}.example:443");
+        await List("full");
+        await ClickSite(0);
+        await LookAtList("one without its tick");
+        await ClickList("cancel", RoomPickWindow.CancelButton);
+        await ListGone("Cancel");
+        Check(sites.Count == 12, "Cancel takes a site off the list");
+        await List("again");
+        await ClickSite(0);
+        await ClickList("ok", RoomPickWindow.OkButton);
+        await ListGone("OK");
+        Check(sites.Count == 11 && Settings.WebSites.Length == 11, $"{sites.Count} sites after one was taken off");
+        await List("before the back key");
+        await ClickList("recommended", RoomPickWindow.AllWideBox);
+        await LookAtList("every address asks");
         await Back();
-        Check(IsOpen && sites.Count == 11, "the back key is not a no to the question alone");
-        await Click("all");
-        await Click("yes");
+        await ListGone("the back key");
+        Check(sites.Count == 11, "the back key takes the sites off");
+        await List("before all");
+        await ClickList("recommended", RoomPickWindow.AllWideBox);
+        await ClickList("ok", RoomPickWindow.OkButton);
+        await ListGone("OK with no tick");
         Check(sites.Count == 0 && Settings.WebSites.Length == 0, "the sites are not forgotten");
-        await Measure("forgotten");
-        await Press(JoyButton.B);
-        await Closed("the pad's B");
+        await List("before the pad");
+        // as the lobby and the HUD hand it on: to the window, else as Escape
+        var pad = new PadFocus();
+        IPadWindow taken = WebSitesWindow.Current.Movie.PadWindow;
+        Check(PhoneUi.Chosen(GetWindow()) || taken is { TakesPad: true }, "the list has no places for the pad");
+        pad.Enter(taken, shown: true);
+        if (!pad.Act(PadAct.Cancel)) await Press(Key.Escape);
+        await ListGone("the pad's cancel");
     }
 }

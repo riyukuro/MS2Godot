@@ -1489,9 +1489,6 @@ Essayer quand même de se connecter ?</value>
   <data name="$s_ms2godot_server_website" xml:space="preserve">
     <value>Site web</value>
   </data>
-  <data name="$s_ms2godot_server_open_link" xml:space="preserve">
-    <value>Ouvrir</value>
-  </data>
   <data name="$s_ms2godot_server_info_from" xml:space="preserve">
     <value>Du serveur</value>
   </data>
@@ -1500,10 +1497,6 @@ Essayer quand même de se connecter ?</value>
   </data>
   <data name="$s_ms2godot_server_info_hidden" xml:space="preserve">
     <value>Masqué en mode streamer.</value>
-  </data>
-  <data name="$s_ms2godot_server_ask_web" xml:space="preserve">
-    <value>« {0} » renvoie à cette adresse. L'ouvrir dans ton navigateur web ?
-{1}</value>
   </data>
   <data name="$s_ms2godot_server_no_address" xml:space="preserve">
     <value>Saisis l'adresse sous la forme hôte:port.</value>
@@ -4743,8 +4736,23 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_say_could_not_collect_the_debug_info" xml:space="preserve">
     <value>Impossible de réunir les infos de débogage</value>
   </data>
-  <data name="$s_ms2godot_say_open_a_web_page" xml:space="preserve">
-    <value>Ouvrir une page web ?</value>
+  <data name="$s_ms2godot_say_open_this_web_page_from_the_server" xml:space="preserve">
+    <value>Ouvrir cette page web du serveur ?</value>
+  </data>
+  <data name="$s_ms2godot_say_open_this_link_from_another_player" xml:space="preserve">
+    <value>Ouvrir ce lien d'un autre joueur ?</value>
+  </data>
+  <data name="$s_ms2godot_say_open_this_server_s_web_page" xml:space="preserve">
+    <value>Ouvrir la page web de ce serveur ?</value>
+  </data>
+  <data name="$s_ms2godot_say_this_is_not_n0" xml:space="preserve">
+    <value>Ce n'est pas {0}.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_name_may_imitate_a_site_you_know" xml:space="preserve">
+    <value>Le nom imite peut-être un site que tu connais.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_connection_is_not_encrypted" xml:space="preserve">
+    <value>La connexion n'est pas chiffrée.</value>
   </data>
   <data name="$s_ms2godot_say_do_not_open" xml:space="preserve">
     <value>Ne pas ouvrir</value>
@@ -4752,23 +4760,8 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_say_always_open_this_site" xml:space="preserve">
     <value>Toujours ouvrir ce site</value>
   </data>
-  <data name="$s_ms2godot_say_the_server_wants_to_open_this_address" xml:space="preserve">
-    <value>Le serveur veut ouvrir cette adresse.</value>
-  </data>
-  <data name="$s_ms2godot_say_another_player_put_this_address_here" xml:space="preserve">
-    <value>Un autre joueur a mis cette adresse ici.</value>
-  </data>
-  <data name="$s_ms2godot_say_another_player_wrote_this_address_in_the_chat" xml:space="preserve">
-    <value>Un autre joueur a écrit cette adresse dans le chat.</value>
-  </data>
-  <data name="$s_ms2godot_say_the_button_you_pressed_opens_this_address_the" xml:space="preserve">
-    <value>Le bouton choisi ouvre cette adresse. Le serveur peut décider où elle mène.</value>
-  </data>
   <data name="$s_ms2godot_say_the_text_before_the_is_not_the_site" xml:space="preserve">
     <value>Le texte avant le @ n'est pas le site.</value>
-  </data>
-  <data name="$s_ms2godot_say_the_name_of_the_site_is_written_in" xml:space="preserve">
-    <value>Le nom du site est écrit dans un autre alphabet (xn--). Ses lettres peuvent ressembler à celles d'un site que tu connais.</value>
   </data>
   <data name="$s_ms2godot_say_the_site_uses_the_unusual_port_n0" xml:space="preserve">
     <value>Le site utilise le port inhabituel {0}.</value>
@@ -4776,32 +4769,11 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_say_the_site_is_on_your_own_computer_or" xml:space="preserve">
     <value>Le site est sur ton propre ordinateur ou réseau.</value>
   </data>
-  <data name="$s_ms2godot_say_the_connection_is_not_encrypted_http" xml:space="preserve">
-    <value>La connexion n'est pas chiffrée (http).</value>
-  </data>
-  <data name="$s_ms2godot_say_the_address_is_long_scroll_to_read_all" xml:space="preserve">
-    <value>L'adresse est longue : fais défiler pour tout lire.</value>
-  </data>
   <data name="$s_ms2godot_say_sites_that_open_without_a_question" xml:space="preserve">
     <value>Sites ouverts sans question</value>
   </data>
-  <data name="$s_ms2godot_say_no_site_yet_every_address_asks_first" xml:space="preserve">
-    <value>Aucun site : chaque adresse pose d'abord la question.</value>
-  </data>
-  <data name="$s_ms2godot_say_choose_a_site_first" xml:space="preserve">
-    <value>Choisis d'abord un site.</value>
-  </data>
-  <data name="$s_ms2godot_say_choose_a_site_to_take_it_off_the" xml:space="preserve">
-    <value>Choisis un site pour le retirer de la liste.</value>
-  </data>
-  <data name="$s_ms2godot_say_forget_all" xml:space="preserve">
-    <value>Tout oublier</value>
-  </data>
-  <data name="$s_ms2godot_say_every_address_asks_first_again_forget_all_sites" xml:space="preserve">
-    <value>Chaque adresse posera de nouveau la question. Oublier tous les sites ?</value>
-  </data>
-  <data name="$s_ms2godot_say_site_n0" xml:space="preserve">
-    <value>Site : {0}</value>
+  <data name="$s_ms2godot_say_every_address_asks_first" xml:space="preserve">
+    <value>Chaque adresse pose d'abord la question</value>
   </data>
   <data name="$s_ms2godot_say_house_layout" xml:space="preserve">
     <value>Plan de maison</value>

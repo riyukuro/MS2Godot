@@ -118,6 +118,20 @@ public sealed class PhoneKit
         return s[..low].TrimEnd() + "\u2026" + tail;
     }
 
+    /// <summary>A text that loses its front where it does not fit.</summary>
+    public string CutFront(string s, int size, double width)
+    {
+        if (Width(s, size) <= width) return s;
+        int low = 0, high = s.Length;
+        while (low < high)
+        {
+            int mid = (low + high + 1) / 2;
+            if (Width("\u2026" + s[^mid..], size) <= width) low = mid; else high = mid - 1;
+        }
+        if (low > 0 && char.IsLowSurrogate(s[^low])) low--;
+        return "\u2026" + s[^low..];
+    }
+
     public static int LinePitch(int size) => Round(size * 1.18);
 
     // ---- buttons

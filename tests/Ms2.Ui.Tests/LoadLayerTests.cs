@@ -214,7 +214,7 @@ public class LoadLayerTests
     {
         typeof(DesignLabBrowseController), typeof(DesignLabEditorController), typeof(MapleSurvivalBuyBundleDialogController),
         typeof(MapleSurvivalDialogController), typeof(MapleSurvivalPassDialogController), typeof(MapleSurvivalSkinDialogController),
-        typeof(PhoneHouseController), typeof(RewardDashboardDialogController), typeof(WantedBoardDialogController), typeof(DamageCountDialogController), typeof(ServerWindowDialogController), typeof(StormBarController), typeof(SurvivalGameResultDialogController), typeof(SurvivalKillLogDialogController),
+        typeof(PhoneHouseController), typeof(RewardDashboardDialogController), typeof(WantedBoardDialogController), typeof(WebSitesController), typeof(DamageCountDialogController), typeof(ServerWindowDialogController), typeof(StormBarController), typeof(SurvivalGameResultDialogController), typeof(SurvivalKillLogDialogController),
         typeof(SurvivalObserverDialogController),
     };
 

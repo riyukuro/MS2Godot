@@ -101,7 +101,7 @@ public class WebQuestionTests
 
     /// <summary>A button of ours never looks dead, and its answers change nothing for the server.</summary>
     [Test]
-    public void APressIsAskedAlsoInThePauseAndDoesNotEndIt([Values(WebReason.Press, WebReason.ChatLink)] WebReason press, [Values] bool yes)
+    public void APressIsAskedAlsoInThePauseAndDoesNotEndIt([Values(WebReason.Press, WebReason.ServerPage, WebReason.ChatLink)] WebReason press, [Values] bool yes)
     {
         var t = new Table();
         t.May(Page);
@@ -280,7 +280,7 @@ public class WebQuestionTests
         string said = string.Join(" ", new[] { a.Https ? null : "plain", a.OwnNetwork ? "own" : null, a.OddPort ? "port" : null, a.HasUser ? "user" : null, a.OtherAlphabet ? "alphabet" : null }.Where(s => s != null));
         Assert.That(said, Is.EqualTo(special));
         Assert.That(WebAddress.Read(a.Target), Is.EqualTo(a), "read again it is the same");
-        Assert.That(WebQuestionView.Notes(a).Count(), Is.EqualTo(special.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length));
+        Assert.That(WebQuestionBox.Notes(a).Count(), Is.EqualTo(special.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length));
     }
 
     [TestCase("")]

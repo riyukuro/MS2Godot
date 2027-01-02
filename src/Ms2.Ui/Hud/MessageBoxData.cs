@@ -64,11 +64,37 @@ public sealed class MessageBoxData
     /// <summary>Ours: the first button is the safe answer, so Enter, Escape and the pad's start all mean it.</summary>
     public bool SafeFirst;
 
+    /// <summary>Ours, for a question nobody may answer with "yes" by accident (0, the default: none of this). Its first button takes no
+    /// press before the box was seen for this many seconds, nothing else is pressed or checked in that time, and Enter answers as
+    /// Escape does: with the last button. Tab and the arrows can move the keys onto the first button or the check, and after the same
+    /// wait there Enter means that one.</summary>
+    public double GuardSeconds;
+    /// <summary>What is left of <see cref="GuardSeconds"/>.</summary>
+    public double GuardLeft { get; internal set; }
+    public bool Guarded => GuardSeconds > 0;
+    public bool Waiting => GuardLeft > 0;
+    /// <summary>The wait of the shown box is over.</summary>
+    internal Action WaitOver;
+    /// <summary>The part of a guarded box the player moved the keys to.</summary>
+    public GuardFocus Focus { get; internal set; }
+    /// <summary>How long the keys have yet to stand on <see cref="Focus"/> before a press counts there.</summary>
+    public double FocusLeft { get; internal set; }
+
+    /// <summary>Ours: runs once when the box has gone for good, after an answer as well as without one (closed with every other box, taken
+    /// back, dropped from the queue, its layer gone). Not when another box only takes its place for a while.</summary>
+    public Action Ended;
+    internal void End()
+    {
+        var ended = Ended;
+        Ended = null;
+        ended?.Invoke();
+    }
+
     /// <summary>The button Enter answers in the movie, for this port's key hints: MessageBoxBase.onEnterKey and every override
     /// submit 0. -1 when Enter does not answer (<see cref="EnterAllowed"/> off; an input_textarea box, 0xb, keeps its Enter
     /// for the text; imageYesNo, 0x17, extends MessageBox, whose onEnterKey does nothing) or button 0 has no label
     /// (itemlock_confirm and itemlock_notify, 0x21 and 0x22, draw their buttons' own labels: setButton does nothing).</summary>
-    public int EnterButton => EnterAllowed && Type is not (0xb or 0x17) && (Btn0.Length > 0 || Type is 0x21 or 0x22) ? 0 : -1;
+    public int EnterButton => Guarded && EnterAllowed ? EscapeButton : EnterAllowed && Type is not (0xb or 0x17) && (Btn0.Length > 0 || Type is 0x21 or 0x22) ? 0 : -1;
 
     /// <summary>The button Escape answers in the movie, for this port's key hints: MessageBoxBase.onEscapeKey submits 0 with no
     /// button 1, 1 with no button 2, else 2 (a button is made only for a label); imageYesNo (0x17), ugcterms (0x1e) and

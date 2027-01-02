@@ -172,7 +172,7 @@ public partial class PhoneWindows
     /// the game menu comes. The page before the login takes its own steps.</summary>
     void GoBack()
     {
-        if (OwnWindow.GoBack(GetTree().Root)) return;
+        if (OwnWindow.GoBack(GetTree().Root) || WebSitesWindow.GoBack()) return;
         if (CloseMenu()) return;
         if (ServerDataLayer.GoBack()) return;
         if (GetTree().CurrentScene is LauncherScene page && page.GoBack() || GetTree().CurrentScene is LoginScene login && login.GoBack()) return;

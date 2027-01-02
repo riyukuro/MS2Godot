@@ -28,6 +28,11 @@ public interface IMessageBoxForm
     void SetError(string text);
     /// <summary>One of onEnterKey, onEscapeKey, onUpKey, onDownKey, onLeftKey, onRightKey, onTabKey.</summary>
     void Key(string method);
+    /// <summary>A part of a guarded box looks as under the mouse, as the keys stand on it.</summary>
+    /// <param name="no">The number of the button that is the no.</param>
+    void ShowFocus(GuardFocus part, int no);
+    /// <summary>Turns check box 0 or 1 over.</summary>
+    void ToggleCheck(int n);
 
     /// <summary>The shown box, null for none.</summary>
     object Current { get; }

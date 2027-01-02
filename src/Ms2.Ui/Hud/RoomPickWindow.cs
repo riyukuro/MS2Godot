@@ -14,6 +14,7 @@ public sealed class RoomPickWindow : PlainWindow<RoomPickModel>
     public const double W = 420, H = 486, RowHeight = 30, RowBox = 31;
     public const int Shown = 11;
     public static readonly ChatRect Rows = new(18, 97, 365, Shown * RowHeight), GroupBox = new(210.05, 51, 200, 30), AllBox = new(18, 54, 116, 27),
+        AllWideBox = new(18, 54, 365, 27),
         OkButton = new(104, 435, 106, 42), CancelButton = new(210, 435, 106, 42);
     public const double ScrollX = 384, ScrollY = 93, ScrollWidth = 22, ScrollArrow = 25, ScrollTrack = 281, ChoiceHeight = 26;
 
@@ -30,6 +31,8 @@ public sealed class RoomPickWindow : PlainWindow<RoomPickModel>
     }
 
     public RowList List => Lists[0];
+    /// <summary>The movie's place is as long as its own word; other words take the whole line.</summary>
+    public ChatRect AllPlace => Model.AllText == RoomPickModel.Recommended ? AllBox : AllWideBox;
     public bool GroupsOpen => groupsOpen;
     public static double ChoicesY => GroupBox.Y + GroupBox.H + 1;
     public override double Width => W;
@@ -47,7 +50,7 @@ public sealed class RoomPickWindow : PlainWindow<RoomPickModel>
     protected override void Lay(PlaceList into)
     {
         if (Model.HasGroups) Put(into, (int)RoomPickPart.Group, 0, GroupBox);
-        else Put(into, (int)RoomPickPart.All, 0, AllBox);
+        else Put(into, (int)RoomPickPart.All, 0, AllPlace);
         into.Begin(0);
         for (int row = List.First; row < List.End; row++)
         {
@@ -96,4 +99,7 @@ public sealed class RoomPickWindow : PlainWindow<RoomPickModel>
     public override (int Part, int Index) PadFirst => Model.Rows.Count > 0 ? ((int)RoomPickPart.Row, List.First) : ((int)RoomPickPart.Ok, 0);
 }
 
-public sealed class RoomPickWindowHost(IPlainOwner<RoomPickModel> controller, RoomPickModel model = null) : PlainWindowHost<RoomPickWindow, RoomPickModel>(controller, new(model));
+public sealed class RoomPickWindowHost(IPlainOwner<RoomPickModel> controller, RoomPickModel model = null) : PlainWindowHost<RoomPickWindow, RoomPickModel>(controller, new(model))
+{
+    protected override string TipOf(PlaceHit hit) => (RoomPickPart)hit.Part == RoomPickPart.Row && hit.Index < Window.Model.Rows.Count ? Window.Model.Rows[hit.Index].Tip : null;
+}

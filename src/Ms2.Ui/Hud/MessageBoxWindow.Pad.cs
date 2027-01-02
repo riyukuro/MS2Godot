@@ -46,12 +46,26 @@ public partial class MessageBoxWindow
     /// <summary>A part looks as under the mouse.</summary>
     internal void Light(BoxHit on, double x, double y)
     {
+        if (Keyed && on == lit) return;
+        Unkey();
         (mouseX, mouseY) = (x, y);
         SetHover(on);
+        if (on == lit) return;
+        lit = on;
+        if (Box is not { Data.Guarded: true } box) return;
+        chosen = Weighs(on) ? box.Data.GuardSeconds : 0;
+        if (chosen > 0) Wake();
     }
+
+    /// <summary>The part the pad stands on.</summary>
+    BoxHit lit;
+    /// <summary>A guarded box's "yes" and its check take the pad's press only after the same wait again: a step to the side and a jump are no answer.</summary>
+    double chosen;
+    static bool Weighs(BoxHit on) => on is { Part: BoxSpot.Button, Index: 0 } or { Part: BoxSpot.Check };
 
     internal void PadClick(BoxHit on)
     {
+        if (Waits || chosen > 0 && Weighs(on)) return;
         FinishComposing();
         if (on.Part != BoxSpot.Input) { Click(on); return; }
         // how many are bought or sold is given with left and right; the answer is a button, so a second press in a hurry sells nothing
