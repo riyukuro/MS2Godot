@@ -190,6 +190,7 @@ public sealed class RatesPanel
     readonly TimeZoneInfo zone;
     RatesWindow window;
     HeldWindow held;
+    int unanswered;     // presses the server has yet to answer
 
     public RatesPanel(LiveRates rates, ServerWindowState windows, Func<string, string> text, TimeZoneInfo zone)
     {
@@ -205,12 +206,17 @@ public sealed class RatesPanel
         window = new RatesWindow(rates, text, zone);
         held = windows.ShowOwn(window.Tree, (part, _, button, values) =>
         {
-            if (window.Request(part, button, values) is { } request) rates.Send(request);
+            if (window.Request(part, button, values) is not { } request) return;
+            unanswered++;
+            rates.Send(request);
         });
     }
 
     void Told(RatesMessage message)
     {
+        // words nobody asked for are not shown: this window is the client's own, and does not say that a server speaks in it
+        bool answered = message is { Kind: RatesKind.Answer } && unanswered > 0;
+        unanswered = message == null ? 0 : answered ? unanswered - 1 : unanswered;
         if (!IsOpen)
         {
             held = null;
@@ -218,7 +224,6 @@ public sealed class RatesPanel
             return;
         }
         if (message == null) { windows.Close(); held = null; return; }
-        bool answered = message.Kind == RatesKind.Answer;
         window = new RatesWindow(rates, text, zone);
         windows.RenewOwn(held, window.Tree, afresh: answered && message.Done);
         if (answered) windows.AnswerOwn(held, message.Message, message.Done);

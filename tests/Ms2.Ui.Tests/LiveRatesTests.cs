@@ -224,6 +224,28 @@ public class LiveRatesTests
         Assert.That(r.Panel.IsOpen, Is.False, "long ago");
     }
 
+    [Test]
+    public void OnlyAnAnswerToAPressIsShown()
+    {
+        var r = new Rig();
+        r.Rates.Take(State(One, may: true));
+        r.Panel.Open();
+        var held = r.Windows.Shown;
+        held.Enter("a_kill", 300);
+        r.Rates.Take(State(One, may: true, kind: RatesKind.Answer, answer: "Words nobody asked for."));
+        Assert.That(held.Line, Is.Null);
+        r.Press("always_go", "set");
+        Assert.That(((RatesRequest) r.Sent.Single()).Rates.KillExp, Is.EqualTo(300), "what was entered stays");
+        r.Now += ServerWindowState.AnswerWait + 1;
+        r.Windows.Tick();
+        r.Rates.Take(State(One, may: true, kind: RatesKind.Answer, done: false, answer: "No world."));
+        Assert.That((held.Line?.Text as ServerText.Plain)?.Value, Is.EqualTo("No world."), "a late one too");
+        r.Now += ServerWindowState.LineStands + 1;
+        r.Windows.Tick();
+        r.Rates.Take(State(One, may: true, kind: RatesKind.Answer, answer: "And another."));
+        Assert.That(held.Line, Is.Null);
+    }
+
     // ---- the words
 
     [TestCase(10, "0.1x")] [TestCase(100, "1x")] [TestCase(150, "1.5x")] [TestCase(125, "1.25x")] [TestCase(10000, "100x")]
