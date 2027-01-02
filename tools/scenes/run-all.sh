@@ -15,6 +15,8 @@
 #   SCENES_UIGEN_SEED  a script that fills a profile with the windows' cache, called as "fill FOLDER": the profiles made here
 #                      start from it, not cold
 #   MS2_PERF_SYNCCHECK when set (here or in a scene's row), a scene whose full syncs logged differences fails (rc 3)
+#   SCENES_PHASE       a regular expression: of a scene's runs (the phases of its row, split by ;;) only those that match it run
+#                      (before-merge.sh runs the one window of window_behaviour that way); a scene without a match fails
 #   MS2_SCENES_SERVER  ip:port of a login server, with MS2_RETRY_ACCOUNT=user:password: runs the live scenes; else skipped
 # Needs an X display below 2560x1440 (window_row), on your own Xvnc with x11, and a window manager on it (e.g. openbox) for the
 # full screen steps of native_res_ui and screen_mode; without one those are skipped. hud_resize needs the opposite, a display of
@@ -129,6 +131,14 @@ for s in "${scenes[@]}"; do
   opts=$tmp/opts-$start.xml   # a new option file for every run of the scene
   lim=${limit:-$tmo}; [ "$lim" -ge "$tmo" ] || lim=$tmo
   IFS=$'\n' read -r -d '' -a phases < <(printf '%s' "$args" | sed 's/ ;; /\n/g'; printf '\0')
+  if [ -n "${SCENES_PHASE:-}" ]; then
+    kept=(); for ph in "${phases[@]}"; do [[ $ph =~ $SCENES_PHASE ]] && kept+=("$ph"); done
+    if [ ${#kept[@]} = 0 ]; then
+      printf 'FAIL\t%s\t-\t0\tno run of the scene matches SCENES_PHASE=%s\n' "$s" "$SCENES_PHASE" | tee -a "$out/results.tsv"
+      fails=$((fails + 1)); own_stop; continue
+    fi
+    phases=("${kept[@]}")
+  fi
   [ ${#phases[@]} -gt 0 ] || phases=("")
   for ph in "${phases[@]}"; do
     run=$((run + 1))
