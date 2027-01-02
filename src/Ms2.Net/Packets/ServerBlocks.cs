@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Globalization;
-using System.IO.Compression;
 using System.Text;
 using System.Text.Unicode;
 using Maple2.PacketLib.Tools;
@@ -62,8 +61,9 @@ public readonly record struct ServerBlockMark(ServerBlockMark.Act Does, uint Id,
 
 /// <summary>
 /// Inbound Extension ServerBlocks (docs/server-blocks.md, "The exchange"): the command byte, a kind byte, then the kind's fields. A
-/// <c>Json</c> is the unpacked UTF-8 body, null when it did not unpack within its limit, so that the reader of the message can still
-/// close the panel it names. An envelope that does not read throws <see cref="InvalidDataException"/> and nothing else. An entry of a
+/// <c>Json</c> is the unpacked UTF-8 body, null when it does not unpack within its limit, so that the reader of the message can still
+/// close the panel it names. It is unpacked when it is first asked for: a message that is over a rate costs no more than its own bytes.
+/// An envelope that does not read throws <see cref="InvalidDataException"/> and nothing else. An entry of a
 /// list that is over a limit is left out and counted in <see cref="LeftOut"/>.
 /// </summary>
 public abstract record ServerBlockMessage {
@@ -75,12 +75,20 @@ public abstract record ServerBlockMessage {
     public int LeftOut { get; private init; }
 
     /// <summary>A panel, or the filling of a place. <c>Pack</c>: the name of a panel in the server's pack, instead of a body.</summary>
-    public sealed record Show(uint Panel, uint State, bool ForMap, byte[] Json, string Pack) : ServerBlockMessage;
+    public sealed record Show(uint Panel, uint State, bool ForMap, byte[] Json, string Pack) : WithBody(Json);
+    /// <summary>A message with a body, which is unpacked when it is first asked for.</summary>
+    public abstract record WithBody : ServerBlockMessage {
+        readonly byte[] plain;
+        private protected WithBody(byte[] json) => plain = json;
+        internal PackedBody Packed { private get; init; }
+        public byte[] Json => plain ?? Packed?.Json;
+    }
+
     public sealed record Values(uint Panel, uint State, ServerBlockValue[] Each) : ServerBlockMessage;
     public sealed record Hide(uint Panel) : ServerBlockMessage;
     public sealed record Marks(ServerBlockMark[] Each) : ServerBlockMessage;
     /// <summary>A word with its values; <c>Back</c>: back to normal.</summary>
-    public sealed record Word(string Name, bool Back, byte[] Json) : ServerBlockMessage;
+    public sealed record Word(string Name, bool Back, byte[] Json) : WithBody(Json);
 
     /// <summary>The message an Extension packet carries for a connection that agreed on <paramref name="agreed"/>: null for another
     /// command or a kind this client does not know, and null unread when the connection did not agree on ServerBlocks. Throws when an
@@ -104,7 +112,7 @@ public abstract record ServerBlockMessage {
                 byte back = r.Byte();
                 if (back > 1) throw Bad($"with a word of kind {back}");
                 string name = r.Name();
-                message = new Word(name, back == 1, back == 1 ? null : Body(ref r, r.Byte(), ServerBlockLimits.WordBodies));
+                message = new Word(name, back == 1, null) { Packed = back == 1 ? null : Body(ref r, r.Byte(), ServerBlockLimits.WordBodies) };
                 break;
             default: return null;       // a later format's kind: skipped like an unknown command
         }
@@ -117,7 +125,7 @@ public abstract record ServerBlockMessage {
         byte ends = r.Byte(), packing = r.Byte();
         if (ends > 1) throw Bad($"with a panel that ends with {ends}");
         // the body says whether it is for the HUD, so the smaller limit of that waits until it is read
-        return packing == 2 ? new(panel, state, ends == 1, null, r.Name()) : new(panel, state, ends == 1, Body(ref r, packing, ServerBlockLimits.PlaceBody), null);
+        return packing == 2 ? new(panel, state, ends == 1, null, r.Name()) : new(panel, state, ends == 1, null, null) { Packed = Body(ref r, packing, ServerBlockLimits.PlaceBody) };
     }
 
     static Values ReadValues(ref Reader r, int size, out int left) {
@@ -203,25 +211,10 @@ public abstract record ServerBlockMessage {
         return text.Length <= most && IsLine(text) ? text : null;
     }
 
-    static byte[] Body(ref Reader r, byte packing, int most) {
+    static PackedBody Body(ref Reader r, byte packing, int most) {
         int raw = r.Int(), size = r.Int();
         if (size < 0 || size > r.Left) throw Bad($"with a body of {size} bytes");
-        var data = r.Take(size);
-        if (raw < 0 || raw > most) return null;
-        return packing switch {
-            0 => raw == size ? data.ToArray() : null,
-            1 => Inflate(data.ToArray(), raw),
-            _ => null,
-        };
-    }
-
-    // never unpacks more than one byte past the size it was told, so a small packet cannot take much memory
-    static byte[] Inflate(byte[] data, int raw) {
-        var result = new byte[raw];
-        try {
-            using var deflate = new DeflateStream(new MemoryStream(data), CompressionMode.Decompress);
-            return deflate.ReadAtLeast(result, raw, throwOnEndOfStream: false) == raw && deflate.ReadByte() < 0 ? result : null;
-        } catch (InvalidDataException) { return null; }
+        return new(packing, r.Take(size).ToArray(), raw, most);
     }
 
     static InvalidDataException Bad(string what) => new("extension ServerBlocks " + what);

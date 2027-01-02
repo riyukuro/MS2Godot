@@ -215,7 +215,12 @@ public class ServerBlocksTests {
         ];
         int read = 0;
         var cost = HostileBytes.Try(real, 1_000_000, packet => {
-            try { if (ServerBlockMessage.Accept(Agreed, Packet(packet)) != null) read++; }
+            try {
+                var message = ServerBlockMessage.Accept(Agreed, Packet(packet));
+                if (message != null) read++;
+                if (message is ServerBlockMessage.Show show) _ = show.Json;
+                else if (message is ServerBlockMessage.Word word) _ = word.Json;
+            }
             catch (InvalidDataException) { }
         });
         TestContext.Out.WriteLine($"{cost}, {read} read as a message");
