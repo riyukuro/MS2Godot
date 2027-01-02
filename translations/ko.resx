@@ -2913,6 +2913,33 @@
   <data name="$s_ms2godot_opt_leaves_map_and_dungeon_names_out_of" xml:space="preserve">
     <value>Discord에 맵과 던전 이름을 표시하지 않습니다.</value>
   </data>
+  <data name="$s_ms2godot_opt_from_the_server" xml:space="preserve">
+    <value>서버가 보낸 것</value>
+  </data>
+  <data name="$s_ms2godot_opt_hide_everything_a_server_adds" xml:space="preserve">
+    <value>서버가 추가한 것 모두 숨기기</value>
+  </data>
+  <data name="$s_ms2godot_opt_hides_the_panels_and_marks_of_every" xml:space="preserve">
+    <value>이 옵션을 끌 때까지 모든 서버의 패널과 표시를 숨깁니다. 서버의 창과 알림은 그대로 나옵니다. 단축키로도, 휴대폰에서는 메뉴에서도 바꿀 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_show_what_this_server_adds" xml:space="preserve">
+    <value>이 서버가 추가한 것 보기</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_panels_and_marks_of_the" xml:space="preserve">
+    <value>지금 플레이 중인 서버의 패널과 표시를 보여 줍니다. 다른 서버의 설정은 바뀌지 않습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_panels_on_the_screen" xml:space="preserve">
+    <value>화면의 패널</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_panels_of_a_server_on" xml:space="preserve">
+    <value>서버의 패널을 화면과 게임 창에 보여 줍니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_marks_over_characters_and_places" xml:space="preserve">
+    <value>캐릭터와 장소 위의 표시</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_marks_of_a_server_in" xml:space="preserve">
+    <value>서버의 표시를 월드와 지도, 이름 옆에 보여 줍니다.</value>
+  </data>
   <data name="$s_ms2godot_opt_screenshots" xml:space="preserve">
     <value>스크린샷</value>
   </data>
@@ -3450,6 +3477,9 @@
   <data name="$s_ms2godot_opt_streamer_mode_and_the_discord_status" xml:space="preserve">
     <value>방송 모드와 Discord 상태.</value>
   </data>
+  <data name="$s_ms2godot_opt_what_a_server_may_show_you_during" xml:space="preserve">
+    <value>플레이 중에 서버가 보여 줄 수 있는 것입니다.</value>
+  </data>
   <data name="$s_ms2godot_opt_screenshot_format_details_and_folder" xml:space="preserve">
     <value>스크린샷 형식, 정보, 폴더.</value>
   </data>
@@ -3509,6 +3539,9 @@
   </data>
   <data name="$s_ms2godot_say_build_redo_key" xml:space="preserve">
     <value>다시 실행 (건축)</value>
+  </data>
+  <data name="$s_ms2godot_say_hide_all_from_the_server" xml:space="preserve">
+    <value>서버가 보낸 것 모두 숨기기</value>
   </data>
   <data name="$s_ms2godot_say_build_redo_none" xml:space="preserve">
     <value>다시 실행할 건축 단계가 없습니다.</value>
@@ -3953,6 +3986,9 @@
   </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>local.cfg에서 정해져 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_only_while_you_are_on_a" xml:space="preserve">
+    <value>서버에 접속해 있을 때만 바꿀 수 있습니다.</value>
   </data>
   <data name="$s_ms2godot_say_set_by_the_environment_n0" xml:space="preserve">
     <value>환경 변수로 정해져 있습니다 ({0}).</value>
@@ -4886,6 +4922,24 @@
   </data>
   <data name="$s_ms2godot_server_window_password" xml:space="preserve">
     <value>여기에 비밀번호나 PIN을 입력하지 마세요.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_never" xml:space="preserve">
+    <value>MS2Godot는 게임 안에서 로그인 비밀번호를 묻거나 다운로드를 권하지 않습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_sign" xml:space="preserve">
+    <value>이 표시는 서버가 보낸 것이라는 뜻입니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_hidden_key" xml:space="preserve">
+    <value>서버의 패널과 표시를 숨겼습니다. {0} 키로 다시 표시합니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_hidden" xml:space="preserve">
+    <value>서버의 패널과 표시를 숨겼습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_shown" xml:space="preserve">
+    <value>서버의 패널과 표시를 다시 표시합니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_menu" xml:space="preserve">
+    <value>서버</value>
   </data>
   <data name="$s_ms2godot_server_window_part" xml:space="preserve">
     <value>이 부분을 보려면 새 버전의 클라이언트가 필요합니다.</value>

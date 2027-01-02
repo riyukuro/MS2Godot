@@ -10,7 +10,8 @@ namespace Ms2.Net;
 /// <param name="Laid">The SHA-256 of the laid pack's list in small hex letters; null for the plain game.</param>
 /// <param name="Own">The player laid it by hand (an author who tries a pack): a server without an offer does not take it off.</param>
 /// <param name="GoesOn">Whether to log in without this optional pack; null: yes.</param>
-public sealed record ServerDataRule(string Laid = null, bool Own = false, Func<ServerDataOffer, bool> GoesOn = null) {
+/// <param name="BlocksAnywhere">What the laid pack has in <c>blocks/</c> counts at every server: an author's switch, for a server without an offer.</param>
+public sealed record ServerDataRule(string Laid = null, bool Own = false, Func<ServerDataOffer, bool> GoesOn = null, bool BlocksAnywhere = false) {
     static volatile ServerDataRule current = new();
     public static ServerDataRule Current { get => current; set => current = value ?? new(); }
 }
@@ -39,6 +40,7 @@ sealed class ServerDataTalk(TcpTransport transport) {
         if (offer != null) return;
         try { offer = ServerDataOffer.Accept(transport.Session?.Extensions ?? ExtensionSet.Empty, p); }
         catch (Exception e) { transport.NoteFault(p, e); return; }   // no offer: a server that needs the pack refuses the login itself
+        transport.ServerData = offer;
         if (offer != null) await transport.SendAsync(new ServerDataAnswer(ServerDataRule.Current.Laid), ct);
     }
 

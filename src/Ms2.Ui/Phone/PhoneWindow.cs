@@ -393,16 +393,20 @@ public abstract partial class PhoneWindow : IDrawnWindow
         for (int i = areas.Count - 1; i >= 0; i--)
         {
             var a = areas[i];
-            if (a.Hidden || a == Frame || a == Note) continue;
+            if (a.Hidden || a.Airy || a == Frame || a == Note) continue;
             if (a.Box.Has(x, y)) return a;
             if (a.Popup) return null;
         }
         return null;
     }
 
+    /// <summary>A finger goes down on the window; what it does, if anything, comes when it goes up.</summary>
+    protected virtual void PressBegins() { }
+
     public void MouseDown(double x, double y)
     {
         Settle();
+        PressBegins();
         if (down) Lose();
         (down, swiped, stopped, acted, shown, slideWaits, inSlide) = (true, false, false, false, false, false, false);
         (downX, downY, downAt) = (x, y, movedAt = Clock());

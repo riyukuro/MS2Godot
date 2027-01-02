@@ -161,7 +161,8 @@ done in this order. `list/row` names a row; `window` (its `title`) and `foot` (i
 `to` names a list or a table, and without `at` a row goes to its end. A change adds rows only, never parts.
 `set` replaces exactly the fields it names, and `null` takes one away. `part` and `id` cannot be changed. A place in the list, a chosen tab, a
 number the player entered and an open question all stay through a change, unless their own part or button is gone, or the change names the
-`value` of that number or choice itself. Of a tab, a change can set the `title` or remove it; other parts for a tab come with a new Open
+`value` of that number or choice itself. An open question also closes, as a no, when what it asks about changed: the button's `text`, `on`,
+`ask` or `cost`, or its row's `title`, `text`, `picture` or `items`. Of a tab, a change can set the `title` or remove it; other parts for a tab come with a new Open
 under the same number, which keeps the tab, the numbers and the place in the lists too.
 
 **Late and double presses.** The client sends a button once and draws it off until the Answer, at most 5 seconds. The server must not rely on
@@ -228,11 +229,21 @@ server sends here ends the connection or stops the client.
 
 **A server's window never passes for the client's.** The client draws the frame, and the server has no means to draw outside its column:
 
-- The title bar always carries the client's own words "From the server" beside the title, in a colour no window of the game uses there, and so
-  does each yes/no question of such a window. A notice has them above its title. The server's title has its own place and is cut there.
-- There is no part to enter text in, hidden or not. A window with a `number` part always shows the client's line "Never enter a password or PIN here."
+- The title bar always carries the client's own sign beside the cross: two stacked boxes, in a colour no window of the game uses there. The
+  mouse over it, or a tap on a phone, says "From the server" with the name the player gave the server, and that the client never asks for a
+  login password or offers a download in the game. At the first window of each server a small bubble says what the sign means. Nothing of the
+  server's can lie over the sign or the cross, a press on the sign is never sent, and the sign's picture is none a server can use. The
+  server's title has its own place and is cut before the sign.
+- Each yes/no question of such a window and each notice carries the words "From the server" themselves.
+- There is no part to enter text in, hidden or not. A window with a `number` part always shows the client's line "Never enter a password or PIN here.",
+  and so does one with ten or more things to press, which could be a number pad: the buttons of all tabs, rows and the foot and the answers of
+  a `choice`, on or off. Once there, the line stays until the window closes.
 - There are no links, and no server window opens a web address.
 - It does not open over a login, purchase or trade window, and none of those can be opened by a press in it.
+- A button takes no press in the first half second after it came, moved or changed (its text, picture, cost, `ask`, `why`, whether it is on, or
+  the title of its row), none from a finger or mouse button that went down before, none while the game itself asks something, and there are at
+  most 5 presses a second over everything of the server. So a row **title** that changes every second makes its button impossible to press; the
+  row's `value`, `text` and a countdown may change as often as you like.
 - Control characters, characters that turn the direction of writing and more than 4 combining marks in a row make a text invalid.
 
 A server owns its players' items and mesos anyway; `cost` is what an honest server says about a button. It does not limit what a server can do.

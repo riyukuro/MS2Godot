@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using Ms2.Formats.Options;
 using Ms2.Formats.World;
@@ -76,6 +77,7 @@ public sealed class ExperimentalOptions : IExperimentalStore
     static string SectionOf(string key) => key switch
     {
         "streamer_mode" => "privacy",
+        "server_hide_all" or "server_panels" or "server_marks" => "server",
         var k when Settings.IsMovementOption(k) => "movement",
         "update_check" => "updates",
         "headphone_spatial_audio" => "sound",
@@ -134,6 +136,10 @@ public sealed class ExperimentalOptions : IExperimentalStore
         "alert_own_death" => Settings.AlertOwnDeath,
         "alert_chat_name" => Settings.AlertChatName,
         "streamer_mode" => Settings.StreamerMode,
+        "server_hide_all" => Settings.ServerHideAll,
+        "server_source" => Settings.ServerSource,
+        "server_panels" => Settings.ServerPanels,
+        "server_marks" => Settings.ServerMarks,
         "update_check" => Settings.UpdateCheck,
         "remember_utility_panels" => Settings.RememberUtilityPanels,
         "classic_system_banners" => Settings.ClassicSystemBanners,
@@ -303,6 +309,10 @@ public sealed class ExperimentalOptions : IExperimentalStore
             case "alert_own_death": Settings.AlertOwnDeath = on; break;
             case "alert_chat_name": Settings.AlertChatName = on; break;
             case "streamer_mode": Settings.StreamerMode = on; break;
+            case "server_hide_all": Settings.ServerHideAll = on; break;
+            case "server_source": Settings.ServerSource = on; break;
+            case "server_panels": Settings.ServerPanels = on; break;
+            case "server_marks": Settings.ServerMarks = on; break;
             case "update_check": Settings.UpdateCheck = on; break;
             case "msgbox_close_fade":
                 Settings.MsgBoxCloseFade = on;
@@ -515,9 +525,14 @@ public sealed class ExperimentalOptions : IExperimentalStore
     public static string SpatialAudioStereoOnlyNote => OwnWords.Of("Works with stereo output (headphones).");
 
     public string Version => UpdateCheckHost.Version;
+    public string ServerName => NameOfServer();
+    /// <summary>The server the page names; a test that has no server gives a name of its own.</summary>
+    internal static Func<string> NameOfServer = () => Net.LiveSession.Instance?.ServerName;
 
     public string Lock(string key)
     {
+        if (key == ExperimentalOptionPage.ServerSourceKey)
+            return string.IsNullOrEmpty(NameOfServer()) ? OwnWords.Of("Only while you are on a server.") : null;
         if (IsAccessibilityKey(key))
         {
             switch (Settings.SourceOfAccessibility(key))
@@ -954,7 +969,8 @@ public sealed class ExperimentalOptions : IExperimentalStore
         foreach (var (key, on) in values)
         {
             Set(key, on);
-            if (IsChatKey(key))
+            if (key == ExperimentalOptionPage.ServerSourceKey) { }      // kept with the server
+            else if (IsChatKey(key))
             {
                 chatChanged = true;
                 if (key is "chat_timestamps" or "chat_timestamp_seconds")

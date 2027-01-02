@@ -123,6 +123,7 @@ public static class OwnPages
         new((int)OwnOptionTab.Chat, OwnOptionTab.Chat, "Chat", "Chat timestamps, copying and the chat log.", 0),
         new((int)OwnOptionTab.Notifications, OwnOptionTab.Notifications, "Notifications", "Taskbar and desktop alerts, and what raises them.", 0),
         new((int)OwnOptionTab.Privacy, OwnOptionTab.Privacy, "Privacy", "Streamer mode and the Discord status.", 0),
+        new((int)OwnOptionTab.Server, OwnOptionTab.Server, "From the server", "What a server may show you during play.", 0),
         new((int)OwnOptionTab.Screenshots, OwnOptionTab.Screenshots, "Screenshots", "Screenshot format, details and folder.", 0),
         new((int)OwnOptionTab.Housing, OwnOptionTab.Housing, "Housing", "Save, load and clear your house layout.", 0),
         new((int)OwnOptionTab.Backup, OwnOptionTab.Backup, "Backup & Support", "Settings backup, bug reports, logs and setup.", 0),

@@ -2913,6 +2913,33 @@
   <data name="$s_ms2godot_opt_leaves_map_and_dungeon_names_out_of" xml:space="preserve">
     <value>不在 Discord 中显示地图和副本名称。</value>
   </data>
+  <data name="$s_ms2godot_opt_from_the_server" xml:space="preserve">
+    <value>来自服务器</value>
+  </data>
+  <data name="$s_ms2godot_opt_hide_everything_a_server_adds" xml:space="preserve">
+    <value>隐藏服务器添加的所有内容</value>
+  </data>
+  <data name="$s_ms2godot_opt_hides_the_panels_and_marks_of_every" xml:space="preserve">
+    <value>在您关闭此选项之前，隐藏所有服务器的面板和标记。服务器的窗口和通知仍会显示。也可以用快捷键切换，手机上可在菜单中切换。</value>
+  </data>
+  <data name="$s_ms2godot_opt_show_what_this_server_adds" xml:space="preserve">
+    <value>显示此服务器添加的内容</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_panels_and_marks_of_the" xml:space="preserve">
+    <value>显示您当前所在服务器的面板和标记。您的其他服务器保留各自的设置。</value>
+  </data>
+  <data name="$s_ms2godot_opt_panels_on_the_screen" xml:space="preserve">
+    <value>屏幕上的面板</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_panels_of_a_server_on" xml:space="preserve">
+    <value>在屏幕上和游戏窗口中显示服务器的面板。</value>
+  </data>
+  <data name="$s_ms2godot_opt_marks_over_characters_and_places" xml:space="preserve">
+    <value>角色和地点上方的标记</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_marks_of_a_server_in" xml:space="preserve">
+    <value>在世界中、地图上和名字旁显示服务器的标记。</value>
+  </data>
   <data name="$s_ms2godot_opt_screenshots" xml:space="preserve">
     <value>截图</value>
   </data>
@@ -3450,6 +3477,9 @@
   <data name="$s_ms2godot_opt_streamer_mode_and_the_discord_status" xml:space="preserve">
     <value>主播模式和 Discord 状态。</value>
   </data>
+  <data name="$s_ms2godot_opt_what_a_server_may_show_you_during" xml:space="preserve">
+    <value>服务器在游戏过程中可以向您显示的内容。</value>
+  </data>
   <data name="$s_ms2godot_opt_screenshot_format_details_and_folder" xml:space="preserve">
     <value>截图格式、信息和文件夹。</value>
   </data>
@@ -3509,6 +3539,9 @@
   </data>
   <data name="$s_ms2godot_say_build_redo_key" xml:space="preserve">
     <value>重做（建造）</value>
+  </data>
+  <data name="$s_ms2godot_say_hide_all_from_the_server" xml:space="preserve">
+    <value>隐藏来自服务器的全部内容</value>
   </data>
   <data name="$s_ms2godot_say_build_redo_none" xml:space="preserve">
     <value>没有可重做的建造步骤。</value>
@@ -3953,6 +3986,9 @@
   </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>已在 local.cfg 中设定。</value>
+  </data>
+  <data name="$s_ms2godot_say_only_while_you_are_on_a" xml:space="preserve">
+    <value>仅在您连接服务器时可以更改。</value>
   </data>
   <data name="$s_ms2godot_say_set_by_the_environment_n0" xml:space="preserve">
     <value>由环境变量设定（{0}）。</value>
@@ -4928,6 +4964,24 @@
   </data>
   <data name="$s_ms2godot_server_window_password" xml:space="preserve">
     <value>请勿在此输入密码或PIN码。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_never" xml:space="preserve">
+    <value>MS2Godot绝不会在游戏中询问您的登录密码或提供下载。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_sign" xml:space="preserve">
+    <value>此标志表示：来自服务器。</value>
+  </data>
+  <data name="$s_ms2godot_server_hidden_key" xml:space="preserve">
+    <value>服务器的面板和标记已隐藏。按 {0} 可重新显示。</value>
+  </data>
+  <data name="$s_ms2godot_server_hidden" xml:space="preserve">
+    <value>服务器的面板和标记已隐藏。</value>
+  </data>
+  <data name="$s_ms2godot_server_shown" xml:space="preserve">
+    <value>服务器的面板和标记已重新显示。</value>
+  </data>
+  <data name="$s_ms2godot_server_menu" xml:space="preserve">
+    <value>服务器</value>
   </data>
   <data name="$s_ms2godot_server_window_part" xml:space="preserve">
     <value>需要更新客户端才能查看此部分。</value>

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Ms2.Ui.ServerWindows;
 using Ms2.Ui.Phone;
 using Ms2Godot.Ui.Native;
 
@@ -339,7 +340,7 @@ public sealed class PhoneMeasure
                     if (q.Name == "shape") most = new PhoneRect(Math.Min(most.X, q.Box.X), Math.Min(most.Y, q.Box.Y), Math.Max(most.Right, q.Box.Right) - Math.Min(most.X, q.Box.X), Math.Max(most.Bottom, q.Box.Bottom) - Math.Min(most.Y, q.Box.Y));
                 from = Math.Min(from, most.X - 2);
             }
-            Rect2I? Expected(int far) => art.Seen(i.Name, at.W, at.H, PhoneArt.Rgb(i.Color), y => { var g = At(from, at.Y + y); return Color.Color8((byte)g.R, (byte)g.G, (byte)g.B); }, far);
+            Rect2I? Expected(int far) => i.Name == PhoneServerWindow.SignPicture ? Sign(at) : art.Seen(i.Name, at.W, at.H, PhoneArt.Rgb(i.Color), y => { var g = At(from, at.Y + y); return Color.Color8((byte)g.R, (byte)g.G, (byte)g.B); }, far);
             // a letter stands close before it: two pixels to the left is the letter and not the ground, which the picture's own clear edge shows
             if (start > from && i.Name != PhoneIcon.Fill && most == at)
             {
@@ -371,7 +372,8 @@ public sealed class PhoneMeasure
             else if (Beside(d, e) && !(p.Look == PhoneLook.Slot && Fills(d, at)) && !(Drawn(at.X, at.Y, at.Right, at.Bottom, clear, null, faint: true, from: from) is { } fd
                 && Expected(Far / 2) is { } fe && !Beside(fd, fe)))
                 Fault(a, NameOf(p), $"its picture {i.Name} is drawn at {d}, not at ({at.X + e.Position.X}, {at.Y + e.Position.Y}, {at.X + e.End.X}, {at.Y + e.End.Y})");
-            Hold(at.X, at.Y, at.Right, at.Bottom, d.X, d.Right);
+            // a fill across the whole button is its ground and not what is in it
+            if (!(button && i.Name == PhoneIcon.Fill && i.Box == p.Box)) Hold(at.X, at.Y, at.Right, at.Bottom, d.X, d.Right);
         }
         double cap = 0;
         foreach (var t in p.Texts)
@@ -840,6 +842,18 @@ public sealed class PhoneMeasure
         return false;
     }
 
+    /// <summary>Where the two boxes of the server's sign are seen in its square: they are drawn and no picture of the set.</summary>
+    static Rect2I Sign(PhoneRect at)
+    {
+        int top = (int)Math.Round(ServerMark.BoxY(0) * at.H), bottom = (int)Math.Round((ServerMark.BoxY(1) + ServerMark.BoxHigh) * at.H);
+        return new Rect2I(0, top, at.W, bottom - top);
+    }
+
+    /// <summary>The server's sign and the cross after it end the title bar together: both as wide as a button, a gap apart, the cross at the
+    /// last area's edge.</summary>
+    bool Signed(List<PhoneArea> below, PhoneRect part) => window is PhoneServerWindow && window.Bar.Find("from")?.Box is { } sign && window.Bar.Find("close")?.Box is { } cross
+        && (part == sign || part == cross) && sign.W == m.Button && cross.W == m.Button && cross.X - sign.Right == m.Gap && below.Any(a => a.Box.Right == cross.Right);
+
     /// <summary>What stands in the title bar has the edges of the areas below it, and as much bar above it as below.</summary>
     void TitleBar(List<PhoneArea> areas)
     {
@@ -858,7 +872,7 @@ public sealed class PhoneMeasure
                 if (!stacked)
                 {
                 bool begins = below.Any(a => a.Box.X == b.X) || p.Name == "close" && b.W == m.S(248);
-                if ((!begins || !below.Any(a => a.Box.Right == b.Right)) && !below.Any(a => Shares(a, b) || Follows(a.Box, b))) Fault(window.Bar, NameOf(p), $"{b.X} to {b.Right} are not the edges of an area");
+                if ((!begins || !below.Any(a => a.Box.Right == b.Right)) && !below.Any(a => Shares(a, b) || Follows(a.Box, b)) && !Signed(below, b)) Fault(window.Bar, NameOf(p), $"{b.X} to {b.Right} are not the edges of an area");
                 }
                 if (b.Y - bar.Y != bar.Bottom - b.Bottom) Fault(window.Bar, NameOf(p), $"{b.Y - bar.Y} above and {bar.Bottom - b.Bottom} below");
             }

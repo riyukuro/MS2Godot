@@ -55,7 +55,8 @@
     <Compile Include="../../game/msbuild/ShaderSources.cs" Link="game/ShaderSources.cs" />
   </ItemGroup>
   <ItemGroup>
-    <!-- the author's tool for server data packs, without its entry point -->
+    <!-- the author's tool for server data packs, without its entry point; it reads blocks with the client's own reader -->
+    <ProjectReference Include="../../src/Ms2.Ui/Ms2.Ui.csproj" />
     <Compile Include="../../tools/server-data/*.cs" Exclude="../../tools/server-data/Program.cs" LinkBase="server-data" />
     <None Include="../../tools/server-data/example/**" LinkBase="server-data-example" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../Shared/Alloc.cs" Link="Alloc.cs" />

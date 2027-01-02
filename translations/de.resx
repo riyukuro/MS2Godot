@@ -2915,6 +2915,33 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_opt_leaves_map_and_dungeon_names_out_of" xml:space="preserve">
     <value>Zeigt in Discord keine Karten- und Dungeonnamen.</value>
   </data>
+  <data name="$s_ms2godot_opt_from_the_server" xml:space="preserve">
+    <value>Vom Server</value>
+  </data>
+  <data name="$s_ms2godot_opt_hide_everything_a_server_adds" xml:space="preserve">
+    <value>Alles ausblenden, was ein Server hinzufügt</value>
+  </data>
+  <data name="$s_ms2godot_opt_hides_the_panels_and_marks_of_every" xml:space="preserve">
+    <value>Blendet die Tafeln und Markierungen aller Server aus, bis du das wieder ausschaltest. Fenster und Hinweise eines Servers bleiben. Auch über eine Taste und auf dem Handy im Menü.</value>
+  </data>
+  <data name="$s_ms2godot_opt_show_what_this_server_adds" xml:space="preserve">
+    <value>Zeigen, was dieser Server hinzufügt</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_panels_and_marks_of_the" xml:space="preserve">
+    <value>Zeigt die Tafeln und Markierungen des Servers, auf dem du gerade spielst. Deine anderen Server behalten ihre eigene Einstellung.</value>
+  </data>
+  <data name="$s_ms2godot_opt_panels_on_the_screen" xml:space="preserve">
+    <value>Tafeln auf dem Bildschirm</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_panels_of_a_server_on" xml:space="preserve">
+    <value>Zeigt die Tafeln eines Servers auf dem Bildschirm und in den Fenstern des Spiels.</value>
+  </data>
+  <data name="$s_ms2godot_opt_marks_over_characters_and_places" xml:space="preserve">
+    <value>Markierungen über Figuren und Orten</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_marks_of_a_server_in" xml:space="preserve">
+    <value>Zeigt die Markierungen eines Servers in der Welt, auf der Karte und an Namen.</value>
+  </data>
   <data name="$s_ms2godot_opt_screenshots" xml:space="preserve">
     <value>Screenshots</value>
   </data>
@@ -3452,6 +3479,9 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_opt_streamer_mode_and_the_discord_status" xml:space="preserve">
     <value>Streamer-Modus und Status in Discord.</value>
   </data>
+  <data name="$s_ms2godot_opt_what_a_server_may_show_you_during" xml:space="preserve">
+    <value>Was ein Server dir beim Spielen zeigen darf.</value>
+  </data>
   <data name="$s_ms2godot_opt_screenshot_format_details_and_folder" xml:space="preserve">
     <value>Format, Angaben und Ordner der Screenshots.</value>
   </data>
@@ -3511,6 +3541,9 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   </data>
   <data name="$s_ms2godot_say_build_redo_key" xml:space="preserve">
     <value>Wiederholen (Bauen)</value>
+  </data>
+  <data name="$s_ms2godot_say_hide_all_from_the_server" xml:space="preserve">
+    <value>Alles vom Server ausblenden</value>
   </data>
   <data name="$s_ms2godot_say_build_redo_none" xml:space="preserve">
     <value>Es gibt keinen rückgängig gemachten Bauschritt zum Wiederholen.</value>
@@ -3955,6 +3988,9 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>In local.cfg festgelegt.</value>
+  </data>
+  <data name="$s_ms2godot_say_only_while_you_are_on_a" xml:space="preserve">
+    <value>Nur, während du auf einem Server bist.</value>
   </data>
   <data name="$s_ms2godot_say_set_by_the_environment_n0" xml:space="preserve">
     <value>Durch die Umgebung festgelegt ({0}).</value>
@@ -4930,6 +4966,24 @@ Es kann 7 Tage lang zurückgegeben werden, solange es dort liegt.</value>
   </data>
   <data name="$s_ms2godot_server_window_password" xml:space="preserve">
     <value>Gib hier nie ein Passwort oder eine PIN ein.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_never" xml:space="preserve">
+    <value>MS2Godot fragt im Spiel nie nach deinem Login-Passwort und bietet nie einen Download an.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_sign" xml:space="preserve">
+    <value>Dieses Zeichen bedeutet: vom Server.</value>
+  </data>
+  <data name="$s_ms2godot_server_hidden_key" xml:space="preserve">
+    <value>Tafeln und Markierungen des Servers sind ausgeblendet. {0} zeigt sie wieder.</value>
+  </data>
+  <data name="$s_ms2godot_server_hidden" xml:space="preserve">
+    <value>Tafeln und Markierungen des Servers sind ausgeblendet.</value>
+  </data>
+  <data name="$s_ms2godot_server_shown" xml:space="preserve">
+    <value>Tafeln und Markierungen des Servers werden wieder angezeigt.</value>
+  </data>
+  <data name="$s_ms2godot_server_menu" xml:space="preserve">
+    <value>Server</value>
   </data>
   <data name="$s_ms2godot_server_window_part" xml:space="preserve">
     <value>Dieser Teil braucht einen neueren Client.</value>

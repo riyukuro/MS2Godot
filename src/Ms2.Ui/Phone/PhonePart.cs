@@ -167,6 +167,8 @@ public sealed class PhoneArea
     public readonly PhoneList List;
     /// <summary>Not shown, and takes no finger.</summary>
     public bool Hidden;
+    /// <summary>It is only looked at: a finger there is for what lies under it.</summary>
+    public bool Airy;
     /// <summary>It lies over the others: a tap beside it closes it.</summary>
     public bool Popup;
     /// <summary>What is darkened behind a popup.</summary>

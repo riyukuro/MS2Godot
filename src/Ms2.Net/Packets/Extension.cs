@@ -27,6 +27,8 @@ public enum ExtensionCommand : byte {
     ServerData = 11,
     /// <summary>Extension bit ServerWindows: windows the server describes, and the player's presses in them (<see cref="ServerWindowMessage"/>).</summary>
     ServerWindows = 12,
+    /// <summary>Extension bit ServerBlocks: panels, marks and words the server describes, and the player's presses (<see cref="ServerBlockMessage"/>).</summary>
+    ServerBlocks = 13,
     /// <summary>Extension bit ServerRestart: an announced restart, and the login without a password after it (<see cref="RestartMessage"/>).</summary>
     ServerRestart = 14,
     /// <summary>Extension bit ServerInfo: what a server tells of itself in the server list (<see cref="ServerInfoAnswer"/>).</summary>

@@ -149,6 +149,11 @@ public partial class LiveSession
             OnServerWindows(agreed, p);
             return;
         }
+        if (ChannelLoadAnswer.CommandOf(p) == ExtensionCommand.ServerBlocks)
+        {
+            OnServerBlocks(agreed, p);
+            return;
+        }
         if (ChannelLoadAnswer.CommandOf(p) == ExtensionCommand.ServerRestart)
         {
             OnServerRestart(agreed, p);

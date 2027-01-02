@@ -238,7 +238,7 @@ public abstract class PlacedWindow : IDrawnWindow
         (mouseX, mouseY, lit) = (x, y, default);
         if (pressed.Any && (byX != 0 || byY != 0)) Dragged(pressed, byX, byY);
         if (figureButton >= 0) FigureDragged(figureButton, x - figureX, y - figureY);
-        if (pressed.Part > WindowPart.Track && (Math.Abs(x - pressX) >= DragStart || Math.Abs(y - pressY) >= DragStart) && PulledAway(pressed)) { var from = pressed; SetPressed(default); Freed(from); return; }
+        if (pressed.Part > WindowPart.Track && (Math.Abs(x - pressX) >= DragStart || Math.Abs(y - pressY) >= DragStart) && PulledAway(pressed)) { var from = pressed; SetPressed(barTaken ? new(WindowPart.Bar) : default); Freed(from); return; }
         if (held is { Dragging: true } f) f.Drag(x - FieldStart(pressed.Part));       // the rest lights up under it all the same
         if (pressed.Part == WindowPart.Thumb) Lists[pressed.Index].Bar.Drag(y);
         SetHover(HitTest(x, y));
@@ -255,6 +255,8 @@ public abstract class PlacedWindow : IDrawnWindow
     protected virtual void Dragged(PlaceHit part, double byX, double byY) { }
     /// <summary>A part was pulled away from where it was pressed: whether the window took it up as a dragged slot, which ends the press.</summary>
     protected virtual bool PulledAway(PlaceHit part) => false;
+    /// <summary>A part on the title bar was pulled away: from here on it is the window that moves.</summary>
+    protected void TakeBar() { barTaken = true; WindowDrag?.Invoke(); }
     const double DragStart = 4;
     double pressX, pressY;
     /// <summary>The mouse goes down on a part, or beside the window (no part), before anything else is done.</summary>
