@@ -47,7 +47,7 @@ files/<sha256 in small hex letters>
 | `id`, `name`, `revision` | For people and for the folder's name in the author's tools. The client tells packs apart by the list's hash only |
 | `base` | The game data the pack is made for: `KMS` 2525 or `GMS2` 12. It must be the data the player has |
 | `needed` | true: nobody plays there without the pack. false: it may be left out (see "What may be left out") |
-| `requires` | Words for abilities a client must have. A word the client does not know refuses the pack |
+| `requires` | Words for abilities a client must have. A word the client does not know refuses the pack. `screen`: the pack has files in `blocks/` ([server-blocks.md](server-blocks.md#blocks-in-a-data-pack)) |
 | `files` | Every file with its size and hash. One of three places: `rows` (row changes), `archive` + `entry`, or `path` (a loose file) |
 | `assets` | New model ids for map objects (`urn:llid`), which the game keeps in an index of its own |
 
@@ -231,7 +231,7 @@ file's size does not explain. This is a test that stays, with a fixed seed.
 | Give a cheap item the name or picture of a dear one, also in a trade window | The server hands out the items and could do that anyway. All its players see the same: names, texts and item pictures can only be in a needed pack |
 | Write texts that ask for a password | A server can write such a text in the chat or a mail today. The login window, the pack's question and the security notices take their texts from the player's own files or from the client, never from a pack. The game itself has no other window that takes a password for the account |
 | Make a map too heavy to play | The limits above; leaving the server ends it |
-| Lead to a web page | It cannot: see above. Links that players write in the chat are asked about as before |
+| Lead to a web page | It cannot: see above. A server can still name a page in a message of its own. The client then shows the whole address and asks first, as it does for links in the chat |
 | Change another server's or the plain game | It cannot: one pack per run, kept by its hash, the player's files are only read |
 
 **What may be left out.** A pack with `needed: false` may hold only models, sounds and pictures that are not item pictures. With names or
@@ -357,13 +357,21 @@ is never written to, and a merge that fails leaves nothing. Each changed entry i
 
   `merged/client/Xml.m2d` and `merged/client/Resource/Exported.m2d` are then the played client's files for the import, `merged/import` its data folder.
 
+Set the server's `DATA_PACK` to the folder that `build` wrote *before* the import. Without it the import stops, and says so, when the pack changes skills or
+(KMS data) items. Keep the links that `merge` leaves beside the archives: through them the import finds the game's own files. Values a pack gives an item go
+before the played client's. After a change, `--only <tables>` imports only what changed and takes the tables along whose files changed too. Restart the
+servers after it.
+
 With `--import`, new rows of `itemdata/*.xml` and `table/fielddata.xml` are written as the files `item/.../<id>.xml` and `map/<id>.xml`, which stand in
 their place there. That layout has an item's slots and colours in the item's own file, so they are taken from the `ItemModel` row that the item names (the
-pack's, else the look of the game with that number); without them the server would let no one put the item on. Changes for other tables that the older layout has as files of their own (npcs, skills, effects) are named and left out: what the server should
-know of them goes into `Server/Xml/`. Pictures and sounds are not merged, no server reads them.
+pack's, else the look of the game with that number); without them the server would let no one put the item on. Changes to
+`skilldata/` rows are not written into this folder: the server's import takes a skill's numbers from `merged/client`, and checks them (levels, effects,
+range, costs). Changes for npcs and effects, which the older layout has as files of their own, are named and left out: what the server should know of them
+goes into `Server/Xml/`. Pictures and sounds are not merged, no server reads them.
 
 **A map of your own needs a walking mesh too.** The server moves npcs on a mesh that the import makes from the map's blocks. Run the import with
-`--missing-navmesh` (it makes only the meshes that are not there yet), then build the game server again and start it: the mesh is copied next to the
+`--missing-navmesh` (it makes only the meshes that are not there yet; a map whose walls or floors you changed later needs `--run-navmesh`, the import names
+such maps at its end), then build the game server again and start it: the mesh is copied next to the
 program by the build. Without it the server runs, names the map in its first lines, and refuses everyone who wants to go there.
 
 **Before you take a pack away, or a map out of it,** move every character off its maps. The players' clients do not have the map any more, so a character that
@@ -388,6 +396,7 @@ rows/*.json            row changes
 Xml/...                new files, laid out like the archives
 Resource/Image/...
 Sound/...
+blocks/...             panels and words of the server (server-blocks.md, "Blocks in a data pack")
 rows/server/*.json     row changes for the server only (rows/server/Xml/: for the import's own tables)
 Server/...             files for the server only (Server/Xml/: for the import's own tables)
 ```

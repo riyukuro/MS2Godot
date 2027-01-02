@@ -26,12 +26,15 @@ public partial class LiveSession
     int gameGeneration;
 
     /// <summary>Binds a newly opened game transport's reconnection identity and main-thread UI/scene callbacks.</summary>
-    void AttachGameReconnect(TcpTransport g)
+    /// <param name="fieldStays">It is another channel's, and the field on the screen stays.</param>
+    void AttachGameReconnect(TcpTransport g, bool fieldStays = false)
     {
         if (g == null) return;
         int gen = ++gameGeneration;
         BalanceConnected(g);
         ServerWindowsConnected(g);
+        ServerBlocksConnected(g, fieldStays);
+        RestartConnected(g);
         UpdateReconnectIdentity(g);
         g.ClientClosing = ShutdownNotices.Closing;   // g_socketClosing outlives a server move
         g.ReconnectProgress += (attempt, max) =>
@@ -97,6 +100,7 @@ public partial class LiveSession
     {
         GD.PushWarning("live: reconnect session ended (kind 3)");
         _ = SendRequestQuitAndDisconnect();   // the progress notice hides in ReturnToLoginScene's ResetReconnect
+        if (WaitForRestart()) return;
         ReturnToLoginScene();
         string text = Ms2.Ui.DisconnectNotice.FormatSessionEndedWithHint(Ms2.Ui.Hud.MessageBoxData.Common);
         if (!string.IsNullOrEmpty(text))
@@ -118,7 +122,7 @@ public partial class LiveSession
     /// </summary>
     void OnGameConnectionLost(int code)
     {
-        if (code == 0) return;
+        if (code == 0) { WaitForRestart(); return; }   // a planned restart ends it cleanly
         if (ShutdownNotices.Closing) return;   // g_socketClosing (:228): the shutdown's own box stays
         GD.PushWarning($"live: game connection lost, socket error {code}");
         ShowDisconnect(code);
@@ -127,6 +131,7 @@ public partial class LiveSession
     /// <summary>WindowService uMsg 0x465's unhandled branch (windowservice.cpp:482-553): scene 0x6200009, then the disconnect box with Return to Login / Exit Game.</summary>
     internal void ShowDisconnect(int code)
     {
+        if (WaitForRestart()) return;
         ReturnToLoginScene();   // resets all session state, sockets, and progress notice
         string text = Ms2.Ui.DisconnectNotice.FormatDisconnectWithHint(code, Ms2.Ui.Hud.MessageBoxData.Common);
         if (!string.IsNullOrEmpty(text))

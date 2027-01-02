@@ -1594,6 +1594,60 @@
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>游戏无法自动重新启动。</value>
   </data>
+  <data name="$s_ms2godot_restart_title" xml:space="preserve">
+    <value>服务器重启</value>
+  </data>
+  <data name="$s_ms2godot_restart_waits" xml:space="preserve">
+    <value>服务器正在重启，预计在{0}左右恢复。</value>
+  </data>
+  <data name="$s_ms2godot_restart_late" xml:space="preserve">
+    <value>服务器尚未恢复，所需时间比预计更长。</value>
+  </data>
+  <data name="$s_ms2godot_restart_turn" xml:space="preserve">
+    <value>服务器已恢复，即将为你登录。</value>
+  </data>
+  <data name="$s_ms2godot_restart_enters" xml:space="preserve">
+    <value>正在登录...</value>
+  </data>
+  <data name="$s_ms2godot_restart_returns" xml:space="preserve">
+    <value>恢复后将自动登录。你可以随时离开。</value>
+  </data>
+  <data name="$s_ms2godot_restart_tells" xml:space="preserve">
+    <value>恢复后此窗口会通知你，届时请自行登录。</value>
+  </data>
+  <data name="$s_ms2godot_restart_leave" xml:space="preserve">
+    <value>停止等待</value>
+  </data>
+  <data name="$s_ms2godot_restart_is_back" xml:space="preserve">
+    <value>服务器已恢复，请登录后继续。</value>
+  </data>
+  <data name="$s_ms2godot_restart_unknown" xml:space="preserve">
+    <value>服务器已恢复，但无法自动登录，请重新登录。</value>
+  </data>
+  <data name="$s_ms2godot_restart_other" xml:space="preserve">
+    <value>当前响应的服务器无法证明自己就是你之前游玩的服务器，因此没有登录。</value>
+  </data>
+  <data name="$s_ms2godot_restart_gone" xml:space="preserve">
+    <value>服务器没有恢复，请稍后再试。</value>
+  </data>
+  <data name="$s_ms2godot_restart_said" xml:space="preserve">
+    <value>服务器将在{0}（{1}分钟后）重启：{2}</value>
+  </data>
+  <data name="$s_ms2godot_restart_moved" xml:space="preserve">
+    <value>重启时间已改为{0}（{1}分钟后）。</value>
+  </data>
+  <data name="$s_ms2godot_restart_off" xml:space="preserve">
+    <value>重启已取消。</value>
+  </data>
+  <data name="$s_ms2godot_restart_soon" xml:space="preserve">
+    <value>服务器将在{0}分钟后重启。</value>
+  </data>
+  <data name="$s_ms2godot_restart_in" xml:space="preserve">
+    <value>距离重启 {0}</value>
+  </data>
+  <data name="$s_ms2godot_restart_now" xml:space="preserve">
+    <value>服务器正在重启</value>
+  </data>
   <data name="$s_ms2godot_server_web" xml:space="preserve">
     <value>安全登录</value>
   </data>
@@ -2692,6 +2746,15 @@
   <data name="$s_ms2godot_opt_shift_click_on_the_minimap_sets_one" xml:space="preserve">
     <value>在小地图上 Shift+点击即可设置标记。</value>
   </data>
+  <data name="$s_ms2godot_opt_web_sites" xml:space="preserve">
+    <value>网站...</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_sites_that_open_without_a_question" xml:space="preserve">
+    <value>显示无需询问即可打开的网站，并可将其移出列表。</value>
+  </data>
+  <data name="$s_ms2godot_opt_a_site_gets_on_it_with_always_open" xml:space="preserve">
+    <value>在打开网页前的询问中勾选“始终打开此网站”即可加入。</value>
+  </data>
   <data name="$s_ms2godot_opt_npc_talk" xml:space="preserve">
     <value>NPC 对话</value>
   </data>
@@ -2856,6 +2919,33 @@
   </data>
   <data name="$s_ms2godot_opt_leaves_map_and_dungeon_names_out_of" xml:space="preserve">
     <value>不在 Discord 中显示地图和副本名称。</value>
+  </data>
+  <data name="$s_ms2godot_opt_from_the_server" xml:space="preserve">
+    <value>来自服务器</value>
+  </data>
+  <data name="$s_ms2godot_opt_hide_everything_a_server_adds" xml:space="preserve">
+    <value>隐藏服务器添加的所有内容</value>
+  </data>
+  <data name="$s_ms2godot_opt_hides_the_panels_and_marks_of_every" xml:space="preserve">
+    <value>在您关闭此选项之前，隐藏所有服务器的面板和标记。服务器的窗口和通知仍会显示。也可以用快捷键切换，手机上可在菜单中切换。</value>
+  </data>
+  <data name="$s_ms2godot_opt_show_what_this_server_adds" xml:space="preserve">
+    <value>显示此服务器添加的内容</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_panels_and_marks_of_the" xml:space="preserve">
+    <value>显示您当前所在服务器的面板和标记。您的其他服务器保留各自的设置。</value>
+  </data>
+  <data name="$s_ms2godot_opt_panels_on_the_screen" xml:space="preserve">
+    <value>屏幕上的面板</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_panels_of_a_server_on" xml:space="preserve">
+    <value>在屏幕上和游戏窗口中显示服务器的面板。</value>
+  </data>
+  <data name="$s_ms2godot_opt_marks_over_characters_and_places" xml:space="preserve">
+    <value>角色和地点上方的标记</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_marks_of_a_server_in" xml:space="preserve">
+    <value>在世界中、地图上和名字旁显示服务器的标记。</value>
   </data>
   <data name="$s_ms2godot_opt_screenshots" xml:space="preserve">
     <value>截图</value>
@@ -3394,6 +3484,9 @@
   <data name="$s_ms2godot_opt_streamer_mode_and_the_discord_status" xml:space="preserve">
     <value>主播模式和 Discord 状态。</value>
   </data>
+  <data name="$s_ms2godot_opt_what_a_server_may_show_you_during" xml:space="preserve">
+    <value>服务器在游戏过程中可以向您显示的内容。</value>
+  </data>
   <data name="$s_ms2godot_opt_screenshot_format_details_and_folder" xml:space="preserve">
     <value>截图格式、信息和文件夹。</value>
   </data>
@@ -3453,6 +3546,9 @@
   </data>
   <data name="$s_ms2godot_say_build_redo_key" xml:space="preserve">
     <value>重做（建造）</value>
+  </data>
+  <data name="$s_ms2godot_say_hide_all_from_the_server" xml:space="preserve">
+    <value>隐藏来自服务器的全部内容</value>
   </data>
   <data name="$s_ms2godot_say_build_redo_none" xml:space="preserve">
     <value>没有可重做的建造步骤。</value>
@@ -3897,6 +3993,9 @@
   </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>已在 local.cfg 中设定。</value>
+  </data>
+  <data name="$s_ms2godot_say_only_while_you_are_on_a" xml:space="preserve">
+    <value>仅在您连接服务器时可以更改。</value>
   </data>
   <data name="$s_ms2godot_say_set_by_the_environment_n0" xml:space="preserve">
     <value>由环境变量设定（{0}）。</value>
@@ -4639,8 +4738,62 @@
   <data name="$s_ms2godot_say_could_not_collect_the_debug_info" xml:space="preserve">
     <value>无法收集调试信息</value>
   </data>
-  <data name="$s_ms2godot_say_open_this_address_in_your_web_browser" xml:space="preserve">
-    <value>要在浏览器中打开此网址吗？</value>
+  <data name="$s_ms2godot_say_open_a_web_page" xml:space="preserve">
+    <value>要打开网页吗？</value>
+  </data>
+  <data name="$s_ms2godot_say_do_not_open" xml:space="preserve">
+    <value>不打开</value>
+  </data>
+  <data name="$s_ms2godot_say_always_open_this_site" xml:space="preserve">
+    <value>始终打开此网站</value>
+  </data>
+  <data name="$s_ms2godot_say_the_server_wants_to_open_this_address" xml:space="preserve">
+    <value>服务器想要打开此网址。</value>
+  </data>
+  <data name="$s_ms2godot_say_another_player_put_this_address_here" xml:space="preserve">
+    <value>此网址由其他玩家设置。</value>
+  </data>
+  <data name="$s_ms2godot_say_another_player_wrote_this_address_in_the_chat" xml:space="preserve">
+    <value>此网址由其他玩家在聊天中发送。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_button_you_pressed_opens_this_address_the" xml:space="preserve">
+    <value>你按下的按钮会打开此网址。服务器可以决定它通向哪里。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_text_before_the_is_not_the_site" xml:space="preserve">
+    <value>@ 前面的文字不是网站。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_name_of_the_site_is_written_in" xml:space="preserve">
+    <value>网站名称使用了其他文字（xn--），看起来可能与你熟悉的网站相似。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_site_uses_the_unusual_port_n0" xml:space="preserve">
+    <value>该网站使用不常见的端口 {0}。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_site_is_on_your_own_computer_or" xml:space="preserve">
+    <value>该网站位于你自己的电脑或网络中。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_connection_is_not_encrypted_http" xml:space="preserve">
+    <value>连接未加密（http）。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_address_is_long_scroll_to_read_all" xml:space="preserve">
+    <value>网址较长，请滚动查看全部内容。</value>
+  </data>
+  <data name="$s_ms2godot_say_sites_that_open_without_a_question" xml:space="preserve">
+    <value>无需询问即可打开的网站</value>
+  </data>
+  <data name="$s_ms2godot_say_no_site_yet_every_address_asks_first" xml:space="preserve">
+    <value>暂无网站：每个网址都会先询问。</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_site_first" xml:space="preserve">
+    <value>请先选择一个网站。</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_site_to_take_it_off_the" xml:space="preserve">
+    <value>选择一个网站，将其移出列表。</value>
+  </data>
+  <data name="$s_ms2godot_say_forget_all" xml:space="preserve">
+    <value>全部清除</value>
+  </data>
+  <data name="$s_ms2godot_say_every_address_asks_first_again_forget_all_sites" xml:space="preserve">
+    <value>每个网址都会重新询问。要清除所有网站吗？</value>
   </data>
   <data name="$s_ms2godot_say_site_n0" xml:space="preserve">
     <value>网站：{0}</value>
@@ -4827,6 +4980,24 @@
   </data>
   <data name="$s_ms2godot_server_window_password" xml:space="preserve">
     <value>请勿在此输入密码或PIN码。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_never" xml:space="preserve">
+    <value>MS2Godot绝不会在游戏中询问您的登录密码或提供下载。</value>
+  </data>
+  <data name="$s_ms2godot_server_window_sign" xml:space="preserve">
+    <value>此标志表示：来自服务器。</value>
+  </data>
+  <data name="$s_ms2godot_server_hidden_key" xml:space="preserve">
+    <value>服务器的面板和标记已隐藏。按 {0} 可重新显示。</value>
+  </data>
+  <data name="$s_ms2godot_server_hidden" xml:space="preserve">
+    <value>服务器的面板和标记已隐藏。</value>
+  </data>
+  <data name="$s_ms2godot_server_shown" xml:space="preserve">
+    <value>服务器的面板和标记已重新显示。</value>
+  </data>
+  <data name="$s_ms2godot_server_menu" xml:space="preserve">
+    <value>服务器</value>
   </data>
   <data name="$s_ms2godot_server_window_part" xml:space="preserve">
     <value>需要更新客户端才能查看此部分。</value>

@@ -2164,6 +2164,78 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>The game could not start itself again.</value>
     <comment>Server page: under the list, the restart failed.</comment>
   </data>
+  <data name="$s_ms2godot_restart_title" xml:space="preserve">
+    <value>Server Restart</value>
+    <comment>Title of the window over the login screen while the server restarts.</comment>
+  </data>
+  <data name="$s_ms2godot_restart_waits" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The server is restarting. It should be back at about {0}.</value>
+    <comment>While the server is down for an announced restart. {0} is a time of day, 15:40.</comment>
+  </data>
+  <data name="$s_ms2godot_restart_late" xml:space="preserve">
+    <value>The server is not back yet. It is taking longer than planned.</value>
+    <comment>The same window, when the announced time is over and the server is not there.</comment>
+  </data>
+  <data name="$s_ms2godot_restart_turn" xml:space="preserve">
+    <value>The server is back. You will be logged in shortly.</value>
+    <comment>The server is up again; a countdown to the login stands under it.</comment>
+  </data>
+  <data name="$s_ms2godot_restart_enters" xml:space="preserve">
+    <value>Logging you in...</value>
+    <comment>While the game logs the player in again.</comment>
+  </data>
+  <data name="$s_ms2godot_restart_returns" xml:space="preserve">
+    <value>You will be logged in automatically when it is back. You can leave at any time.</value>
+    <comment>Under the wait for the server.</comment>
+  </data>
+  <data name="$s_ms2godot_restart_tells" xml:space="preserve">
+    <value>This window tells you when it is back. You then log in again yourself.</value>
+    <comment>Under the wait for the server, when the game cannot log in by itself.</comment>
+  </data>
+  <data name="$s_ms2godot_restart_leave" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Stop Waiting</value>
+    <comment>Button: ends the wait for the server and shows the login screen.</comment>
+  </data>
+  <data name="$s_ms2godot_restart_is_back" xml:space="preserve">
+    <value>The server is back. Log in to go on.</value>
+    <comment>The server is up again and the player has to log in.</comment>
+  </data>
+  <data name="$s_ms2godot_restart_unknown" xml:space="preserve">
+    <value>The server is back, but it did not take the automatic login. Log in to go on.</value>
+    <comment>The server is up, but takes no automatic login any more.</comment>
+  </data>
+  <data name="$s_ms2godot_restart_other" xml:space="preserve">
+    <value>The server that answers now could not prove that it is the one you played on. You were not logged in.</value>
+    <comment>A warning: the server that answers after the restart could not prove that it is the one from before.</comment>
+  </data>
+  <data name="$s_ms2godot_restart_gone" xml:space="preserve">
+    <value>The server did not come back. Look again at another time.</value>
+    <comment>The wait ended by itself: the server did not come back.</comment>
+  </data>
+  <data name="$s_ms2godot_restart_said" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The server restarts at {0}, in {1} min: {2}</value>
+    <comment>A message in the chat. {0} is a time of day, {1} the minutes until then, {2} the reason as the server's owner typed it.</comment>
+  </data>
+  <data name="$s_ms2godot_restart_moved" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The restart was moved to {0}, in {1} min.</value>
+    <comment>A message in the chat. {0} is a time of day, {1} the minutes until then.</comment>
+  </data>
+  <data name="$s_ms2godot_restart_off" xml:space="preserve">
+    <value>The restart was called off.</value>
+    <comment>A message in the chat: the announced restart does not come.</comment>
+  </data>
+  <data name="$s_ms2godot_restart_soon" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The server restarts in {0} min.</value>
+    <comment>A message in the chat, 10, 5 and 1 minutes before the restart.</comment>
+  </data>
+  <data name="$s_ms2godot_restart_in" xml:space="preserve" weblate-flags="c-sharp-format, max-length:28">
+    <value>Server restart in {0}</value>
+    <comment>A small line at the top of the screen that counts down to the restart. {0} is a time, 9:58.</comment>
+  </data>
+  <data name="$s_ms2godot_restart_now" xml:space="preserve" weblate-flags="max-length:28">
+    <value>Server restarts now</value>
+    <comment>The same line once it is time.</comment>
+  </data>
   <data name="$s_ms2godot_server_web" xml:space="preserve" weblate-flags="max-length:18">
     <value>Secure Login</value>
     <comment>Server page: name of a line in the dialog for a server. The line stands there when the server once took passwords over a protected (https) connection.</comment>
@@ -3628,6 +3700,18 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Shift+click on the minimap sets one there.</value>
     <comment>Options, page Windows: last line of the hover text of "Map pins...".</comment>
   </data>
+  <data name="$s_ms2godot_opt_web_sites" xml:space="preserve">
+    <value>Web sites...</value>
+    <comment>Options, page Windows: name of an option. What it does: Shows the sites that open without a question and takes them off the list.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_sites_that_open_without_a_question" xml:space="preserve">
+    <value>Shows the sites that open without a question and takes them off the list.</value>
+    <comment>Options, page Windows: hover text of "Web sites...".</comment>
+  </data>
+  <data name="$s_ms2godot_opt_a_site_gets_on_it_with_always_open" xml:space="preserve">
+    <value>A site gets on it with "Always open this site" in the question before a web page.</value>
+    <comment>Options, page Windows: last line of the hover text of "Web sites...". The words in quotes are the tick "Always open this site": use the same words.</comment>
+  </data>
   <data name="$s_ms2godot_opt_npc_talk" xml:space="preserve">
     <value>NPC Talk</value>
     <comment>Options, page Windows: name of an option. Also used as a heading.</comment>
@@ -3847,6 +3931,42 @@ Close it and start it again: it then goes on to "{0}".</value>
   <data name="$s_ms2godot_opt_leaves_map_and_dungeon_names_out_of" xml:space="preserve">
     <value>Leaves map and dungeon names out of Discord.</value>
     <comment>Options, page Privacy: hover text of "Hide map name in Discord".</comment>
+  </data>
+  <data name="$s_ms2godot_opt_from_the_server" xml:space="preserve">
+    <value>From the server</value>
+    <comment>Options, page From the server: heading over a group of options. Also used as the name of a page.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_hide_everything_a_server_adds" xml:space="preserve">
+    <value>Hide everything a server adds</value>
+    <comment>Options, page From the server: name of an option. What it does: Hides the panels and marks of every server until you switch this off. Windows and notices of a server stay. Also on a key, and on a phone in the menu.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_hides_the_panels_and_marks_of_every" xml:space="preserve">
+    <value>Hides the panels and marks of every server until you switch this off. Windows and notices of a server stay. Also on a key, and on a phone in the menu.</value>
+    <comment>Options, page From the server: hover text of "Hide everything a server adds".</comment>
+  </data>
+  <data name="$s_ms2godot_opt_show_what_this_server_adds" xml:space="preserve">
+    <value>Show what this server adds</value>
+    <comment>Options, page From the server: name of an option. What it does: Shows the panels and marks of the server you play on now. Your other servers keep their own setting.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_panels_and_marks_of_the" xml:space="preserve">
+    <value>Shows the panels and marks of the server you play on now. Your other servers keep their own setting.</value>
+    <comment>Options, page From the server: hover text of "Show what this server adds".</comment>
+  </data>
+  <data name="$s_ms2godot_opt_panels_on_the_screen" xml:space="preserve">
+    <value>Panels on the screen</value>
+    <comment>Options, page From the server: name of an option. What it does: Shows the panels of a server on the screen and in the game's windows.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_panels_of_a_server_on" xml:space="preserve">
+    <value>Shows the panels of a server on the screen and in the game's windows.</value>
+    <comment>Options, page From the server: hover text of "Panels on the screen".</comment>
+  </data>
+  <data name="$s_ms2godot_opt_marks_over_characters_and_places" xml:space="preserve">
+    <value>Marks over characters and places</value>
+    <comment>Options, page From the server: name of an option. What it does: Shows the marks of a server in the world, on the map and at names.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_marks_of_a_server_in" xml:space="preserve">
+    <value>Shows the marks of a server in the world, on the map and at names.</value>
+    <comment>Options, page From the server: hover text of "Marks over characters and places".</comment>
   </data>
   <data name="$s_ms2godot_opt_screenshots" xml:space="preserve">
     <value>Screenshots</value>
@@ -4572,6 +4692,10 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Streamer mode and the Discord status.</value>
     <comment>Options: hover text of the page "Privacy".</comment>
   </data>
+  <data name="$s_ms2godot_opt_what_a_server_may_show_you_during" xml:space="preserve">
+    <value>What a server may show you during play.</value>
+    <comment>Options: hover text of the page "From the server".</comment>
+  </data>
   <data name="$s_ms2godot_opt_screenshot_format_details_and_folder" xml:space="preserve">
     <value>Screenshot format, details and folder.</value>
     <comment>Options: hover text of the page "Screenshots".</comment>
@@ -4650,6 +4774,10 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_say_build_redo_key" xml:space="preserve">
     <value>Redo (building)</value>
+    <comment>Name of the key in the key settings.</comment>
+  </data>
+  <data name="$s_ms2godot_say_hide_all_from_the_server" xml:space="preserve">
+    <value>Hide all from the server</value>
     <comment>Name of the key in the key settings.</comment>
   </data>
   <data name="$s_ms2godot_say_build_redo_none" xml:space="preserve">
@@ -5090,7 +5218,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_say_removed" xml:space="preserve">
     <value>Removed.</value>
-    <comment>Map pins and settings profiles: message.</comment>
+    <comment>Map pins, settings profiles and web sites: message.</comment>
   </data>
   <data name="$s_ms2godot_say_rename" xml:space="preserve">
     <value>Rename</value>
@@ -5243,6 +5371,10 @@ Close it and start it again: it then goes on to "{0}".</value>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>Set in local.cfg.</value>
     <comment>Options: why a row cannot be changed: local.cfg is a file name.</comment>
+  </data>
+  <data name="$s_ms2godot_say_only_while_you_are_on_a" xml:space="preserve">
+    <value>Only while you are on a server.</value>
+    <comment>Options, page From the server: why "Show what this server adds" cannot be changed.</comment>
   </data>
   <data name="$s_ms2godot_say_set_by_the_environment_n0" xml:space="preserve" weblate-flags="c-sharp-format">
     <value>Set by the environment ({0}).</value>
@@ -6232,13 +6364,85 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Could not collect the debug info</value>
     <comment>Bug report key: message; the reason follows.</comment>
   </data>
-  <data name="$s_ms2godot_say_open_this_address_in_your_web_browser" xml:space="preserve">
-    <value>Open this address in your web browser?</value>
-    <comment>Chat: question after a click on an address.</comment>
+  <data name="$s_ms2godot_say_open_a_web_page" xml:space="preserve">
+    <value>Open a web page?</value>
+    <comment>Question before a web page opens: title.</comment>
+  </data>
+  <data name="$s_ms2godot_say_do_not_open" xml:space="preserve">
+    <value>Do not open</value>
+    <comment>Question before a web page opens: button, the answer no.</comment>
+  </data>
+  <data name="$s_ms2godot_say_always_open_this_site" xml:space="preserve">
+    <value>Always open this site</value>
+    <comment>Question before a web page opens: tick. With it, this site opens without the question from now on.</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_server_wants_to_open_this_address" xml:space="preserve">
+    <value>The server wants to open this address.</value>
+    <comment>Question before a web page opens: who wants it.</comment>
+  </data>
+  <data name="$s_ms2godot_say_another_player_put_this_address_here" xml:space="preserve">
+    <value>Another player put this address here.</value>
+    <comment>Question before a web page opens: who wants it (a link on a cube in a house, or in the chat).</comment>
+  </data>
+  <data name="$s_ms2godot_say_another_player_wrote_this_address_in_the_chat" xml:space="preserve">
+    <value>Another player wrote this address in the chat.</value>
+    <comment>Question before a web page opens: who wants it, after a click on a chat link.</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_button_you_pressed_opens_this_address_the" xml:space="preserve">
+    <value>The button you pressed opens this address. The server can choose where it leads.</value>
+    <comment>Question before a web page opens: the player pressed a button or a link in one of the game's windows.</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_text_before_the_is_not_the_site" xml:space="preserve">
+    <value>The text before the @ is not the site.</value>
+    <comment>Question before a web page opens: warning. In https://bank.example@other.example the site is other.example.</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_name_of_the_site_is_written_in" xml:space="preserve">
+    <value>The name of the site is written in another alphabet (xn--). Its letters can look like those of a site you know.</value>
+    <comment>Question before a web page opens: warning. xn-- stays as it is: such names begin with it.</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_site_uses_the_unusual_port_n0" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The site uses the unusual port {0}.</value>
+    <comment>Question before a web page opens: warning. {0} = the number of the port.</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_site_is_on_your_own_computer_or" xml:space="preserve">
+    <value>The site is on your own computer or network.</value>
+    <comment>Question before a web page opens: warning.</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_connection_is_not_encrypted_http" xml:space="preserve">
+    <value>The connection is not encrypted (http).</value>
+    <comment>Question before a web page opens: warning.</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_address_is_long_scroll_to_read_all" xml:space="preserve">
+    <value>The address is long: scroll to read all of it.</value>
+    <comment>Question before a web page opens: stands over an address that is longer than its room.</comment>
+  </data>
+  <data name="$s_ms2godot_say_sites_that_open_without_a_question" xml:space="preserve">
+    <value>Sites that open without a question</value>
+    <comment>Options, window "Sites that open without a question": title.</comment>
+  </data>
+  <data name="$s_ms2godot_say_no_site_yet_every_address_asks_first" xml:space="preserve">
+    <value>No site yet: every address asks first.</value>
+    <comment>Options, window "Sites that open without a question": stands in the empty list.</comment>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_site_first" xml:space="preserve">
+    <value>Choose a site first.</value>
+    <comment>Options, window "Sites that open without a question": message.</comment>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_site_to_take_it_off_the" xml:space="preserve">
+    <value>Choose a site to take it off the list.</value>
+    <comment>Options, window "Sites that open without a question": help line.</comment>
+  </data>
+  <data name="$s_ms2godot_say_forget_all" xml:space="preserve">
+    <value>Forget all</value>
+    <comment>Options, window "Sites that open without a question": button, takes all sites off the list.</comment>
+  </data>
+  <data name="$s_ms2godot_say_every_address_asks_first_again_forget_all_sites" xml:space="preserve">
+    <value>Every address asks first again. Forget all sites?</value>
+    <comment>Options, window "Sites that open without a question": question after "Forget all".</comment>
   </data>
   <data name="$s_ms2godot_say_site_n0" xml:space="preserve" weblate-flags="c-sharp-format">
     <value>Site: {0}</value>
-    <comment>Chat: line of that question. {0} = the name of the web site.</comment>
+    <comment>Server list: line of the question before a server's web page opens. {0} = the name of the web site.</comment>
   </data>
   <data name="$s_ms2godot_say_house_layout" xml:space="preserve">
     <value>House layout</value>
@@ -6476,11 +6680,35 @@ It can be returned for 7 days while they have not taken it out.</value>
   </data>
   <data name="$s_ms2godot_server_window_from" xml:space="preserve">
     <value>From the server</value>
-    <comment>A window whose contents the server the player is on describes: the client's own line under the title, which the server cannot change, so that nobody takes the window for one of the game's.</comment>
+    <comment>A window whose contents the server the player is on describes: the client's own words in the note at the server sign beside the cross, and above its questions and notices. The server cannot change them, so that nobody takes the window for one of the game's.</comment>
   </data>
   <data name="$s_ms2godot_server_window_password" xml:space="preserve">
     <value>Never enter a password or PIN here.</value>
     <comment>The same window: a warning of the client's under a field for a number.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_never" xml:space="preserve">
+    <value>MS2Godot never asks for your login password or offers a download in the game.</value>
+    <comment>The same window: the second line of the note at the server sign beside the cross, under "From the server". MS2Godot is the client's name.</comment>
+  </data>
+  <data name="$s_ms2godot_server_window_sign" xml:space="preserve">
+    <value>This sign means: from the server.</value>
+    <comment>The same window: a small bubble at the server sign beside the cross, shown once for each server.</comment>
+  </data>
+  <data name="$s_ms2godot_server_hidden_key" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Panels and marks of the server are hidden. {0} shows them again.</value>
+    <comment>Line on screen after the player hid what a server shows. {0} is the name of the key, such as Ctrl+H.</comment>
+  </data>
+  <data name="$s_ms2godot_server_hidden" xml:space="preserve">
+    <value>Panels and marks of the server are hidden.</value>
+    <comment>Line on screen after the player hid what a server shows, where no key is set or on a phone.</comment>
+  </data>
+  <data name="$s_ms2godot_server_shown" xml:space="preserve">
+    <value>Panels and marks of the server are shown again.</value>
+    <comment>Line on screen after the player brought back what a server shows.</comment>
+  </data>
+  <data name="$s_ms2godot_server_menu" xml:space="preserve">
+    <value>Server</value>
+    <comment>Phone: short word under the button in the open menu that hides what the server shows, or brings it back.</comment>
   </data>
   <data name="$s_ms2godot_server_window_part" xml:space="preserve">
     <value>A newer client is needed to see this part.</value>

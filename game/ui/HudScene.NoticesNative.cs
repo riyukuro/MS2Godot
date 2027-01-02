@@ -268,7 +268,7 @@ public partial class HudScene
     static readonly Func<string, bool> NoticeOutside = url =>
     {
         if (!WebBrowser.CanOpen(url)) return false;
-        WebBrowser.NavigateOutside(url);
+        WebBrowser.NavigateOutside(url, WebReason.Press);   // the tab asks for it on a press alone
         return true;
     };
 

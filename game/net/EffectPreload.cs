@@ -584,10 +584,12 @@ public sealed partial class EffectPreload : Node
         catch (Exception) { }   // the walk's own read of the row reports it
     }
 
+    readonly Ms2.Ui.Skills.ListedBook listedBook = new();
+
     /// <summary>The own PC's learned skills at their levels, and those their casts turn into (<see cref="CastPrefetch.AddFollowUps"/>).</summary>
     public void AddBook(SkillBook book)
     {
-        if (book == null) return;
+        if (book == null || listedBook.Same(book, this)) return;   // a level up's book: nothing learned in it
         var casts = new List<(int Id, int Level)>();
         foreach (var s in book.Skills)
             if (s.Level > 0) casts.Add((s.SkillId, s.Level));

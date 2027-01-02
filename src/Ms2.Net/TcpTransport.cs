@@ -108,6 +108,8 @@ public sealed class TcpTransport : IDisposable {
 
     /// <summary>The host name or address the last connect was made to, as it was given.</summary>
     public string Host => lastHost;
+    /// <summary>The data pack the server offered on this connection; null without an offer.</summary>
+    public Packets.ServerDataOffer ServerData { get; internal set; }
     /// <summary>The address the socket is connected to (an IPv4 one in its own form); null without a connection.</summary>
     public System.Net.IPAddress RemoteAddress {
         get {

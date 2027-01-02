@@ -233,6 +233,7 @@ public class SessionResetTests
     {
         // Process-lifetime infrastructure & log redaction
         ["machine"] = "process-lifetime machine id bytes",
+        ["returning"] = "the way back after a restart: set only while its two logins run, emptied in ReturnAsync's finally",
         ["exitCts"] = "node lifetime cancellation token source (cancelled on _ExitTree)",
         ["leavesTree"] = "the last built field's own handler: it runs when that field leaves the tree and is taken off when the field is built again",
         ["moveCts"] = "cancelled and disposed inside CancelPendingMove() at top of ResetSessionCaches()",
@@ -245,6 +246,7 @@ public class SessionResetTests
         ["homeActionLogged"] = "process-lifetime diagnostic home-action log dedup",
         ["moveClock"] = "monotonic Stopwatch for move packet pacing",
         ["netRandom"] = "packet fault simulator RNG",
+        ["serverPresses"] = "the one gate for presses, held by whoever draws for a server: it keeps the times of the last second only",
 
         // Immutable game-data XML lookup tables (read-only after load from PackSet)
         ["ugcMaps"] = "immutable UgcMapTable loaded from PackSet XML",

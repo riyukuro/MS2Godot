@@ -72,7 +72,7 @@ public partial class HudScene
     /// backend, else the system browser.</summary>
     void NavigatePopup(string url)
     {
-        if (WebBrowser.Service.Pages != null) WebPopupDialog.Navigate(url, true);
+        if (WebBrowser.Service.Pages != null) WebBrowser.AskForWindow(url, Ms2.Ui.Hud.OwnPress.Reason, page => WebPopupDialog.Navigate(page, true));
         else WebBrowser.NavigateOutside(url);
     }
 
@@ -88,7 +88,9 @@ public partial class HudScene
             return;
         }
         if (WebBrowserLoaded) webBrowser.Close();
-        else OpenWebBrowser();
+        else if (WebBrowserDialog.NextPage is not { Length: > 0 } page) OpenWebBrowser();
+        // the window asks for its page some frames later, when nobody knows any more that the player pressed: the question comes here
+        else WebBrowser.AskForWindow(page, Ms2.Ui.Hud.OwnPress.Reason, _ => OpenWebBrowser());
     }
 
     /// <summary>CUIService::ShowDialog(0x4e6a): the movie loads; its OnLoadComplete asks for the news token or opens the
@@ -123,6 +125,15 @@ public partial class HudScene
         uiRoot.AddChild(m);
         return m;
     }
+
+    /// <summary>The player said no to the page of a window, or none could open: the window goes. The notice's tab stays and is empty.</summary>
+    void PageRefused(int browser) => Callable.From(() =>
+    {
+        if (!IsInsideTree()) return;
+        if (WebBrowserLoaded && webBrowser.Browser == browser) webBrowser.Close();
+        if (WebPopupLoaded && webPopup.Browser == browser) webPopup.Close();
+        if (browser == VisitorsBookDialogController.BrowserId && VisitorsBookOpen) visitorsBook.Close();
+    }).CallDeferred();
 
     /// <summary>The page renderer turned itself off: the page windows close (their pages went to the system browser).</summary>
     void CloseWebWindows()

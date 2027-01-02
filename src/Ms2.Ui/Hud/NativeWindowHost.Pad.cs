@@ -128,7 +128,12 @@ public abstract partial class NativeWindowHost : IPadWindow
     int drawings;
     int IPadWindow.Drawings => drawings;
     string IPadWindow.WordFor(in PadPart place) => PadWord(place);
-    void IPadWindow.Confirm(in PadPart place, PadMenu menu) { PadSound(place); PadPress(place, menu); }
+    void IPadWindow.Confirm(in PadPart place, PadMenu menu)
+    {
+        PadSound(place);
+        using var press = OwnPress.Begin();
+        PadPress(place, menu);
+    }
     void IPadWindow.FillMenu(in PadPart place, PadMenu menu) => PadLines(place, menu);
     bool IPadWindow.HasMenu(in PadPart place) => PadHasLines(place);
     bool IPadWindow.Cancel() => PadCancel();

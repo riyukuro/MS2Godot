@@ -63,6 +63,8 @@ The fork has a switch (SERVER_EXTENSIONS=false) that leaves the hello at 19 byte
 | 11 | Making an account by a request (see below) | Fork (login server, World, web server); client | A first login with a new id makes the account, where the server lets it |
 | 12 | Server data packs (see [server-data.md](server-data.md), "The offer") | Server names its pack; client fetches it and lays it over the game's files | The player's own game files |
 | 13 | Windows a server describes ([server-windows.md](server-windows.md)) | Fork sends what the window holds and decides every press; client draws it | No such window, no menu entry |
+| 14 | Panels, marks and words a server shows ([server-blocks.md](server-blocks.md)) | Fork offers it while a feature uses it and decides every press; client draws them | No such panel, mark or word |
+| 15 | Planned restarts ([planned-restarts.md](planned-restarts.md)) | Fork announces the restart and gives a note for the return; client counts down, waits and logs in with it | The shutdown and system notices |
 | 17 | Server info: what a server tells the server list, on login connections only ([server-info.md](server-info.md), bytes below) | Fork answers from its owner's file; client asks and shows it | The server list as without it |
 
 Extension commands (the byte after opcode 0x7E00) are given out the same way, one owner each:
@@ -81,6 +83,8 @@ Extension commands (the byte after opcode 0x7E00) are given out the same way, on
 | 10 | Making an account (bit 11) |
 | 11 | Server data packs (bit 12) |
 | 12 | Windows a server describes (bit 13) |
+| 13 | Panels, marks and words a server shows (bit 14) |
+| 14 | Planned restarts (bit 15) |
 | 16 | Server info (bit 17) |
 
 Bits 56 to 63 and commands 240 to 255 are for tries at home; no released client or server uses them. Another server's own feature gets its bit

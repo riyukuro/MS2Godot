@@ -1594,6 +1594,60 @@
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>게임을 다시 시작하지 못했습니다.</value>
   </data>
+  <data name="$s_ms2godot_restart_title" xml:space="preserve">
+    <value>서버 재시작</value>
+  </data>
+  <data name="$s_ms2godot_restart_waits" xml:space="preserve">
+    <value>서버가 재시작 중입니다. {0}쯤 다시 열릴 예정입니다.</value>
+  </data>
+  <data name="$s_ms2godot_restart_late" xml:space="preserve">
+    <value>서버가 아직 열리지 않았습니다. 예정보다 오래 걸리고 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_restart_turn" xml:space="preserve">
+    <value>서버가 다시 열렸습니다. 곧 로그인합니다.</value>
+  </data>
+  <data name="$s_ms2godot_restart_enters" xml:space="preserve">
+    <value>로그인하는 중...</value>
+  </data>
+  <data name="$s_ms2godot_restart_returns" xml:space="preserve">
+    <value>다시 열리면 자동으로 로그인합니다. 언제든지 나갈 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_restart_tells" xml:space="preserve">
+    <value>다시 열리면 이 창에서 알려 드립니다. 그다음 직접 로그인하세요.</value>
+  </data>
+  <data name="$s_ms2godot_restart_leave" xml:space="preserve">
+    <value>그만 기다리기</value>
+  </data>
+  <data name="$s_ms2godot_restart_is_back" xml:space="preserve">
+    <value>서버가 다시 열렸습니다. 계속하려면 로그인하세요.</value>
+  </data>
+  <data name="$s_ms2godot_restart_unknown" xml:space="preserve">
+    <value>서버가 다시 열렸지만 자동으로 로그인하지 못했습니다. 다시 로그인하세요.</value>
+  </data>
+  <data name="$s_ms2godot_restart_other" xml:space="preserve">
+    <value>지금 응답하는 서버가 플레이하던 서버라는 것을 증명하지 못했습니다. 로그인하지 않았습니다.</value>
+  </data>
+  <data name="$s_ms2godot_restart_gone" xml:space="preserve">
+    <value>서버가 다시 열리지 않았습니다. 나중에 다시 시도하세요.</value>
+  </data>
+  <data name="$s_ms2godot_restart_said" xml:space="preserve">
+    <value>서버가 {0}({1}분 후)에 재시작합니다: {2}</value>
+  </data>
+  <data name="$s_ms2godot_restart_moved" xml:space="preserve">
+    <value>재시작 시간이 {0}({1}분 후)로 바뀌었습니다.</value>
+  </data>
+  <data name="$s_ms2godot_restart_off" xml:space="preserve">
+    <value>재시작이 취소되었습니다.</value>
+  </data>
+  <data name="$s_ms2godot_restart_soon" xml:space="preserve">
+    <value>서버가 {0}분 후에 재시작합니다.</value>
+  </data>
+  <data name="$s_ms2godot_restart_in" xml:space="preserve">
+    <value>재시작까지 {0}</value>
+  </data>
+  <data name="$s_ms2godot_restart_now" xml:space="preserve">
+    <value>지금 재시작합니다</value>
+  </data>
   <data name="$s_ms2godot_server_web" xml:space="preserve">
     <value>보안 로그인</value>
   </data>
@@ -2692,6 +2746,15 @@
   <data name="$s_ms2godot_opt_shift_click_on_the_minimap_sets_one" xml:space="preserve">
     <value>미니맵을 Shift+클릭하면 그곳에 핀이 놓입니다.</value>
   </data>
+  <data name="$s_ms2godot_opt_web_sites" xml:space="preserve">
+    <value>웹 사이트...</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_sites_that_open_without_a_question" xml:space="preserve">
+    <value>묻지 않고 여는 사이트를 보고 목록에서 뺍니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_a_site_gets_on_it_with_always_open" xml:space="preserve">
+    <value>웹 페이지를 열기 전 질문에서 "이 사이트는 항상 열기"를 선택하면 추가됩니다.</value>
+  </data>
   <data name="$s_ms2godot_opt_npc_talk" xml:space="preserve">
     <value>NPC 대화</value>
   </data>
@@ -2856,6 +2919,33 @@
   </data>
   <data name="$s_ms2godot_opt_leaves_map_and_dungeon_names_out_of" xml:space="preserve">
     <value>Discord에 맵과 던전 이름을 표시하지 않습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_from_the_server" xml:space="preserve">
+    <value>서버가 보낸 것</value>
+  </data>
+  <data name="$s_ms2godot_opt_hide_everything_a_server_adds" xml:space="preserve">
+    <value>서버가 추가한 것 모두 숨기기</value>
+  </data>
+  <data name="$s_ms2godot_opt_hides_the_panels_and_marks_of_every" xml:space="preserve">
+    <value>이 옵션을 끌 때까지 모든 서버의 패널과 표시를 숨깁니다. 서버의 창과 알림은 그대로 나옵니다. 단축키로도, 휴대폰에서는 메뉴에서도 바꿀 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_show_what_this_server_adds" xml:space="preserve">
+    <value>이 서버가 추가한 것 보기</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_panels_and_marks_of_the" xml:space="preserve">
+    <value>지금 플레이 중인 서버의 패널과 표시를 보여 줍니다. 다른 서버의 설정은 바뀌지 않습니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_panels_on_the_screen" xml:space="preserve">
+    <value>화면의 패널</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_panels_of_a_server_on" xml:space="preserve">
+    <value>서버의 패널을 화면과 게임 창에 보여 줍니다.</value>
+  </data>
+  <data name="$s_ms2godot_opt_marks_over_characters_and_places" xml:space="preserve">
+    <value>캐릭터와 장소 위의 표시</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_marks_of_a_server_in" xml:space="preserve">
+    <value>서버의 표시를 월드와 지도, 이름 옆에 보여 줍니다.</value>
   </data>
   <data name="$s_ms2godot_opt_screenshots" xml:space="preserve">
     <value>스크린샷</value>
@@ -3394,6 +3484,9 @@
   <data name="$s_ms2godot_opt_streamer_mode_and_the_discord_status" xml:space="preserve">
     <value>방송 모드와 Discord 상태.</value>
   </data>
+  <data name="$s_ms2godot_opt_what_a_server_may_show_you_during" xml:space="preserve">
+    <value>플레이 중에 서버가 보여 줄 수 있는 것입니다.</value>
+  </data>
   <data name="$s_ms2godot_opt_screenshot_format_details_and_folder" xml:space="preserve">
     <value>스크린샷 형식, 정보, 폴더.</value>
   </data>
@@ -3453,6 +3546,9 @@
   </data>
   <data name="$s_ms2godot_say_build_redo_key" xml:space="preserve">
     <value>다시 실행 (건축)</value>
+  </data>
+  <data name="$s_ms2godot_say_hide_all_from_the_server" xml:space="preserve">
+    <value>서버가 보낸 것 모두 숨기기</value>
   </data>
   <data name="$s_ms2godot_say_build_redo_none" xml:space="preserve">
     <value>다시 실행할 건축 단계가 없습니다.</value>
@@ -3897,6 +3993,9 @@
   </data>
   <data name="$s_ms2godot_say_set_in_local_cfg" xml:space="preserve">
     <value>local.cfg에서 정해져 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_only_while_you_are_on_a" xml:space="preserve">
+    <value>서버에 접속해 있을 때만 바꿀 수 있습니다.</value>
   </data>
   <data name="$s_ms2godot_say_set_by_the_environment_n0" xml:space="preserve">
     <value>환경 변수로 정해져 있습니다 ({0}).</value>
@@ -4639,8 +4738,62 @@
   <data name="$s_ms2godot_say_could_not_collect_the_debug_info" xml:space="preserve">
     <value>디버그 정보를 모으지 못했습니다</value>
   </data>
-  <data name="$s_ms2godot_say_open_this_address_in_your_web_browser" xml:space="preserve">
-    <value>이 주소를 웹 브라우저에서 열까요?</value>
+  <data name="$s_ms2godot_say_open_a_web_page" xml:space="preserve">
+    <value>웹 페이지를 열까요?</value>
+  </data>
+  <data name="$s_ms2godot_say_do_not_open" xml:space="preserve">
+    <value>열지 않기</value>
+  </data>
+  <data name="$s_ms2godot_say_always_open_this_site" xml:space="preserve">
+    <value>이 사이트는 항상 열기</value>
+  </data>
+  <data name="$s_ms2godot_say_the_server_wants_to_open_this_address" xml:space="preserve">
+    <value>서버가 이 주소를 열려고 합니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_another_player_put_this_address_here" xml:space="preserve">
+    <value>다른 플레이어가 넣은 주소입니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_another_player_wrote_this_address_in_the_chat" xml:space="preserve">
+    <value>다른 플레이어가 채팅에 쓴 주소입니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_button_you_pressed_opens_this_address_the" xml:space="preserve">
+    <value>누른 버튼이 이 주소를 엽니다. 어디로 연결될지는 서버가 정할 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_text_before_the_is_not_the_site" xml:space="preserve">
+    <value>@ 앞의 글자는 사이트가 아닙니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_name_of_the_site_is_written_in" xml:space="preserve">
+    <value>사이트 이름이 다른 문자로 쓰여 있습니다(xn--). 아는 사이트의 글자와 비슷해 보일 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_site_uses_the_unusual_port_n0" xml:space="preserve">
+    <value>사이트가 흔하지 않은 포트 {0}을(를) 씁니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_site_is_on_your_own_computer_or" xml:space="preserve">
+    <value>사이트가 내 컴퓨터나 내부 네트워크에 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_connection_is_not_encrypted_http" xml:space="preserve">
+    <value>암호화되지 않은 연결입니다(http).</value>
+  </data>
+  <data name="$s_ms2godot_say_the_address_is_long_scroll_to_read_all" xml:space="preserve">
+    <value>주소가 깁니다. 스크롤하면 전부 볼 수 있습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_sites_that_open_without_a_question" xml:space="preserve">
+    <value>묻지 않고 여는 사이트</value>
+  </data>
+  <data name="$s_ms2godot_say_no_site_yet_every_address_asks_first" xml:space="preserve">
+    <value>아직 없습니다. 모든 주소를 먼저 묻습니다.</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_site_first" xml:space="preserve">
+    <value>먼저 사이트를 선택하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_site_to_take_it_off_the" xml:space="preserve">
+    <value>목록에서 뺄 사이트를 선택하세요.</value>
+  </data>
+  <data name="$s_ms2godot_say_forget_all" xml:space="preserve">
+    <value>모두 지우기</value>
+  </data>
+  <data name="$s_ms2godot_say_every_address_asks_first_again_forget_all_sites" xml:space="preserve">
+    <value>모든 주소를 다시 먼저 묻습니다. 사이트를 모두 지울까요?</value>
   </data>
   <data name="$s_ms2godot_say_site_n0" xml:space="preserve">
     <value>사이트: {0}</value>
@@ -4785,6 +4938,24 @@
   </data>
   <data name="$s_ms2godot_server_window_password" xml:space="preserve">
     <value>여기에 비밀번호나 PIN을 입력하지 마세요.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_never" xml:space="preserve">
+    <value>MS2Godot는 게임 안에서 로그인 비밀번호를 묻거나 다운로드를 권하지 않습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_window_sign" xml:space="preserve">
+    <value>이 표시는 서버가 보낸 것이라는 뜻입니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_hidden_key" xml:space="preserve">
+    <value>서버의 패널과 표시를 숨겼습니다. {0} 키로 다시 표시합니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_hidden" xml:space="preserve">
+    <value>서버의 패널과 표시를 숨겼습니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_shown" xml:space="preserve">
+    <value>서버의 패널과 표시를 다시 표시합니다.</value>
+  </data>
+  <data name="$s_ms2godot_server_menu" xml:space="preserve">
+    <value>서버</value>
   </data>
   <data name="$s_ms2godot_server_window_part" xml:space="preserve">
     <value>이 부분을 보려면 새 버전의 클라이언트가 필요합니다.</value>

@@ -13,7 +13,7 @@ public enum ServerWindowSay : byte { NeedsNewerClient }
 /// </summary>
 public sealed class ServerWindowState
 {
-    public const double AnswerWait = 5, CauseWait = 10, NoticeStands = 60, NoticesIn = 60, LineStands = 6, AgainEvery = 2, BodiesIn = 10, TroubleEvery = 1;
+    public const double AnswerWait = 5, CauseWait = 10, NoticeStands = 60, NoticesIn = 60, LineStands = 6, AgainEvery = 2, BodiesIn = 10, TroubleEvery = ServerTrouble.Every;
     public const int BodiesMost = 100, NoticesMost = 3;
     const int GoneKept = 32;
 
@@ -37,6 +37,7 @@ public sealed class ServerWindowState
         this.send = send;
         this.language = language;
         this.clock = clock;
+        trouble = new(clock);
     }
 
     /// <summary>The seconds every time of these windows is counted in, by whoever shows them.</summary>
@@ -350,20 +351,11 @@ public sealed class ServerWindowState
         return true;
     }
 
-    string trouble;
-    int troubles;
-    double troubled = double.NegativeInfinity;
+    readonly ServerTrouble trouble;
 
     /// <summary>A packet or its body did not read.</summary>
-    public void Refused(Exception ex) => (trouble, troubles) = (ex.Message, troubles + 1);
+    public void Refused(Exception ex) => trouble.Add(ex.Message);
 
     /// <summary>What did not read since the last time, for the log: a line a second at most, however much a server sends.</summary>
-    public string TakeTrouble()
-    {
-        double now = clock();
-        if (troubles == 0 || now - troubled < TroubleEvery) return null;
-        string say = troubles == 1 ? trouble : $"{trouble} ({troubles} since the last line)";
-        (trouble, troubles, troubled) = (null, 0, now);
-        return say;
-    }
+    public string TakeTrouble() => trouble.Take();
 }

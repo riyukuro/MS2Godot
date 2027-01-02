@@ -9,9 +9,9 @@ namespace Ms2.Formats.Tests;
 public sealed class SettingsProfilesTests
 {
     const string OwnCfg = "[render]\nframe_limit=\"144\"\nfsr=\"ultra\"\n[client]\nquick_setup=\"done\"\n[paths]\ndata=\"/mine\"\n"
-        + "[photo_mode]\nradius=700\nkey_primary=44\nkey_secondary=0\n[build_keys]\nundo_primary=377\nundo_secondary=0\n";
+        + "[photo_mode]\nradius=700\nkey_primary=44\nkey_secondary=0\n[build_keys]\nundo_primary=377\nundo_secondary=0\nserver_hide_primary=291\nserver_hide_secondary=0\n";
     const string LaterCfg = "[render]\nframe_limit=\"30\"\n[client]\nquick_setup=\"pending\"\n[paths]\ndata=\"/other\"\n"
-        + "[photo_mode]\nradius=900\nkey_primary=55\nkey_secondary=66\n[build_keys]\nundo_primary=388\nundo_secondary=0\n";
+        + "[photo_mode]\nradius=900\nkey_primary=55\nkey_secondary=66\n[build_keys]\nundo_primary=388\nundo_secondary=0\nserver_hide_primary=292\nserver_hide_secondary=35\n";
 
     string dir, cfg, options, config;
     SettingsProfiles profiles;

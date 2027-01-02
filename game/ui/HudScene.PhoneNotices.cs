@@ -83,13 +83,23 @@ public partial class HudScene
             m.FitTo(null);
             return;
         }
-        var place = TickerPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, TickerBeside(TouchHudPart.ChatLine), EntranceBeside(TickerBeside), TickerBeside(TouchHudPart.Buttons));
+        var place = TickerPlaceOn(m);
         part.Reach = place.Reach;
         var panel = NativeCommunityPopup.Panel;
         double more = (place.Reach - panel.H) / 2;
         tickerBox = new(place.X, place.Y - more * place.Scale, panel.W * place.Scale, place.Reach * place.Scale);
         m.FitTo(new FitPlace(place.Scale, place.X - (float)at.x * place.Scale, place.Y - (float)at.y * place.Scale));
     }
+
+    /// <summary>Where a line of one row stands on a phone: the ticker's place, which the server's lines share.</summary>
+    TickerPlace TickerPlaceOn(MovieDialog m) => TickerPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, TickerBeside(TouchHudPart.ChatLine), EntranceBeside(TickerBeside),
+        TickerBeside(TouchHudPart.Buttons), TickerBeside(TouchHudPart.Minimap), CornerSigns, TouchBossAway ? default : TickerBeside(TouchHudPart.BossBar));
+
+    /// <summary>The corner the notes hang in: the chat line's box, or the small map's with the cards beside it where no chat line is shown.</summary>
+    RectD NotesCorner => TickerBeside(TouchHudPart.ChatLine) is { W: > 0 } chat ? chat : TickerPlace.Corner(TickerBeside(TouchHudPart.Minimap), CornerSigns);
+
+    /// <summary>What stands beside the small map: the menu's cards while it shows them, and the events' tiles.</summary>
+    RectD CornerSigns => PhoneWindows.Covers ? default : TickerPlace.Corner(TickerBeside(TouchHudPart.Navigator), eventTilesBox);
 
     /// <summary>What a finger hits of the ticker on a phone, in pixels.</summary>
     RectD tickerBox;
@@ -110,8 +120,8 @@ public partial class HudScene
             return;
         }
         if (part.Rows.Count == 0 || m.Host?.Entity is not AsDisplayObject at) return;
-        var place = WhisperPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, Settings.TextSize / 100.0, TickerBeside(TouchHudPart.ChatLine),
-            TickerBoxNow.Union(serverNoticeBox), EntranceBeside(TickerBeside), TickerBeside(TouchHudPart.Buttons),
+        var place = WhisperPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, Settings.TextSize / 100.0, NotesCorner,
+            TickerBoxNow.Union(ServerLinesBox), EntranceBeside(TickerBeside), TickerBeside(TouchHudPart.Buttons),
             TickerBeside(TouchHudPart.KillCount), TickerBeside(TouchHudPart.Stick), TickerBeside(TouchHudPart.ChatText));
         var newest = part.Rows[^1];
         if (notesPlaced.Place != place || notesPlaced.Newest != newest || notesPlaced.Version != newest.Version)

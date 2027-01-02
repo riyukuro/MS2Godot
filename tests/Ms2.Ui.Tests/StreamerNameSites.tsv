@@ -597,7 +597,6 @@ src/Ms2.Ui/Items/ItemTooltip.Socket.cs	name	-	game data
 src/Ms2.Ui/Items/ItemTooltip.Socket.cs	bindName	2	masked where it is drawn: the caller passes the shown name
 src/Ms2.Ui/Items/ItemTooltip.cs	name	-	game data
 src/Ms2.Ui/Items/PetActor.cs	name	-	game data
-src/Ms2.Ui/Launch/ServerDataPhoneWindow.cs	Form.PackName	1	the name of a server's data pack
 src/Ms2.Ui/Launch/ServerDataPhoneWindow.cs	name + " " + i	1	not shown: the name of a part of the window
 src/Ms2.Ui/Launch/ServerPhoneWindow.cs	name	2	not shown: the name of a part of the window
 src/Ms2.Ui/Launch/ServerPhoneWindow.cs	name + " label"	2	not shown: the name of a part of the window
@@ -616,6 +615,7 @@ src/Ms2.Ui/Phone/PhoneTradeWindow.cs	name + " " + i	-	game data
 src/Ms2.Ui/Phone/PhoneWindowHost.cs	TextInput(e, name, size, maxChars)	1	not a name: what the field is called
 src/Ms2.Ui/Phone/PinsView.cs	p.Name	1	the name the user typed: the map pin's
 src/Ms2.Ui/Phone/ProfilesView.cs	p.Name	1	the name the user typed: the settings profile's
+src/Ms2.Ui/Phone/WebQuestionView.cs	ask.Address.Target	1	not a name: the web address the question is about
 src/Ms2.Ui/QuestNotices.cs	table.ChapterText(d.Chapter)?.Name ?? ""	-	game data
 src/Ms2.Ui/QuestUserFindAction.cs	targetName	2	masked where it is drawn: the caller passes the shown name
 src/Ms2.Ui/ServerListDialogController.cs	s.Name	-	game data

@@ -437,7 +437,7 @@ public class GameOptionTests
                 h.Invoke(btn, "dispatchEvent", h.RT.Construct(evCls, new object[] { "buttonClick", false, false }));
             }
         }
-        Assert.That(store.Actions, Is.EquivalentTo(new[] { "export_settings", "import_settings", "settings_profiles", "map_pins", "bug_report_copy", "open_screenshot_folder", "open_log_folder", "quick_setup", "whats_new", "export_house_layout", "import_house_layout", "clear_house_layout" }));
+        Assert.That(store.Actions, Is.EquivalentTo(new[] { "export_settings", "import_settings", "settings_profiles", "map_pins", "web_sites", "bug_report_copy", "open_screenshot_folder", "open_log_folder", "quick_setup", "whats_new", "export_house_layout", "import_house_layout", "clear_house_layout" }));
         Assert.That(h.RT.Errors, Is.Empty, "visiting all tabs with port-added rows must produce no AS3 runtime errors");
 
         // Cancel on Lighting: the change is dropped, nothing stored
@@ -1708,8 +1708,8 @@ public class GameOptionTests
         });
         var d = host.Dialog;
         var tabs = (AsArray)h.Get(h.Entity, "m_tabInstance");
-        // Game 5 + 9 own, Graphics 1 + 2 own, Sound + Output, Gamepad Settings + the client's 4 input pages + Touch
-        Assert.That(tabs.Items.Select(g => ((AsArray)g).Items.Count), Is.EqualTo(new[] { 14, 3, 2, 6, 1, 1, 1 }));
+        // Game 5 + 10 own, Graphics 1 + 2 own, Sound + Output, Gamepad Settings + the client's 4 input pages + Touch
+        Assert.That(tabs.Items.Select(g => ((AsArray)g).Items.Count), Is.EqualTo(new[] { 15, 3, 2, 6, 1, 1, 1 }));
         int outputAt = d.MovieIndexOf(output);
         Assert.That(outputAt, Is.EqualTo(d.MovieIndex(7) + 1), "Output follows Sound");
         Assert.That(d.GetPageByIndex(outputAt), Is.SameAs(output));

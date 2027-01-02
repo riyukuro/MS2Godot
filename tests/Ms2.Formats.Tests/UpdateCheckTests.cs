@@ -60,6 +60,34 @@ public class UpdateCheckTests
         Assert.That(UpdateCheck.IsSafeFeedUrl("https://evil.example/repos/org/repo/releases", "org/repo"), Is.False);
     }
 
+    /// <summary>Owner and repository are compared whole, after the address is parsed.</summary>
+    [TestCase("https://github.com/org/repo/releases/tag/client-a", true)]
+    [TestCase("https://github.com/Org/Repo/releases/tag/client-a", true)]
+    [TestCase("https://github.com/org/repo2/releases/tag/client-a", false)]
+    [TestCase("https://github.com/org/repo-evil/releases/tag/client-a", false)]
+    [TestCase("https://github.com/org2/repo/releases/tag/client-a", false)]
+    [TestCase("https://github.com/other/org/repo/releases/tag/client-a", false)]
+    [TestCase("https://github.com/org/repo/../../evil/repo/releases/tag/client-a", false)]
+    [TestCase("https://github.com/org/repo/releases/../../../evil/repo/releases/tag/a", false)]
+    [TestCase("https://github.com/org/repo/releases/%2e%2e/%2e%2e/%2e%2e/evil/repo", false)]
+    [TestCase("https://github.com/org/repo/releases/%2E%2E%2F..%2Fevil", false)]
+    [TestCase("https://github.com/org%2Frepo/x/releases/tag/client-a", false)]
+    [TestCase("https://github.com//org/repo/releases/tag/client-a", false)]
+    [TestCase("https://github.com/org/repo/releasesx/tag/client-a", false)]
+    [TestCase("https://github.com/org/repo", false)]
+    [TestCase("https://github.com/", false)]
+    [TestCase("https://github.com@evil.example/org/repo/releases/tag/client-a", false)]
+    [TestCase("https://user@github.com/org/repo/releases/tag/client-a", false)]
+    [TestCase("https://github.com:444/org/repo/releases/tag/client-a", false)]
+    [TestCase("https://github.com.evil.example/org/repo/releases/tag/client-a", false)]
+    public void AReleasePageIsOneOfExactlyThisRepository(string url, bool safe)
+    {
+        Assert.That(UpdateCheck.IsSafeReleaseUrl(url, "org/repo"), Is.EqualTo(safe));
+        if (!safe) return;
+        Assert.That(UpdateCheck.IsSafeReleaseUrl(url, "org"), Is.False, "a name without a repository fits none");
+        Assert.That(UpdateCheck.IsSafeReleaseUrl(url, "org/rep"), Is.False);
+    }
+
     [Test]
     public async Task RejectsOversizedResponseBodyAndTamperedCacheUrl()
     {

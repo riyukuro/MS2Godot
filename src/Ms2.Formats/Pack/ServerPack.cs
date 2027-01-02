@@ -22,8 +22,11 @@ public sealed class ServerPack
 
     public const string ListName = "list.json", FilesFolder = "files";
 
-    /// <summary>The words of <c>requires</c> this client knows: none yet.</summary>
-    static readonly HashSet<string> abilities = new(StringComparer.Ordinal);
+    /// <summary>The word of <c>requires</c> for a pack with files in <c>blocks/</c>.</summary>
+    public const string Screen = "screen";
+
+    /// <summary>The words of <c>requires</c> this client knows.</summary>
+    static readonly HashSet<string> abilities = new(StringComparer.Ordinal) { Screen };
 
     public string Folder { get; }
     /// <summary>The SHA-256 of the list, in small hex letters: what tells packs apart.</summary>
@@ -149,7 +152,7 @@ public sealed class ServerPack
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var sizes = new Dictionary<string, long>(StringComparer.Ordinal);
         long all = 0, rows = 0;
-        int n = 0;
+        int n = 0, panels = 0;
         foreach (var f in list.EnumerateArray())
         {
             string at = $"files, {n + 1}";
@@ -172,6 +175,11 @@ public sealed class ServerPack
             {
                 if (ServerPackRules.PlaceFault(archive, name) is { } fault) throw new ServerPackException($"{Shown(name)}: {fault}");
                 if (!names.Add(archive + ":" + name)) throw new ServerPackException($"{name} comes twice");
+            }
+            if (name != null && ServerPackRules.IsBlock(name))
+            {
+                if (size > ServerPackRules.MaxBlock) throw new ServerPackException($"{name}: a file of {size} bytes; at most {ServerPackRules.MaxBlock}");
+                if (ServerPackRules.IsBlockPanel(name) && ++panels > ServerPackRules.MaxBlockPanels) throw new ServerPackException($"it has more than {ServerPackRules.MaxBlockPanels} panels");
             }
             if (!Needed && (name == null || !ServerPackRules.MayBeOptional(archive, name)))
                 throw new ServerPackException($"{(name ?? "a file with row changes")} can only be in a pack that every player needs");
@@ -285,14 +293,14 @@ public sealed class ServerPack
 
     string PathOf(int file) => Path.Combine(filesFolder, files[file].Hash);
 
-    /// <summary>The bytes of a file of the list, the caller's own array. Its hash is compared the first time.</summary>
+    /// <summary>The bytes of a file of the list, the caller's own array. Its hash is compared the first time, and each time with <paramref name="again"/>.</summary>
     /// <exception cref="InvalidDataException">The file on the disk is not the one of the list.</exception>
-    internal byte[] Read(int file)
+    internal byte[] Read(int file, bool again = false)
     {
         var f = files[file];
         var b = ReadFile(PathOf(file), ServerPackRules.MaxFile, f.ToString());
         if (b.Length != f.Size) throw new InvalidDataException($"{f}: {b.Length} bytes instead of {f.Size}");
-        if (!Volatile.Read(ref known[file]))
+        if (again || !Volatile.Read(ref known[file]))
         {
             if (Convert.ToHexString(SHA256.HashData(b)).ToLowerInvariant() != f.Hash)
             {
@@ -310,6 +318,16 @@ public sealed class ServerPack
         for (int i = 0; i < files.Length; i++)
             if (files[i] is { Archive: null, Name: { } name } && name.Length > folder.Length + 1 && name[folder.Length] == '/' && name.StartsWith(folder, StringComparison.OrdinalIgnoreCase))
                 yield return (name[(folder.Length + 1)..], PathOf(i));
+    }
+
+    /// <summary>A file of <c>blocks/</c> without the byte order mark an editor may have begun it with; null when the pack has none of this name.</summary>
+    /// <exception cref="InvalidDataException">The file on the disk is not the one of the list.</exception>
+    public byte[] Block(string name)
+    {
+        for (int i = 0; i < files.Length; i++)
+            if (files[i].Archive == null && files[i].Name == name && ServerPackRules.IsBlock(name))
+                return Read(i, again: true) is var b && ServerPackRules.Mark(b) is > 0 and var mark ? b[mark..] : b;
+        return null;
     }
 
     /// <summary>What is wrong with laying the pack over <paramref name="plain"/> (the player's files without it), or null.</summary>

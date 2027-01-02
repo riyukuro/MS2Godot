@@ -17,6 +17,10 @@ public partial class HudScene
     static ServerWindowState ServerWindowsNow => Net.LiveSession.Instance?.ServerWindows
         ?? (offlineServerWindows ??= new(static _ => { }, static () => GameOptions.StringLanguage, static () => Time.GetTicksMsec() / 1000.0));
 
+    static PressGate offlinePresses;
+    static PressGate ServerPressesNow => Net.LiveSession.Instance?.ServerPresses ?? (offlinePresses ??= new(GameAsks.Game));
+    static string ServerNameNow() => Net.LiveSession.Instance?.ServerName ?? "";
+
     ServerWindowDialogController serverWindow;
     MovieDialog serverWindowMovie;
     ServerWindowNames serverWindowNames;
@@ -46,9 +50,8 @@ public partial class HudScene
         if (what == ServerWindowSay.NeedsNewerClient) SystemNoticeText(assets.Str("$s_ms2godot_server_window_newer"));
     }
 
-    /// <summary>A trade, a purchase, a scene or the loading picture is on the screen: no server window comes over it by itself.</summary>
-    bool ServerWindowsCovered() => TradeOpen || BlackMarketOpen || CashShopOpen || ShopOpen || SystemShopDialogOpen || VipGoodsShopOpen || PaybackOpen
-        || MarketBillOpen || meratMarket is { IsClosed: false } || MovieLayerHost.Layers.InCutScene || Net.LiveSession.Instance?.Movie?.IsPlaying == true
+    /// <summary>The game asks something, or a scene or the loading picture is on the screen: no server window comes over it by itself.</summary>
+    bool ServerWindowsCovered() => GameAsksNow() || MovieLayerHost.Layers.InCutScene || Net.LiveSession.Instance?.Movie?.IsPlaying == true
         || CutSceneVideoShown || Ms2.Ui.FieldMoveCover.Up;
 
     /// <summary>The player talks, fights or has a page over a phone's whole screen: a notice waits, for its line would go unseen.</summary>
@@ -72,6 +75,8 @@ public partial class HudScene
         var c = new ServerWindowDialogController
         {
             State = state, Names = ServerTextNames, Npcs = World.FieldContents.Npcs(assets.Packs), Reads = ServerItems,
+            Gate = ServerPressesNow, Server = ServerNameNow, Drawn = () => serverWindowMovie is not { } m || MovieDialog.IsViewShown(m),
+            SignIsNew = () => Net.LiveSession.ServerSignIsNew, SignSeen = Net.LiveSession.ServerSignSeen,
         };
         c.Unloaded += CloseServerWindowMovie;
         serverWindow = c;
@@ -86,8 +91,9 @@ public partial class HudScene
     void RenameServerWindows()
     {
         serverMenuShown = -1;
-        serverNotice?.Again();
+        (serverNoticeLine.Now as ServerNoticeController)?.Again();
         serverWindow?.Native?.Again();
+        Net.LiveSession.Instance?.NameServerBlocks();
     }
 
     /// <summary>The item data the server's windows need.</summary>
@@ -170,36 +176,48 @@ public partial class HudScene
         return true;
     }
 
-    // ---- the notice line ------------------------------------------------------------------------------------------------
+    // ---- the notice lines -----------------------------------------------------------------------------------------------
 
-    DepthSlot serverNoticeSlot;
-    MovieDialog serverNoticeMovie;
-    ServerNoticeController serverNotice;
+    readonly NoticeLine serverNoticeLine = new(), restartLine = new();
     HeldWindow spokenNotice;
-    /// <summary>The ticker's pictures; the line has no movie of its own.</summary>
+    /// <summary>The ticker's pictures; the lines have no movie of their own.</summary>
     readonly DrawnLook serverNoticeLook = new(Native.ServerNoticeCanvas.Movie, Native.ServerNoticeCanvas.Ask) { NoMovie = true };
-    /// <summary>What a finger hits of the line on a phone, in pixels.</summary>
-    RectD serverNoticeBox;
 
-    void ServerNoticeSlot(Control ui) =>
-        ui.AddChild(serverNoticeSlot = new DepthSlot { Name = "servernotice", Layer = Ms2.Ui.CommonDepth.Damage, MouseFilter = Control.MouseFilterEnum.Ignore });
+    void ServerNoticeSlot(Control ui)
+    {
+        ui.AddChild(serverNoticeLine.Slot = new DepthSlot { Name = "servernotice", Layer = Ms2.Ui.CommonDepth.Damage, MouseFilter = Control.MouseFilterEnum.Ignore });
+        ui.AddChild(restartLine.Slot = new DepthSlot { Name = "restartnotice", Layer = Ms2.Ui.CommonDepth.Damage, MouseFilter = Control.MouseFilterEnum.Ignore });
+    }
+
+    bool TickerShown => CommunityPopup is { IsOpen: true };
 
     void TickServerNotice(ServerWindowState state)
     {
-        if (serverNoticeMovie != null && !IsInstanceValid(serverNoticeMovie)) serverNoticeMovie = null;
-        if (!state.NoticeVisible) { UnloadServerNotice(); return; }
-        if (serverNoticeMovie == null && BoardArtRead(serverNoticeLook)) LoadServerNotice(state);
-        if (serverNoticeMovie is not { Released: false }) return;
-        serverNotice.Tick();
-        if (spokenNotice == state.Notice) return;
+        if (!TickLine(serverNoticeLine, state.NoticeVisible)) return;
+        if (!serverNoticeLine.Stands) LoadLine(serverNoticeLine, new ServerNoticeController
+        {
+            State = state, Names = ServerTextNames, Words = assets.Str, Server = ServerNameNow, Above = () => (TickerShown ? 1 : 0) + (restartLine.Stands ? 1 : 0),
+        });
+        if (serverNoticeLine.Movie is not { Released: false } || serverNoticeLine.Now is not ServerNoticeController notice || spokenNotice == state.Notice) return;
         spokenNotice = state.Notice;
-        GameTts.SpeakNotice(serverNotice.Spoken(state.Notice));
+        GameTts.SpeakNotice(notice.Spoken(state.Notice));
     }
 
-    void LoadServerNotice(ServerWindowState state)
+    /// <summary>The line can stand, and goes on if it does; its pictures are read first.</summary>
+    bool TickLine(NoticeLine line, bool shown)
     {
-        if (serverNoticeSlot == null || !IsInstanceValid(serverNoticeSlot) || BoardArt(serverNoticeLook) is not { } art) return;
-        var c = serverNotice = new ServerNoticeController { State = state, Names = ServerTextNames, Words = assets.Str, TickerShown = () => CommunityPopup is { IsOpen: true } };
+        if (line.Movie != null && !IsInstanceValid(line.Movie)) line.Movie = null;
+        if (!shown) { UnloadLine(line); return false; }
+        if (!line.Stands) return BoardArtRead(serverNoticeLook);
+        if (line.Movie.Released) return false;
+        line.Now.Tick();
+        return true;
+    }
+
+    void LoadLine(NoticeLine line, NoticeLineController c)
+    {
+        if (line.Slot == null || !IsInstanceValid(line.Slot) || BoardArt(serverNoticeLook) is not { } art) return;
+        line.Now = c;
         var m = new MovieDialog(assets, c, NewModel(), ScreenMode.PixelSize(GetWindow()), native: NativeServerNotice.NewHost(c)) { PlacedByOwner = true };
         if (c.Native is { } part)
             m.View.AddNative(part.Root, () => new Native.ServerNoticeCanvas(part, assets, art, m.View.ResolveImage, what =>
@@ -207,43 +225,69 @@ public partial class HudScene
                 RefuseBoardArt(serverNoticeLook, what);
                 UnloadServerNotice();
             }));
-        serverNoticeMovie = m;
-        serverNoticeSlot.AddChild(m);
+        line.Movie = m;
+        line.Slot.AddChild(m);
     }
 
     void UnloadServerNotice()
     {
-        if (serverNoticeMovie is not { } m) return;
-        serverNoticeMovie = null;
-        serverNotice.Gone();
-        serverNoticeBox = default;
+        UnloadLine(serverNoticeLine);
+        UnloadLine(restartLine);
+    }
+
+    static void UnloadLine(NoticeLine line)
+    {
+        if (line.Movie is not { } m) return;
+        line.Movie = null;
+        line.Now.Gone();
+        line.Box = default;
         if (!IsInstanceValid(m)) return;
         m.Host.Unload();
         m.GetParent()?.RemoveChild(m);
         m.QueueFree();
     }
 
-    /// <summary>On a phone the line stands where the ticker does, or under it while that shows a line.</summary>
+    /// <summary>On a phone the lines stand where the ticker does, or under it while that shows a line: first the restart's, which stays.</summary>
     void PlaceServerNotice()
     {
-        serverNoticeBox = default;
-        if (serverNoticeMovie is not { Released: false } m || serverNotice?.Native is not { } part || m.Host?.Entity is not AsDisplayObject at) return;
+        PlaceLine(restartLine, TickerBoxNow);
+        PlaceLine(serverNoticeLine, restartLine.Box.IsEmpty ? TickerBoxNow : restartLine.Box);
+    }
+
+    void PlaceLine(NoticeLine line, RectD above)
+    {
+        line.Box = default;
+        if (line.Movie is not { Released: false } m || line.Now?.Native is not { } part || m.Host?.Entity is not AsDisplayObject at) return;
         if (PhoneWindows.Form != WindowForm.Phone)
         {
             part.Reach = 0;
             m.FitTo(null);
             return;
         }
-        var place = TickerPlace.Of(PhoneUi.ScreenOf(GetWindow()), m.PcPlace.Scale, TickerBeside(TouchHudPart.ChatLine), EntranceBeside(TickerBeside), TickerBeside(TouchHudPart.Buttons));
+        var place = TickerPlaceOn(m);
         part.Reach = place.Reach;
         var panel = NativeServerNotice.Panel;
-        double more = (place.Reach - panel.H) / 2, down = TickerBoxNow is { IsEmpty: false } ticker ? ticker.Y + ticker.H - (place.Y - more * place.Scale) : 0;
-        serverNoticeBox = new(place.X, place.Y - more * place.Scale + down, panel.W * place.Scale, place.Reach * place.Scale);
+        double more = (place.Reach - panel.H) / 2, down = above.IsEmpty ? 0 : above.Y + above.H - (place.Y - more * place.Scale);
+        line.Box = new(place.X, place.Y - more * place.Scale + down, panel.W * place.Scale, place.Reach * place.Scale);
         m.FitTo(new FitPlace(place.Scale, place.X - (float)at.x * place.Scale, place.Y + (float)down - (float)at.y * place.Scale));
     }
 
     /// <summary>The ticker's box on a phone; empty while it shows nothing.</summary>
     RectD TickerBoxNow => CommunityPopup is { IsOpen: true, Native: not null } ? tickerBox : default;
+    /// <summary>What a finger hits of the lines on a phone, in pixels.</summary>
+    RectD ServerLinesBox => restartLine.Box.Union(serverNoticeLine.Box);
 
-    bool ServerNoticeAt(Vector2 at) => serverNoticeMovie is { } m && IsInstanceValid(m) && MovieDialog.IsViewShown(m) && m.View.HitsShapesAt(at);
+    bool ServerNoticeAt(Vector2 at) => LineAt(serverNoticeLine, at) || LineAt(restartLine, at);
+    static bool LineAt(NoticeLine line, Vector2 at) => line.Movie is { } m && IsInstanceValid(m) && MovieDialog.IsViewShown(m) && m.View.HitsShapesAt(at);
+}
+
+/// <summary>One of the server's lines on the HUD: its place in the layers, and while it stands its dialog.</summary>
+sealed class NoticeLine
+{
+    public DepthSlot Slot;
+    public MovieDialog Movie;
+    public NoticeLineController Now;
+    /// <summary>What a finger hits of it on a phone, in pixels.</summary>
+    public RectD Box;
+    public bool Stands => Movie != null;
 }

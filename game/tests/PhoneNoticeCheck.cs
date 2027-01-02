@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Godot;
 using Ms2.Avm2.Flash;
 using Ms2.Formats.Options;
+using Ms2.Ui;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Phone;
 using Ms2.Ui.Touch;
@@ -448,14 +449,17 @@ public partial class PhoneNoticeDriver : Node
         }
         // a target beside each part that stands on the screen, and under the notes: it keeps off them
         var (target, project) = (c.Target, c.Project);
+        using var sign = new EventSign(hud);
         var notes = Field<WhisperNotifyController>("whisperNotify");
         notes?.AddWhisper(77200, text, "");
         await Seconds(.5);
         var noted = Call<RectD>("get_WhisperNotesBox");
         Check(noted.W > 0, "a note is up beside the caption");
+        await Until(() => sign.Box.Position.X > GetWindow().Size.X / 2);        // it is laid beside the map after its first frames
+        Check(sign.Box.Size.X > 0, "an event's tile is up beside the caption");
         var pc = Field<MovieDialog>("actionTooltip").PcPlace;
         // the notes first: theirs fades by itself
-        foreach (var (name, beside) in new[] { ("notes", new Rect2((float)noted.X, (float)noted.Y, (float)noted.W, (float)noted.H)), ("minimap", Place(TouchHudPart.Minimap)), ("quests", Place(TouchHudPart.QuestStrip)) })
+        foreach (var (name, beside) in new[] { ("notes", new Rect2((float)noted.X, (float)noted.Y, (float)noted.W, (float)noted.H)), ("minimap", Place(TouchHudPart.Minimap)), ("quests", Place(TouchHudPart.QuestStrip)), ("event", sign.Box) })
         {
             if (beside.Size.X <= 0) continue;
             var middle = beside.GetCenter();
@@ -493,6 +497,38 @@ public partial class PhoneNoticeDriver : Node
         }
 
         public void Dispose() => (field.FishingAllowed, field.Instrument, field.EventBuff) = was;
+    }
+
+    /// <summary>An event's gift tile beside the small map, as with an event of the server; away again with the end of the block.</summary>
+    sealed class EventSign : IDisposable
+    {
+        readonly HudScene hud;
+        readonly MovieDialog tile;
+
+        static FieldInfo Of(string name) => typeof(HudScene).GetField(name, Private);
+
+        public EventSign(HudScene hud)
+        {
+            this.hud = hud;
+            const long now = 1_500_000_000;
+            Ms2.Net.Packets.DtRewardEvent[] held = [new(12, [new(0, 820, 0, 20000004, 2, 1, 0, 0, 0)], true, 1, false, false)];
+            var board = new DtEventBoard { Events = () => held, Values = new GameEventUserValues(() => now), ServerNow = () => now, Level = () => 60 };
+            var c = new DtEventDialogController(board) { Minimap = () => ((bool, double?)?)typeof(HudScene).GetMethod("EventFieldMinimap", Private)!.Invoke(hud, null) };
+            tile = new MovieDialog((UiAssets)Of("assets")!.GetValue(hud), c, (UiModel)Of("hudModel")!.GetValue(hud), ScreenMode.PixelSize(hud.GetWindow()));
+            Of("dtEvent")!.SetValue(hud, c);
+            Of("dtEventMovie")!.SetValue(hud, tile);
+            ((Node)Of("uiRoot")!.GetValue(hud))!.AddChild(tile);
+        }
+
+        public Rect2 Box => Of("eventTilesBox")!.GetValue(hud) is RectD { W: > 0 } b ? new((float)b.X, (float)b.Y, (float)b.W, (float)b.H) : default;
+
+        public void Dispose()
+        {
+            Of("dtEvent")!.SetValue(hud, null);
+            Of("dtEventMovie")!.SetValue(hud, null);
+            tile.Host.Unload();
+            tile.QueueFree();
+        }
     }
 
     /// <summary>The offer buttons: large enough for a finger and to read, inside the safe area, off what a finger uses.</summary>
@@ -665,6 +701,10 @@ public partial class PhoneNoticeDriver : Node
         if (c?.Native is not { } part) return;
         bool lean = Settings.TouchCompactControls != TouchOptions.Mode.Off;     // with the full controls it is always there
         Check(MovieDialog.IsViewShown(movie) != lean, "the top bar is away with the menu closed, with the few controls only");
+        // before the menu: a new window closes it
+        using var sign = new EventSign(hud);
+        await Until(() => sign.Box.Position.X > GetWindow().Size.X / 2);        // it is laid beside the map after its first frames
+        Check(sign.Box.Size.X > 0, "an event's tile is up beside the top bar");
         Menu("Menu");
         await Seconds(.6);
         Check(MovieDialog.IsViewShown(movie), "the top bar stands beside the open menu");
@@ -677,6 +717,7 @@ public partial class PhoneNoticeDriver : Node
             for (int i = 0; i < 25 && kills; i++) hud.KillCount.OnNpcKilled(true, 1, 0, false, 50, 50);
             await Seconds(!full ? .2 : kills ? .5 : 2);
             await Shot(!full ? "top" : kills ? "top-kills" : "top-notice");
+            Check(MovieDialog.IsViewShown(movie), $"the top bar stands{with}");
             Check(hud.KillCountShown == kills, $"the kill count shows: {kills}");
             var entity = (AsDisplayObject)movie.Host.Entity;
             var to = movie.View.GetGlobalTransformWithCanvas();
@@ -696,6 +737,11 @@ public partial class PhoneNoticeDriver : Node
                 var its = On(new RectD(b.X, b.Y, NativeUpperHud.FingerButton, NativeUpperHud.FingerButton));
                 Check(its.Size.X >= least && its.Size.Y >= least && box.Grow(1).Encloses(its), $"{at}: {b.Kind} {its} large enough for a finger");
             }
+            var tile = sign.Box.Grow(-1);
+            GD.Print($"phone notice event tile {sign.Box}, guide's cards {Place(TouchHudPart.Navigator)}");
+            // all the room it may fill, with larger amounts as well
+            var room = On(new RectD(0, 0, part.Widest, part.RowsH));
+            Check(!tile.Intersects(room) && !(full && tile.Intersects(line)), $"{at}: its room {room} goes over the event's tile {sign.Box}");
             foreach (var other in Enum.GetValues<TouchHudPart>())
             {
                 if (other is TouchHudPart.Home or TouchHudPart.Safe or TouchHudPart.Across or TouchHudPart.Screen) continue;

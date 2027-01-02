@@ -172,7 +172,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
     protected string TextOf(string key) => key.StartsWith("s_", StringComparison.Ordinal) ? Host?.Model.Tables.Common(key) ?? "" : Localize(key);
 
     /// <summary>The window is dragged by its title bar.</summary>
-    protected void StartWindowDrag() { if (motion == Motion.Open) StopMotion(); Entity.startDrag(); Send("onStartDrag"); }
+    protected void StartWindowDrag() { if (motion == Motion.Open) StopMotion(); HideTooltip(); Entity.startDrag(); Send("onStartDrag"); }
     protected void StopWindowDrag() => Send("onStopDrag");
 
     // ---- the objects on the stage
@@ -368,6 +368,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         if (!Over(ev)) { LetGoBeside(x, y); return; }
         if (Deaf) { LetGoBeside(x, y); return; }
         window.Lights = LitParts.All;   // nothing is held any more: a finger that moved on its button has pressed it all the same
+        using var press = OwnPress.Begin();
         window.MouseUp(x, y, Player.ShiftKeyDown);
     }
 

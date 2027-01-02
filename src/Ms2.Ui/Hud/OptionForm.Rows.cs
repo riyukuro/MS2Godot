@@ -106,7 +106,7 @@ public sealed partial class OptionForm
                     break;
                 case OwnRowKind.Check:
                     Put(new OptionControl
-                    { Kind = OptionKind.Check, Own = true, Row = r, Name = row.Name, Label = row.Text ?? "", Height = OptionRows.RowHeight, Tip = tip });
+                    { Kind = OptionKind.Check, Own = true, Row = r, Name = row.Name, Label = row.Text ?? "", Height = OptionRows.RowHeight, Tip = tip, Inset = row.Inset });
                     break;
                 case OwnRowKind.Button:
                     Put(new OptionControl
@@ -307,8 +307,9 @@ public sealed partial class OptionForm
                     end = next + CheckToLine;
                     break;
                 case OptionKind.Check or OptionKind.Button:
-                    (c.X, c.Y) = (checkX, Row(LineToCheck));
-                    c.Width = c.Kind == OptionKind.Check ? CheckWidth : ButtonWidth;
+                    double inset = c.Inset ? OwnRow.InsetBy : 0;
+                    (c.X, c.Y) = (checkX + inset, Row(LineToCheck));
+                    c.Width = c.Kind == OptionKind.Check ? CheckWidth - inset : ButtonWidth;
                     (next, end, lastY) = (c.Y + CheckPitch, c.Y + CheckToLine, c.Y);
                     break;
                 case OptionKind.Heading when c.Owner.Kind == OptionKind.Slider:

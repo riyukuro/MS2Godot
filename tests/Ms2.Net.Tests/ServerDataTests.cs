@@ -48,6 +48,8 @@ public class ServerDataTests {
         Assert.Catch(() => ServerDataOffer.Accept(Offered, new RawPacket(0x7E00, needed)));
     }
 
+    static TcpTransport last;   // the connection of the last login
+
     /// <summary>A server list login: what the client sent from the hello on, up to the login, and how it ended.</summary>
     static async Task<(List<byte[]> answers, bool login, Exception failure)> Login(ExtensionSet? offer, params byte[][] packets) {
         var srv = new FakeServer(1, 2, offer: offer);
@@ -55,6 +57,7 @@ public class ServerDataTests {
         try {
             var accept = l.AcceptTcpClientAsync();
             using var t = new TcpTransport();
+            last = t;
             var listing = new LoginClient(t).ServerListAsync("127.0.0.1", ((IPEndPoint) l.LocalEndpoint).Port, "u", "p");
             using var client = await accept;
             var s = client.GetStream();
@@ -95,6 +98,16 @@ public class ServerDataTests {
         (answers, login, _) = await Login(Offered, Offer(A, true));
         Assert.That(login, Is.True);
         Assert.That(answers, Is.EqualTo(new[] { Says(A) }));
+    }
+
+    [Test] public async Task AConnectionKnowsItsOwnOffer() {
+        ServerDataRule.Current = new(A, Own: true);
+        await Login(Offered, Offer(A, true));
+        Assert.That(last.ServerData?.List, Is.EqualTo(A));
+        await Login(Offered);
+        Assert.That(last.ServerData, Is.Null, "the next server offers none");
+        await Login(null);
+        Assert.That(last.ServerData, Is.Null);
     }
 
     [Test] public async Task AnOptionalPackAsksTheRule() {

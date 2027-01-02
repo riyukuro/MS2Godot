@@ -31,6 +31,7 @@ public partial class HudScene
     /// <summary>The HUD is there: what the server opens by itself has its window.</summary>
     void EnterExtended()
     {
+        EnterGameAsks();
         EnterWantedBoard();
         EnterSnapshotMeter();
         EnterServerWindows();
@@ -38,9 +39,11 @@ public partial class HudScene
 
     void TickExtended()
     {
+        TickGameAsks();
         TickFieldRewards();
         TickWantedBoard();
         TickSnapshotMeter();
+        TickRestartNotice();
         TickServerWindows();
     }
 
@@ -51,6 +54,8 @@ public partial class HudScene
         LeaveWantedBoard();
         CloseDamageCountMovie();
         LeaveServerWindows();
+        LeaveGameAsks();
+        LeaveRestart();
     }
 
     /// <summary>The settings files were taken over from another installation.</summary>
@@ -63,5 +68,6 @@ public partial class HudScene
         if (name == "damagecount") DamageCountShot();
         if (name == "serverwindow") ServerWindowShot();
         if (name == "servernotice") ServerNoticeShot();
+        if (name == "restartnotice") RestartNoticeShot();
     }
 }

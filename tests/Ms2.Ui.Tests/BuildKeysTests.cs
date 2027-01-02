@@ -45,7 +45,7 @@ public sealed class BuildKeysTests
     {
         var r = Open();
         var rows = r.Keys.GetSettingList(KeyTable.PhotoModeCategory);
-        foreach (long action in new[] { Undo, Redo })
+        foreach (long action in new[] { Undo, Redo, KeyTable.ServerHideAction })
         {
             var row = rows.Single(x => x.Action == action);
             Assert.That((row.PrimaryLocked, row.SecondaryLocked, row.ThirdlyLocked), Is.EqualTo((0, 0, 1)));
@@ -57,6 +57,8 @@ public sealed class BuildKeysTests
         Assert.That((r.Of(Undo), r.Of(Redo)), Is.EqualTo(((CtrlZ, 0), (CtrlY, CtrlShiftZ))));
         Assert.That((r.Keys.GetKeyAction(CtrlZ), r.Keys.GetKeyAction(CtrlY), r.Keys.GetKeyAction(CtrlShiftZ)), Is.EqualTo((Undo, Redo, Redo)));
         Assert.That(r.Keys.GetKeyAction(0x2c), Is.Not.EqualTo(Undo), "Z alone is what it was");
+        int ctrlH = KeyCombo.Of(true, false, false, 0x23);
+        Assert.That((r.Of(KeyTable.ServerHideAction), r.Keys.GetKeyAction(ctrlH)), Is.EqualTo(((ctrlH, 0), KeyTable.ServerHideAction)));
         Assert.That(r.Keys.GetKeyName(CtrlShiftZ), Is.EqualTo("Ctrl+Shift+" + r.Keys.GetKeyName(0x2c)));
     }
 

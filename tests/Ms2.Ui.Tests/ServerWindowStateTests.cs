@@ -305,6 +305,49 @@ public class ServerWindowStateTests
         Assert.That(rig.Took(), Is.Empty);
     }
 
+    /// <summary>A question is about what the player read: when that changes it goes, and nothing is sent. What only counts leaves it.</summary>
+    [TestCase("""{"set":[{"id":"shops/a","value":2}]}""", true)]
+    [TestCase("""{"set":[{"id":"shops/a","seconds":9}]}""", true)]
+    [TestCase("""{"set":[{"id":"shops/a","mark":true}]}""", true)]
+    [TestCase("""{"set":[{"id":"shops/b","title":"Other"}]}""", true)]
+    [TestCase("""{"set":[{"id":"shops/a","button":{"id":"buy","text":{"key":"s_x","args":["1"]},"ask":{"key":"s_y","args":["A"]},"cost":{"mesos":20}}}]}""", true)]
+    [TestCase("""{"set":[{"id":"shops/a","button":{"id":"buy","text":{"key":"s_x","args":["1"]},"ask":{"key":"s_y","args":["A"]},"cost":{"mesos":21}}}]}""", false)]
+    [TestCase("""{"set":[{"id":"shops/a","button":{"id":"buy","text":{"key":"s_x","args":["1"]},"ask":{"key":"s_y","args":["A"]},"cost":{"merets":20}}}]}""", false)]
+    [TestCase("""{"set":[{"id":"shops/a","button":{"id":"buy","text":{"key":"s_x","args":["1"]},"ask":{"key":"s_y","args":["B"]},"cost":{"mesos":20}}}]}""", false)]
+    [TestCase("""{"set":[{"id":"shops/a","button":{"id":"buy","text":{"key":"s_x","args":["2"]},"ask":{"key":"s_y","args":["A"]},"cost":{"mesos":20}}}]}""", false)]
+    [TestCase("""{"set":[{"id":"shops/a","button":{"id":"buy","text":"Free"}}]}""", false)]
+    [TestCase("""{"set":[{"id":"shops/a","title":"Stone"}]}""", false)]
+    [TestCase("""{"set":[{"id":"shops/a","text":"Worn"}]}""", false)]
+    [TestCase("""{"set":[{"id":"shops/a","picture":{"sign":"quest"}}]}""", false)]
+    [TestCase("""{"set":[{"id":"shops/a","items":[{"item":20000027,"rank":1,"count":4}]}]}""", false)]
+    public void AQuestionGoesWhenWhatItAsksAboutChanges(string change, bool stays)
+    {
+        var rig = new Rig();
+        var w = rig.Asked("""
+            {"title":"Shop","parts":[{"part":"list","id":"shops","rows":[
+              {"id":"a","title":"Sword","text":"New","value":1,"of":9,"seconds":60,"items":[{"item":20000027,"rank":1,"count":5}],
+               "button":{"id":"buy","text":{"key":"s_x","args":["1"]},"ask":{"key":"s_y","args":["A"]},"cost":{"mesos":20}}},
+              {"id":"b","title":"Shield"}]}]}
+            """);
+        rig.State.Press("shops", "a", "buy");
+        Assert.That(w.Question, Is.Not.Null);
+        rig.Change(2, change);
+        Assert.That((w.Stale, w.Question != null), Is.EqualTo((false, stays)));
+        rig.State.Answer(true);
+        Assert.That(rig.Took().Length, Is.EqualTo(stays ? 1 : 0));
+    }
+
+    /// <summary>The whole window sent again is held to the same: an equal one keeps the question, another price ends it.</summary>
+    [Test]
+    public void AWindowSentAgainKeepsOnlyAQuestionItStillHas([Values] bool same)
+    {
+        var rig = new Rig();
+        var w = rig.Asked();
+        rig.State.Press("goals", "shop", "buy");
+        rig.Open(same ? Board : Board.Replace("\"mesos\":20", "\"mesos\":2000"), 1, 5);
+        Assert.That((w.Revision, w.Question != null), Is.EqualTo((5u, same)));
+    }
+
     [Test]
     public void ANumberThatStandsAtNoneCostsNothing()
     {

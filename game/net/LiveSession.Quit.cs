@@ -109,6 +109,7 @@ public partial class LiveSession
         {
             if (Stale()) return;
             GD.PushWarning($"live: return to character select failed: {e.Message}");
+            if (WaitForRestart()) return;
             ReturnToLoginScene();
             Ms2.Ui.Hud.MessageBoxQueue.Show(said);   // after the return's reset, which closes the open boxes
         }
@@ -252,6 +253,7 @@ public partial class LiveSession
         Cinematic.FieldUnloaded(); Movie.Stop(hasLocalPlayer: false);   // the pc's cutscene key layers (0x4e58, 0x4e7e) go with the character
         TriggerEditor.Reset();   // the trigger editor's dialog goes with the character's UI
         entry = null;
+        restart?.Clear();   // the next game connection tells the plan again
         fieldEntry.TornDown();   // OnGameToLogin runs FUN_141bbc580 too: WorldService's field id is 0 until the next entry
         chosen = null;
         Party.ClearPartyAndRecruitment();
@@ -298,6 +300,7 @@ public partial class LiveSession
     void GiveUp()
     {
         GD.PushWarning("live: no connection after the last attempt: returning to login");
+        if (WaitForRestart()) return;
         ReturnToLoginScene();
         string text = Ms2.Ui.DisconnectNotice.FormatGiveUpWithHint(Ms2.Ui.Hud.MessageBoxData.Common);
         Ms2.Ui.Hud.MessageBoxQueue.Show(Ms2.Ui.DisconnectNotice.BuildDisconnectBox(text, null, GameFlow.ExitGame));

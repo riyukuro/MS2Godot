@@ -190,7 +190,9 @@ public sealed class UiHost
         return true;
     }
 
-    void OnStatus(StatusEvent e) => RT?.Guard("status " + e, () => Controller.OnStatus(e));
+    void OnStatus(StatusEvent e) => RT?.Guard("status", StatusNames[(int)e], (Controller, e), static s => s.Controller.OnStatus(s.e));
+    /// <summary>By number (the numbers have gaps).</summary>
+    static readonly string[] StatusNames = Enumerable.Range(0, 32).Select(i => ((StatusEvent)i).ToString()).ToArray();
 
     /// <summary>
     /// The dialog's movie is taken down, in UISwfEntity::Unload's order (uiswfentity.cpp:241): first the entity's listeners go
@@ -298,6 +300,7 @@ public sealed class UiHost
     /// </summary>
     object External(string ev, object[] args)
     {
+        using var movie = Hud.OwnPress.Suspend();   // whatever started it, this is the movie's call
         // one-argument shell calls from the shared library classes' initialize()
         if (ev == "dataBindingInit" || ev == "gameDataModelInit") { RT.Guard(ev, InstallShared); return null; }
         bool own = false;
@@ -544,7 +547,7 @@ public sealed class UiHost
     }
 
     void Static(AsClass cls, string name, Func<object[], object> f) =>
-        RT.SetProperty(cls, Name.Public(name), new AsPlainFunction(RT, new NativeMethod(cls.Name + "." + name, (s, a) => f(a))));
+        RT.SetProperty(cls, Name.Public(name), new AsPlainFunction(RT, new NativeMethod(cls.Name + "." + name, (s, a) => { using var movie = Hud.OwnPress.Suspend(); return f(a); })));
 
     // ---- data bindings (DataBinding.createBinding(name, setter, scope)) ---------------------------------------
 

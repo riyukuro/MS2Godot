@@ -30,8 +30,9 @@ public partial class HudScene
         {
             // functioncubeobject.cpp:2459-2487: 0 external browser (FUN_1418fe220), 1/2 in-game browser gated by features 0x3b / 0x5c
             if (Ms2.Ui.FunctionCubes.ResolveWebUrl(cube, hudModel.IsFeatureEnabled, out int openType) is not { } url) return;
-            if (openType == 0) WebBrowser.OpenExternal(url);
-            else WebBrowser.Navigate(url);
+            // the owner of the house wrote the address
+            if (openType == 0) WebBrowser.OpenExternal(url, Ms2.Ui.Hud.WebReason.Player);
+            else WebBrowser.Navigate(url, Ms2.Ui.Hud.WebReason.Player);
         };
         live.HomePasswordRequested += onPassword;
         live.HomeSummonRequested += onSummon;

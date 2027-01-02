@@ -177,6 +177,53 @@ public class ServerWindowLayoutTests
         Assert.That(new Rig("""{"part":"text","text":"a"}""").View.Warning, Is.Empty);
     }
 
+    // number n put into each '#' of a piece, the pieces in a row
+    static string Each(int count, string piece) => string.Join(",", Enumerable.Range(0, count).Select(n => piece.Replace("#", n.ToString())));
+    static string Keys(int buttons) => string.Join(",", Enumerable.Range(0, buttons).Chunk(3).Select((row, i) =>
+        "{\"part\":\"buttons\",\"id\":\"k" + i + "\",\"buttons\":[" + string.Join(",", row.Select(n => """{"id":"b#","text":"#"}""".Replace("#", n.ToString()))) + "]}"));
+    static string Rows(int rows) => """{"part":"list","id":"l","rows":[""" + Each(rows, """{"id":"r#","title":"Row","button":{"id":"b","text":"#","on":false,"why":"Later"}}""") + "]}";
+    static string Answers(int answers) => """{"part":"choice","id":"c","options":[""" + Each(answers, """{"id":"o#","text":"#"}""") + "]}";
+
+    static IEnumerable<TestCaseData> Pads()
+    {
+        yield return new(Keys(9), false);
+        yield return new(Keys(10), true);
+        yield return new(Rows(9), false);
+        yield return new(Rows(10), true);
+        yield return new(Answers(9), false);
+        yield return new(Answers(10), true);
+        yield return new(Keys(4) + "," + Rows(3) + "," + Answers(2), false);
+        yield return new(Keys(4) + "," + Rows(3) + "," + Answers(3), true);
+        yield return new("""{"title":"t","parts":[""" + Keys(6) + """],"foot":[{"id":"x","text":"0"},{"id":"y","text":"9"},{"id":"z","text":"8"}]}""", false);
+        yield return new("""{"title":"t","parts":[""" + Keys(7) + """],"foot":[{"id":"x","text":"0"},{"id":"y","text":"9"},{"id":"z","text":"8"}]}""", true);
+        yield return new("""{"title":"t","tabs":[{"id":"a","title":"A","parts":[""" + Keys(5) + """]},{"id":"b","title":"B","parts":[""" + Rows(5) + """]}]}""", true);
+    }
+
+    /// <summary>Ten buttons are a number pad as well as a number part is.</summary>
+    [TestCaseSource(nameof(Pads))]
+    public void WhatCouldBeANumberPadHasThePasswordLine(string parts, bool has)
+    {
+        var rig = new Rig(parts);
+        Assert.That(rig.View.Warning, Is.EqualTo(has ? ServerWindowView.PasswordKey : ""));
+    }
+
+    /// <summary>A server cannot take the line away from under a player, nor by sending the window anew.</summary>
+    [Test]
+    public void ThePasswordLineStaysUntilTheWindowCloses([Values("number", "keys")] string what)
+    {
+        var rig = new Rig(what == "keys" ? Rows(10) : """{"part":"number","id":"l","text":"Amount","min":1,"max":9,"value":3},{"part":"text","text":"a"}""");
+        Assert.That(rig.View.Warning, Is.EqualTo(ServerWindowView.PasswordKey));
+        rig.Change(what == "keys" ? """{"remove":["l/r9","l/r8"]}""" : """{"remove":["l"]}""");
+        Assert.That(rig.Held.Now.CouldTakeAPin, Is.False);
+        Assert.That(rig.View.Warning, Is.EqualTo(ServerWindowView.PasswordKey));
+        byte[] json = Encoding.UTF8.GetBytes("""{"title":"t","parts":[{"part":"text","text":"a"}]}""");
+        var tree = WindowReader.Tree(json);
+        rig.Held.Renew(7, tree, WindowReader.Window(tree), json.Length, rig.Now);
+        rig.View.Follow();
+        Assert.That(rig.View.Warning, Is.EqualTo(ServerWindowView.PasswordKey));
+        Assert.That(new Rig("""{"part":"text","text":"a"}""").View.Warning, Is.Empty, "the next window has its own");
+    }
+
     [Test]
     public void ACountdownTicksItsOwnBlockAndItsEndTakesThePlace()
     {

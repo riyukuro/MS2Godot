@@ -2274,6 +2274,13 @@ public sealed partial class GameTables
         }
         catch { }
     });
+    /// <summary>Reads the names a first level up shows, on a worker: the trophies' for its progress line and the skills' for the
+    /// notice of a skill that opens (5 ms of those frames).</summary>
+    public System.Threading.Tasks.Task PrefetchLevelUpNames() => System.Threading.Tasks.Task.Run(() =>
+    {
+        try { StringTableText(0x18, 0); SkillName(0); }
+        catch { }
+    });
     /// <summary>Reads the skills of another player's job, once per job: a worker's, when the first of that job comes into view, so that the
     /// first hit or cast of one of them reads no file on its frame.</summary>
     public void ReadJobAhead(int jobCode)

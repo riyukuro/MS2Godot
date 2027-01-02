@@ -167,6 +167,44 @@ public sealed class SettingsArchiveTests
         Assert.That(back, Does.Contain("streamer_mode=true"));
     }
 
+    /// <summary>A file somebody else made lets no site open without a question, and takes none of the player's own off the list.</summary>
+    [TestCase("")]
+    [TestCase("PackedStringArray(\"own site.example:443\")")]
+    [TestCase("PackedStringArray(\"own site.example:443\", \"own \\\"b\\\".example:443\")")]
+    public void TheSitesThatOpenUnaskedStayThisInstallsOwn(string own)
+    {
+        string userRoot = Path.Combine(workDir, "user");
+        string configRoot = Path.Combine(userRoot, "Config");
+        string cfgPath = Path.Combine(userRoot, "settings.cfg");
+        string gameOptPath = Path.Combine(configRoot, "GameOption.xml");
+        SeedUserDir(userRoot, 1001, 2002);
+        string Cfg(string sites, string mode) => "[" + ProfileParts.StateSection + "]\n\n" + (sites.Length == 0 ? "" : ProfileParts.WebSitesKey + "=" + sites + "\n") + $"\n[privacy]\n\nstreamer_mode={mode}\n";
+
+        File.WriteAllText(cfgPath, Cfg("PackedStringArray(\"any evil.example:443\")", "true"));
+        string target = Path.Combine(workDir, "export", "sites.zip");
+        SettingsArchive.Export(target, new SettingsExportOptions(cfgPath, gameOptPath, configRoot, AccountId: 1001, CharacterId: 2002, Keybinds: SampleKeybinds()));
+        using (var zip = System.IO.Compression.ZipFile.OpenRead(target))
+            foreach (var e in zip.Entries) { using var r = new StreamReader(e.Open()); Assert.That(r.ReadToEnd(), Does.Not.Contain("evil.example"), e.FullName); }
+        // a file made by hand
+        using (var zip = System.IO.Compression.ZipFile.Open(target, System.IO.Compression.ZipArchiveMode.Update))
+        {
+            var entry = zip.Entries.Single(e => e.FullName.EndsWith("settings.cfg"));
+            string text;
+            using (var r = new StreamReader(entry.Open())) text = r.ReadToEnd();
+            string name = entry.FullName;
+            entry.Delete();
+            using var w = new StreamWriter(zip.CreateEntry(name).Open());
+            w.Write(text + "\n[" + ProfileParts.StateSection + "]\n\n" + ProfileParts.WebSitesKey + "=\"any evil.example:443\"\n");
+        }
+        File.WriteAllText(cfgPath, Cfg(own, "false"));
+        SettingsArchive.Import(target, new SettingsImportOptions(
+            cfgPath, gameOptPath, configRoot, Path.Combine(userRoot, "backups"), TargetAccountId: 1001, TargetCharacterId: 2002, CurrentKeybinds: null));
+
+        var back = File.ReadAllLines(cfgPath);
+        Assert.That(back.Where(l => l.StartsWith(ProfileParts.WebSitesKey)), Is.EqualTo(own.Length == 0 ? [] : new[] { ProfileParts.WebSitesKey + "=" + own }));
+        Assert.That(back, Does.Contain("streamer_mode=true"));
+    }
+
     [Test]
     public void ImportOntoDifferentCharacterRemapsPerCharacterAndAccountFiles()
     {

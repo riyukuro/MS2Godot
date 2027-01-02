@@ -16,14 +16,18 @@ public enum OwnRowKind { Header, Line, Check, Note, Choice, Slider, Button }
 /// <remarks><see cref="Tip"/> is the row's hover tooltip (the client's tooltipData text, <see cref="OptionTooltips"/>),
 /// null for none. <see cref="Section"/> is the section the row belongs to (its group label, shown or not), null for
 /// lines, notes and labels. <see cref="Under"/> is the client's control on this page the row stands directly below
-/// (<see cref="ExperimentalOptionPage.UnderOf"/>), null for the rows after the client's last one; those with one come first.</remarks>
+/// (<see cref="ExperimentalOptionPage.UnderOf"/>), null for the rows after the client's last one; those with one come first.
+/// <see cref="Inset"/>: a check that belongs to the one above it stands <see cref="InsetBy"/> to the right of that one.</remarks>
 public readonly record struct OwnRow(OwnRowKind Kind, string Name, string Text,
     string[] Items = null, float Min = 0f, float Max = 0f, float Step = 0f, string SecondaryName = null, string Tip = null,
-    string Section = null, string Under = null)
+    string Section = null, string Under = null, bool Inset = false)
 {
     /// <summary>The client's anti-aliasing list has no name beside it, its entries say what it is: ours below it looks the same
     /// (its name is there for the search).</summary>
     public bool NameInList => Kind == OwnRowKind.Choice && Under == "m_multisampling";
+
+    /// <summary>In the units of the page.</summary>
+    public const double InsetBy = 20;
 }
 
 /// <summary>Which options tab displays a port-added setting: one of the client's original pages (by its
@@ -56,6 +60,8 @@ public enum OwnOptionTab
     Lighting = 31,
     /// <summary>32 is <see cref="OwnPages.GamePadKey"/>.</summary>
     Touch = 33,
+    /// <summary>What a server may show: one switch for each kind of it. A new kind adds its row to the page.</summary>
+    Server = 34,
 }
 
 /// <summary>A page the client does not have, added to the options dialog as one more entry of its page list with one
@@ -109,6 +115,8 @@ public interface IExperimentalStore
     void SaveChoices(IReadOnlyList<KeyValuePair<string, int>> values) { }
     /// <summary>The version of the running game (<see cref="Update.ReleaseName.Own"/>); null = the page does not say it.</summary>
     string Version => null;
+    /// <summary>The name of the server the player is on, as the client shows it; null or empty = the page does not say it.</summary>
+    string ServerName => null;
     /// <summary>Runs a button action on the page (for example <c>export_settings</c> or <c>import_settings</c>).</summary>
     void InvokeAction(string key) { }
     /// <summary>The current string value of a dynamic string dropdown option; empty/null uses the choice's default.</summary>
@@ -271,7 +279,7 @@ public sealed class OwnOptionSlice
                 includeActions: !(simpleMode && HasLobbyActions),
                 lobbyBackup: simpleMode && Tab == OwnOptionTab.Graphics,
                 boolLocks: locks, intLocks: intLocks, sliderLocks: sliderLocks, choiceLocks: choiceLocks);
-        layout = WithVersion(InLanguage(layout), store.Version);
+        layout = WithServer(WithVersion(InLanguage(layout), store.Version), store.ServerName);
     }
 
     /// <summary>The button of the version notes says which version runs; its tooltip has all of it (a source build is no release).</summary>
@@ -283,6 +291,25 @@ public sealed class OwnOptionSlice
         rows[at] = rows[at] with { Text = version.Split(' ')[0] is var number && ReleaseName.IsNumber(number) ? $"{rows[at].Text} ({number})" : rows[at].Text, Tip = $"MS2Godot {version}\n\n{rows[at].Tip}" };
         return rows;
     }
+
+    /// <summary>The switch of the server the player is on says its name, a long one in full in the tooltip only.</summary>
+    static OwnRow[] WithServer(OwnRow[] rows, string server)
+    {
+        // what reads as a tag in the page's texts is left out
+        string name = server == null ? "" : string.Concat(server.Where(c => c is not ('<' or '>' or '&'))).Trim();
+        int at = name.Length == 0 ? -1 : Array.FindIndex(rows, r => r.Name == ExperimentalOptionPage.ServerSourceRow);
+        if (at < 0) return rows;
+        rows = (OwnRow[])rows.Clone();
+        rows[at] = rows[at] with { Text = $"{rows[at].Text} ({ShortName(name)})", Tip = $"{name}\n\n{rows[at].Tip}" };
+        return rows;
+    }
+
+    static string ShortName(string name)
+    {
+        var whole = new System.Globalization.StringInfo(name);
+        return whole.LengthInTextElements <= ServerNameLetters ? name : whole.SubstringByTextElements(0, ServerNameLetters - 1).TrimEnd() + "\u2026";
+    }
+    const int ServerNameLetters = 18;
 
     /// <summary>The rows with their texts in the language of the game (<see cref="OwnWords"/>).</summary>
     static OwnRow[] InLanguage(OwnRow[] rows)
@@ -737,6 +764,7 @@ public sealed class OwnOptionSlice
     {
         SyncCustomFields(tab);
         SyncHdr(tab);
+        SyncServer(tab);
         int f = -1, sh = -1;
         for (int i = 0; i < choices.Length; i++) if (choices[i].Key == "fsr") f = i;
         for (int i = 0; i < ints.Length; i++) if (ints[i].Key == "fsr_sharpness") sh = i;
@@ -747,6 +775,15 @@ public sealed class OwnOptionSlice
             value = items[idx].Value;
         bool fsrOn = FsrScaling.IsOn(FsrScaling.Parse(value, out _));
         tab.SetEnabled(ints[sh].Control, intLocks[sh] == null && fsrOn);
+    }
+
+    /// <summary>While everything a server adds is hidden, the switches under that one do nothing and are grey.</summary>
+    void SyncServer(IOptionTab tab)
+    {
+        if (FindBool(ExperimentalOptionPage.ServerHideAllKey) is not (>= 0 and int all) || !shown[all]) return;
+        bool on = locks[all] == null && tab.IsSelected(bools[all].Control) is bool now ? now : values[all];
+        for (int i = 0; i < bools.Length; i++)
+            if (shown[i] && ExperimentalOptionPage.StandsUnder(bools[i].Key)) tab.SetEnabled(bools[i].Control, locks[i] == null && !on);
     }
 
     /// <summary>The two brightness sliders of the HDR screen output are there only while it is on.</summary>
@@ -1042,6 +1079,7 @@ public static class ExperimentalOptionPage
         OwnOptionTab.Chat,
         OwnOptionTab.Notifications,
         OwnOptionTab.Privacy,
+        OwnOptionTab.Server,
         OwnOptionTab.Screenshots,
         OwnOptionTab.Housing,
         OwnOptionTab.Backup,
@@ -1063,6 +1101,13 @@ public static class ExperimentalOptionPage
     public readonly record struct ActionItem(string Key, string Control, string Label, string Note);
 
     internal const string WhatsNewButton = "m_whatsNew";
+    internal const string ServerSourceRow = "m_serverSource", ServerHideAllRow = "m_serverHideAll";
+
+    /// <summary>The switches for what a server adds: hide all, the server the player is on, and the two kinds.</summary>
+    public const string ServerHideAllKey = "server_hide_all", ServerSourceKey = "server_source", ServerPanelsKey = "server_panels", ServerMarksKey = "server_marks";
+
+    /// <summary>The rows that do something only while another one is off: they stand under it, a little to the right, and are grey while it is on.</summary>
+    public static bool StandsUnder(string key) => key is ServerSourceKey or ServerPanelsKey or ServerMarksKey;
 
     /// <summary>Action buttons grouped under their owning tab and section header.</summary>
     public static readonly (OwnOptionTab Tab, string Header, ActionItem[] Items)[] ActionSections = ActionSections1();
@@ -1105,6 +1150,8 @@ public static class ExperimentalOptionPage
         {
             new ActionItem("map_pins", "m_mapPins", "Map pins...",
                 "Your own marks on the minimap of this map."),
+            new ActionItem("web_sites", "m_webSites", "Web sites...",
+                "The sites that open without a question."),
         }),
         (OwnOptionTab.GamePad, "Gamepad", new[]
         {
@@ -1510,6 +1557,18 @@ public static class ExperimentalOptionPage
                 "Show status, level and job in Discord. Applies at once."),
             B("discord_hide_map", "m_discordHideMap", "Hide map name in Discord",
                 "Hide map and dungeon names in Discord. Applies at once."),
+        }),
+        // one switch for each kind of thing a server may show; hide all is over them
+        (OwnOptionTab.Server, "From the server", new[]
+        {
+            B(ServerHideAllKey, ServerHideAllRow, "Hide everything a server adds",
+                "Hides panels and marks. Also on a key. Applies at once.", def: false),
+            B(ServerSourceKey, ServerSourceRow, "Show what this server adds",
+                "Shows what this server sends. Applies at once.", def: true),
+            B(ServerPanelsKey, "m_serverPanels", "Panels on the screen",
+                "Shows a server's panels. Applies at once.", def: true),
+            B(ServerMarksKey, "m_serverMarks", "Marks over characters and places",
+                "Shows a server's marks. Applies at once.", def: true),
         }),
         (OwnOptionTab.Screenshots, "Screenshots", new[]
         {
@@ -2031,7 +2090,7 @@ public static class ExperimentalOptionPage
         string under = null;
         void Row(OwnRow row, string key, string note, string lockText)
         {
-            rows.Add(row with { Tip = OptionTooltips.Of(key) ?? note, Section = section, Under = under });
+            rows.Add(row with { Tip = OptionTooltips.Of(key) ?? note, Section = section, Under = under, Inset = StandsUnder(key) });
             if (lockText != null) rows.Add(new OwnRow(OwnRowKind.Note, NoteName(row.Name), lockText, Under: under));
         }
         void IntRow(in IntOption x, int idx) => Row(x.Kind == IntKind.Dropdown

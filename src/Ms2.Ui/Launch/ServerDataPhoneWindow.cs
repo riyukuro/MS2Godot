@@ -11,12 +11,12 @@ public sealed class ServerDataPhoneWindow : PhoneWindow
     /// <summary>The smallest height of what is tapped here, in the phone's own units of 1/160 inch.</summary>
     const double LeastHigh = 48;
 
-    public readonly ServerDataForm Form;
+    public readonly IAskForm Form;
     public readonly ServerDataKeys Keys;
     readonly PhoneArea page;
     public PhoneArea Page => page;
 
-    public ServerDataPhoneWindow(ServerDataForm form, PhoneKit kit) : base(kit)
+    public ServerDataPhoneWindow(IAskForm form, PhoneKit kit) : base(kit)
     {
         (Form, Keys) = (form, new ServerDataKeys(form));
         Keys.Follow();
@@ -46,8 +46,8 @@ public sealed class ServerDataPhoneWindow : PhoneWindow
         if (no) Put(ServerDataSpot.No, "no", new PhoneRect(foot.Right - one, foot.Y, one, high), Form.NoText, PhoneLook.Grey);
 
         int y = 0;
-        Say("pack", Form.PackName, 50, PhoneKit.White);
-        Say("line", Form.Line, 44, Form.Step == ServerDataStep.Failed ? PhoneKit.Bad : PhoneKit.OnCell);
+        Say("pack", Form.Subject, 50, PhoneKit.White);
+        Say("line", Form.Line, 44, Form.Warns ? PhoneKit.Bad : PhoneKit.OnCell);
         if (Form.HasBar)
         {
             var box = new PhoneRect(0, y + g, wide, M.S(28));
@@ -75,7 +75,7 @@ public sealed class ServerDataPhoneWindow : PhoneWindow
         void Put(ServerDataSpot spot, string name, PhoneRect box, string label, PhoneLook look)
         {
             var b = Kit.Button(name, box, label, () => Keys.Press(spot), look, null, M.S(56));
-            b.Key = Form.Step.ToString();       // a tap that began on another step's button does nothing
+            b.Key = Form.StepKey.ToString(System.Globalization.CultureInfo.InvariantCulture);       // a tap that began on another step's button does nothing
             b.Chosen = Keys.Used && Keys.At == spot;
             a.Parts.Add(b);
         }

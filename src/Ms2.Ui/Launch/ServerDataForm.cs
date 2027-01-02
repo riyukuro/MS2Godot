@@ -56,7 +56,7 @@ public readonly record struct ServerDataState(ServerDataRule Rule, KeptPack Kept
 /// start that follows. The window on a PC and the page on a phone both show this one. All of it runs on the game's thread but the
 /// load itself.
 /// </summary>
-public sealed class ServerDataForm(ServerDataOffer offer, KeptPack kept, ServerDataRule rule)
+public sealed class ServerDataForm(ServerDataOffer offer, KeptPack kept, ServerDataRule rule) : IAskForm
 {
     /// <summary>A change of a pack the player has said yes to is loaded without a question up to this many bytes.</summary>
     public const long QuietChange = 50L << 20;
@@ -146,6 +146,16 @@ public sealed class ServerDataForm(ServerDataOffer offer, KeptPack kept, ServerD
     };
     /// <summary>Work is under way: the window counts its progress and a phone keeps its screen on.</summary>
     public bool Works => Step is ServerDataStep.Looking or ServerDataStep.Loading or ServerDataStep.Testing;
+
+    string IAskForm.Subject => PackName;
+    bool IAskForm.Warns => Step == ServerDataStep.Failed;
+    int IAskForm.StepKey => (int)Step;
+    bool IAskForm.KeepsAwake => Works;
+    void IAskForm.Bind(Action changed, Action ended)
+    {
+        Changed = changed;
+        Ended += (_, _) => ended();
+    }
 
     bool Optional => Offer is { Needed: false };
 

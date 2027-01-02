@@ -10,7 +10,7 @@ namespace Ms2Godot.Ui;
 /// <summary>
 /// Small non-blocking update notice shown on the Launcher and Login screens when <see cref="UpdateCheckHost"/>
 /// detects a newer GitHub release. Its buttons: Update (<see cref="GameUpdate"/>; only where this build can do that), the notes of the new
-/// version in the window that shows this one's, the release's page in the system browser (<see cref="WebBrowser.OpenExternal"/>, which respects
+/// version in the window that shows this one's, the release's page in the system browser (<see cref="WebBrowser.OpenRelease"/>, which respects
 /// MS2_SHELL_OPEN_LOG in tests), and Later. Nothing is fetched before Update is pressed; then the banner tells how far it is.
 /// On a phone it has the sizes of the windows for fingers (<see cref="Ms2.Ui.Phone.PhoneMetrics"/>), as <see cref="FirstRunScaleBanner"/>.
 /// </summary>
@@ -261,8 +261,7 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
 
     void OnOpenPressed()
     {
-        if (shown is { } notice && UpdateCheck.IsSafeReleaseUrl(notice.Url, UpdateCheckHost.ResolveRepository()))
-            WebBrowser.OpenExternal(notice.Url);
+        if (shown is { } notice) WebBrowser.OpenRelease(notice.Url);
     }
 
     void OnDismissPressed()

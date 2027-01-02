@@ -97,7 +97,7 @@ public sealed class WebHostPages : IWebPages
     /// which opens only http and https too.</summary>
     public static bool WebScheme(string url) =>
         string.Equals(url, "about:blank", StringComparison.OrdinalIgnoreCase)
-        || Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps);
+        || Ms2.Net.WebUri.Read(url) != null;
     static string Clean(string s) => (s ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
     static string I(long v) => v.ToString(CultureInfo.InvariantCulture);
 
@@ -381,7 +381,8 @@ public sealed class WebHostPages : IWebPages
                 return;
             case "blocked":
                 if (!live) return;
-                if (WebScheme(arg) && service.IsAllowedUrl(arg)) Send("go", p, arg);
+                // the renderer stops every address the game did not send: a link on the same site goes on, another host asks again
+                if (WebScheme(arg) && service.IsAllowedUrl(arg)) service.Follow(p.Id, arg, url => { if (pages[p.Id] == p) Send("go", p, url); });
                 else External(p, arg, f.Length >= 4 && f[3] == "1");
                 return;
             case "popup":

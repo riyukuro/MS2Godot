@@ -80,11 +80,16 @@ public sealed class KeyTable : IKeyTable
     public static readonly int DefaultBuildUndoKey = KeyCombo.Of(true, false, false, 0x2c),
         DefaultBuildRedoKey = KeyCombo.Of(true, false, false, 0x15), DefaultBuildRedoSecondKey = KeyCombo.Of(true, true, false, 0x2c);
 
+    /// <summary>Our own action that hides everything from the server and shows it again (docs/server-blocks.md), kept like those two. Its key
+    /// until the player chooses another is Ctrl+H.</summary>
+    public const long ServerHideAction = 0x494fc;
+    public static readonly int DefaultServerHideKey = KeyCombo.Of(true, false, false, 0x23);
+
     /// <summary>True for client-only actions stored locally in user://settings.cfg and never sent in KeyTable packets.</summary>
-    public static bool IsLocalOnlyAction(long action) => action is PhotoModeAction or BuildUndoAction or BuildRedoAction;
+    public static bool IsLocalOnlyAction(long action) => action is PhotoModeAction or BuildUndoAction or BuildRedoAction or ServerHideAction;
 
     /// <summary>The action's key may be one with Ctrl, Shift or Alt held (<see cref="KeyCombo"/>).</summary>
-    public static bool TakesCombo(long action) => action is BuildUndoAction or BuildRedoAction;
+    public static bool TakesCombo(long action) => action is BuildUndoAction or BuildRedoAction or ServerHideAction;
     bool IKeyTable.TakesCombo(long action) => TakesCombo(action);
 
     /// <summary>The two keys of a client-only action, beside <see cref="keys"/>, which go to the server.</summary>
@@ -117,6 +122,7 @@ public sealed class KeyTable : IKeyTable
         new(PhotoModeAction, DefaultPhotoModeKey, 0),
         new(BuildUndoAction, DefaultBuildUndoKey, 0),
         new(BuildRedoAction, DefaultBuildRedoKey, DefaultBuildRedoSecondKey),
+        new(ServerHideAction, DefaultServerHideKey, 0),
     };
 
     LocalKeys LocalOf(long action)
@@ -1187,6 +1193,7 @@ public sealed class KeyTable : IKeyTable
         photoList.Add(new KeySetting(PhotoModeAction, 2, 0, 0, 1));
         photoList.Add(new KeySetting(BuildUndoAction, 2, 0, 0, 1));
         photoList.Add(new KeySetting(BuildRedoAction, 2, 0, 0, 1));
+        photoList.Add(new KeySetting(ServerHideAction, 2, 0, 0, 1));
     }
 
     /// <summary>GetKeyAction: the code bound to <paramref name="key"/> (0 for none or an unknown key).</summary>
@@ -1403,6 +1410,7 @@ public sealed class KeyTable : IKeyTable
         if (id == PhotoModeAction) return PhotoModeActionLabel;
         if (id == BuildUndoAction) return Ms2.Formats.World.OwnWords.Of("Undo (building)");
         if (id == BuildRedoAction) return Ms2.Formats.World.OwnWords.Of("Redo (building)");
+        if (id == ServerHideAction) return Ms2.Formats.World.OwnWords.Of("Hide all from the server");
         var key = id.ToString(CultureInfo.InvariantCulture);
         if (id >= 0x56057c1 && id < 90300000)
         {

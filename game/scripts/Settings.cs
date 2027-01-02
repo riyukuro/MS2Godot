@@ -751,14 +751,19 @@ public static class Settings
     }
 
     const string BuildKeys = Ms2.Formats.Options.ProfileParts.BuildKeysSection;
-    static string BuildKeyName(long action) => action == Ms2.Ui.KeyTable.BuildUndoAction ? "undo" : "redo";
+    static string BuildKeyName(long action) => action switch
+    {
+        Ms2.Ui.KeyTable.BuildUndoAction => "undo",
+        Ms2.Ui.KeyTable.ServerHideAction => "server_hide",
+        _ => "redo",
+    };
 
-    /// <summary>The saved keys of undo and redo while building, given to the key table; one that was never saved keeps its default.</summary>
+    /// <summary>The saved keys of undo and redo while building and of "hide all from the server", given to the key table; one that was never saved keeps its default.</summary>
     public static void ReadBuildKeys(Ms2.Ui.KeyTable keys)
     {
         var cfg = new ConfigFile();
         if (!SettingsFile.Read(cfg, UserConfig)) return;
-        foreach (long action in stackalloc[] { Ms2.Ui.KeyTable.BuildUndoAction, Ms2.Ui.KeyTable.BuildRedoAction })
+        foreach (long action in stackalloc[] { Ms2.Ui.KeyTable.BuildUndoAction, Ms2.Ui.KeyTable.BuildRedoAction, Ms2.Ui.KeyTable.ServerHideAction })
         {
             string name = BuildKeyName(action);
             if (cfg.HasSectionKey(BuildKeys, name + "_primary"))
@@ -766,7 +771,7 @@ public static class Settings
         }
     }
 
-    /// <summary>Saves the keys of undo or redo while building to user://settings.cfg (never sent to the server).</summary>
+    /// <summary>Saves the keys of one of these to user://settings.cfg (never sent to the server).</summary>
     public static void SaveBuildKeys(long action, int primary, int secondary)
     {
         var file = SettingsFile.Open();
@@ -2292,6 +2297,62 @@ public static class Settings
     }
     static bool? streamerMode;
 
+    // ---- [server]: what a server may show (Experimental options page, "From the server") ------------------------------
+
+    /// <summary>Raised when one of the switches of that page changes value.</summary>
+    public static event System.Action ServerWishesChanged;
+
+    /// <summary>Nothing a server shows in panels and marks is drawn (default off); its key and the phone's entry switch it too.</summary>
+    public static bool ServerHideAll
+    {
+        get => serverHideAll ??= CfgFlag("server", "server_hide_all", false);
+        set => SetServerWish(ref serverHideAll, ServerHideAll, value);
+    }
+
+    /// <summary>What the server the player is on sends is shown at all (default on); kept with that server, not in the options file.</summary>
+    public static bool ServerSource
+    {
+        get => Net.LiveSession.ServerAddsShown;
+        set
+        {
+            if (value == ServerSource) return;
+            Net.LiveSession.ServerAddsShown = value;
+            ServerWishesChanged?.Invoke();
+        }
+    }
+
+    public static bool ServerPanels
+    {
+        get => serverPanels ??= CfgFlag("server", "server_panels", true);
+        set => SetServerWish(ref serverPanels, ServerPanels, value);
+    }
+
+    public static bool ServerMarks
+    {
+        get => serverMarks ??= CfgFlag("server", "server_marks", true);
+        set => SetServerWish(ref serverMarks, ServerMarks, value);
+    }
+
+    static bool? serverHideAll, serverPanels, serverMarks;
+
+    static (bool HideAll, bool Panels, bool Marks) ServerWishes => (ServerHideAll, ServerPanels, ServerMarks);
+
+    static void SetServerWish(ref bool? kept, bool was, bool now)
+    {
+        kept = now;
+        if (was != now) ServerWishesChanged?.Invoke();
+    }
+
+    /// <summary>"Hide all" by its key or by the phone's entry: in force and saved, as from the page.</summary>
+    public static void SaveServerHideAll(bool hide)
+    {
+        ServerHideAll = hide;
+        var file = SettingsFile.Open();
+        file.Config.SetValue("server", "server_hide_all", hide);
+        var err = file.Save();
+        if (err != Error.Ok) GD.PushWarning($"options: {UserConfig} server_hide_all not saved ({err})");
+    }
+
     // ---- [updates]: daily GitHub release check (Experimental options page) -----------------------------------------
 
     /// <summary>Check GitHub releases at launcher/login start, at most once per day. On in the builds of our releases until the player turns it
@@ -2324,6 +2385,7 @@ public static class Settings
     public static void ReloadFromDisk()
     {
         bool prevStreamer = StreamerMode;
+        var prevServerWishes = ServerWishes;
         int prevMonitor = Monitor;
         var prevPadPromptStyle = PadPromptStyle;
         foundData = null;
@@ -2439,12 +2501,14 @@ public static class Settings
         alertOwnDeath = null;
         alertChatName = null;
         streamerMode = null;
+        serverHideAll = null; serverPanels = null; serverMarks = null;
         updateCheck = null;
         ReloadChatOptions();
         ReloadCameraShakeStrength();
 
         bool nextStreamer = StreamerMode;
         if (prevStreamer != nextStreamer) StreamerModeChanged?.Invoke(nextStreamer);
+        if (prevServerWishes != ServerWishes) ServerWishesChanged?.Invoke();
         if (prevPadPromptStyle != PadPromptStyle) NotifyPadPromptStyleChanged();
         RendererSettings.ApplyFsr();
         RendererSettings.ApplyAnisotropic();
@@ -2542,6 +2606,27 @@ public static class Settings
     {
         var file = SettingsFile.Open();
         file.Config.SetValue(Ms2.Ui.Launch.WhatsNew.Section, Ms2.Ui.Launch.WhatsNew.Key, version ?? "");
+        return file.Save();
+    }
+
+    /// <summary>The web sites that open without a question (<see cref="Ms2.Ui.Hud.WebSites"/>): <c>[client] web_sites</c> in
+    /// <c>user://settings.cfg</c>. No backup and no profile carries them (<see cref="Ms2.Formats.Options.ProfileParts.WebSitesKey"/>).</summary>
+    public static string[] WebSites
+    {
+        get
+        {
+            var cfg = new ConfigFile();
+            return SettingsFile.Read(cfg, UserConfig) && cfg.HasSectionKey(Ms2.Formats.Options.ProfileParts.StateSection, Ms2.Formats.Options.ProfileParts.WebSitesKey)
+                ? cfg.GetValue(Ms2.Formats.Options.ProfileParts.StateSection, Ms2.Formats.Options.ProfileParts.WebSitesKey).AsStringArray() ?? []
+                : [];
+        }
+    }
+
+    /// <summary>Writes <see cref="WebSites"/>.</summary>
+    public static Error SaveWebSites(string[] sites)
+    {
+        var file = SettingsFile.Open();
+        file.Config.SetValue(Ms2.Formats.Options.ProfileParts.StateSection, Ms2.Formats.Options.ProfileParts.WebSitesKey, sites ?? []);
         return file.Save();
     }
 

@@ -56,6 +56,26 @@ public class TooltipPlacementTests
         Assert.That(TooltipPlacement.Fix(100, 400, 200, 320, Owner(100, 400, 40, 20), 5, 1280, 720), Is.EqualTo((100.0, 400.0)), "ends at the bottom: unchanged");
     }
 
+    /// <summary>The words of a server window's sign, placed by the movie itself: at the sign, whole on the screen, never over it.</summary>
+    [GameData]
+    [DataCase("MS2_DATA")]
+    [DataCase("MS2_GMS2_DATA")]
+    public void TheWordsOfTheServerSignStandAtTheSign(string env)
+    {
+        const double w = 26, h = 27;
+        foreach (var (x, y) in new[] { (600.0, 300.0), (800.0, 300.0), (1250.0, 300.0), (2.0, 300.0), (600.0, 71.0), (600.0, 69.0), (600.0, 6.0), (600.0, 860.0) })
+        {
+            var m = Movie.Open(900);
+            m.Create(1, new() { ["tooltip"] = "export_common_tooltip_tooltipText", ["text"] = "From the server: Our server\nMS2Godot never asks for your login password or offers a download in the game.",
+                ["offsetX"] = 0, ["offsetY"] = 0, ["tooltipAlign"] = Ms2.Ui.ServerWindows.ServerWindowHost.SignAlign(y) }, Rect(x, y, w, h));
+            var b = m.Bounds(1);
+            string at = $"{env}: sign at {x}, {y}, words at {b}";
+            Assert.That(b.X >= 0 && b.Y >= 0 && b.X + b.W <= 1280.5 && b.Y + b.H <= 900.5, at + ": whole on the screen");
+            Assert.That(b.X <= x + w && b.X + b.W >= x, at + ": over or under the sign");
+            Assert.That(y >= 70 ? b.Y + b.H <= y + 0.5 && b.Y + b.H > y - 10 : b.Y >= y + h - 0.5 && b.Y < y + h + 10, at + ": beside it, not over it");
+        }
+    }
+
     static (double X, double Y, double W, double H) Owner(double x, double y, double w, double h) => (x, y, w, h);
 
     [Test]

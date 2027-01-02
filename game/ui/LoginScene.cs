@@ -288,8 +288,9 @@ public partial class LoginScene : Control, ILanguageScene
         UiBridge.Raise(UILoginDialogContract.Movie, UILoginDialogContract.ToHost.OnConnect);
     }
 
-    void PassportConnect()
+    internal void PassportConnect()
     {
+        if (ServerDataLayer.IsOpen) { GD.Print("login: a wait for the server is open; the ticket login waits for its end"); return; }
         GD.Print("login: the scene's movie hid; the ticket login connects");
         UiBridge.Raise(UILoginDialogContract.Movie, UILoginDialogContract.ToHost.OnConnect);
     }

@@ -100,6 +100,8 @@ public partial class HudScene : Node, IUiStageHost
     {
         UiAudio.Ensure(this);   // the UI sounds' players outlive the field (the flow's when it runs, else the HUD's own)
         WebBrowser.InClient = NavigateInClient;
+        WebBrowser.Service.Refused -= PageRefused;
+        WebBrowser.Service.Refused += PageRefused;
         WebBrowser.InstallTestPages();
         // the page renderer, when set up: its node outlives the HUD (the renderer is the process's, as the service)
         if (WebHost.Install() is { } webHost) GetTree().Root.CallDeferred(Node.MethodName.AddChild, webHost);
@@ -447,6 +449,7 @@ public partial class HudScene : Node, IUiStageHost
         if (joyConnectionHooked) { Input.JoyConnectionChanged -= OnJoyConnection; joyConnectionHooked = false; }
         if (NoticeBack == (Func<bool>)FoldNotice) NoticeBack = null;
         if (WebBrowser.InClient == (System.Action<string>)NavigateInClient) WebBrowser.InClient = null;
+        WebBrowser.Service.Refused -= PageRefused;
         // the dialogs go with the scene without their hide (UiHost.Unload fires no Unloaded): the layers they hold are given
         // back here, or the next login starts with the action keys off and the next modal leaves the own pc frozen
         KeyInput.ReleaseAll();
@@ -1674,7 +1677,7 @@ public partial class HudScene : Node, IUiStageHost
     void UpperHud(Control ui)
     {
         var model = upperHudModel = StreamerView.Model(new UiModel(GameTables.Shared(assets.Packs, assets.Language)));
-        if (GatePath != null) model.ServerTime = () => GateClock;   // the perf gate: no minute change mid-run
+        if (GateTickMs != null) model.ServerTime = () => GateClock;   // the perf gate: no minute change mid-run
         else model.ServerTime = UiModel.ServerClock(() => Ms2Godot.Net.LiveSession.Instance?.ServerTime);
         model.Features.Clear();
         foreach (int id in new[] { Ms2.Ui.Feature.SearchTooltip, Ms2.Ui.Feature.InputMode, Ms2.Ui.Feature.GamePad, Ms2.Ui.Feature.VersionText, Ms2.Ui.Feature.Merat,
@@ -2347,7 +2350,7 @@ public partial class HudScene : Node, IUiStageHost
     void BindChatCommands(Ms2Godot.Net.LiveSession live)
     {
         var h = ChatLog.CommandHooks;
-        h.Navigate = WebBrowser.Navigate;                                     // FindWebBrowser(0x4e6a)->Navigate(url, true)
+        h.Navigate = url => WebBrowser.Navigate(url, WebReason.Server);                                     // FindWebBrowser(0x4e6a)->Navigate(url, true)
         h.SetNotice = text => upperHudSide?.SetNotice(text);                  // UIUpperHudDialog 0x4ebe SetNotice
         h.SetNoticeSpeed = speed => upperHudSide?.SetNoticeSpeed(speed);      // UIUpperHudDialog 0x4ebe SetNoticeSpeed
         h.GuildInvite = name => GuildState().Invite(name);                   // CGuildManager FUN_1413b71c0
@@ -3053,6 +3056,7 @@ public partial class HudScene : Node, IUiStageHost
         if (questLogSide?.Detail != null) questLogSide.Detail.FieldId = xblockFieldId;
         StubHudData.Instance.LoadedFields.Add(xblockFieldId);      // FUN_141bd7bf0's candidates, tested when the tiles are read
         fieldEnterMoviePending = true;
+        LeaveRestart();
         fieldNamePending = true;
         houseMarkEntry.FieldMoved();
         worldMapTrail.Entered(xblockFieldId, worldMapTable);
@@ -3878,6 +3882,7 @@ public partial class HudScene : Node, IUiStageHost
         if (DynamicActionKeys(k)) return true;
         if (CoupleActionKeys(k)) return true;
         PerformanceKeys(k);                                   // CUIService::FUN_141aec690: left Ctrl+P, the key goes on
+        if (ServerHideKey(k)) return true;
         if (SceneGameHotkey(k)) return true;                  // UISceneGame::vfunc_13: left Ctrl+T / Ctrl+U / Ctrl+Alt+U / screenshot 0x493ef / photo mode
         if (k.Keycode == Key.Escape && ExitPhotoModeOnEscape()) return true;
         if (MovieLayerHost.Layers.CurrentSubScene == SubSceneId.UiHidden) return false;   // UISceneGameScreenShot::vfunc_13
@@ -4212,15 +4217,23 @@ public partial class HudScene : Node, IUiStageHost
             perf?.Step("quest-table");
             perf?.Done();
             fieldCodes ??= QuestTable.FieldCodes(assets.Packs);
-            var live = Ms2Godot.Net.LiveSession.Instance;
-            IQuestState state = progressQuests ?? (questFixture ? new QuestShotState(questTable, data.Player.Level)
-                : live?.GameSession != null
-                    ? live.QuestStartState(assets.Packs, questTable)   // kept by the quest tracker across level-ups and job changes: asked again at each use
-                    : new NoQuestState(data.Player.Level));
-            return new QuestLog(questTable, state) { Meta = fieldMeta, FieldCodes = fieldCodes, CurrentField = () => xblockFieldId };
+            return new QuestLog(questTable, CurrentQuestState()) { Meta = fieldMeta, FieldCodes = fieldCodes, CurrentField = () => xblockFieldId };
         }
         catch (Exception e) { GD.PushWarning("quest log: " + e.Message); return null; }
     }
+
+    /// <summary>The state of <see cref="QuestLogSource"/> over the scene's quest tables.</summary>
+    IQuestState CurrentQuestState()
+    {
+        var live = Ms2Godot.Net.LiveSession.Instance;
+        return progressQuests ?? (questFixture ? new QuestShotState(questTable, data.Player.Level)
+            : live?.GameSession != null
+                ? live.QuestStartState(assets.Packs, questTable)   // kept by the quest tracker across level-ups and job changes: asked again at each use
+                : new NoQuestState(data.Player.Level));
+    }
+
+    /// <summary>The state alone, for a count or a test of a few quests: no quest log is made for it. Null without quest tables.</summary>
+    IQuestState QuestStateSource() => questTable != null && fieldMeta != null && fieldCodes != null ? CurrentQuestState() : QuestLogSource()?.State;
 
     Ms2Godot.Net.LiveQuestState MakeItemQuestState(Ms2Godot.Net.LiveSession live) =>
         live.QuestStartState(assets.Packs, questTable);
@@ -5225,8 +5238,8 @@ public partial class HudScene : Node, IUiStageHost
             FeatureEnabled = hudModel.IsFeatureEnabled,
             ExpandUrlPrefix = WebBrowser.Service.ExpandUrlPrefix,
             OpenRankingByUrl = url => { EnsureGameRanking().SelectCategoryByUrl(url); OpenGameRanking(null); return true; },
-            Navigate = WebBrowser.Navigate,
-            OpenExternal = WebBrowser.OpenExternal,
+            Navigate = url => WebBrowser.Navigate(url, WebReason.Server),
+            OpenExternal = url => WebBrowser.OpenExternal(url, WebReason.Server),
         };
         var tick = Callable.From(r.Tick);
         r.ScheduleTick = () => tick.CallDeferred();
@@ -5407,6 +5420,7 @@ public partial class HudScene : Node, IUiStageHost
             FeatureEnabledByName = f => Ms2.Ui.LobbyFeatures.IsEnabled(assets.Packs, f),
             MenuButtonLabels = MenuButtonLabelsOption,   // our "Show button labels" (null: feature 0xc4 decides), and a phone's menu
             OpenExternalWeb = WebBrowser.OpenExternal,   // UIObject::vfunc_45 "externalWeb"
+            OpenChatLink = WebBrowser.OpenExternal,
             ClosePopupMenu = ClosePopupMenu,
             BlockManager = () => Ms2Godot.Net.LiveSession.Instance?.Blocks,   // GetBlockManager()
             OpenWebPage = WebBrowser.Navigate,           // UIObject::vfunc_45 "webPage"
@@ -7974,14 +7988,15 @@ public partial class HudScene : Node, IUiStageHost
     /// The live events that change what the quick slots show. The client queues a gray refresh on a bag item added or
     /// removed (UIMainPlayerInfo::vfunc_21 / vfunc_22, uimainplayerinfo.cpp:839), after UpdateSlotForItem rebinds the item's
     /// slot (:1357); here a bag change queues the gray state and item count of every slot. The skill book (the own
-    /// FieldAddUser's, which arrives after the HUD is built, or a Job packet) and a key table packet rebind every slot; a key
-    /// table mode 0 / 7 first reloads the slots' own entries from the page (OnShortkeyPageNotify).
+    /// FieldAddUser's, which arrives after the HUD is built, or a Job packet) and a key table packet can change any slot: all are
+    /// read again once at the end of the frame, and the changed ones told; a key table mode 0 / 7 first reloads the slots' own
+    /// entries from the page (OnShortkeyPageNotify).
     /// </summary>
     void WatchQuickSlotState()
     {
         var live = Ms2Godot.Net.LiveSession.Instance;
         if (live == null) return;
-        Action<int> onBook = _ => { slotRefreshWorld = null; playerInfo.RebindSlots(); };
+        Action<int> onBook = _ => { slotRefreshWorld = null; playerInfo.QueueWholeRefresh(); };
         Action<long> onBag = _ => playerInfo.QueueSlotRefresh(Ms2.Ui.Hud.MainPlayerInfoController.RefreshGray | Ms2.Ui.Hud.MainPlayerInfoController.RefreshItemCount);
         // CKeyTable::OnKeyTable (keytable.cpp:285-375): mode 0 loads bindings + quick-slot pages; mode 7 updates pages.
         // Only mode 0 / 7's SetQuickSlotPage posts NotifyShortkeyPage, for a page in range (keytable.cpp:2547): the slots reload
@@ -7994,8 +8009,8 @@ public partial class HudScene : Node, IUiStageHost
             hudModel.Keys.Locked = live.KeyTable.Locked;
             // the scene's pad check follows each mode 0 as at the build (a late table with the other kind's untouched pad rows)
             if (mode == 0) hudModel.Keys.ApplyInScene(live.KeyTable, PadDefaultsKind(), ScenePadKind());
-            if (mode == 0 || mode == 7) playerInfo.OnKeyTable();
-            playerInfo.RebindSlots();
+            if (mode == 0 || mode == 7) playerInfo.TakeKeyTable();
+            playerInfo.QueueWholeRefresh();
             cooldownFeedbackTracker?.OnQuickSlotsChanged();
             if (mode == 9) OpenAskedKeySettingSelect();
         };
@@ -8080,6 +8095,17 @@ public partial class HudScene : Node, IUiStageHost
         w.IsBattleRiding = m?.Data.Type == Ms2.Ui.RideOff.TypeBattle;
     }
 
+    /// <summary>The bag with the skill of its items known, so a slot finds its item without a walk over the bag.</summary>
+    Ms2.Net.Packets.ItemBook SlotBag(Ms2.Net.Packets.ItemBook book)
+    {
+        if (book != null && book.SkillOf == null)
+        {
+            var items = hudModel.Tables.Items;
+            book.SkillOf = id => items.Get(id)?.SkillId ?? 0;
+        }
+        return book;
+    }
+
     Ms2.Ui.Skills.SlotWorld QuickSlotWorld()
     {
         var live = Ms2Godot.Net.LiveSession.Instance;
@@ -8119,7 +8145,7 @@ public partial class HudScene : Node, IUiStageHost
             Jobs = slotJobs, HasPc = hudModel.HasLocalPlayer,
             Level = p.Level, Hp = p.HpCur, Sp = p.SpCur, Ep = p.EpCur, Meso = p.Mesos,
             MaxHp = p.HpMax, MaxSp = p.SpMax, MaxEp = p.EpMax, AdditionalLevel = hudModel.Tables.Additional.GetLevel,
-            Inventory = live != null ? live.Items.All : (OfflineInventory() != null ? offlineBook.All : Array.Empty<Ms2.Net.Packets.EquipItem>()), TabOf = slotKinds.TabOf,
+            Bag = SlotBag(live != null ? live.Items : OfflineInventory() != null ? offlineBook : null), TabOf = slotKinds.TabOf,
             Field = slotField,
             SkillSetActive = hudModel.SkillSets.Current != null,                 // FUN_140930d70
             // MyPC::CanUseItem = PC::CanUseItem (pc.cpp:4683) on the own player: the PC bang grade, the premium time, the wedding

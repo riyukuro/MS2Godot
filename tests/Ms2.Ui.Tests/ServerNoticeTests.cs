@@ -25,7 +25,7 @@ public class ServerNoticeTests
         {
             State = new(Sent.Add, () => "en", () => Now) { Covered = () => Busy, Engaged = () => false };
             ServerWindowFixture.Connect(State);
-            C = new() { State = State, Names = new ServerWindowNames(ProgressData.Of.Tables), TickerShown = () => Ticker, Words = static key => key == ServerWindowView.FromKey ? "From the server" : key };
+            C = new() { State = State, Names = new ServerWindowNames(ProgressData.Of.Tables), Above = () => Ticker ? 1 : 0, Words = static key => key == ServerWindowView.FromKey ? "From the server" : key };
             H = new UiHost(NativeServerNotice.NewHost(C).Player, C, HudTests.Model());
             H.Player.Clock = () => Now * 1000;
             Assert.That(H.Load(), Is.True);
@@ -59,6 +59,22 @@ public class ServerNoticeTests
         r.Press(40, 22);
         Assert.That((r.State.Shown?.Number, r.State.Notice, r.C.Native.Text), Is.EqualTo(((uint?) 4, (HeldWindow) null, "")));
         Assert.That(r.Sent, Is.Empty, "the window stays open at the server");
+        r.Away();
+    }
+
+    [Test, GameData]
+    public void TheServersNameStandsInTheLine()
+    {
+        var r = new Rig();
+        string name = "Our server";
+        r.C.Server = () => name;
+        r.Open(4);
+        r.C.Again();
+        Assert.That((r.C.Native.From, r.C.Spoken(r.State.Notice)), Is.EqualTo(("From the server: Our server", "From the server: Our server. Event board")));
+        r.C.Native.Drawn();
+        name = "Hidden";
+        r.C.Again();
+        Assert.That((r.C.Native.From, r.C.Native.Dirty), Is.EqualTo(("From the server: Hidden", true)), "streamer mode went on");
         r.Away();
     }
 

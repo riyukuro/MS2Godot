@@ -19,7 +19,7 @@ namespace Ms2Godot.Ui;
 /// the release): the gate holds its frame until then.</item>
 /// </list>
 /// MS2_PERF_GATE_CASE names the session ("install": the first after setup; "session": a later one; "gpu": the windowed
-/// session run.sh runs on its own display). MS2_PERF_GATE_GPU=1 (the gpu session) adds each window's render rows
+/// session run.sh runs on its own display; "level_up": the session of game/tests/LevelUpCheck.cs, which only takes the gate's clocks). MS2_PERF_GATE_GPU=1 (the gpu session) adds each window's render rows
 /// (<see cref="RenderProbe"/>: GPU and render CPU ms, draw calls, primitives, objects drawn, video memory) as its "gpu"
 /// object, and each dialog's first open's, over its open frames <see cref="GateGpuOpenFrom"/> to 49. The file is written
 /// and the scene quits at the end.
@@ -44,8 +44,12 @@ public partial class HudScene
     /// whichever window the load's length puts it; this one ends every timer started during the load at gate frame 0,
     /// in the settle, and every later one at the same gate frame each session.
     /// </summary>
-    public static readonly Func<long> GateTickMs = GatePath == null ? null : () => gateClockMs;
+    public static readonly Func<long> GateTickMs = GatePath == null && TestHooks.Env(Hook.PERF_GATE_CASE) != "level_up" ? null : () => gateClockMs;
     static long gateClockMs;
+
+    /// <summary>Sets <see cref="GateTickMs"/> to a frame of the gate: the "level_up" session's scene counts its own frames (game/tests/LevelUpCheck.cs).</summary>
+    internal static void GateClockTo(int frame) => gateClockMs = GateLoadSkipMs + frame * 1000L / 60;
+
     const long GateLoadSkipMs = 10000;      // past the longest load-started timer: a chat balloon's ChatBalloonDuration (5 s)
 
     /// <summary>
@@ -59,10 +63,10 @@ public partial class HudScene
     /// </summary>
     static void GateFrameClock()
     {
-        if (GatePath != null) Ms2.Avm2.Flash.Player.TestClock = p => () => p.RT.TimerMs;
+        if (GateTickMs != null) Ms2.Avm2.Flash.Player.TestClock = p => () => p.RT.TimerMs;
         // a random effect part picks its child by the clock at process start until a cast sets the tick: each session's steps made
         // another child, so the effect nodes of every window with a walk in it differed
-        if (GatePath != null) Ms2.Formats.World.EffectRandom.Tick = 1;
+        if (GateTickMs != null) Ms2.Formats.World.EffectRandom.Tick = 1;
         if (GatePath != null) GateDumpInit();
     }
 
@@ -199,7 +203,7 @@ public partial class HudScene
     {
         gateFrame++;
         if (gateFrame == GateSettle / 2) GateArts("settled");
-        gateClockMs = GateLoadSkipMs + gateFrame * 1000L / 60;
+        GateClockTo(gateFrame);
         long now = System.Diagnostics.Stopwatch.GetTimestamp();
         if (gateIdleName != null && gateLastTick != 0) gateFrameMs.Add(GateMark.Ms(gateLastTick, now));
         gateLastTick = now;
@@ -239,7 +243,7 @@ public partial class HudScene
             }
             // after the field's numbers: they stay the player's. Without it the tracker's growth lands in a window, so the
             // session fails rather than measure that (no result file: run.sh exits 2)
-            if (!GatePregrowTrackers()) { GD.PushError("perf gate: the DisposablesTracker pre-grow failed"); GetTree().Quit(2); }
+            if (!GatePregrowTrackers(0)) { GD.PushError("perf gate: the DisposablesTracker pre-grow failed"); GetTree().Quit(2); }
             // the field music's segment switches follow the audio clock (wall time), so they would land in whichever
             // window is running then: the gate holds the playing segment (FieldAudio.GateHoldMusic)
             FieldAudio.Instance?.GateHoldMusic();
@@ -380,9 +384,10 @@ public partial class HudScene
     /// GodotSharp's DisposablesTracker holds every wrapper in a ConcurrentDictionary, whose growth rebuilds every entry
     /// (some 3 MB at the field's ~60000 wrappers). The count crosses the growth point once a session, in whichever of
     /// the first few opens it reaches it. The gate grows both tables up front, past twice their count (they never
-    /// shrink), so that one-time engine cost lands outside every measured window.
+    /// shrink), so that one-time engine cost lands outside every measured window. <paramref name="least"/>: the entries at
+    /// least, for a scene that calls this before most of its wrappers are made; twice a low count can stop just short of the growth.
     /// </summary>
-    static bool GatePregrowTrackers()
+    static bool GatePregrowTrackers(int least)
     {
         var t = typeof(GodotObject).Assembly.GetType("Godot.DisposablesTracker");
         const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
@@ -393,7 +398,7 @@ public partial class HudScene
                 GD.PushError($"perf gate: no DisposablesTracker.{name}");
                 return false;
             }
-            var keys = new WeakReference<T>[d.Count + 1024];
+            var keys = new WeakReference<T>[Math.Max(d.Count + 1024, least)];
             for (int i = 0; i < keys.Length; i++) d.TryAdd(keys[i] = new WeakReference<T>(null), 0);
             foreach (var k in keys) d.TryRemove(k, out _);
             gateTrackers[slot] = d;
