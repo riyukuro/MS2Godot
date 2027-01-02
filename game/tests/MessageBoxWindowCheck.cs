@@ -195,9 +195,10 @@ public partial class MessageBoxWindowCheck : Node
     IEnumerable<string> Places(List<Part> parts, double k)
     {
         var box = parts[0].At;
-        // the box stands on whole units of the stage, which are not whole pixels
+        // the stage begins a pixel outside the screen, ends on a whole unit, and the box stands on one: half a unit and one off at most
+        var middle = box.GetCenter() + UiScale.MovieOrigin - (Vector2)size / 2;
         if (box.Position.X < side - 2.5 || box.End.X > size.X - side + 2.5 || box.Position.Y < -Math.Max(1, k + 0.01) || box.End.Y > size.Y + Math.Max(1, k + 0.01)) yield return $"the box {box} is off the screen";
-        if (Math.Abs(box.GetCenter().X - size.X / 2.0) > k + 0.01 || Math.Abs(box.GetCenter().Y - size.Y / 2.0) > k + 0.01) yield return $"the box {box} is not in the middle of the screen";
+        if (Math.Abs(middle.X) > 1.5 * k + 0.01 || Math.Abs(middle.Y) > 1.5 * k + 0.01) yield return $"the box {box} is not in the middle of the screen";
         var own = parts.Skip(1).ToList();
         foreach (var p in own.Where(p => !box.Grow(1).Encloses(p.At))) yield return $"{p.Name} {p.At} leaves the box {box}";
         var solid = own.Where(p => !Behind(p.Item)).ToList();
