@@ -126,9 +126,13 @@ public static class OskPlatform
     /// </summary>
     public static void LaunchDetached(string url)
     {
+        if (!IsKeyboardLink(url)) return;
         lock (launchLock)
             launchTail = launchTail.ContinueWith(_ => RunXdgOpen(url), TaskScheduler.Default);
     }
+
+    /// <summary>The links of Steam's keyboard and nothing else: a web address goes through the question (<see cref="Hud.WebQuestions"/>).</summary>
+    public static bool IsKeyboardLink(string url) => url != null && (url == SteamCloseUrl || url.StartsWith("steam://open/keyboard?", StringComparison.Ordinal));
 
     static void RunXdgOpen(string url)
     {
