@@ -1,7 +1,8 @@
 namespace Ms2.Ui.Hud;
 
 /// <summary>One room of a picker's list: its id, its line, whether it can be entered now, and the words of its tooltip (null for none).</summary>
-public readonly record struct RoomPickRow(uint Id, string Text, bool Open, string Tip = null);
+/// <param name="Front">What does not fit loses its front, not its end: a site's name.</param>
+public readonly record struct RoomPickRow(uint Id, string Text, bool Open, string Tip = null, bool Front = false);
 
 /// <summary>
 /// What a picker of dungeon rooms shows: the rooms with their ticks and either the groups to choose from

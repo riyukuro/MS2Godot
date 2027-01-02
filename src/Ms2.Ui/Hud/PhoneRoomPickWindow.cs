@@ -52,22 +52,40 @@ public sealed class PhoneRoomPickWindow : PhonePlainWindow<RoomPickModel>
     void BuildRooms(PhoneArea area)
     {
         var l = area.List;
-        int high = Rows(l, area.Box.Less(M.Gap), M.Button, Model.Rows.Count);
+        var view = area.Box.Less(M.Gap);
+        int high = Rows(l, view, M.Button, Model.Rows.Count), size = M.S(42), below = 0;
+        int tick = M.S(72), x = M.Gap + tick + M.Gap, room = l.View.W - 2 * M.Gap - x;
+        // a name without its front is written out under it, and its card is as high as that needs
+        var whole = new List<PhoneRun[]>[Model.Rows.Count];
+        for (int i = 0; i < whole.Length; i++)
+            if (Model.Rows[i] is { Front: true } r && Kit.Width(r.Tip ?? r.Text, size) > room) whole[i] = Kit.Wrap([new PhoneRun(r.Tip ?? r.Text, PhoneKit.White)], M.Small, room);
+        bool uneven = whole.Any(static w => w != null);
+        if (uneven) (l.View, l.Row, high) = (view, 0, M.Button);
         for (int i = 0; i < Model.Rows.Count; i++)
         {
             var r = Model.Rows[i];
             int row = i;
             bool on = Model.IsTicked(i);
+            int line = PhoneKit.LinePitch(M.Small), name = PhoneKit.LinePitch(size), tall = whole[i] == null ? high : Math.Max(high, 2 * M.Gap + name + whole[i].Count * line);
             var p = new PhonePart
             {
                 Name = "room " + r.Id, Kind = PhoneKind.Field, Look = on ? PhoneLook.CardOn : PhoneLook.Card,
-                Box = new PhoneRect(0, i * l.Row, l.View.W, high), Tap = () => Model.TickAsked(row), Chosen = on,
+                Box = new PhoneRect(0, below, l.View.W, tall), Tap = () => Model.TickAsked(row), Chosen = on,
             };
-            int tick = M.S(72), x = p.Box.X + M.Gap + tick + M.Gap;
-            p.Icons.Add(new PhoneIcon(on ? SmallWindow.TickOn : SmallWindow.TickOff, new PhoneRect(p.Box.X + M.Gap, p.Box.Y + (high - tick) / 2, tick, tick)));
-            Kit.Put(p, r.Text, M.S(42), r.Open ? PhoneKit.White : Blocked, x, p.Box.Y + high / 2, p.Box.Right - 2 * M.Gap - x);
+            p.Icons.Add(new PhoneIcon(on ? SmallWindow.TickOn : SmallWindow.TickOff, new PhoneRect(p.Box.X + M.Gap, p.Box.Y + (tall - tick) / 2, tick, tick)));
+            uint color = r.Open ? PhoneKit.White : Blocked;
+            if (whole[i] == null) Kit.Put(p, r.Front ? r.Tip ?? r.Text : r.Text, size, color, x, p.Box.Y + tall / 2, room);
+            else
+            {
+                int top = p.Box.Y + (tall - name - whole[i].Count * line) / 2;
+                p.Texts.Add(new PhoneText(Kit.CutFront(r.Tip ?? r.Text, size, room), size, color, x, top + name / 2));
+                for (int k = 0; k < whole[i].Count; k++)
+                    p.Texts.Add(new PhoneText(string.Concat(whole[i][k].Select(static run => run.Text)), M.Small, PhoneKit.InField, x, top + name + k * line + line / 2));
+            }
             l.Parts.Add(p);
+            below += tall + M.Gap;
         }
+        if (uneven) l.Content = Math.Max(0, below - M.Gap);
         Barred(area);
     }
 }
