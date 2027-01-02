@@ -19,7 +19,7 @@ public sealed class RatesWindow
     readonly TimeZoneInfo zone;
     readonly long now;
     readonly RatesEvent planned;
-    // what stands behind the options of the two days; null is "now" or "as set"
+    // what stands behind the options of the two days; null is "now" or the time that is set
     readonly List<(string Id, string Text, DateTime? Day)> starts = [], ends = [];
 
     public JsonObject Tree { get; }
@@ -108,8 +108,8 @@ public sealed class RatesWindow
         starts.Add((AtOnce, text(LaunchText.RatesAtOnce), null));
         if (planned is { } e)
         {
-            starts.Add((Same, RestartWords.Fill(text, LaunchText.RatesAsSet, Time(e.Start)), null));
-            ends.Add((Same, RestartWords.Fill(text, LaunchText.RatesAsSet, Time(e.End)), null));
+            starts.Add((Same, Time(e.Start), null));
+            ends.Add((Same, Time(e.End), null));
         }
         for (int i = 0; i <= Days; i++)
         {

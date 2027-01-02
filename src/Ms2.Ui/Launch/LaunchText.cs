@@ -57,7 +57,7 @@ public static class LaunchText
         RatesAlways = X + "always", RatesEvent = X + "event", RatesFromTo = X + "from_to", RatesEndsIn = X + "ends_in",
         RatesStartsIn = X + "starts_in", RatesEnding = X + "ending", RatesStarting = X + "starting", RatesLocal = X + "local",
         RatesPercent = X + "percent", RatesApply = X + "apply", RatesAllOne = X + "all_one", RatesAskAllOne = X + "ask_all_one",
-        RatesAtOnce = X + "at_once", RatesAsSet = X + "as_set", RatesStartDay = X + "start_day", RatesStartHour = X + "start_hour",
+        RatesAtOnce = X + "at_once", RatesStartDay = X + "start_day", RatesStartHour = X + "start_hour",
         RatesEndDay = X + "end_day", RatesEndHour = X + "end_hour", RatesHours = X + "hours", RatesStartEvent = X + "start_event",
         RatesChangeEvent = X + "change_event", RatesEndEvent = X + "end_event", RatesAskEnd = X + "ask_end", RatesDays = X + "days";
 

@@ -1729,9 +1729,6 @@
   <data name="$s_ms2godot_rates_at_once" xml:space="preserve">
     <value>지금 바로</value>
   </data>
-  <data name="$s_ms2godot_rates_as_set" xml:space="preserve">
-    <value>설정대로: {0}</value>
-  </data>
   <data name="$s_ms2godot_rates_start_day" xml:space="preserve">
     <value>시작일</value>
   </data>

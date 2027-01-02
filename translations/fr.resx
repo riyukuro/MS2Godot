@@ -1731,9 +1731,6 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
   <data name="$s_ms2godot_rates_at_once" xml:space="preserve">
     <value>Tout de suite</value>
   </data>
-  <data name="$s_ms2godot_rates_as_set" xml:space="preserve">
-    <value>Inchangé : {0}</value>
-  </data>
   <data name="$s_ms2godot_rates_start_day" xml:space="preserve">
     <value>Début</value>
   </data>

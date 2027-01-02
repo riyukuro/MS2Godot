@@ -2344,10 +2344,6 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>At once</value>
     <comment>Choice for the start of an event.</comment>
   </data>
-  <data name="$s_ms2godot_rates_as_set" xml:space="preserve" weblate-flags="c-sharp-format, max-length:38">
-    <value>As set: {0}</value>
-    <comment>Choice: the time stays as it is. {0} is a time: Sun 2027-01-03 18:00.</comment>
-  </data>
   <data name="$s_ms2godot_rates_start_day" xml:space="preserve" weblate-flags="max-length:18">
     <value>Start</value>
     <comment>Name of a choice of days.</comment>

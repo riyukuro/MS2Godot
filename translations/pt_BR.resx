@@ -1731,9 +1731,6 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_rates_at_once" xml:space="preserve">
     <value>Agora mesmo</value>
   </data>
-  <data name="$s_ms2godot_rates_as_set" xml:space="preserve">
-    <value>Como está: {0}</value>
-  </data>
   <data name="$s_ms2godot_rates_start_day" xml:space="preserve">
     <value>Início</value>
   </data>
