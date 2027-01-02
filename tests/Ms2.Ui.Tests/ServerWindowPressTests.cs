@@ -99,6 +99,22 @@ public partial class ServerWindowTests
         Assert.That(r.Try("l/a", "go"), Is.EqualTo(1));
     }
 
+    /// <summary>Another item, or another number of it, in the same place: nothing moves, but what the button gives is another thing.</summary>
+    [Test, GameData]
+    public void AButtonWhoseRowShowsOtherItemsTakesNoPress([Values] bool phone, [Values("20000027,\"rank\":1,\"count\":3", "20000028,\"rank\":1,\"count\":2")] string other)
+    {
+        static string Items(string item) => $$"""{"set":[{"id":"l/a","items":[{"item":{{item}}}]}]}""";
+        var r = Gated(phone);
+        r.Change(2, Items("20000027,\"rank\":1,\"count\":2"));
+        r.Hand.Page?.Settle();
+        r.Wait(2);
+        r.Change(3, Items(other));
+        r.Wait(Early);
+        Assert.That(r.Try("l/a", "go"), Is.Zero);
+        r.Wait(Late);
+        Assert.That(r.Try("l/a", "go"), Is.EqualTo(1));
+    }
+
     [Test, GameData]
     public void ARowThatOnlyCountsKeepsItsButton([Values] bool phone)
     {

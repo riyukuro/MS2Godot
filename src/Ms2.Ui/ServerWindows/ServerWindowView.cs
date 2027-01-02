@@ -218,7 +218,10 @@ public sealed class ServerWindowView : WindowView
         var s = new StringBuilder();
         s.Append(b.Cost).Append('\n').Append(b.Ask?.In(Names)).Append('\n').Append(b.Why?.In(Names));
         if (row.Length > 0 && Held.Now.All.FirstOrDefault(e => e.Id == part) is ServerPart.List list && list.Rows.FirstOrDefault(r => r.Id == row) is { } of)
+        {
             s.Append('\n').Append(of.Title?.In(Names)).Append('\n').Append(of.Picture);
+            foreach (var item in of.Items ?? []) s.Append('\n').Append(item);
+        }
         return means[(part, row, b.Id)] = s.ToString();
     }
 
