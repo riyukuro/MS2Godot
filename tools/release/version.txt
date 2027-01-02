@@ -1,7 +1,7 @@
 # The version of the client in this tree. Every release that players get has a number of its own, one higher than the one before it:
 # raise it in the last commit before a push (python3 tools/release/release_name.py raise). The game shows it, and with "source build"
 # behind it where the game is no release. tools/release/release_name.py reads this file, and so does game/MS2Godot.csproj.
-number 0.828
+number 0.829
 # How the release's tag and files are named. "version": version-0.828, MS2Godot-0.828-... "client": client-<commit>, which the games
 # from before the numbers need to see one last time to come over; that release stays on the page for good (docs/client-builds.md).
 tag version
