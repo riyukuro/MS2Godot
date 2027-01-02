@@ -779,14 +779,19 @@ public static class SettingsArchive
         into.Add(own);
     }
 
+    /// <summary>A value that is a list of texts and nothing else, as Godot writes it on one line.</summary>
+    static readonly System.Text.RegularExpressions.Regex TextArray =
+        new("""^\s*PackedStringArray\((?:"(?:[^"\\]|\\.)*"(?:, ?(?=")|(?=\))))*\)\s*\z""", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     static bool IsWebSites(string line) => string.Equals(KeyOf(line), ProfileParts.WebSitesKey, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The sites that open without a question are this install's own, whatever the file says: the one who made it may not be the player.</summary>
+    /// <summary>The sites that open without a question are this install's own, whatever the file says: the one who made it may not be the player.
+    /// The list is written as an array, which <see cref="PlainSections"/> drops, so its line is checked here.</summary>
     static void KeepWebSites(List<(string Section, List<string> Lines)> merged, string existingTargetCfg)
     {
         foreach (var (_, lines) in merged) lines.RemoveAll(IsWebSites);
-        foreach (var (sec, lines) in PlainSections(ReadableSections(existingTargetCfg, out _)))
-            if (sec == ProfileParts.StateSection && lines.Find(IsWebSites) is { } own) FindOrCreateSection(merged, ProfileParts.StateSection).Add(own);
+        foreach (var (sec, lines) in ReadableSections(existingTargetCfg, out _))
+            if (sec == ProfileParts.StateSection && lines.Find(line => IsWebSites(line) && TextArray.IsMatch(line[(line.IndexOf('=') + 1)..])) is { } own) FindOrCreateSection(merged, ProfileParts.StateSection).Add(own);
     }
 
     static string FormatIniSections(List<(string Section, List<string> Lines)> sections, bool includePaths)

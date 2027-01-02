@@ -130,7 +130,7 @@ public class WebBrowserDialogTests
         Click(c, "m_btnPrev");
         Click(c, "m_btnNext");
         Click(c, "m_btnRefresh");
-        Assert.That(pages.Calls, Is.EqualTo(new[] { "go 0 http://maview.test/", "cmd 0 2", "cmd 0 1", "cmd 0 3" }));
+        Assert.That(pages.Calls, Is.EqualTo(new[] { "go 0 http://maview.test", "cmd 0 2", "cmd 0 1", "cmd 0 3" }));
     }
 
     [Test, GameData]

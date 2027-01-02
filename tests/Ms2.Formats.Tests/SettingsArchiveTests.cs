@@ -170,6 +170,7 @@ public sealed class SettingsArchiveTests
     /// <summary>A file somebody else made lets no site open without a question, and takes none of the player's own off the list.</summary>
     [TestCase("")]
     [TestCase("PackedStringArray(\"own site.example:443\")")]
+    [TestCase("PackedStringArray(\"own site.example:443\", \"own \\\"b\\\".example:443\")")]
     public void TheSitesThatOpenUnaskedStayThisInstallsOwn(string own)
     {
         string userRoot = Path.Combine(workDir, "user");
