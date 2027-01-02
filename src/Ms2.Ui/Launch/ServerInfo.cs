@@ -20,6 +20,9 @@ public sealed record ServerInfo
     /// <summary>Who plays there right now, and how many fit in; null when the server does not say.</summary>
     public int? Players { get; init; }
     public int? Most { get; init; }
+    /// <summary>Its rates when they are not 1x, and the Unix second they end, to the minute; null for rates that stay.</summary>
+    public ServerRateSet? Rates { get; init; }
+    public long? RatesEnd { get; init; }
     public string Text { get; init; } = "";
     /// <summary>Addresses that begin with https, in the one form the question shows and the browser gets; "" for none. The Discord one is of
     /// Discord's own two hosts: a button with that name opens nothing else.</summary>
@@ -34,13 +37,16 @@ public sealed record ServerInfo
     internal ServerInfo OrNull => this == Nothing ? null : this;
 
     /// <summary>What of a server's answer can be shown, still without its picture; null for nothing.</summary>
-    public static ServerInfo Of(ServerInfoAnswer said)
+    public static ServerInfo Of(ServerInfoAnswer said, DateTimeOffset? now = null)
     {
+        var rates = said.Rates is { Fits: true, IsOne: false } ? said.Rates : null;
+        long? end = rates != null && said.RatesLeft is > 0 and <= ServerRateSet.MostSeconds ? (now ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds() + said.RatesLeft : null;
         int? players = said.Players is >= 0 and <= MostPlayers ? said.Players : null;
         return new ServerInfo
         {
             Players = players, Most = players != null && said.Most is >= 1 and <= MostPlayers ? said.Most : null,
             Text = Words(said.Text), Discord = Invite(said.Discord), Web = Link(said.Website),
+            Rates = rates, RatesEnd = end is { } at ? (at + 30) / 60 * 60 : null,
         }.OrNull;
     }
 
@@ -79,8 +85,8 @@ public sealed record ServerInfo
 
     // ---- what the list's file keeps, so the page has its place for it from the start
 
-    /// <summary>Without the players: their number is of the moment.</summary>
-    internal ServerInfo Lasting => (this with { Players = null, Most = null }).OrNull;
+    /// <summary>Without the players and the rates: they are of the moment.</summary>
+    internal ServerInfo Lasting => (this with { Players = null, Most = null, Rates = null, RatesEnd = null }).OrNull;
 
     /// <summary>From the file, held to the same limits; null when it says nothing this version can show.</summary>
     internal static ServerInfo Of(JsonElement file)

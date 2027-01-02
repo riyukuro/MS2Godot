@@ -51,6 +51,8 @@ public sealed class ServerBrowser
     public Func<string, string> Text = key => LaunchText.Of(key);
     public Func<bool> Streaming = () => false;
     public Func<DateTime> Now = () => DateTime.UtcNow;
+    /// <summary>The player's own clock, for the times of a server.</summary>
+    public TimeZoneInfo Zone = TimeZoneInfo.Local;
     public Func<string, int, CancellationToken, Task<ServerAnswer>> Probe = ServerProbe.Ask;
     /// <summary>What a server that says so tells of itself, as <see cref="ServerInfoReader.Read"/> gives it.</summary>
     public Func<string, int, string, CancellationToken, IAsyncEnumerable<ServerInfo>> ReadInfo = (_, _, _, _) => Silent();
@@ -160,6 +162,15 @@ public sealed class ServerBrowser
     public string PlayersText(int row) => StateOf(row) != ServerState.Up || SeenAt(row).Info is not { Players: { } n } info ? "" : info.Most is { } most
         ? n.ToString(CultureInfo.InvariantCulture) + " / " + most.ToString(CultureInfo.InvariantCulture) : n.ToString(CultureInfo.InvariantCulture);
     public string PlayersLine(int row) => PlayersText(row) is { Length: > 0 } n ? Filled(LaunchText.PlayersOnline, n) : "";
+    /// <summary>The rates of a server that are not 1x, and until when; "" when it does not say, does not answer, or they have ended since.</summary>
+    public string RatesLine(int row)
+    {
+        if (StateOf(row) != ServerState.Up || InfoOf(row) is not { Rates: { } rates } info) return "";
+        string list = RatesWords.List(rates, Text);
+        if (info.RatesEnd is not { } end) return list;
+        long now = new DateTimeOffset(Now()).ToUnixTimeSeconds();
+        return end <= now ? "" : list + " - " + Filled(LaunchText.RatesUntil, RatesWords.Time(end, now, Text, Zone));
+    }
     /// <summary>What stands in the place of a server's words when it has none.</summary>
     public string InfoMissing(int row) => Streaming() ? Text(LaunchText.InfoHidden) : SeenAt(row).Info != null ? "" : StateOf(row) == ServerState.Up ? Text(LaunchText.InfoNone) : StateText(row);
 

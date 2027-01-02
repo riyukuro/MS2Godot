@@ -6,6 +6,8 @@ namespace Ms2.Net.Packets;
 /// <summary>The rates of a server in percent of the tables' amounts: 100 is 1x. In a request 0 is "as it is".</summary>
 public readonly record struct ServerRateSet(int KillExp, int QuestExp, int Meso, int Drop) {
     public const int One = 100, Min = 10, Max = 10_000, MaxDrop = 1000;
+    /// <summary>An event lies within a year and a day, its start and its end.</summary>
+    public const int MostSeconds = 366 * 86_400;
     public static readonly ServerRateSet AllOne = new(One, One, One, One);
 
     public bool IsOne => this == AllOne;

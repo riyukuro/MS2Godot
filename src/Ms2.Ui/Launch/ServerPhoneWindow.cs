@@ -187,7 +187,7 @@ public sealed class ServerPhoneWindow : PhoneWindow
         if (info is { Picture.Length: > 0, PictureWidth: > 0, PictureHeight: > 0 })
         {
             // fitted into the room its words leave, never stretched
-            int words = High(Servers.NameOf(row), M.Text(60)) + High(Servers.PlayersLine(row), M.Text(44)) + 2 * g + High(T(LaunchText.InfoFrom), M.Text(36)) + High(info.Text, M.Text(40));
+            int words = High(Servers.NameOf(row), M.Text(60)) + High(Servers.PlayersLine(row), M.Text(44)) + High(Servers.RatesLine(row), M.Text(44)) + 2 * g + High(T(LaunchText.InfoFrom), M.Text(36)) + High(info.Text, M.Text(40));
             double k = Math.Min((double)w / info.PictureWidth, (double)Math.Clamp(bottom - y - words - g, M.S(LeastPicture), M.S(PictureHeight)) / info.PictureHeight);
             int pw = (int)Math.Round(info.PictureWidth * k), ph = (int)Math.Round(info.PictureHeight * k);
             var at = new PhoneRect(x + (w - pw) / 2, y, pw, ph);
@@ -208,6 +208,7 @@ public sealed class ServerPhoneWindow : PhoneWindow
             Line("state", ms.Length > 0 ? said + "  " + ms : said, M.Text(44), state == ServerState.Up ? PhoneKit.Good : state == ServerState.Down ? PhoneKit.Bad : PhoneKit.Quiet);
         }
         Line("players", Servers.PlayersLine(row), M.Text(44), PhoneKit.Gold);
+        Line("rates", Servers.RatesLine(row), M.Text(44), PhoneKit.Gold);
         if (Servers.HasInfo && (info != null || Servers.InfoMissing(row) != Servers.StateText(row)))      // the state stands above already
         {
             y += g;

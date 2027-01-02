@@ -253,6 +253,13 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         y += line;
         string players = list.PlayersLine(row);
         if (players.Length > 0) { Put(info, Fine, players, x, y, w, small, Gold); y += small; }
+        string rates = list.RatesLine(row);
+        if (rates.Length > 0)
+        {
+            double lines = TextWidth(Fine, rates) <= w ? small : 2 * small;
+            Paragraph(info, Over(Fine, x, y, w, lines), rates, Gold, true);
+            y += lines;
+        }
         if (said.Text.Length > 0) Paragraph(info, Over(Fine, x, y + 8, w, box.Bottom - 8 - y - 8), said.Text, Dark, true);
     }
 
