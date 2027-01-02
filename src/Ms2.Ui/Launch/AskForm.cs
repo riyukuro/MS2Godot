@@ -2,8 +2,7 @@ namespace Ms2.Ui.Launch;
 
 /// <summary>
 /// What the question window over the login screen shows and where its presses go: a heading, a few lines, a bar and up to two buttons.
-/// Two things ask through it: a server's own data (<see cref="ServerDataForm"/>) and the wait for a server that starts again
-/// (<see cref="RestartWait"/>). The window on a PC and the page on a phone know only this.
+/// A server's own data asks through it (<see cref="ServerDataForm"/>). The window on a PC and the page on a phone know only this.
 /// </summary>
 public interface IAskForm
 {

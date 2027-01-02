@@ -121,8 +121,9 @@ public sealed class AutoEquip
             int slot = SlotKind(item);
             int mode = Layer(item);
             if (mode != 0) continue;
-            if (WornAt?.Invoke(slot, mode) != null) continue;
+            // the client asks for the worn item first; ours is the dearer question, and the answer is the same in either order
             if ((ushort)level != 0 && (ushort)level != (ushort)item.Data.LevelLimit) continue;   // CItem::GetLevelLimit, u16
+            if (WornAt?.Invoke(slot, mode) != null) continue;
             if (bySlot.TryGetValue(slot, out var old))
             {
                 if (ItemLevel(old) < ItemLevel(item)) bySlot[slot] = item;

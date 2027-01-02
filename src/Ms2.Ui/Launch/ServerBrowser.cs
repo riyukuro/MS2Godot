@@ -485,11 +485,11 @@ public sealed class ServerBrowser
         ServerAsk.Quit => Text(LaunchText.AskQuit),
         ServerAsk.Files => Filled(askedOf == ServerKind.Chinese ? LaunchText.AskChinese : At(Chosen).Kind == ServerKind.Global ? LaunchText.AskGlobal : LaunchText.AskKorean, NameOf(Chosen)),
         ServerAsk.Close => Filled(LaunchText.AskClose, NameOf(Chosen)),
-        ServerAsk.Web => string.Format(CultureInfo.InvariantCulture, Text(LaunchText.AskWeb), NameText, AddressText) + webNotes, _ => "",
+        ServerAsk.Web => webWords, _ => "",
     };
-    public string YesText => Text(Question switch { ServerAsk.Add => LaunchText.Add, ServerAsk.Edit => LaunchText.Save, ServerAsk.Remove => LaunchText.Remove, ServerAsk.Down => LaunchText.Connect, ServerAsk.Files => LaunchText.Files,
-        ServerAsk.Close => LaunchText.Close, ServerAsk.Web => LaunchText.OpenLink, _ => LaunchText.Quit });
-    public string NoText => Text(LaunchText.Cancel);
+    public string YesText => Question == ServerAsk.Web ? WebQuestionBox.Yes : Text(Question switch { ServerAsk.Add => LaunchText.Add, ServerAsk.Edit => LaunchText.Save, ServerAsk.Remove => LaunchText.Remove, ServerAsk.Down => LaunchText.Connect, ServerAsk.Files => LaunchText.Files,
+        ServerAsk.Close => LaunchText.Close, _ => LaunchText.Quit });
+    public string NoText => Question == ServerAsk.Web ? WebQuestionBox.No : Text(LaunchText.Cancel);
     /// <summary>A third answer, "" when there is none: to connect with the files as they are.</summary>
     public string AlsoText => Question == ServerAsk.Files ? Text(LaunchText.Connect) : "";
 
@@ -596,15 +596,14 @@ public sealed class ServerBrowser
     double webAsked;
     /// <summary>Seconds of a clock that never goes back.</summary>
     public Func<double> Clock = () => Environment.TickCount64 / 1000.0;
-    string webNotes = "";
+    string webWords = "";
 
-    /// <summary>The client's one question before a web address, on this page: it stands here before there is any art of the client's for
-    /// its window. False when it cannot be asked now.</summary>
+    /// <summary>The client's one question before a web address, on the plain page: it stands there without any art of the client's, which
+    /// the question's message box needs. False when it cannot be asked now.</summary>
     public bool AskWeb(WebAsk ask)
     {
         if (Leaving || life.IsCancellationRequested || Chosen < 0) return false;
-        string site = "\n" + OwnWords.Of("Site: {0}", ask.Address.Site);
-        webNotes = site + string.Concat(Phone.WebQuestionView.Notes(ask.Address).Select(static n => "\n" + n));
+        webWords = WebQuestionBox.Plain(ask);
         Open(ServerAsk.Web, NameOf(Chosen), ask.Address.Target);
         (webAsk, webAsked) = (ask, Clock());
         return true;
@@ -657,7 +656,7 @@ public sealed class ServerBrowser
                 break;
             case ServerAsk.Web:
                 // the second click of a double click on the link is no answer
-                if (Clock() - webAsked < Phone.WebQuestionView.WaitSeconds) return;
+                if (Clock() - webAsked < WebQuestionBox.WaitSeconds) return;
                 EndWeb(true);
                 No();
                 return;

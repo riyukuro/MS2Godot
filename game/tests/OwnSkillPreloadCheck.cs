@@ -161,6 +161,24 @@ public partial class OwnSkillPreloadCheck : Node3D
             int leap = pc.Anims.Prefetch([weapon + "Jump_Fall_A", weapon + "Jump_Land_A"]);
             Expect(weapon.Length > 0 && leap == 0, $"{leap} sequences of a leap's end with the weapon in hand ({weapon}) are not read ahead");
             int unread = pc.Anims.Prefetch(["SwimIdle_" + gem.Kf, "SwimRun_" + gem.Kf, "SwimDash_" + gem.Kf]);
+            SetBook();
+            Call("PrefetchOwnCasts", field);
+            pre.AddBook(session.SkillBook);
+            SetBook();                                          // as a level up brings it: the same skills in a new book
+            long bytes = GC.GetAllocatedBytesForCurrentThread();
+            pre.AddBook(session.SkillBook);
+            bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+            int prefetched = session.OwnCastSeqsPrefetched;
+            Expect(bytes < 1024, $"a level up's book is listed again: {bytes} bytes");
+            bytes = GC.GetAllocatedBytesForCurrentThread();
+            Call("PrefetchOwnCasts", field);
+            bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+            Expect(bytes < 4096 && session.OwnCastSeqsPrefetched == prefetched, $"a level up's book is made ready again: {bytes} bytes");
+            void SetBook() => typeof(LiveSession).GetProperty("SkillBook", Any)!.SetValue(session, new SkillBook
+            {
+                JobGroup = 30,
+                Skills = Ms2.Ui.Skills.JobTable.Load(packs).AllJobs.First(j => (int)j.JobGroupId == 30).Skills.Select(s => new BookSkill((int)s.SkillId, 1, false, true, false)).ToList(),
+            });
             Expect(unread == 0, $"{unread} sequences of the worn swim gem {gem.Id} are not read ahead");
             foreach (var ring in new[] { gem.IdleEffect, gem.RunEffect, gem.DashEffect }.Where(e => e.Length > 0))
                 Expect(pre.OwnFiles.Contains(ring, StringComparer.OrdinalIgnoreCase), $"the ring of the worn swim gem {gem.Id} is not listed: {ring}");

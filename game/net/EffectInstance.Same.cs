@@ -21,6 +21,14 @@ public sealed partial class EffectInstance
     /// <summary>What decides the look of a mesh's material beside the mesh itself.</summary>
     readonly record struct SameKey(EffectMesh Mesh, ModelBuilder Builder, bool Lit, bool Danger, EffectOpacityGroup Group, bool Mirrored);
 
+    /// <summary>The comparers of an effect's own keys run once, for <see cref="PrecompiledGenerics"/>.</summary>
+    internal static void CompareKeys()
+    {
+        PrecompiledGenerics.Compare<SameKey>();
+        PrecompiledGenerics.Compare<MeshForm>();
+        PrecompiledGenerics.Compare<SurfaceForm>();
+    }
+
     /// <summary>The material (with its glow mask's) and the state at time 0 of a mesh as the copies now in play draw it. The
     /// last of them to go disposes the materials, so they hold no texture longer than an effect's own do.</summary>
     sealed class SameDraw

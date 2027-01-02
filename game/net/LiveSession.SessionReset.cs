@@ -151,6 +151,7 @@ public partial class LiveSession
             questExpiryState = null;
             questExpiryKey = default;
         });
+        r.Register(nameof(questStartState), () => (questStartState, questStartKey) = (null, default));
         r.Register(nameof(BattleRecords), () => BattleRecords.ClearAll());
         r.Register(nameof(OwnSkillSets), () => OwnSkillSets.Drop(null, KeyTable));
         r.Register(nameof(ownBuffSkillSets), () => ownBuffSkillSets?.Forget());
@@ -159,6 +160,7 @@ public partial class LiveSession
         r.Register(nameof(SkillPoints), () => SkillPoints.Clear());
         r.Register(nameof(SkillBook), () => SkillBook = null);
         r.Register(nameof(listedAttacks), listedAttacks.Clear);
+        r.Register(nameof(listedCasts), listedCasts.Forget);
         r.Register(nameof(CompactConfigs), () => CompactConfigs = Array.Empty<SkillMacroTab>());
         r.Register(nameof(Emotions), () => Emotions.Clear());
         r.Register(nameof(chatEmoticons), () => chatEmoticons = null);

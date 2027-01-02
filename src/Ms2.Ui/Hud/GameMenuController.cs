@@ -109,7 +109,7 @@ public sealed class GameMenuController : UiController
     public event Action<string> Button;
 
     readonly Dictionary<int, int> enabled = new();     // m_enabled (SetMenuEnable)
-    List<int> order = new();                           // m_order: the ids the last build added
+    readonly List<int> order = new();                  // m_order: the ids the last build added
     /// <summary>m_order: the entry ids the last RefreshMenu listed.</summary>
     public IReadOnlyList<int> Listed => order;
     bool redCircleHome, redCircleOption;               // m_bFlag259, m_bFlag25a
@@ -157,6 +157,7 @@ public sealed class GameMenuController : UiController
     {
         base.OnLoadComplete();
         if (Native == null) Host.Invoke("loadRenderTarget");
+        givenTo = null;
         RefreshMenu();
     }
 
@@ -177,11 +178,10 @@ public sealed class GameMenuController : UiController
     {
         if (Host?.Entity == null || Table == null) return;
         shownLevel = Model.Player.Level;
-        Builds++;
-        View.Clear();
         signs.RemoveWhere(s => s % 8 != (int)Sign.New);
-        AddEntries();
-        View.Added();
+        ListEntries();
+        if (!SameEntries()) AddEntries();
+        MarkNewEntries();
         for (int i = 0; i < RefreshNotifyIdsBeforeAdv.Length; i++) UpdateNotifyCount(RefreshNotifyIdsBeforeAdv[i]);
         UpdateNotifyCount(Feature(0xfb) ? 0x4f67 : 0x4f87);
         UpdateNotifyCount(0x4f33);
@@ -201,7 +201,7 @@ public sealed class GameMenuController : UiController
         RideVisibility();                                // FUN_141939ec0 (uigamemenudialog.cpp:1519)
     }
 
-    /// <summary>Ours: how often the entries were made new, for whoever moves them (the touch controls).</summary>
+    /// <summary>Ours: how often the entries were made new and stand at their first places, for whoever moves them (the touch controls).</summary>
     public int Builds { get; private set; }
 
     /// <summary>vfunc_67 (@0x141936780, uigamemenudialog.cpp:831-832): clears the listed entry order and enable cache
@@ -323,39 +323,79 @@ public sealed class GameMenuController : UiController
         Mark(0x24, Sign.Count, count > 0);
     }
 
-    /// <summary>FUN_14193a140: per visible top item {row, col} and its fields (FUN_14193a7b0); the visible children go into
-    /// a CLIK DataProvider as "child" (ASDataProvider @0x1422deec0); then addMenuEntity. Ids not in the previous build get
-    /// setNotifyNew.</summary>
-    void AddEntries()
+    /// <summary>FUN_14193a140: per visible top item {row, col} and its fields (FUN_14193a7b0), then its visible children.</summary>
+    void ListEntries()
     {
-        var added = new List<int>();
+        entries.Clear();
         keyRows.Clear();
         keysHidden = TouchWords.On;
         foreach (var item in Table.TopItems())
         {
             if (!IsVisible(item) || Fields(item.Id) is not { } entry) continue;
-            added.Add(item.Id);
-            List<GameMenuRow> rows = null;
-            if (item.Children.Count > 0)
-            {
-                rows = new();
-                foreach (var child in item.Children)
-                {
-                    if (!IsVisible(child) || Fields(child.Id) is not { } row) continue;
-                    rows.Add(row);
-                    added.Add(child.Id);
-                }
-            }
-            View.Add(entry with { Row = item.Row, Col = item.Col }, rows);
+            entries.Add(new(item.Id, item.Children.Count > 0 ? Kind.Group : Kind.Plain, entry with { Row = item.Row, Col = item.Col }));
+            foreach (var child in item.Children)
+                if (IsVisible(child) && Fields(child.Id) is { } row) entries.Add(new(child.Id, Kind.Child, row));
         }
+    }
+
+    enum Kind { Plain, Group, Child }
+    readonly record struct Listing(int Id, Kind Kind, GameMenuRow Row)
+    {
+        /// <summary>The same entry at the same place with the same words; whether it is on can be set.</summary>
+        public bool Same(in Listing o) => (Id, Kind, Row.Row, Row.Col) == (o.Id, o.Kind, o.Row.Row, o.Row.Col) && Row.Name == o.Row.Name && Row.Caption == o.Row.Caption;
+    }
+
+    /// <summary>The entries this refresh lists, each group before its rows, and the ones the view was given.</summary>
+    List<Listing> entries = new(), given = new();
+    IGameMenuView givenTo;
+
+    /// <summary>Ours: most refreshes list what is there already (the menu is refreshed for each book of skills, so at each level up).
+    /// Then the view keeps its entries and only takes the marks off.</summary>
+    bool SameEntries()
+    {
+        if (givenTo != View || entries.Count != given.Count) return false;
+        for (int i = 0; i < entries.Count; i++) if (!entries[i].Same(given[i])) return false;
+        if (!View.Renew()) return false;
+        int top = 0;
+        for (int i = 0; i < entries.Count; i++)
+        {
+            if (entries[i].Kind != Kind.Child) top = i;
+            bool on = entries[i].Row.Enabled ?? true;
+            if (on != (given[i].Row.Enabled ?? true)) View.Button(entries[top].Row.Name)?.SetMenuEnable(entries[i].Row.Name, on);
+        }
+        return true;
+    }
+
+    /// <summary>The rest of FUN_14193a140 after clearMenu: the children go into a CLIK DataProvider as "child" (ASDataProvider
+    /// @0x1422deec0), then addMenuEntity.</summary>
+    void AddEntries()
+    {
+        Builds++;
+        givenTo = null;
+        View.Clear();
+        for (int i = 0; i < entries.Count;)
+        {
+            var entry = entries[i++];
+            List<GameMenuRow> rows = entry.Kind == Kind.Group ? new() : null;
+            for (; i < entries.Count && entries[i].Kind == Kind.Child; i++) rows!.Add(entries[i].Row);
+            View.Add(entry.Row, rows);
+        }
+        View.Added();
+        (given, entries, givenTo) = (entries, given, View);
+    }
+
+    /// <summary>Ids not in the previous listing get setNotifyNew (FUN_14193a140); none at the first one.</summary>
+    void MarkNewEntries()
+    {
         if (order.Count > 0)
-            foreach (int id in added)
+            foreach (var (id, _, _) in given)
                 if (!order.Contains(id) && MenuItem(MenuName(Table.FindTopId(id))) is { } b)
                 {
                     b.SetNotifyNew(MenuName(id), true);
                     Mark(id, Sign.New, true);
                 }
-        order = added;
+        order.Clear();
+        foreach (var (id, _, _) in given) order.Add(id);
     }
 
     bool IsVisible(GameMenuItem item) => item.FilterType.Length == 0 || FilterPasses(item);

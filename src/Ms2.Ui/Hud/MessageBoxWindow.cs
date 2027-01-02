@@ -113,7 +113,8 @@ public partial class MessageBoxWindow : IMessageBoxForm, IDrawnWindow
         box.Changed = () => { if (Box == box) Remeasure(); };
         box.EntrySet = at => { if (Box == box) ShowEntry(at); };
         ListOpen = false;
-        (deaf, fresh) = (0, Phone != null ? SecondTap : 0);
+        (deaf, fresh, chosen, lit) = (0, Phone != null ? SecondTap : 0, 0, default);
+        data.WaitOver = () => { if (Box == box) { MouseChanged(); Mark(BoxDirty.All); } };
         StartTyping(data.InputDigits);
         Remeasure(true);
         scroll.MoveTo(0);
@@ -208,6 +209,22 @@ public partial class MessageBoxWindow : IMessageBoxForm, IDrawnWindow
                 break;
         }
     }
+
+    /// <summary>The keys stand on a part of a guarded box, which has the look and not what lies under the resting mouse.</summary>
+    bool Keyed => Box is { Open: true, Data.Focus: not GuardFocus.None };
+    /// <summary>The mouse or the pad's mark went somewhere: what the keys stood on is not seen any more, so it answers nothing.</summary>
+    void Unkey() { if (Box is { Data: { } data }) (data.Focus, data.FocusLeft) = (GuardFocus.None, 0); }
+
+    public void ShowFocus(GuardFocus part, int no)
+    {
+        if (part == GuardFocus.None && !double.IsNaN(mouseX)) { MouseChanged(); return; }
+        SetHover(part switch
+        {
+            GuardFocus.Yes => new(BoxSpot.Button, 0), GuardFocus.No => new(BoxSpot.Button, no), GuardFocus.Check => new(BoxSpot.Check, 0), _ => default,
+        });
+    }
+
+    public void ToggleCheck(int n) { if (Box is { Open: true } box) box.Toggle(n); }
 
     public object Current => Closing ? null : Box;
     /// <summary>Where the box's clip stands and how far it is seen, as its host moves it.</summary>
@@ -451,7 +468,7 @@ public partial class MessageBoxWindow : IMessageBoxForm, IDrawnWindow
 
     // ---- the mouse
 
-    public bool Counting => scroll.Repeating || deaf > 0 || fresh > 0 || Box is { Counting: true };
+    public bool Counting => scroll.Repeating || deaf > 0 || fresh > 0 || chosen > 0 || Box is { Counting: true };
     public bool Pressing => Pressed.Part != BoxSpot.None;
 
     public void Advance(double dt)
@@ -459,6 +476,7 @@ public partial class MessageBoxWindow : IMessageBoxForm, IDrawnWindow
         if (scroll.Repeating) scroll.Advance(dt);
         if (deaf > 0) deaf -= dt;
         if (fresh > 0) fresh -= dt;
+        if (chosen > 0) chosen -= Math.Min(dt, MessageBoxController.LongestGuardFrame);
         Box?.Advance(dt);
     }
 
@@ -467,6 +485,8 @@ public partial class MessageBoxWindow : IMessageBoxForm, IDrawnWindow
     /// <summary>On a phone a box takes no press for this long after it opened: the second of two quick taps belongs to what the first one was put on.</summary>
     public const double SecondTap = 0.35;
     double deaf, fresh;
+    /// <summary>A guarded box that waits takes no press at all, so one begun in that time counts for nothing after it.</summary>
+    bool Waits => Box is { Data.Waiting: true };
     static bool Answers(BoxSpot part) => part is BoxSpot.Button or BoxSpot.Page or BoxSpot.Retract;
 
     public BoxHit Hover { get; private set; }
@@ -529,7 +549,7 @@ public partial class MessageBoxWindow : IMessageBoxForm, IDrawnWindow
     public BoxPlace PlaceOf(BoxHit hit) => Laid?.Find(hit.Part == BoxSpot.Needed ? BoxItem.Needed : BoxItem.Slot, hit.Index);
 
     /// <summary>What lies under the resting mouse changed.</summary>
-    void MouseChanged() { if (!double.IsNaN(mouseX)) SetHover(HitTest(mouseX, mouseY)); }
+    void MouseChanged() { if (!Keyed && !double.IsNaN(mouseX)) SetHover(HitTest(mouseX, mouseY)); }
 
     void SetHover(BoxHit hit)
     {
@@ -545,6 +565,8 @@ public partial class MessageBoxWindow : IMessageBoxForm, IDrawnWindow
 
     public void MouseMove(double x, double y)
     {
+        if (Keyed && (x, y) == (mouseX, mouseY)) return;
+        Unkey();
         (mouseX, mouseY) = (x, y);
         for (int i = 0; i < typing.Length; i++)
             if (typing[i].Dragging && EntryPlace(i) is { } p) typing[i].Drag(x - p.X - FieldX - TextInset);       // the rest lights up under it all the same
@@ -571,7 +593,7 @@ public partial class MessageBoxWindow : IMessageBoxForm, IDrawnWindow
         mouseX = double.NaN;
         scroll.Release();
         Press(default);
-        SetHover(default);
+        if (!Keyed) SetHover(default);
     }
 
     void Press(BoxHit hit)
@@ -585,18 +607,20 @@ public partial class MessageBoxWindow : IMessageBoxForm, IDrawnWindow
         (BoxSpot.None, "no part"), (BoxSpot.Panel, "the box's picture and its texts"), (BoxSpot.Slot, "an item, which only explains itself"), (BoxSpot.Needed, "an item, which only explains itself"), (BoxSpot.ScrollTrack, "the bar's track"),
         (BoxSpot.Input, "a line of text entry"));
     public PressSounds Sounds => PartSounds;
-    public string PressSound(double x, double y) => fresh <= 0 && HitTest(x, y) is var h && Enabled(h) ? PartSounds[(int)h.Part] : null;
+    public string PressSound(double x, double y) => fresh <= 0 && !Waits && HitTest(x, y) is var h && Enabled(h) ? PartSounds[(int)h.Part] : null;
 
     /// <summary>Whether a press on a part does something now.</summary>
     public bool Enabled(BoxHit hit) => hit.Part switch
     {
-        BoxSpot.Button => Box.Ready(hit.Index), BoxSpot.Retract => Box.CanRetract, BoxSpot.Step => hit.Index == 0 ? Box.Amount > 1 : Box.Amount < Box.Most, BoxSpot.ScrollUp => scroll.First > 0,
+        BoxSpot.Button => Box.Ready(hit.Index), BoxSpot.Check => !Waits, BoxSpot.Retract => Box.CanRetract, BoxSpot.Step => hit.Index == 0 ? Box.Amount > 1 : Box.Amount < Box.Most, BoxSpot.ScrollUp => scroll.First > 0,
         BoxSpot.ScrollDown => scroll.First < scroll.Last, _ => true,
     };
 
     public void MouseDown(double x, double y)
     {
+        Unkey();
         MouseMove(x, y);
+        if (Waits) return;
         if (fresh > 0)
         {
             // A line of text answers nothing: it has the press, and the phone's keyboard again when the player had closed that. Any

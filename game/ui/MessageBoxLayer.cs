@@ -131,8 +131,18 @@ public partial class MessageBoxLayer : CanvasLayer
         controller.KeyHints = Settings.MsgBoxKeyHints;
         controller.FadingChanged += OnFadingChanged;
         controller.PlayerInputNow = () => Engine.GetProcessFrames() - lastPlayerInputFrame <= 1;
+        controller.GuardStarted += () => SetProcess(true);
+        SetProcess(false);
         AddNative();
         MessageBoxQueue.Layer = controller;
+    }
+
+    /// <summary>Runs only while a guarded box waits (<see cref="MessageBoxData.GuardSeconds"/>): a loading screen over it, or a window that
+    /// holds its input, stops its time.</summary>
+    public override void _Process(double delta)
+    {
+        bool seen = Drawn && !Ms2.Ui.FieldMoveCover.Up && !controller.HeldByConnection;
+        if (controller?.GuardFrame(delta, seen) != true) SetProcess(false);
     }
 
     public override void _EnterTree()
@@ -168,7 +178,7 @@ public partial class MessageBoxLayer : CanvasLayer
         if (sizeSource != null) { sizeSource.SizeChanged -= Relayout; sizeSource = null; }
         UiScale.Changed -= Relayout;
         GetTree().NodeAdded -= KeepLast;
-        if (MessageBoxQueue.Layer == controller) MessageBoxQueue.Layer = null;
+        MessageBoxQueue.LayerGone(controller);
         GameOptions.LanguageSwitched -= FollowLanguage;
         if (instance == this) instance = null;
     }
@@ -339,8 +349,13 @@ public partial class MessageBoxLayer : CanvasLayer
         if (ConsumedInteract && e is InputEventKey { Pressed: false }
             && !Movement.MoveInput.ActionDown(KeyTable.InteractAction))
             ConsumedInteract = false;
-        if (controller == null || controller.IsIdle || controller.HeldByConnection || OwnWindow.OverAllOpen) return;
-        if (e is InputEventMouseButton or InputEventMouseMotion) { ForwardMouse(e); return; }
+        if (controller == null || controller.IsIdle || controller.HeldByConnection) return;
+        if (e is InputEventMouseButton or InputEventMouseMotion)
+        {
+            if (e is not InputEventMouseMotion { Relative: var by } || by != Vector2.Zero) controller.DropFocus();
+            ForwardMouse(e);
+            return;
+        }
         if (!ViewShown) return;
         if (e is not InputEventKey { Pressed: true, Echo: false } k) return;
         // the pad's cancel for the window with its mark: the box had its own chance (PadAction), and one beside that window is not answered by it
@@ -357,7 +372,9 @@ public partial class MessageBoxLayer : CanvasLayer
         }
         var vp = GetViewport();   // taken before the dispatch, which can change the scene
         var box = controller.CurrentBox;     // read before the key, which can close it
-        if (key != null && controller.ProcessKey(key))
+        // a letter that walks moves no focus: who walks presses Space next, to jump
+        bool steps = k.Keycode is Key.Up or Key.Down or Key.Left or Key.Right or Key.Tab or Key.Backtab;
+        if (key != null && controller.ProcessKey(key, steps))
         {
             if (Movement.MoveInput.ActionPressed(KeyTable.InteractAction, k)) ConsumedInteract = true;
             if (key == "enter") LogEnter(box);
@@ -368,7 +385,7 @@ public partial class MessageBoxLayer : CanvasLayer
     /// <summary>Gamepad press of a key-table action while a box is shown (UIMessageBox::vfunc_13 @0x1419f7560).</summary>
     public bool PadAction(long action)
     {
-        if (controller == null || controller.IsIdle || controller.HeldByConnection || action == 0 || OwnWindow.OverAllOpen) return false;
+        if (controller == null || controller.IsIdle || controller.HeldByConnection || action == 0) return false;
         if (!ViewShown) return false;
         if (!Movement.MoveInput.IsAppActive || As3View.ImeComposing) return false;
         var box = controller.CurrentBox;
@@ -398,7 +415,7 @@ public partial class MessageBoxLayer : CanvasLayer
         if (k.Keycode == Key.Left || (!textFocused && Movement.MoveInput.ActionPressed(KeyTable.MoveLeftAction, k))) return "left";
         if (k.Keycode == Key.Down || (!textFocused && Movement.MoveInput.ActionPressed(KeyTable.MoveDownAction, k))) return "down";
         if (k.Keycode == Key.Right || (!textFocused && Movement.MoveInput.ActionPressed(KeyTable.MoveRightAction, k))) return "right";
-        if (k.Keycode == Key.Tab) return "tab";
+        if (k.Keycode is Key.Tab or Key.Backtab) return k.ShiftPressed || k.Keycode == Key.Backtab ? "backtab" : "tab";
         return null;
     }
 

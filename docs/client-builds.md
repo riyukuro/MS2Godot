@@ -22,7 +22,8 @@ The rest of this page is about Linux and Windows unless it names Android.
 Each client release has the number of the one before it plus one: 0.827, 0.828, and 0.1000 after 0.999. A number that is
 meant to stand out can be named by hand (1.0; then 1.1 and so on). The notes name the commit too. The game shows its number in the
 options (Backup & Support), in the update banner, in the log and in the bug report; a game that is no release says "source build" behind
-it. Numbers are for reading: which release is newer is decided by the time of its commit, which the signature covers ("The signature").
+it. Which release is newer is decided by the time of its commit, which the signature covers ("The signature"), but a game with a number
+never takes a release with a lower number, or one whose tag has none (`client-<commit>`), for a newer one.
 
 `tools/release/version.txt` holds the number of the tree. Raise it once for each push, in its last commit:
 
@@ -46,6 +47,8 @@ one finds the rest. `publish.sh` makes no release of the new form before that on
 - The way over is 0.827, the release `client-370bd3f39`; the line says `tag version` since 0.828. Should a release with `tag client`
   ever be needed again, the newest two headings in `docs/whats-new.txt` have to be dates for it. An older game that finds another heading in a release's notes offers the release, but has no
   "What's new" for it. `publish.sh` then leaves the notes out and warns.
+- A game with a number is never told of a release with `tag client`, whatever its commit's time is, and does not install one either. It is told of the
+  next release with a number in its tag. So another release with `tag client` is for the games from before the numbers alone.
 - An older game reads the newest 100 releases of the page, the engine's among them. `publish.sh` warns when 80 stand before the kept one.
 - The tag has no `v` in front. An older game would take `v0.828` for a version, compare it with its own 1.0.0 and look no further.
 
@@ -172,7 +175,7 @@ links, too little room, the game running twice. "Open release" is there in each 
 `tools/release/update_pack.py` makes the two files every package holds for this:
 
 - `MS2Godot-files.txt`: the release's tag, the time of its commit, every file with its size and SHA-256, and the repository
-  (`MS2_RELEASE_REPOSITORY`, which only the release job sets). A client takes no package whose commit is not newer than its own. A package without a repository line neither looks for an update by itself nor installs one.
+  (`MS2_RELEASE_REPOSITORY`, which only the release job sets). A client takes no package whose commit is not newer than its own, and none that its number rules out ("The number of a release"). A package without a repository line neither looks for an update by itself nor installs one.
 - `MS2Godot.update.pck`: the switch pack, the same bytes in every package. The engine of the old and of the new version must both read it, so a change
   of the pack format in a new engine needs a look here.
 

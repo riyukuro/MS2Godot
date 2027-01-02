@@ -158,6 +158,7 @@ public partial class ScreenReaderLayer : Node
         // first in line for the keys: the tree's last child gets _Input first
         var parent = GetParent();
         if (parent != null && GetIndex() != parent.GetChildCount() - 1) parent.MoveChild(this, -1);
+        focus.Guard = c as IReaderGuard;
         focus.Open(new UiReader(v.Player), v.Player.Stage);
     }
 

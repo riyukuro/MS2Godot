@@ -164,7 +164,12 @@ public sealed partial class LearningQuestController : UiController
     }
 
     /// <summary>CountAvailableLearningQuests (questmanager_2.cpp:1630): the rows <see cref="CanTake"/> without the requirements.</summary>
-    public int CountAvailable() => Rows.Values.Count(r => CanTake(r, false));
+    public int CountAvailable()
+    {
+        int count = 0;
+        foreach (var (_, row) in Rows) if (CanTake(row, false)) count++;
+        return count;
+    }
 
     // ---- the notifies and listeners --------------------------------------------------------------------------------
 
@@ -385,7 +390,7 @@ public sealed partial class LearningQuestController : UiController
 
     /// <summary>The chapters of <see cref="BuildQuestTree"/> in its order, each with the first learning quest that names it, whether it holds
     /// the chosen quest, its new mark, which is cleared by this, and its quests not yet rewarded.</summary>
-    List<(int First, string Name, bool Open, bool Fresh, List<int> Quests)> Chapters()
+    List<Chapter> Chapters()
     {
         var chapters = new List<int>();
         var firstOfChapter = new Dictionary<int, int>();
@@ -396,7 +401,7 @@ public sealed partial class LearningQuestController : UiController
             if (!chapters.Contains(q.Chapter)) { chapters.Add(q.Chapter); firstOfChapter[q.Chapter] = r.Id; }
         }
         CrtQsort.Sort(chapters, CompareChapters);
-        var shown = new List<(int, string, bool, bool, List<int>)>();
+        var shown = new List<Chapter>();
         foreach (int chapter in chapters)
         {
             var quests = Table.QuestIdsByChapter(chapter);
@@ -406,11 +411,20 @@ public sealed partial class LearningQuestController : UiController
             int first = firstOfChapter.TryGetValue(chapter, out int f) ? f : 0;
             bool fresh = !NewMarks.TryGetValue(first, out int n) || n != 0;
             NewMarks[first] = 0;
-            shown.Add((first, Table.ChapterText(chapter)?.Name ?? "", quests.Contains((uint)questId), fresh,      // GetChapterName
-                [.. quests.Where(id => State.Get((int)id) is not { IsRewarded: true }).Select(id => (int)id)]));
+            bool open = false;
+            var left = new List<int>(quests.Count);
+            for (int i = 0; i < quests.Count; i++)
+            {
+                open |= quests[i] == (uint)questId;
+                if (State.Get((int)quests[i]) is not { IsRewarded: true }) left.Add((int)quests[i]);
+            }
+            shown.Add(new(first, Table.ChapterText(chapter)?.Name ?? "", open, fresh, left));      // GetChapterName
         }
         return shown;
     }
+
+    /// <summary>One chapter of <see cref="Chapters"/>; a class, as a list of a value type is compiled at the first use.</summary>
+    sealed record Chapter(int First, string Name, bool Open, bool Fresh, List<int> Quests);
 
     /// <summary>FUN_140ea3980 (@0x140ea3980): by GetQuestLevel of each chapter's first quest, 1 when greater else -1 (so
     /// never 0 for two chapters with quests); 0 when either has none.</summary>

@@ -33,13 +33,13 @@ public sealed class UpdateDownload(HttpClient client, string repository, string 
     }
 
     /// <summary>The release's signed text, when it is right (<see cref="SignedUpdate.Check"/>); throws otherwise. Nothing is written.</summary>
-    public async Task<SignedUpdate> AskAsync(string tag, IReadOnlyList<string> keys, long running, CancellationToken stop)
+    public async Task<SignedUpdate> AskAsync(string tag, IReadOnlyList<string> keys, long running, string number, CancellationToken stop)
     {
         if (!UpdateCheck.IsValidRepoSlug(repository) || !UpdateCheck.IsClientReleaseTag(tag)) throw new InvalidDataException("no release");
         using var text = new MemoryStream();
         try { await Get(Asset(tag, SignedUpdate.AssetName), text, SignedUpdate.MostBytes, null, 0, stop).ConfigureAwait(false); }
         catch (InvalidDataException e) { throw new UnsignedUpdateException(e.Message); }
-        return SignedUpdate.Check(text.ToArray(), keys, repository, tag, running);
+        return SignedUpdate.Check(text.ToArray(), keys, repository, tag, running, number);
     }
 
     /// <summary>Downloads an archive of a signed release to <paramref name="path"/> and checks it; <paramref name="progress"/> hears the bytes

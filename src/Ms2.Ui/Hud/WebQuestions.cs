@@ -11,6 +11,8 @@ public enum WebReason
     Player,
     /// <summary>The player pressed something in one of our own windows. Always answered, also in the pause.</summary>
     Press,
+    /// <summary>The player pressed a button for a server's own page in the server list. As <see cref="Press"/>.</summary>
+    ServerPage,
     /// <summary>The player pressed a link another player wrote in the chat: a press, and its site is never opened unasked.</summary>
     ChatLink,
 }
@@ -81,7 +83,7 @@ public sealed class WebQuestions
         var address = WebAddress.Read(url);
         if (address == null) { Log("web: an address that does not open"); refused?.Invoke(); return; }
         string server = Server() ?? "";
-        bool press = reason is WebReason.Press or WebReason.ChatLink;
+        bool press = reason is WebReason.Press or WebReason.ServerPage or WebReason.ChatLink;
         long now = Clock();
         if (Open != null)
         {
@@ -95,7 +97,7 @@ public sealed class WebQuestions
             refused?.Invoke();
             return;
         }
-        bool canRemember = address.Https && !address.HasUser && reason is (WebReason.Server or WebReason.Press);
+        bool canRemember = address.Https && !address.HasUser && reason is (WebReason.Server or WebReason.Press or WebReason.ServerPage);
         string site = WebSites.Entry(server, address.Key);
         if (canRemember && Sites.Has(server, address.Key) && (!opened.TryGetValue(site, out long last) || now - last >= RememberedEveryMs))
         {

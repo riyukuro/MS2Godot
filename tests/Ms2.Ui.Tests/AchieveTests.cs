@@ -87,6 +87,70 @@ public class AchieveTests
         Assert.That(perCall, Is.LessThan(1024), "the game menu badge asks per Achieve packet: no list of the book per call");
     }
 
+    /// <summary>A trophy's grades, counting how often one is read.</summary>
+    sealed class CountedGrades(Dictionary<int, AchieveGrade> grades) : IReadOnlyDictionary<int, AchieveGrade>
+    {
+        public int Reads;
+        public AchieveGrade this[int key] { get { Reads++; return grades[key]; } }
+        public bool TryGetValue(int key, out AchieveGrade value) { Reads++; return grades.TryGetValue(key, out value); }
+        public bool ContainsKey(int key) => grades.ContainsKey(key);
+        public int Count => grades.Count;
+        public IEnumerable<int> Keys => grades.Keys;
+        public IEnumerable<AchieveGrade> Values => grades.Values;
+        public IEnumerator<KeyValuePair<int, AchieveGrade>> GetEnumerator() => grades.GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [Test, NonParallelizable]
+    public void TheRewardTotalFollowsEachTrophyAndReadsOnlyTheOneThatChanged()
+    {
+        var t = new Dictionary<int, AchieveData>();
+        var counted = new List<CountedGrades>();
+        for (int i = 0; i < 600; i++)
+        {
+            int type = new[] { 1, 2, 8 }[i % 3], id = type * 10000000 + 1100000 + i;
+            var grades = Enumerable.Range(1, 4).ToDictionary(g => g, g => new AchieveGrade(g, new QuestCondition { Type = 1 }, new AchieveReward { Type = g == 3 ? 0 : 1 }));
+            counted.Add(new CountedGrades(grades));
+            t[id] = new AchieveData(id, type, 1, 1, Enumerable.Range(1, 4).ToDictionary(g => g, _ => 41)) { MaxGrade = 4, Grades = counted[^1] };
+        }
+        var ids = t.Keys.ToArray();
+        var book = new AchieveBook(t);
+        var random = new Random(3);
+        void SameAsTheWalk(string after)
+        {
+            foreach (int type in new[] { 0, 1, 2, 8, 9 })
+                Assert.That(book.GetRewardTotal(type), Is.EqualTo(book.GetList(type, 0, false, true).Sum(a => a.RewardCount)), $"{after}, type {type}");
+        }
+        AchieveProgress Any()
+        {
+            int cur = random.Next(1, 5);
+            return P((byte)random.Next(1, 4), cur, 1) with { StartGrade = random.Next(1, cur + 2) };
+        }
+        book.Apply(new AchieveMessage.Reload());
+        Assert.That(book.GetRewardTotal(0), Is.Zero);
+        book.Apply(Rows(ids.Take(400).Select(id => (id, 1, Any())).ToArray()));
+        SameAsTheWalk("the list");
+        Assert.That(book.GetRewardTotal(0), Is.GreaterThan(0));
+        book.Apply(Rows(ids.Skip(200).Select(id => (id, 1, Any())).ToArray()));
+        SameAsTheWalk("a second list over the first");
+        for (int k = 0; k < 300; k++)
+        {
+            book.Apply(new AchieveMessage.Update(ids[random.Next(ids.Length)], Any()));
+            if (k % 20 == 0) SameAsTheWalk($"update {k}");
+        }
+        SameAsTheWalk("the updates");
+
+        foreach (var c in counted) c.Reads = 0;
+        book.Apply(new AchieveMessage.Update(ids[5], P(3, 4, 1)));
+        int total = book.GetRewardTotal(0);
+        Assert.That(counted.Sum(c => c.Reads), Is.LessThanOrEqualTo(8), "the changed trophy's grades, before and after");
+        Assert.That(total, Is.GreaterThan(0));
+
+        book.Apply(new AchieveMessage.Reload());
+        SameAsTheWalk("a reload");
+        Assert.That(book.GetRewardTotal(0), Is.Zero);
+    }
+
         [Test]
     public void HasCompletedOfTypeSkipsAccountTrophiesAndFiltersByType()
     {

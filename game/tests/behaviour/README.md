@@ -6,7 +6,7 @@ never read: nothing here, in a report or in a test may come from its ActionScrip
 
     godot-mono --fixed-fps 60 --path game res://tests/window_behaviour.tscn -- --window bag --out <dir>
 
-No gate runs it: the merge check has only the test suites and the shaders. The row `window_behaviour` of `tools/scenes/scenes.tsv` has
+The merge check runs only its bag (`--window bag`, through `tools/scenes/before-merge.sh`); no gate runs the rest. The row `window_behaviour` of `tools/scenes/scenes.tsv` has
 part of the windows, for data that is set as below; whoever changes a window plays it here, also when it is not in that row.
 
 What has to be right before a difference means anything:

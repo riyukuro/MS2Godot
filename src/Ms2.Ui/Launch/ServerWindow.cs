@@ -157,10 +157,7 @@ public sealed partial class ServerWindow : IDrawn
     public double ShownRowWidth => HasBar ? FullRowWidth - BarWidth - BarGap : FullRowWidth;
     public ServerBox RowBox(int shown) => new(RowX, ListY + shown * RowHeight, ShownRowWidth, RowHeight - RowGap);
 
-    public double AskHeight => List.HasFields ? FieldTop + List.Lines * FieldStep + ErrorHeight + AskFoot + 4 : 190 + Math.Max(0, AskLines - 3) * 22;
-    /// <summary>About how many lines the question has: one with a long address needs a higher box.</summary>
-    int AskLines => List.Question != ServerAsk.Web ? 0 : List.QuestionText.Split('\n').Sum(static s => (s.Sum(static c => c >= 0x1100 ? 2 : 1) + AskLetters - 1) / AskLetters);
-    const int AskLetters = 44;
+    public double AskHeight => List.HasFields ? FieldTop + List.Lines * FieldStep + ErrorHeight + AskFoot + 4 : 190;
     public ServerBox AskBox
     {
         get { double h = AskHeight; return new(Math.Round((FullWidth - AskWidth) / 2), Math.Round((Height - h) / 2), AskWidth, h); }

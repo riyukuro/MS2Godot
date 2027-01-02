@@ -328,6 +328,7 @@ ServerNotice	NativeServerNotice	fixed
 RestartNotice	NativeServerNotice	fixed
 RatesNotice	NativeServerNotice	fixed
 WebBrowserPopup	movie	bar
+WebSites	RoomPickWindowHost	bar
 WeddingAffinityDialog	WeddingHistoryWindowHost	bar
 WeddingBillboardDialog	movie	forgets
 WeddingDialog	WeddingWindowHost	bar

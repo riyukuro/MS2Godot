@@ -5,10 +5,8 @@ using Godot;
 using Ms2.Avm2.Flash;
 using Ms2.Net.Packets;
 using Ms2.Ui.Hud;
-using Ms2.Ui.Phone;
 using Ms2Godot.Flow;
 using Ms2Godot.Ui;
-using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Tests;
 
@@ -16,8 +14,8 @@ namespace Ms2Godot.Tests;
 /// On-display check for web links in chat (res://tests/chat_web_link_check.tscn; needs MS2_SHELL_OPEN_LOG, so nothing
 /// opens a real browser): enters the HUD, adds a player's chat line with an address, clicks the address in the chat
 /// window's movie and checks that one question comes up with the site and the whole address, that its No, the Enter key and
-/// the Escape key open nothing and its Open hands the address to the system browser (the shell-open log) once. The window of the
-/// longest address that becomes a link stays on the screen. Then the option off draws the line as plain text and a click asks
+/// the Escape key open nothing and its Open hands the address to the system browser (the shell-open log) once. The box of the
+/// longest address that becomes a link stays on the screen (the message scrolls). Then the option off draws the line as plain text and a click asks
 /// nothing. --out DIR saves the line, the windows and the line without links. The window size comes from the
 /// options file (--options-file). Quits with 0 when all of that holds, else 1.
 /// </summary>
@@ -82,23 +80,30 @@ public partial class ChatWebLinkDriver : Node
 
     long clock;
 
-    /// <summary>The window of the question, while it stands.</summary>
-    OwnWindow Question() => GetTree().Root.GetNodeOrNull<OwnWindow>(WebBrowser.QuestionNode);
+    /// <summary>The question's message box, while it stands.</summary>
+    static MessageBoxData Question() => MessageBoxQueue.Current() is { Guarded: true } box ? box : null;
+
+    static bool Stands() => Question() != null && MessageBoxLayer.Instance is { Drawn: true };
 
     /// <summary>A click on the address and the question it brings. The chat is a movie, so a no holds the next one back for a while:
     /// that while is over at each call.</summary>
-    async System.Threading.Tasks.Task<WebQuestionView> Ask(MessengerController chat)
+    async System.Threading.Tasks.Task<MessageBoxData> Ask(MessengerController chat)
     {
         clock += WebQuestions.LongPauseMs;
         if (!ClickAddress(chat)) { Fail("the address is not drawn in the chat window"); return null; }
-        if (!await Until(() => Question() is { Shown: true }, 600)) { Fail("a click on the address showed no question"); return null; }
-        await ToSignal(GetTree().CreateTimer(WebQuestionView.WaitSeconds + 0.3), SceneTreeTimer.SignalName.Timeout);
-        if (!MessageBoxQueue.IsIdle) Fail("the click asks a second time in a message box");
-        return (WebQuestionView)Question().View;
+        return await Ready("a click on the address showed no question");
     }
 
-    static string Drawn(WebQuestionView v, string name) =>
-        string.Concat(v.List.Parts.Where(p => p.Name.StartsWith(name + " ", StringComparison.Ordinal)).SelectMany(p => p.Texts).Select(t => t.Text));
+    async System.Threading.Tasks.Task<MessageBoxData> Ready(string none)
+    {
+        if (!await Until(Stands, 600)) { Fail(none); return null; }
+        var box = Question();
+        if (!await Until(() => !box.Waiting, 1200)) Fail("the question never takes a press");
+        await Frames(30);
+        return box;
+    }
+
+    static string[] Lines(MessageBoxData box) => HtmlText.Parse(box.Msg).Text.Split('\n');
 
     async System.Threading.Tasks.Task Gone(string by, int opened)
     {
@@ -136,12 +141,12 @@ public partial class ChatWebLinkDriver : Node
 
         // a click asks first; No opens nothing
         if (await Ask(chat) is not { } asked) { Done("no question"); return; }
-        if (Drawn(asked, "address") != Address) Fail($"the question does not show the whole address: '{Drawn(asked, "address")}'");
-        if (Drawn(asked, "site") != "guide.example") Fail($"the question does not show the site: '{Drawn(asked, "site")}'");
-        if (asked.Find("always") != null) Fail("another player's link can be remembered");
+        if (!Lines(asked).Contains(Address)) Fail($"the question does not show the whole address: '{asked.Msg}'");
+        if (Lines(asked)[1] != "guide.example") Fail($"the question does not show the site: '{asked.Msg}'");
+        if (asked.Check0.Length > 0) Fail("another player's link can be remembered");
         if (Opened().Length != 0) Fail("something opened before the answer");
         Shot("weblink_confirm.png");
-        asked.Press(asked.Find("no"));
+        MessageBoxLayer.Instance.Click(1);
         await Gone("No", 0);
 
         // right after the no the link asks nothing
@@ -162,17 +167,15 @@ public partial class ChatWebLinkDriver : Node
         longest += new string('W', ChatWebLinks.MaxLength - longest.Length);
         clock += WebQuestions.LongPauseMs;
         WebBrowser.OpenExternal(longest, WebReason.Player);
-        if (!await Until(() => Question() is { Shown: true }, 600)) { Done("no question for the longest address"); return; }
-        await Frames(60);
-        asked = (WebQuestionView)Question().View;
-        if (Drawn(asked, "address") != longest) Fail("the longest address is not whole");
+        if ((asked = await Ready("the longest address showed no question")) == null) { Done("no question"); return; }
+        if (!Lines(asked).Contains(longest)) Fail("the longest address is not whole");
         Shot("weblink_longest.png");
-        asked.Press(asked.Find("no"));
+        MessageBoxLayer.Instance.Click(1);
         await Gone("No to the longest address", 0);
 
         // Open opens it once
         if ((asked = await Ask(chat)) == null) { Done("no question"); return; }
-        asked.Press(asked.Find("yes"));
+        MessageBoxLayer.Instance.Click(0);
         await Gone("Open", 1);
         if (Opened() is not [Address]) Fail($"Open opened [{string.Join(", ", Opened())}], expected {Address}");
 

@@ -30,7 +30,7 @@ public partial class LiveSession
         public CancellationToken Stop { get; } = stop;
         /// <summary>Why the login server did not take the note; null when it was not about that.</summary>
         public ReturnStop? Why { get; set; }
-        /// <summary>The server came back with other data than this run has: asked once the wait's window is gone.</summary>
+        /// <summary>The server came back with other data than this run has: asked once the box of the wait is gone.</summary>
         public ServerDataHeldException Data { get; set; }
     }
 
@@ -88,16 +88,16 @@ public partial class LiveSession
         {
             GD.Print("live: the wait for the server ended: " + how);
             if (how != RestartEnd.Login) return;
-            // once this window is gone
+            // once this box is gone
             if (last?.Data is { } held) Callable.From(() => AskDataAgain(this, held)).CallDeferred();
             else if (!Busy && LastLoginRefusal == null && !LastVersionMismatch) Callable.From(TicketConnects).CallDeferred();
         };
-        ServerDataLayer.Show(this, wait);
+        RestartBoxLayer.Show(this, wait);
         wait.Start();
         return true;
     }
 
-    /// <summary>A launcher's login screen has no dialog: it connects by itself, which it did not do under the window.</summary>
+    /// <summary>A launcher's login screen has no dialog: it connects by itself, which it did not do under the box.</summary>
     void TicketConnects()
     {
         if (GameFlow.PassportStart && IsInsideTree() && GetTree().CurrentScene is LoginScene scene) scene.PassportConnect();

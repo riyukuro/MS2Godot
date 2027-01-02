@@ -40,8 +40,8 @@ public partial class BankStreamOutputCheck : Node
     {
         if (!BankStream.Available)
         {
-            GD.Print("bank stream output: SKIPPED, this engine has no AudioStreamMPEGFrames");
-            GetTree().Quit(0);
+            GD.Print("bank stream output: FAILED, the engine plays no AudioStreamMPEGFrames");
+            GetTree().Quit(1);
             return;
         }
         try { Run(); }
