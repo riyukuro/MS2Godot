@@ -562,6 +562,9 @@ public sealed class ServerBrowser
     }
 
     WebAsk webAsk;
+    double webAsked;
+    /// <summary>Seconds of a clock that never goes back.</summary>
+    public Func<double> Clock = () => Environment.TickCount64 / 1000.0;
     string webNotes = "";
 
     /// <summary>The client's one question before a web address, on this page: it stands here before there is any art of the client's for
@@ -572,7 +575,7 @@ public sealed class ServerBrowser
         string site = "\n" + OwnWords.Of("Site: {0}", ask.Address.Site);
         webNotes = site + string.Concat(Phone.WebQuestionView.Notes(ask.Address).Select(static n => "\n" + n));
         Open(ServerAsk.Web, NameOf(Chosen), ask.Address.Target);
-        webAsk = ask;
+        (webAsk, webAsked) = (ask, Clock());
         return true;
     }
 
@@ -622,6 +625,8 @@ public sealed class ServerBrowser
                 Kept(list.Entries[^1].Id);
                 break;
             case ServerAsk.Web:
+                // the second click of a double click on the link is no answer
+                if (Clock() - webAsked < Phone.WebQuestionView.WaitSeconds) return;
                 EndWeb(true);
                 No();
                 return;

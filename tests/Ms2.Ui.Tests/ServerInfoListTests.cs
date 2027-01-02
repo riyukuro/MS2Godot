@@ -285,6 +285,8 @@ public class ServerInfoListTests
     {
         var told = new Told { Says = () => Say(Full) };
         var b = Page(told, "192.0.2.1:6553");
+        double now = 100;
+        b.Clock = () => now;
         var questions = new WebQuestions();
         questions.Show = b.AskWeb;
         b.OpenWeb = url => questions.May(url, WebReason.Press, told.Opened.Add);
@@ -299,8 +301,14 @@ public class ServerInfoListTests
         Assert.That(told.Opened, Is.Empty);
         b.AskDiscord();
         b.Yes();
+        now += 0.3;
+        b.Yes();
+        Assert.That((told.Opened.Count, b.Question), Is.EqualTo((0, ServerAsk.Web)), "the second click of a double click is no answer");
+        now += 0.5;
+        b.Yes();
         Assert.That(told.Opened, Is.EqualTo(new[] { "https://discord.gg/example" }));
         b.AskWebsite();
+        now += 1;
         b.Yes();
         Assert.That(told.Opened, Is.EqualTo(new[] { "https://discord.gg/example", "https://sleepywood.example/" }));
         Assert.That(questions.Open, Is.Null);
