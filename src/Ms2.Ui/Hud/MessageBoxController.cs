@@ -296,7 +296,7 @@ public static class MessageBoxQueue
 /// opens and closes them with the box record's members and answers their OnClick. Of the tag handlers "gameexit",
 /// "useBindFuncItem", "useBindEquipItem", "useBindGemEquipItem" and "learn_emotion" are ported; the others are logged.
 /// </summary>
-public sealed class MessageBoxController : UiController
+public sealed partial class MessageBoxController : UiController
 {
     public override string Movie => "uimessagebox";
     public override bool OpensKeyboard => data is not { InputByTap: true };
@@ -417,23 +417,28 @@ public sealed class MessageBoxController : UiController
     {
         if (data is not { Guarded: true } box) return;
         box.GuardLeft = box.GuardSeconds;
+        (box.Focus, box.FocusLeft) = (GuardFocus.None, 0);
         guardSeen = false;
         GuardStarted?.Invoke();
     }
 
-    /// <summary>One frame of the host while a guarded box waits. The first one only brings the box onto the screen.</summary>
+    /// <summary>One frame of the host while a guarded box waits, for itself or on the part the keys went to. The first one only brings
+    /// it onto the screen.</summary>
     /// <param name="seen">The box can be seen and takes input; no time passes without.</param>
     /// <returns>Whether it still waits.</returns>
     public bool GuardFrame(double seconds, bool seen)
     {
-        if (data is not { Waiting: true } box) return false;
+        if (data is not { Guarded: true } box || !box.Waiting && box.FocusLeft <= 0) return false;
         if (!seen) return true;
         if (!guardSeen) { guardSeen = true; return true; }
-        box.GuardLeft -= Math.Min(seconds, LongestGuardFrame);
-        if (box.Waiting) return true;
-        box.GuardLeft = 0;
-        box.WaitOver?.Invoke();
-        return false;
+        double passed = Math.Min(seconds, LongestGuardFrame);
+        box.FocusLeft = Math.Max(0, box.FocusLeft - passed);
+        if (box.Waiting)
+        {
+            box.GuardLeft = Math.Max(0, box.GuardLeft - passed);
+            if (!box.Waiting) box.WaitOver?.Invoke();
+        }
+        return box.Waiting || box.FocusLeft > 0;
     }
 
     /// <summary>The grace of the box just shown starts.</summary>
@@ -698,6 +703,7 @@ public sealed class MessageBoxController : UiController
     public IMessageBoxForm Native;
     readonly MessageBoxMovieForm movie;
     IMessageBoxForm form;      // the one that draws the shown box, or the last one
+    internal IMessageBoxForm Form => form;
 
     public MessageBoxController() => form = movie = new MessageBoxMovieForm(() => Host);
 
@@ -1730,8 +1736,9 @@ public sealed class MessageBoxController : UiController
     }
 
     /// <summary>vfunc_13 @0x1419f7560: a shown box's keys go to the movie's onProcessKey. <paramref name="key"/> is
-    /// "enter", "escape", "up", "left", "down", "right" or "tab"; true when the key is used.</summary>
-    public bool ProcessKey(string key)
+    /// "enter", "escape", "up", "left", "down", "right", "tab" or "backtab" (Shift+Tab); true when the key is used.</summary>
+    /// <param name="steps">The key may move the focus of a guarded box: not for a letter that walks, whose player may jump next.</param>
+    public bool ProcessKey(string key, bool steps = true)
     {
         if (IsIdle) return false;
         if (data == null || !HasRoot)
@@ -1740,6 +1747,7 @@ public sealed class MessageBoxController : UiController
             if (data == null || !HasRoot) return false;
         }
         if (key == "enter" && InputGuarded) return true;   // the grace of a box that took over: the key is used, the box keeps it
+        if (data.Guarded && GuardedKey(key, steps)) return true;
         string method = key switch
         {
             "enter" => !data.EnterAllowed ? null : data.Guarded ? "onEscapeKey" : "onEnterKey",
@@ -1748,7 +1756,7 @@ public sealed class MessageBoxController : UiController
             "left" => "onLeftKey",
             "down" => "onDownKey",
             "right" => "onRightKey",
-            "tab" => "onTabKey",
+            "tab" or "backtab" => "onTabKey",
             _ => "",
         };
         if (method == "") return false;

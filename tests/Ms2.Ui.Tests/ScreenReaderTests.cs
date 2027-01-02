@@ -268,6 +268,68 @@ public class ScreenReaderTests
         return f;
     }
 
+    /// <summary>A guarded box begins on its no; its yes and its check take a press only after the focus stood there as long as the box waits.</summary>
+    [Test, GameData]
+    public void AGuardedBoxIsAnsweredOnlyOnPurpose([Values("no", "yes", "check")] string what)
+    {
+        Data();
+        var common = MessageBoxData.CommonByKey;
+        MessageBoxData.CommonByKey = new GameStrings(packs, "en").Common();
+        try
+        {
+            var c = new MessageBoxController();
+            var h = Open(c, ticks: 10);
+            MessageBoxQueue.Clear(0);
+            MessageBoxQueue.Layer = c;
+            var urls = new List<string>();
+            int refused = 0;
+            MessageBoxData box = null;
+            var q = new WebQuestions { Show = a => { MessageBoxQueue.Show(box = WebQuestionBox.Make(a)); return true; } };
+            q.May("https://guide.example/a", WebReason.Server, urls.Add, () => refused++);
+            for (int i = 0; i < 30; i++) h.Player.Tick();
+            void Frames(double seconds) { for (int i = (int)Math.Ceiling(seconds * 60); i >= 0; i--) c.GuardFrame(1 / 60.0, true); }
+            bool On() => c.Form.Checked(c.Form.Current, 0) == true;
+
+            var f = new ScreenReaderFocus { Speak = static (_, _) => { }, Guard = c };
+            f.Open(new UiReader(h.Player), h.Player.Stage);
+            Assert.That((f.Current.Name, box.Focus), Is.EqualTo((WebQuestionBox.No, GuardFocus.No)));
+            Assert.That(f.Key(ReaderKey.Activate));
+            Assert.That(MessageBoxQueue.Current(), Is.SameAs(box), "Enter at once");
+            Frames(0.75);
+            if (what == "no")
+            {
+                f.Key(ReaderKey.Activate);
+                Assert.That((urls.Count, refused), Is.EqualTo((0, 1)));
+                return;
+            }
+            MoveTo(f, what == "yes" ? WebQuestionBox.Yes : OwnWords.Of("Always open this site"));
+            Assert.That(box.Focus, Is.EqualTo(what == "yes" ? GuardFocus.Yes : GuardFocus.Check));
+            f.Key(ReaderKey.Activate);
+            Frames(0.5);
+            f.Key(ReaderKey.Activate);
+            Assert.That((MessageBoxQueue.Current(), On(), urls.Count), Is.EqualTo((box, false, 0)), "too early");
+            Frames(0.3);
+            f.Key(ReaderKey.Activate);
+            Assert.That(what == "yes" ? urls.Count == 1 : On() && urls.Count == 0);
+            if (what == "yes") return;
+            // the system's own click: a move and a press in one
+            int yes = f.Items.ToList().FindIndex(static i => i.Name == WebQuestionBox.Yes);
+            f.FocusAt(yes);
+            f.Key(ReaderKey.Activate);
+            Assert.That(urls, Is.Empty);
+            Frames(0.75);
+            f.FocusAt(yes);
+            f.Key(ReaderKey.Activate);
+            Assert.That(urls, Has.Count.EqualTo(1));
+        }
+        finally
+        {
+            MessageBoxQueue.Clear(0);
+            MessageBoxQueue.Layer = null;
+            MessageBoxData.CommonByKey = common;
+        }
+    }
+
     static void MoveTo(ScreenReaderFocus f, string name)
     {
         for (int i = 0; i < f.Items.Count && f.Current?.Name != name; i++) f.Key(ReaderKey.Next);

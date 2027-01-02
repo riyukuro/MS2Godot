@@ -302,4 +302,187 @@ public partial class MessageBoxTests
         s.Boxes.ProcessKey("enter");
         Assert.That(l.Answers, Is.EqualTo(new[] { (0, "tag") }));
     }
+
+    // ---- keys: a yes without a mouse, but only on purpose
+
+    /// <summary>The question in the original movie's box (the screen reader's, and an option).</summary>
+    static (UiHost H, MessageBoxController C, WebQuestions Q, MessageBoxData Box, List<string> Urls) Movie(string url = Page)
+    {
+        var (h, c) = Load();
+        MessageBoxQueue.Clear(0);
+        var urls = new List<string>();
+        var q = new WebQuestions();
+        MessageBoxData box = null;
+        q.Show = ask => { MessageBoxQueue.Show(box = WebQuestionBox.Make(ask)); return MessageBoxQueue.Current() == box; };
+        q.May(url, WebReason.Server, urls.Add, () => { });
+        for (int i = 0; i < 20; i++) { h.Player.AdvanceTime(34); h.Player.Tick(); }
+        return (h, c, q, box, urls);
+    }
+
+    static void Frames(MessageBoxController c, double seconds = WebQuestionBox.WaitSeconds + 0.05)
+    {
+        for (int i = (int)Math.Ceiling(seconds * 60); i >= 0; i--) c.GuardFrame(1 / 60.0, true);
+    }
+
+    static (MessageBoxController C, MessageBoxData Box, List<string> Urls, WebQuestions Q) Asked(bool movie)
+    {
+        if (movie) { var m = Movie(); return (m.C, m.Box, m.Urls, m.Q); }
+        var w = new Web(Drawn());
+        return (w.S.Boxes, w.Box, w.Urls, w.Q);
+    }
+
+    [Test, GameData]
+    public void EnterOpensOnlyAfterAMoveOntoOpenAndTheWait([Values] bool movie, [Values("left", "tab", "pad")] string move)
+    {
+        var (c, box, urls, _) = Asked(movie);
+        void Move()
+        {
+            if (move == "pad") Assert.That(c.ProcessAction(KeyTable.MoveLeftAction));
+            else for (int i = move == "tab" ? 2 : 1; i > 0; i--) Assert.That(c.ProcessKey(move));
+        }
+        Assert.That(c.ProcessKey("enter"), "at once");
+        Move();
+        Assert.That((MessageBoxQueue.Current(), box.Focus), Is.EqualTo((box, GuardFocus.None)), "nothing moves before the box was seen");
+        Frames(c);
+        Assert.That((box.Waiting, box.Focus), Is.EqualTo((false, GuardFocus.None)), "it opens on nothing");
+        Move();
+        Assert.That(box.Focus, Is.EqualTo(GuardFocus.Yes));
+        c.ProcessKey("enter");
+        Frames(c, 0.5);
+        c.ProcessKey("enter");
+        Assert.That((urls.Count, MessageBoxQueue.Current()), Is.EqualTo((0, box)), "too early");
+        Frames(c, 0.3);
+        c.ProcessKey("enter");
+        Assert.That((urls.Count, MessageBoxQueue.Current()), Is.EqualTo((1, (MessageBoxData)null)));
+    }
+
+    [Test, GameData]
+    public void EnterSetsTheCheckOnlyAfterAMoveOntoItAndTheWait([Values] bool movie, [Values("up", "tab")] string move)
+    {
+        var (c, box, urls, q) = Asked(movie);
+        bool? On() => c.Form.Checked(c.Form.Current, 0);
+        Frames(c);
+        c.ProcessKey(move);
+        Assert.That(box.Focus, Is.EqualTo(GuardFocus.Check));
+        c.ProcessKey("enter");
+        Assert.That((On(), MessageBoxQueue.Current()), Is.EqualTo(((bool?)false, box)), "too early");
+        Frames(c);
+        c.ProcessKey("enter");
+        Assert.That((On(), MessageBoxQueue.Current()), Is.EqualTo(((bool?)true, box)));
+        c.ProcessKey("left");
+        Frames(c);
+        c.ProcessKey("enter");
+        Assert.That((urls.Count, q.Sites.Has("", PageKey)), Is.EqualTo((1, true)));
+    }
+
+    [Test, GameData]
+    public void EnterOnTheNoAndEscapeEverywhereRefuse([Values] bool movie, [Values("right", "left back", "escape")] string way)
+    {
+        var (c, _, urls, q) = Asked(movie);
+        Frames(c);
+        c.ProcessKey(way == "right" ? "right" : "left");
+        if (way == "left back") c.ProcessKey("tab");
+        Frames(c);
+        c.ProcessKey(way == "escape" ? "escape" : "enter");
+        Assert.That((urls.Count, q.Open, MessageBoxQueue.Current()), Is.EqualTo((0, (WebAsk)null, (MessageBoxData)null)));
+    }
+
+    /// <summary>A letter bound to walking is no step to the yes: who walks jumps next, with Space.</summary>
+    [Test, GameData]
+    public void WalkingIsNoMove([Values] bool movie)
+    {
+        var (c, box, urls, _) = Asked(movie);
+        Frames(c);
+        foreach (string key in new[] { "left", "up", "right", "down" }) c.ProcessKey(key, steps: false);
+        c.ProcessKey("left", steps: false);
+        Assert.That(box.Focus, Is.EqualTo(GuardFocus.None));
+        Frames(c);
+        c.ProcessKey("enter");
+        Assert.That((urls.Count, MessageBoxQueue.Current()), Is.EqualTo((0, (MessageBoxData)null)));
+    }
+
+    [Test, GameData]
+    public void TabGoesRoundAndShiftTabBack([Values] bool movie)
+    {
+        var (c, box, _, _) = Asked(movie);
+        Frames(c);
+        var seen = new List<GuardFocus>();
+        foreach (string key in new[] { "tab", "tab", "tab", "tab", "backtab", "backtab", "backtab", "up", "down" }) { c.ProcessKey(key); seen.Add(box.Focus); }
+        Assert.That(seen, Is.EqualTo(new[] { GuardFocus.Check, GuardFocus.Yes, GuardFocus.No, GuardFocus.Check, GuardFocus.No, GuardFocus.Yes, GuardFocus.Check, GuardFocus.Check, GuardFocus.No }));
+    }
+
+    /// <summary>The part the keys stand on looks as under the mouse; the mouse taken again, it does not and answers nothing.</summary>
+    [Test, GameData]
+    public void TheMouseTakesTheFocusFromTheKeys()
+    {
+        var w = new Web(Drawn());
+        w.Wait();
+        w.S.Boxes.ProcessKey("left");
+        Assert.That(w.S.Window.Hover, Is.EqualTo(new BoxHit(BoxSpot.Button, 0)));
+        w.Wait();
+        w.S.Window.MouseMove(1, 1);
+        Assert.That((w.Box.Focus, w.S.Window.Hover == new BoxHit(BoxSpot.Button, 0)), Is.EqualTo((GuardFocus.None, false)));
+        w.S.Boxes.ProcessKey("enter");
+        Assert.That((w.Urls.Count, MessageBoxQueue.Current()), Is.EqualTo((0, (MessageBoxData)null)));
+    }
+
+    [Test, GameData]
+    public void TheMoviesMouseStandsOnTheFocusUntilItIsDropped()
+    {
+        var (h, c, _, box, urls) = Movie();
+        Frames(c);
+        c.ProcessKey("left");
+        var b = ((AsDisplayObject)h.Child("m_button0", c.Form.Current)).GetBounds(null);
+        Assert.That((h.Player.MouseX > b.X && h.Player.MouseX < b.X + b.W, h.Player.MouseY > b.Y && h.Player.MouseY < b.Y + b.H), Is.EqualTo((true, true)));
+        Frames(c);
+        c.DropFocus();
+        Assert.That((h.Player.MouseX, box.Focus), Is.EqualTo((-1.0, GuardFocus.None)));
+        c.ProcessKey("enter");
+        Assert.That((urls.Count, MessageBoxQueue.Current()), Is.EqualTo((0, (MessageBoxData)null)));
+    }
+
+    /// <summary>The pad's mark on the check waits as it does on "Open".</summary>
+    [Test, GameData]
+    public void ThePadSetsTheCheckOnlyOnPurpose()
+    {
+        var w = new Web(Drawn());
+        w.Wait();
+        var f = PadOn(w.S);
+        f.Move(0, -1);
+        Assert.That((BoxSpot)f.At.Kind, Is.EqualTo(BoxSpot.Check));
+        bool? On() => w.S.Boxes.Form.Checked(w.S.Boxes.Form.Current, 0);
+        f.Act(PadAct.Confirm);
+        Assert.That(On(), Is.False, "at once after the move");
+        w.Wait();
+        f.Act(PadAct.Confirm);
+        Assert.That((On(), w.Urls.Count), Is.EqualTo(((bool?)true, 0)));
+    }
+
+    /// <summary>The movie's box does not scroll: the whole question stands above its buttons, whatever the address.</summary>
+    [Test, GameData]
+    public void TheMoviesBoxHoldsALongAddress([ValueSource(nameof(OddAddresses))] string url)
+    {
+        var (h, c, _, _, urls) = Movie(url);
+        var box = (AsDisplayObject)c.Form.Current;
+        var button = ((AsDisplayObject)h.Child("m_button0", box)).GetBounds(null);
+        Assert.That((button.Y > 0, button.Y + button.H <= h.Player.StageH), Is.EqualTo((true, true)), $"{button.Y} {button.H}");
+        Frames(c);
+        Click(h, "m_button0");
+        Assert.That(urls, Is.EqualTo(new[] { WebAddress.Read(url).Target }));
+    }
+
+    /// <summary>The layer hands over no held key, no walking letter as a step, and tells of the mouse.</summary>
+    [Test]
+    public void TheLayerKeepsHeldKeysAndLettersFromTheGuardedBox()
+    {
+        var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "MS2Godot.sln"))) dir = dir.Parent;
+        string layer = File.ReadAllText(Path.Combine(dir.FullName, "game", "ui", "MessageBoxLayer.cs"));
+        string input = layer[layer.IndexOf("public override void _Input(InputEvent e)", StringComparison.Ordinal)..];
+        int filter = input.IndexOf("if (e is not InputEventKey { Pressed: true, Echo: false } k) return;", StringComparison.Ordinal);
+        Assert.That(filter, Is.GreaterThan(0).And.LessThan(input.IndexOf("controller.ProcessKey(key, steps)", StringComparison.Ordinal)));
+        Assert.That(input, Does.Contain("steps = k.Keycode is Key.Up or Key.Down or Key.Left or Key.Right or Key.Tab").And.Contain("controller.DropFocus()"));
+        string reader = File.ReadAllText(Path.Combine(dir.FullName, "game", "ui", "ScreenReaderLayer.cs"));
+        Assert.That(reader, Does.Contain("Key.Space when !k.Echo => ReaderKey.Activate").And.Contain("focus.Guard = c as IReaderGuard"));
+    }
 }

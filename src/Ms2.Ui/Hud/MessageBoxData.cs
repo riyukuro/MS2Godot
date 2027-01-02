@@ -66,7 +66,8 @@ public sealed class MessageBoxData
 
     /// <summary>Ours, for a question nobody may answer with "yes" by accident (0, the default: none of this). Its first button takes no
     /// press before the box was seen for this many seconds, nothing else is pressed or checked in that time, and Enter answers as
-    /// Escape does: with the last button.</summary>
+    /// Escape does: with the last button. Tab and the arrows can move the keys onto the first button or the check, and after the same
+    /// wait there Enter means that one.</summary>
     public double GuardSeconds;
     /// <summary>What is left of <see cref="GuardSeconds"/>.</summary>
     public double GuardLeft { get; internal set; }
@@ -74,6 +75,10 @@ public sealed class MessageBoxData
     public bool Waiting => GuardLeft > 0;
     /// <summary>The wait of the shown box is over.</summary>
     internal Action WaitOver;
+    /// <summary>The part of a guarded box the player moved the keys to.</summary>
+    public GuardFocus Focus { get; internal set; }
+    /// <summary>How long the keys have yet to stand on <see cref="Focus"/> before a press counts there.</summary>
+    public double FocusLeft { get; internal set; }
 
     /// <summary>Ours: runs once when the box has gone for good, after an answer as well as without one (closed with every other box, taken
     /// back, dropped from the queue, its layer gone). Not when another box only takes its place for a while.</summary>

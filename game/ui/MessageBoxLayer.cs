@@ -350,7 +350,12 @@ public partial class MessageBoxLayer : CanvasLayer
             && !Movement.MoveInput.ActionDown(KeyTable.InteractAction))
             ConsumedInteract = false;
         if (controller == null || controller.IsIdle || controller.HeldByConnection) return;
-        if (e is InputEventMouseButton or InputEventMouseMotion) { ForwardMouse(e); return; }
+        if (e is InputEventMouseButton or InputEventMouseMotion)
+        {
+            if (e is not InputEventMouseMotion { Relative: var by } || by != Vector2.Zero) controller.DropFocus();
+            ForwardMouse(e);
+            return;
+        }
         if (!ViewShown) return;
         if (e is not InputEventKey { Pressed: true, Echo: false } k) return;
         // the pad's cancel for the window with its mark: the box had its own chance (PadAction), and one beside that window is not answered by it
@@ -367,7 +372,9 @@ public partial class MessageBoxLayer : CanvasLayer
         }
         var vp = GetViewport();   // taken before the dispatch, which can change the scene
         var box = controller.CurrentBox;     // read before the key, which can close it
-        if (key != null && controller.ProcessKey(key))
+        // a letter that walks moves no focus: who walks presses Space next, to jump
+        bool steps = k.Keycode is Key.Up or Key.Down or Key.Left or Key.Right or Key.Tab or Key.Backtab;
+        if (key != null && controller.ProcessKey(key, steps))
         {
             if (Movement.MoveInput.ActionPressed(KeyTable.InteractAction, k)) ConsumedInteract = true;
             if (key == "enter") LogEnter(box);
@@ -408,7 +415,7 @@ public partial class MessageBoxLayer : CanvasLayer
         if (k.Keycode == Key.Left || (!textFocused && Movement.MoveInput.ActionPressed(KeyTable.MoveLeftAction, k))) return "left";
         if (k.Keycode == Key.Down || (!textFocused && Movement.MoveInput.ActionPressed(KeyTable.MoveDownAction, k))) return "down";
         if (k.Keycode == Key.Right || (!textFocused && Movement.MoveInput.ActionPressed(KeyTable.MoveRightAction, k))) return "right";
-        if (k.Keycode == Key.Tab) return "tab";
+        if (k.Keycode is Key.Tab or Key.Backtab) return k.ShiftPressed || k.Keycode == Key.Backtab ? "backtab" : "tab";
         return null;
     }
 

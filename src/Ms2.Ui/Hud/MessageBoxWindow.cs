@@ -210,6 +210,22 @@ public partial class MessageBoxWindow : IMessageBoxForm, IDrawnWindow
         }
     }
 
+    /// <summary>The keys stand on a part of a guarded box, which has the look and not what lies under the resting mouse.</summary>
+    bool Keyed => Box is { Open: true, Data.Focus: not GuardFocus.None };
+    /// <summary>The mouse or the pad's mark went somewhere: what the keys stood on is not seen any more, so it answers nothing.</summary>
+    void Unkey() { if (Box is { Data: { } data }) (data.Focus, data.FocusLeft) = (GuardFocus.None, 0); }
+
+    public void ShowFocus(GuardFocus part, int no)
+    {
+        if (part == GuardFocus.None && !double.IsNaN(mouseX)) { MouseChanged(); return; }
+        SetHover(part switch
+        {
+            GuardFocus.Yes => new(BoxSpot.Button, 0), GuardFocus.No => new(BoxSpot.Button, no), GuardFocus.Check => new(BoxSpot.Check, 0), _ => default,
+        });
+    }
+
+    public void ToggleCheck(int n) { if (Box is { Open: true } box) box.Toggle(n); }
+
     public object Current => Closing ? null : Box;
     /// <summary>Where the box's clip stands and how far it is seen, as its host moves it.</summary>
     public Func<(double X, double Y, double Alpha)> Standing;
@@ -533,7 +549,7 @@ public partial class MessageBoxWindow : IMessageBoxForm, IDrawnWindow
     public BoxPlace PlaceOf(BoxHit hit) => Laid?.Find(hit.Part == BoxSpot.Needed ? BoxItem.Needed : BoxItem.Slot, hit.Index);
 
     /// <summary>What lies under the resting mouse changed.</summary>
-    void MouseChanged() { if (!double.IsNaN(mouseX)) SetHover(HitTest(mouseX, mouseY)); }
+    void MouseChanged() { if (!Keyed && !double.IsNaN(mouseX)) SetHover(HitTest(mouseX, mouseY)); }
 
     void SetHover(BoxHit hit)
     {
@@ -549,6 +565,8 @@ public partial class MessageBoxWindow : IMessageBoxForm, IDrawnWindow
 
     public void MouseMove(double x, double y)
     {
+        if (Keyed && (x, y) == (mouseX, mouseY)) return;
+        Unkey();
         (mouseX, mouseY) = (x, y);
         for (int i = 0; i < typing.Length; i++)
             if (typing[i].Dragging && EntryPlace(i) is { } p) typing[i].Drag(x - p.X - FieldX - TextInset);       // the rest lights up under it all the same
@@ -575,7 +593,7 @@ public partial class MessageBoxWindow : IMessageBoxForm, IDrawnWindow
         mouseX = double.NaN;
         scroll.Release();
         Press(default);
-        SetHover(default);
+        if (!Keyed) SetHover(default);
     }
 
     void Press(BoxHit hit)
@@ -600,6 +618,7 @@ public partial class MessageBoxWindow : IMessageBoxForm, IDrawnWindow
 
     public void MouseDown(double x, double y)
     {
+        Unkey();
         MouseMove(x, y);
         if (Waits) return;
         if (fresh > 0)

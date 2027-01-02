@@ -9,6 +9,19 @@ public enum ReaderKey : byte { Next, Previous, Activate, Increase, Decrease, Rep
 /// <summary>Where a reader key came from: a key, the Tab key (the movie's own focus key) or a pad button.</summary>
 public enum KeyFrom : byte { Key, Tab, Pad }
 
+/// <summary>A window with parts nobody may press by accident.</summary>
+public interface IReaderGuard
+{
+    /// <summary>It has such parts now; the rest is asked only then.</summary>
+    bool Guards { get; }
+    /// <summary>The focus begins on this control.</summary>
+    bool First(ReaderItem item);
+    /// <summary>The focus came to this control.</summary>
+    void Focused(ReaderItem item);
+    /// <summary>A press on this control counts now.</summary>
+    bool Takes(ReaderItem item);
+}
+
 /// <summary>
 /// The screen reader's focus over one window (no Godot): the window's controls from <see cref="UiReader"/>, the focused
 /// one, moving the focus, pressing the focused control and stepping a slider, with the line to speak for each. The
@@ -51,6 +64,10 @@ public sealed class ScreenReaderFocus
     /// <summary>Speaks a line: the text and whether it cuts off the one being spoken.</summary>
     public Action<string, bool> Speak;
 
+    /// <summary>The window when it can have guarded parts, else null. Set before <see cref="Open"/>.</summary>
+    public IReaderGuard Guard;
+    void Arrived() { if (Guard is { Guards: true } g && Current is { } c) g.Focused(c); }
+
     /// <summary>Takes a new window: reads it, focuses its first control, and speaks the intro and that control.</summary>
     public void Open(UiReader r, AsDisplayObject windowRoot)
     {
@@ -64,6 +81,7 @@ public sealed class ScreenReaderFocus
         wait = passTab = passWait = 0;
         followed = r.Player.Focus;
         Index = FirstFocusable();
+        Arrived();
         Version++;
         ItemsVersion++;
         var line = Current is { } c ? Describe(c) : "";
@@ -117,7 +135,7 @@ public sealed class ScreenReaderFocus
         Index = -1;
         for (int i = 0; i < items.Count; i++) if (ReferenceEquals(items[i].Target, was)) Index = i;
         bool moved = Index < 0;
-        if (moved) Index = FirstFocusable();
+        if (moved) { Index = FirstFocusable(); Arrived(); }
         Version++;
         ItemsVersion++;
         pressedLine = null;
@@ -205,6 +223,7 @@ public sealed class ScreenReaderFocus
             case ReaderKey.Activate:
                 if (c == null || c.Role == ReaderRole.TextInput) return false;   // Enter in a field is the movie's (log in)
                 if (!reader.Enabled(c)) { Say(Describe(c), true); return true; }
+                if (Guard is { Guards: true } guard && !guard.Takes(c)) { Say(Describe(c), true); return true; }
                 pressedLine = Describe(c);
                 var (x, y) = Centre(c);
                 reader.Player.Click(x, y);
@@ -306,6 +325,7 @@ public sealed class ScreenReaderFocus
         i = Math.Clamp(i, 0, items.Count - 1);
         LeaveInput();
         Index = i;
+        Arrived();
         Version++;
         pressedLine = null;
         Say(Describe(items[i]), true);
@@ -325,6 +345,7 @@ public sealed class ScreenReaderFocus
         }
         LeaveInput();
         Index = i;
+        Arrived();
         Version++;
         Show();
     }
@@ -377,6 +398,8 @@ public sealed class ScreenReaderFocus
 
     int FirstFocusable()
     {
+        if (Guard is { Guards: true } g)
+            for (int i = 0; i < items.Count; i++) if (!items[i].Clipped && g.First(items[i])) return i;
         for (int i = 0; i < items.Count; i++) if (!items[i].Clipped && reader.Enabled(items[i])) return i;
         for (int i = 0; i < items.Count; i++) if (!items[i].Clipped) return i;
         return items.Count > 0 ? 0 : -1;
