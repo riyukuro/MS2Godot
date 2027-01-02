@@ -550,6 +550,13 @@ public partial class DialogCloseAllDriver : Node
         if (!closable && !c.NotClosable) Fail($"{CaseName}: the HUD counts no closable dialog with the window up (the field's Escape opens the game menu)");
     }
 
+    /// <summary>Windows whose Escape takes the key and minimizes the window's owner instead of closing it. Here the window is made
+    /// with no owner, so it stays up; with its bundle it goes to its badge (AdPushLimitedWindowTests.EscapeLeavesItsBadge).</summary>
+    static readonly Dictionary<string, string> EscapeMinimizes = new()
+    {
+        ["AdPushLimitedDialogController"] = "UIAdPushLimitedDialog::vfunc_69 @0x140e02fc0 (uiadpushlimiteddialog.cpp:306-311) minimizes the owner bundle",
+    };
+
     bool escRetried, asked;
     string xName;
     readonly List<string> askBoxes = new();
@@ -557,7 +564,7 @@ public partial class DialogCloseAllDriver : Node
     /// <summary>Whether the close should close the window, by the client's rules for that way.</summary>
     bool Closes(Close how) => how switch
     {
-        Close.Escape => !c.NotClosable,                                   // the walk's vfunc_13, else the field's close-all
+        Close.Escape => !c.NotClosable && !EscapeMinimizes.ContainsKey(c.GetType().Name),   // the walk's vfunc_13, else the field's close-all
         Close.FieldMove => !KeptByMove(c),
         _ => true,
     };

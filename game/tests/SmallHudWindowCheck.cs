@@ -185,6 +185,7 @@ public partial class SmallHudWindowDriver : Node
     async Task Desktop(Kind k)
     {
         var seen = new Dictionary<string, Image>();
+        var seenAt = new Dictionary<string, Vector2>();
         int asked = Settings.TextSize;
         k.Before?.Invoke(Field<UiModel>("hudModel"));
         float unscaled = 0, scaleNow = 0;
@@ -212,9 +213,10 @@ public partial class SmallHudWindowDriver : Node
                 // let go beside it, so that nothing is chosen
                 if (part == "held") { await Move(new Vector2(3, 3)); await Button(new Vector2(3, 3), false); }
                 if (!original) foreach (string cut in CutTexts.Of(Canvas(k))) Check(false, $"{name}: a text of {cut} is cut");
-                if (original) { seen[name] = all; continue; }
+                if (original) { seen[name] = all; seenAt[name] = At(k, 0, 0); continue; }
                 // the movie's texts keep their size where they have no room; ours grow, so larger text is only looked at
-                if (seen.Remove(name, out var theirs) && text == 100 && !k.OursAlone) Compare(k, name, theirs, all);
+                // each stands where its own place puts it (ours in the middle of what shows, the movie's counting the bar); the place itself is the window tests'
+                if (seen.Remove(name, out var theirs) && text == 100 && !k.OursAlone) Compare(k, name, theirs, all, At(k, 0, 0) - seenAt[name]);
                 theirs?.Dispose();
                 all.Dispose();
             }
@@ -230,32 +232,82 @@ public partial class SmallHudWindowDriver : Node
         await Changes(k);
     }
 
-    void Compare(Kind k, string name, Image movie, Image ours)
+    /// <summary>The picture with every pixel the mean of the 5 x 5 round it, so that a window that stands half a pixel beside the other one can be compared.</summary>
+    static byte[] Soften(Image img)
+    {
+        byte[] d = img.GetData();
+        int w = img.GetWidth(), h = img.GetHeight();
+        var across = new int[d.Length];
+        for (int y = 0; y < h; y++)
+            for (int c = 0; c < 3; c++)
+            {
+                int sum = 0, n = 0;
+                for (int x = 0; x < Math.Min(w, 2); x++) { sum += d[(y * w + x) * 3 + c]; n++; }
+                for (int x = 0; x < w; x++)
+                {
+                    if (x + 2 < w) { sum += d[(y * w + x + 2) * 3 + c]; n++; }
+                    if (x - 3 >= 0) { sum -= d[(y * w + x - 3) * 3 + c]; n--; }
+                    across[(y * w + x) * 3 + c] = sum / n;
+                }
+            }
+        var soft = new byte[d.Length];
+        for (int x = 0; x < w; x++)
+            for (int c = 0; c < 3; c++)
+            {
+                int sum = 0, n = 0;
+                for (int y = 0; y < Math.Min(h, 2); y++) { sum += across[(y * w + x) * 3 + c]; n++; }
+                for (int y = 0; y < h; y++)
+                {
+                    if (y + 2 < h) { sum += across[((y + 2) * w + x) * 3 + c]; n++; }
+                    if (y - 3 >= 0) { sum -= across[((y - 3) * w + x) * 3 + c]; n--; }
+                    soft[(y * w + x) * 3 + c] = (byte)(sum / n);
+                }
+            }
+        return soft;
+    }
+
+    void Compare(Kind k, string name, Image movie, Image ours, Vector2 place)
     {
         // the wallet ends under its last currency, and the two versions have not the same number of them; what walks behind it is no part of it
         double w = k.Size().W, h = (Canvas(k) as TokenPocketCanvas)?.Window.Height ?? k.Size().H;
         var from = (Vector2I)At(k, 2, 2).Round();
         var end = (Vector2I)At(k, w - 4, h - 4).Round();
-        double Differ(int right)
+        int wide = movie.GetWidth();
+        byte[] p = movie.GetData(), q = ours.GetData();
+        double Differ(byte[] a, byte[] b, Vector2I shift, int right)
         {
-            byte[] p = movie.GetData(), q = ours.GetData();
-            int wide = movie.GetWidth(), other = 0;
+            int other = 0;
             for (int y = from.Y; y < end.Y; y++)
                 for (int x = from.X; x < end.X; x++)
                 {
-                    int i = (y * wide + x) * 3, j = i + right * 3;
-                    if (Math.Abs(p[i] - q[j]) > 40 || Math.Abs(p[i + 1] - q[j + 1]) > 40 || Math.Abs(p[i + 2] - q[j + 2]) > 40) other++;
+                    int i = ((y - shift.Y) * wide + x - shift.X) * 3, j = (y * wide + x + right) * 3;
+                    if (Math.Abs(a[i] - b[j]) > 40 || Math.Abs(a[i + 1] - b[j + 1]) > 40 || Math.Abs(a[i + 2] - b[j + 2]) > 40) other++;
                 }
             return other / (double)((end.X - from.X) * (end.Y - from.Y));
         }
-        double far = Differ(0), moved = Differ(1);
-        GD.Print($"small window {name}: {far * 100:0.00} % of the pixels differ, {moved * 100:0.00} % when it stands a pixel beside");
+        // the movie's place has half a pixel where its outer size is odd, ours a whole one: both are looked at through a blur, at both whole places beside the exact one
+        bool half = Math.Abs(place.X - Math.Round(place.X)) > .25 || Math.Abs(place.Y - Math.Round(place.Y)) > .25;
+        double far, moved;
+        Vector2I at = (Vector2I)place.Round();
+        if (!half) { far = Differ(p, q, at, 0); moved = Differ(p, q, at, 1); }
+        else
+        {
+            p = Soften(movie);
+            q = Soften(ours);
+            far = double.MaxValue;
+            foreach (int dx in new[] { (int)Math.Floor(place.X), (int)Math.Ceiling(place.X) })
+                foreach (int dy in new[] { (int)Math.Floor(place.Y), (int)Math.Ceiling(place.Y) })
+                    if (Differ(p, q, new Vector2I(dx, dy), 0) is var d && d < far) (far, at) = (d, new Vector2I(dx, dy));
+            moved = Math.Min(Differ(p, q, at, 2), Differ(p, q, at, -2));
+        }
+        var shift = at;
+        GD.Print($"small window {name}: {far * 100:0.00} % of the pixels differ, {moved * 100:0.00} % when it stands {(half ? "two pixels" : "a pixel")} beside (places {place.X},{place.Y} apart)");
         double loose = movie.GetHeight() < 1080 ? LooseScaled : Loose;
         Check(far < loose && moved > 2 * loose, $"{name}: the window looks as the movie's");
         if (shotDir == null) return;
         var room = new Rect2I(from, end - from).Grow(12).Intersection(new Rect2I(Vector2I.Zero, movie.GetSize()));
         using var sheet = Image.CreateEmpty(room.Size.X * 2 + 6, room.Size.Y, false, Image.Format.Rgb8);
-        sheet.BlitRect(movie, room, Vector2I.Zero);
+        sheet.BlitRect(movie, new Rect2I(room.Position - shift, room.Size).Intersection(new Rect2I(Vector2I.Zero, movie.GetSize())), Vector2I.Zero);
         sheet.BlitRect(ours, room, new Vector2I(room.Size.X + 6, 0));
         sheet.SavePng(Path.Combine(shotDir, $"both-{name}.png"));
     }
