@@ -2168,15 +2168,15 @@ Close it and start it again: it then goes on to "{0}".</value>
     <comment>The same box, when the announced time is over and the server is not there.</comment>
   </data>
   <data name="$s_ms2godot_restart_turn" xml:space="preserve" weblate-flags="c-sharp-format">
-    <value>The server is back. You'll be logged in in {0} seconds.</value>
+    <value>The server is back. Automatic login in {0} seconds.</value>
     <comment>The same box, when the server is up again. {0} counts down from 59 to 2.</comment>
   </data>
   <data name="$s_ms2godot_restart_turn_last" xml:space="preserve">
-    <value>The server is back. You'll be logged in in 1 second.</value>
+    <value>The server is back. Automatic login in 1 second.</value>
     <comment>The same text in the last second.</comment>
   </data>
   <data name="$s_ms2godot_restart_turn_long" xml:space="preserve" weblate-flags="c-sharp-format">
-    <value>The server is back. You'll be logged in in {0}.</value>
+    <value>The server is back. Automatic login in {0}.</value>
     <comment>The same text while it is a minute or more. {0} is the time left, 4:32.</comment>
   </data>
   <data name="$s_ms2godot_restart_enters" xml:space="preserve">
