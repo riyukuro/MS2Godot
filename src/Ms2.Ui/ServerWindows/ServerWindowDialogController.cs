@@ -59,7 +59,9 @@ public sealed class ServerWindowDialogController : UiController
             value.PictureOf = PictureOf;
             value.Gate = Gate;
             value.Server = Server;
-            (value.Bubble.IsNew, value.Bubble.Seen) = (SignIsNew, SignSeen);
+            ServerMarkBubble bubble = value.Bubble;
+            bubble.IsNew = SignIsNew;
+            bubble.Seen = SignSeen;
         }
     }
     ServerWindowView native;

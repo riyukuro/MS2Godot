@@ -7,10 +7,14 @@ namespace Ms2Godot.Ui;
 /// <summary>Ours: whether the game itself asks the player something, for everything that a server draws (<see cref="GameAsks"/>).</summary>
 public partial class HudScene
 {
-    static readonly bool NoScreen = DisplayServer.GetName() == "headless";
+    bool noScreen;
     int gameAsksDrawn;
 
-    void EnterGameAsks() => GameAsks.Game.Open = GameAsksNow;
+    void EnterGameAsks()
+    {
+        noScreen = DisplayServer.GetName() == "headless";
+        GameAsks.Game.Open = GameAsksNow;
+    }
 
     void LeaveGameAsks()
     {
@@ -20,7 +24,7 @@ public partial class HudScene
     void TickGameAsks()
     {
         int drawn = Engine.GetFramesDrawn();
-        GameAsks.Game.Frame(Time.GetTicksUsec() / 1e6, drawn != gameAsksDrawn || NoScreen);
+        GameAsks.Game.Frame(Time.GetTicksUsec() / 1e6, drawn != gameAsksDrawn || noScreen);
         gameAsksDrawn = drawn;
     }
 

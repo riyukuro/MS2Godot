@@ -245,6 +245,7 @@ public class SessionResetTests
         ["homeActionLogged"] = "process-lifetime diagnostic home-action log dedup",
         ["moveClock"] = "monotonic Stopwatch for move packet pacing",
         ["netRandom"] = "packet fault simulator RNG",
+        ["serverPresses"] = "the one gate for presses, held by whoever draws for a server: it keeps the times of the last second only",
 
         // Immutable game-data XML lookup tables (read-only after load from PackSet)
         ["ugcMaps"] = "immutable UgcMapTable loaded from PackSet XML",
