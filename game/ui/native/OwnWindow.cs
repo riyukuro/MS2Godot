@@ -55,12 +55,20 @@ public sealed partial class OwnWindow : CanvasLayer
 
     /// <summary>A message box is shown (the note about a crash and the news can open together): it takes the clicks and the keys, so
     /// it is drawn over this window, which waits behind it.</summary>
-    static bool Behind => !Ms2.Ui.Hud.MessageBoxQueue.IsIdle;
+    bool Behind => !view.OverAll && (Top != null || !Ms2.Ui.Hud.MessageBoxQueue.IsIdle);
+
+    /// <summary>The open window that stands over everything (<see cref="SmallWindow.OverAll"/>), or null.</summary>
+    static OwnWindow Top => IsInstanceValid(top) && !top.leaving && top.IsInsideTree() ? top : null;
+    static OwnWindow top;
+    /// <summary>Such a window is open: the message boxes take neither the mouse nor the keys.</summary>
+    public static bool OverAllOpen => Top != null;
 
     void GiveWay()
     {
-        int layer = Behind ? UiCanvasOrder.MessageBox - 1 : 30;
+        int layer = view.OverAll ? UiCanvasOrder.OverLoadingCover : Behind ? UiCanvasOrder.MessageBox - 1 : 30;
         if (Layer != layer) Layer = layer;
+        // the last child of the root gets the keys first
+        if (view.OverAll && IsInsideTree() && GetIndex() != GetParent().GetChildCount() - 1) GetParent().MoveChild(this, -1);
     }
 
     /// <summary>Opens a window; one of the same name that is open goes.</summary>
@@ -69,6 +77,7 @@ public sealed partial class OwnWindow : CanvasLayer
         if (Engine.GetMainLoop() is not SceneTree tree || tree.Root == null || !NativeUi.Init()) return null;
         if (tree.Root.GetNodeOrNull<OwnWindow>(name) is { } open) open.Leave(false);
         var w = new OwnWindow(name, view);
+        if (view.OverAll) top = w;
         tree.Root.AddChild(w);
         return w;
     }
@@ -151,7 +160,8 @@ public sealed partial class OwnWindow : CanvasLayer
     /// up it only takes the keyboard.</summary>
     public static bool GoBack(Node root)
     {
-        if (Behind) return false;
+        if (Top is { } over) { over.view.Back(); return true; }
+        if (!Ms2.Ui.Hud.MessageBoxQueue.IsIdle) return false;
         for (int i = root.GetChildCount() - 1; i >= 0; i--)
         {
             if (root.GetChild(i) is not OwnWindow { leaving: false } w) continue;

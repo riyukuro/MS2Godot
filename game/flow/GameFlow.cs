@@ -51,7 +51,7 @@ public partial class GameFlow : Node
     bool boxScript;
     Action onSelectCharacter;
     Action onGameExit, onForceLoginReturn, onAlreadyReconnect;
-    Action<string, bool> onExternalBlock;
+    Action<Ms2.Ui.Hud.OwnPage, bool> onExternalBlock;
     Action onGameToLogin, onListReturned;
     Action<int> onLoginLost;
     Action<long, string> onRename;
@@ -156,7 +156,7 @@ public partial class GameFlow : Node
         };
         Ui.MessageBoxLayer.AlreadyReconnect += onAlreadyReconnect;
         // HandleExternalBlockButton: ShellExecuteEx of the page; type 0 then quits as the maintenance exit does
-        onExternalBlock = (url, quit) => { Ms2.Ui.RuntimeStderr.ForChild(() => OS.ShellOpen(url)); if (quit) QuitNow(); };
+        onExternalBlock = (page, quit) => { Ui.WebBrowser.OpenOwnPage(page); if (quit) QuitNow(); };
         Ui.MessageBoxLayer.ExternalBlock += onExternalBlock;
         // HandleChangeInvalidCharNameButton: the rename request (SendCharacterManagementMode5), or the cancel (FUN_1418f20d0)
         onRename = RenameLive;

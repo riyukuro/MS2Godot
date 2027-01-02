@@ -3628,6 +3628,18 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Shift+click on the minimap sets one there.</value>
     <comment>Options, page Windows: last line of the hover text of "Map pins...".</comment>
   </data>
+  <data name="$s_ms2godot_opt_web_sites" xml:space="preserve">
+    <value>Web sites...</value>
+    <comment>Options, page Windows: name of an option. What it does: Shows the sites that open without a question and takes them off the list.</comment>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_sites_that_open_without_a_question" xml:space="preserve">
+    <value>Shows the sites that open without a question and takes them off the list.</value>
+    <comment>Options, page Windows: hover text of "Web sites...".</comment>
+  </data>
+  <data name="$s_ms2godot_opt_a_site_gets_on_it_with_always_open" xml:space="preserve">
+    <value>A site gets on it with "Always open this site" in the question before a web page.</value>
+    <comment>Options, page Windows: last line of the hover text of "Web sites...". The words in quotes are the tick "Always open this site": use the same words.</comment>
+  </data>
   <data name="$s_ms2godot_opt_npc_talk" xml:space="preserve">
     <value>NPC Talk</value>
     <comment>Options, page Windows: name of an option. Also used as a heading.</comment>
@@ -5090,7 +5102,7 @@ Close it and start it again: it then goes on to "{0}".</value>
   </data>
   <data name="$s_ms2godot_say_removed" xml:space="preserve">
     <value>Removed.</value>
-    <comment>Map pins and settings profiles: message.</comment>
+    <comment>Map pins, settings profiles and web sites: message.</comment>
   </data>
   <data name="$s_ms2godot_say_rename" xml:space="preserve">
     <value>Rename</value>
@@ -6232,13 +6244,85 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Could not collect the debug info</value>
     <comment>Bug report key: message; the reason follows.</comment>
   </data>
-  <data name="$s_ms2godot_say_open_this_address_in_your_web_browser" xml:space="preserve">
-    <value>Open this address in your web browser?</value>
-    <comment>Chat: question after a click on an address.</comment>
+  <data name="$s_ms2godot_say_open_a_web_page" xml:space="preserve">
+    <value>Open a web page?</value>
+    <comment>Question before a web page opens: title.</comment>
+  </data>
+  <data name="$s_ms2godot_say_do_not_open" xml:space="preserve">
+    <value>Do not open</value>
+    <comment>Question before a web page opens: button, the answer no.</comment>
+  </data>
+  <data name="$s_ms2godot_say_always_open_this_site" xml:space="preserve">
+    <value>Always open this site</value>
+    <comment>Question before a web page opens: tick. With it, this site opens without the question from now on.</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_server_wants_to_open_this_address" xml:space="preserve">
+    <value>The server wants to open this address.</value>
+    <comment>Question before a web page opens: who wants it.</comment>
+  </data>
+  <data name="$s_ms2godot_say_another_player_put_this_address_here" xml:space="preserve">
+    <value>Another player put this address here.</value>
+    <comment>Question before a web page opens: who wants it (a link on a cube in a house, or in the chat).</comment>
+  </data>
+  <data name="$s_ms2godot_say_another_player_wrote_this_address_in_the_chat" xml:space="preserve">
+    <value>Another player wrote this address in the chat.</value>
+    <comment>Question before a web page opens: who wants it, after a click on a chat link.</comment>
+  </data>
+  <data name="$s_ms2godot_say_this_address_opens_on_your_press" xml:space="preserve">
+    <value>This address opens on your press.</value>
+    <comment>Question before a web page opens: the player pressed a button or a link in one of the game's windows.</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_text_before_the_is_not_the_site" xml:space="preserve">
+    <value>The text before the @ is not the site.</value>
+    <comment>Question before a web page opens: warning. In https://bank.example@other.example the site is other.example.</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_name_of_the_site_is_written_in" xml:space="preserve">
+    <value>The name of the site is written in another alphabet (xn--). Its letters can look like those of a site you know.</value>
+    <comment>Question before a web page opens: warning. xn-- stays as it is: such names begin with it.</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_site_uses_the_unusual_port_n0" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The site uses the unusual port {0}.</value>
+    <comment>Question before a web page opens: warning. {0} = the number of the port.</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_site_is_on_your_own_computer_or" xml:space="preserve">
+    <value>The site is on your own computer or network.</value>
+    <comment>Question before a web page opens: warning.</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_connection_is_not_encrypted_http" xml:space="preserve">
+    <value>The connection is not encrypted (http).</value>
+    <comment>Question before a web page opens: warning.</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_address_is_long_scroll_to_read_all" xml:space="preserve">
+    <value>The address is long: scroll to read all of it.</value>
+    <comment>Question before a web page opens: stands over an address that is longer than its room.</comment>
+  </data>
+  <data name="$s_ms2godot_say_sites_that_open_without_a_question" xml:space="preserve">
+    <value>Sites that open without a question</value>
+    <comment>Options, window "Sites that open without a question": title.</comment>
+  </data>
+  <data name="$s_ms2godot_say_no_site_yet_every_address_asks_first" xml:space="preserve">
+    <value>No site yet: every address asks first.</value>
+    <comment>Options, window "Sites that open without a question": stands in the empty list.</comment>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_site_first" xml:space="preserve">
+    <value>Choose a site first.</value>
+    <comment>Options, window "Sites that open without a question": message.</comment>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_site_to_take_it_off_the" xml:space="preserve">
+    <value>Choose a site to take it off the list.</value>
+    <comment>Options, window "Sites that open without a question": help line.</comment>
+  </data>
+  <data name="$s_ms2godot_say_forget_all" xml:space="preserve">
+    <value>Forget all</value>
+    <comment>Options, window "Sites that open without a question": button, takes all sites off the list.</comment>
+  </data>
+  <data name="$s_ms2godot_say_every_address_asks_first_again_forget_all_sites" xml:space="preserve">
+    <value>Every address asks first again. Forget all sites?</value>
+    <comment>Options, window "Sites that open without a question": question after "Forget all".</comment>
   </data>
   <data name="$s_ms2godot_say_site_n0" xml:space="preserve" weblate-flags="c-sharp-format">
     <value>Site: {0}</value>
-    <comment>Chat: line of that question. {0} = the name of the web site.</comment>
+    <comment>Server list: line of the question before a server's web page opens. {0} = the name of the web site.</comment>
   </data>
   <data name="$s_ms2godot_say_house_layout" xml:space="preserve">
     <value>House layout</value>

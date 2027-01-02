@@ -4890,7 +4890,7 @@ public partial class HudTests
     {
         var m = Model();
         var pages = new WebBrowserDialogTests.Pages();
-        var web = new WebBrowserService { Pages = pages };
+        var web = new WebBrowserService { Pages = pages, Ask = (url, go, _) => go(url) };
         web.ServerEnter("http://n", "", "");
         var c = new NoticeDialogController { NoticeUrl = "maview:/notice", ExpandUrlPrefix = web.ExpandUrlPrefix, Service = web };
         var sent = new List<(bool, int)>();

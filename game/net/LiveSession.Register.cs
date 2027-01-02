@@ -16,6 +16,10 @@ public partial class LiveSession
 
     static (string Host, int Port) LoginAddress() => LaunchArgs() is { Problem: null } args ? LoginAddress(args) : default;
 
+    /// <summary>The login server as "host:port" for what the player allows one server (<see cref="Ms2.Ui.Hud.WebQuestions"/>), "" without one.
+    /// It names the player's server: not for the log or the screen.</summary>
+    internal static string LoginServerKey => LoginAddress() is { Host: { Length: > 0 } host } at ? host + ":" + at.Port.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+
     /// <summary>The login server said that it makes accounts. False as long as nothing is known: the login screen shows no button then.</summary>
     public static bool RegisterOffered => LoginAddress() is { Host: not null } at && RegisterOffers.Has(at.Host, at.Port);
 

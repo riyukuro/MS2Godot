@@ -3679,6 +3679,7 @@ public class GameOptionDialogTests
             ["whats_new"] = OwnOptionTab.Backup,
             // Game > Windows
             ["map_pins"] = OwnOptionTab.Windows,
+            ["web_sites"] = OwnOptionTab.Windows,
             // Game > Housing
             ["export_house_layout"] = OwnOptionTab.Housing,
             ["import_house_layout"] = OwnOptionTab.Housing,

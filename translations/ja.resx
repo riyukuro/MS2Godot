@@ -2693,6 +2693,15 @@
   <data name="$s_ms2godot_opt_shift_click_on_the_minimap_sets_one" xml:space="preserve">
     <value>ミニマップをShift+クリックすると、そこにピンが付きます。</value>
   </data>
+  <data name="$s_ms2godot_opt_web_sites" xml:space="preserve">
+    <value>ウェブサイト...</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_sites_that_open_without_a_question" xml:space="preserve">
+    <value>確認なしで開くサイトを表示し、リストから外します。</value>
+  </data>
+  <data name="$s_ms2godot_opt_a_site_gets_on_it_with_always_open" xml:space="preserve">
+    <value>ウェブページを開く前の確認で「このサイトは常に開く」を選ぶと追加されます。</value>
+  </data>
   <data name="$s_ms2godot_opt_npc_talk" xml:space="preserve">
     <value>NPCとの会話</value>
   </data>
@@ -4640,8 +4649,62 @@
   <data name="$s_ms2godot_say_could_not_collect_the_debug_info" xml:space="preserve">
     <value>デバッグ情報を集められませんでした</value>
   </data>
-  <data name="$s_ms2godot_say_open_this_address_in_your_web_browser" xml:space="preserve">
-    <value>このアドレスをブラウザで開きますか？</value>
+  <data name="$s_ms2godot_say_open_a_web_page" xml:space="preserve">
+    <value>ウェブページを開きますか？</value>
+  </data>
+  <data name="$s_ms2godot_say_do_not_open" xml:space="preserve">
+    <value>開かない</value>
+  </data>
+  <data name="$s_ms2godot_say_always_open_this_site" xml:space="preserve">
+    <value>このサイトは常に開く</value>
+  </data>
+  <data name="$s_ms2godot_say_the_server_wants_to_open_this_address" xml:space="preserve">
+    <value>サーバーがこのアドレスを開こうとしています。</value>
+  </data>
+  <data name="$s_ms2godot_say_another_player_put_this_address_here" xml:space="preserve">
+    <value>他のプレイヤーが設定したアドレスです。</value>
+  </data>
+  <data name="$s_ms2godot_say_another_player_wrote_this_address_in_the_chat" xml:space="preserve">
+    <value>他のプレイヤーがチャットに書いたアドレスです。</value>
+  </data>
+  <data name="$s_ms2godot_say_this_address_opens_on_your_press" xml:space="preserve">
+    <value>押したボタンはこのアドレスを開きます。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_text_before_the_is_not_the_site" xml:space="preserve">
+    <value>@ の前の文字はサイトではありません。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_name_of_the_site_is_written_in" xml:space="preserve">
+    <value>サイト名が別の文字で書かれています（xn--）。知っているサイトの文字に似て見えることがあります。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_site_uses_the_unusual_port_n0" xml:space="preserve">
+    <value>このサイトは通常と異なるポート {0} を使います。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_site_is_on_your_own_computer_or" xml:space="preserve">
+    <value>このサイトは自分のパソコンかネットワークの中にあります。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_connection_is_not_encrypted_http" xml:space="preserve">
+    <value>接続は暗号化されません（http）。</value>
+  </data>
+  <data name="$s_ms2godot_say_the_address_is_long_scroll_to_read_all" xml:space="preserve">
+    <value>アドレスが長いため、スクロールして全体を確認してください。</value>
+  </data>
+  <data name="$s_ms2godot_say_sites_that_open_without_a_question" xml:space="preserve">
+    <value>確認なしで開くサイト</value>
+  </data>
+  <data name="$s_ms2godot_say_no_site_yet_every_address_asks_first" xml:space="preserve">
+    <value>まだありません。どのアドレスも先に確認します。</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_site_first" xml:space="preserve">
+    <value>先にサイトを選んでください。</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_site_to_take_it_off_the" xml:space="preserve">
+    <value>リストから外すサイトを選んでください。</value>
+  </data>
+  <data name="$s_ms2godot_say_forget_all" xml:space="preserve">
+    <value>すべて消す</value>
+  </data>
+  <data name="$s_ms2godot_say_every_address_asks_first_again_forget_all_sites" xml:space="preserve">
+    <value>どのアドレスも再び先に確認します。サイトをすべて消しますか？</value>
   </data>
   <data name="$s_ms2godot_say_site_n0" xml:space="preserve">
     <value>サイト：{0}</value>

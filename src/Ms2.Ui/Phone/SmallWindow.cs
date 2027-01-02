@@ -45,6 +45,8 @@ public abstract class SmallWindow
     public virtual DesktopSize Desktop => new(0.345, 0.29);
     /// <summary>The box has the size of <see cref="Desktop"/>, not the reference's: what can be longer takes the room there is.</summary>
     protected bool Roomy { get; private set; }
+    /// <summary>It stands over every other window and message box and has the keys before them.</summary>
+    public virtual bool OverAll => false;
     protected abstract string Title { get; }
     /// <summary>The rows of <see cref="Cell"/> one over the other that a finger taps, and what the texts below them can spare for them.</summary>
     protected abstract int CellRows { get; }

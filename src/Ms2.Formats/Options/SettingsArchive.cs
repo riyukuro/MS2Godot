@@ -713,6 +713,7 @@ public static class SettingsArchive
         var sections = PlainSections(ReadableSections(rawCfg, out _));
         if (profile != null)
             foreach (var (section, lines) in sections) lines.RemoveAll(line => profile.LeavesOut(section, KeyOf(line)));
+        foreach (var (_, lines) in sections) lines.RemoveAll(IsWebSites);
         return FormatIniSections(sections, includePaths: false);
     }
 
@@ -758,6 +759,7 @@ public static class SettingsArchive
                     if (profile.LeavesOut(sec, KeyOf(line))) FindOrCreateSection(merged, sec).Add(line);
         }
         KeepNewsSeen(merged, existingTargetCfg);
+        KeepWebSites(merged, existingTargetCfg);
         return FormatIniSections(merged, includePaths: true);
     }
 
@@ -775,6 +777,16 @@ public static class SettingsArchive
         if (other != null && string.CompareOrdinal(ValueOf(other), ValueOf(own)) >= 0) return;
         into.RemoveAll(IsNews);
         into.Add(own);
+    }
+
+    static bool IsWebSites(string line) => string.Equals(KeyOf(line), ProfileParts.WebSitesKey, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The sites that open without a question are this install's own, whatever the file says: the one who made it may not be the player.</summary>
+    static void KeepWebSites(List<(string Section, List<string> Lines)> merged, string existingTargetCfg)
+    {
+        foreach (var (_, lines) in merged) lines.RemoveAll(IsWebSites);
+        foreach (var (sec, lines) in PlainSections(ReadableSections(existingTargetCfg, out _)))
+            if (sec == ProfileParts.StateSection && lines.Find(IsWebSites) is { } own) FindOrCreateSection(merged, ProfileParts.StateSection).Add(own);
     }
 
     static string FormatIniSections(List<(string Section, List<string> Lines)> sections, bool includePaths)

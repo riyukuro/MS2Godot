@@ -28,7 +28,7 @@ public partial class MessageBoxLayer : CanvasLayer
     /// <summary>An alreadyReconnect box's OK (UIMessageBox::HandleAlreadyReconnectButton): the login again.</summary>
     public static event Action AlreadyReconnect;
     /// <summary>An externalBlock box's OK (UIMessageBox::HandleExternalBlockButton): the page, and whether the client quits after it.</summary>
-    public static event Action<string, bool> ExternalBlock;
+    public static event Action<OwnPage, bool> ExternalBlock;
     /// <summary>The forced rename box's request (HandleChangeInvalidCharNameButton): the character and the name.</summary>
     public static event Action<long, string> RenameInvalidName;
     /// <summary>The forced rename box's cancel (FUN_1418f20d0).</summary>
@@ -339,7 +339,7 @@ public partial class MessageBoxLayer : CanvasLayer
         if (ConsumedInteract && e is InputEventKey { Pressed: false }
             && !Movement.MoveInput.ActionDown(KeyTable.InteractAction))
             ConsumedInteract = false;
-        if (controller == null || controller.IsIdle || controller.HeldByConnection) return;
+        if (controller == null || controller.IsIdle || controller.HeldByConnection || OwnWindow.OverAllOpen) return;
         if (e is InputEventMouseButton or InputEventMouseMotion) { ForwardMouse(e); return; }
         if (!ViewShown) return;
         if (e is not InputEventKey { Pressed: true, Echo: false } k) return;
@@ -368,7 +368,7 @@ public partial class MessageBoxLayer : CanvasLayer
     /// <summary>Gamepad press of a key-table action while a box is shown (UIMessageBox::vfunc_13 @0x1419f7560).</summary>
     public bool PadAction(long action)
     {
-        if (controller == null || controller.IsIdle || controller.HeldByConnection || action == 0) return false;
+        if (controller == null || controller.IsIdle || controller.HeldByConnection || action == 0 || OwnWindow.OverAllOpen) return false;
         if (!ViewShown) return false;
         if (!Movement.MoveInput.IsAppActive || As3View.ImeComposing) return false;
         var box = controller.CurrentBox;

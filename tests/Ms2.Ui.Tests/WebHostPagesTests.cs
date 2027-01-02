@@ -33,7 +33,7 @@ public class WebHostPagesTests
         log = new();
         external = new();
         unavailable = new();
-        service = new WebBrowserService { Log = null };
+        service = new WebBrowserService { Log = null, Ask = (url, go, _) => go(url) };
         pages = new WebHostPages(service, () => { var l = new FakeLink(); links.Add(l); return l; },
             id => Path.Combine(dir, "f" + id))
         {

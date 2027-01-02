@@ -6,10 +6,10 @@ namespace Ms2.Ui.Hud;
 
 /// <summary>
 /// Web addresses in another player's chat line as links (our own addition; the client shows them as plain text). Only
-/// http and https addresses become links, and a click never opens anything by itself: the chat window asks first with the
-/// full address in a box (<see cref="MessengerController"/>), and only its OK hands the address to the system browser.
+/// http and https addresses become links, and a click never opens anything by itself: the question every address gets
+/// (<see cref="WebQuestions"/>) comes first, with the full address, and only its yes hands it to the system browser.
 /// Another player wrote the address, so it may be made to deceive: only one <see cref="Check"/> takes becomes a link, and
-/// the box shows, and the browser gets, exactly the ASCII form it returns, with the site on a line of its own.
+/// the question shows, and the browser gets, exactly the ASCII form it returns, with the site on a line of its own.
 /// The link is an "event:" link like the client's own chat links, so the click takes the same TextEvent.LINK path (the
 /// movie forwards a name it does not know as "hyperLinkLeft" with the whole link text, <see cref="Prefix"/>); its one
 /// field is the address with the characters a link field or an html attribute cannot hold written as %XX
@@ -26,8 +26,7 @@ public static class ChatWebLinks
     /// the encoded address.</summary>
     public const string Prefix = Event + ",";
 
-    /// <summary>A longer address (as the box shows it) stays plain text: the confirm box draws this many characters whole on
-    /// a 1280x720 screen.</summary>
+    /// <summary>A longer address (as the question shows it) stays plain text.</summary>
     public const int MaxLength = 350;
 
     // the html of a run is longer than its address where a character is an entity ("&amp;")
@@ -135,7 +134,7 @@ public static class ChatWebLinks
 
     /// <summary>The player's own computer or network: another player has no page there to show, but a router or a local
     /// program answers to a plain address.</summary>
-    static bool IsOwnNetwork(string host)
+    internal static bool IsOwnNetwork(string host)
     {
         if (!IPAddress.TryParse(host, out var ip))
         {
@@ -151,7 +150,7 @@ public static class ChatWebLinks
             || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] is >= 64 and < 128);
     }
 
-    static bool IsHostName(string host, UriHostNameType type)
+    internal static bool IsHostName(string host, UriHostNameType type)
     {
         if (host.Length is 0 or > 253) return false;
         int part = 0;
@@ -177,11 +176,6 @@ public static class ChatWebLinks
         }
         return sb.ToString();
     }
-
-    /// <summary>The message the confirm box shows for an address <see cref="Check"/> gave: our question, the site (the host
-    /// and a port other than the scheme's own) and the full address (html: both as entities).</summary>
-    public static string ConfirmText(string target) =>
-        Ms2.Formats.World.OwnWords.Of("Open this address in your web browser?") + "\n\n" + Ms2.Formats.World.OwnWords.Of("Site: {0}", WebUtility.HtmlEncode(new Uri(target).Authority)) + "\n\n" + WebUtility.HtmlEncode(target);
 
     // "http://" or "https://" at i (any case): its length, else 0
     static int SchemeLength(string s, int i)

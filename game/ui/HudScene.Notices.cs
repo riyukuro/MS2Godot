@@ -48,7 +48,6 @@ public partial class HudScene
     void OpenNoticeLink(string url)
     {
         url = CodePageText.Narrow(url, CodePageText.ForRegion(TablePath.Region(e => assets.Packs.Exists("Xml", e))));
-        if (WebBrowser.Service.Pages != null) NavigateInClient(url);
-        else WebBrowser.NavigateOutside(url);
+        WebBrowser.Navigate(url);
     }
 }

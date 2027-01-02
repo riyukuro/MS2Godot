@@ -3,6 +3,7 @@ using System.Text;
 using Ms2.Formats.Tests;
 using Ms2.Net.Packets;
 using Ms2.Net.Tests;
+using Ms2.Ui.Hud;
 using Ms2.Ui.Launch;
 using Ms2.Ui.Phone;
 using NUnit.Framework;
@@ -284,10 +285,14 @@ public class ServerInfoListTests
     {
         var told = new Told { Says = () => Say(Full) };
         var b = Page(told, "192.0.2.1:6553");
+        var questions = new WebQuestions();
+        questions.Show = b.AskWeb;
+        b.OpenWeb = url => questions.May(url, WebReason.Press, told.Opened.Add);
         b.Refresh();
         b.Choose(0);
         b.AskDiscord();
         Assert.That(b.Question, Is.EqualTo(ServerAsk.Web));
+        Assert.That(b.QuestionText, Does.Contain("discord.gg\n").Or.EndWith("discord.gg"), "the site on a line of its own");
         Assert.That(b.QuestionText + b.AddressText, Does.Contain("https://discord.gg/example"));
         Assert.That(told.Opened, Is.Empty);
         b.No();
@@ -298,6 +303,17 @@ public class ServerInfoListTests
         b.AskWebsite();
         b.Yes();
         Assert.That(told.Opened, Is.EqualTo(new[] { "https://discord.gg/example", "https://sleepywood.example/" }));
+        Assert.That(questions.Open, Is.Null);
+        // another question on the page, and the page that goes, are a no
+        b.AskDiscord();
+        b.AskWebsite();
+        Assert.That(questions.Open.Address.Site, Is.EqualTo("discord.gg"), "one at a time");
+        b.AskQuit();
+        Assert.That(questions.Open, Is.Null);
+        b.No();
+        b.AskWebsite();
+        b.Close();
+        Assert.That((questions.Open, told.Opened.Count), Is.EqualTo(((WebAsk)null, 2)));
     }
 
     [Test]

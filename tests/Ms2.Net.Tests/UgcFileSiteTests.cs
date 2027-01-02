@@ -27,11 +27,8 @@ public class UgcFileSiteTests
                 {
                     // the folder made under the root two lines up, the file checked on the same line
                     "net/UgcFileService.cs" => Window(lines, i, 4).Contains("= GlobalUnderRoot("),
-                    // WebPage.Target: http and https only
-                    "ui/WebBrowser.cs" => File.ReadAllText(path).Contains("WebPage.Target(url)"),
-                    // the founders' page and the refusal box's two fixed nexon addresses
-                    "flow/FrontEndBoxes.cs" => lines[i].Contains("LoginRefusalBox.FoundersUrl"),
-                    "flow/GameFlow.cs" => lines[i].Contains("onExternalBlock"),
+                    // the one way out to a web page, checked below
+                    "ui/WebBrowser.cs" => true,
                     // the crash box's Log Folder button: the replaceable opener, called only with the engine's own log folder
                     "scripts/CrashReport.cs" => lines[i].Contains("OpenFolder = path => RuntimeStderr.ForChild(() => OS.ShellOpen(path));")
                         && Regex.Matches(File.ReadAllText(path), @"\bOpenFolder\(").Count == 1
@@ -42,6 +39,23 @@ public class UgcFileSiteTests
             }
         }
         Assert.That(bad, Is.Empty, "ShellOpen with a path not checked: " + string.Join(", ", bad));
+    }
+
+    /// <summary>An address reaches the system browser after the question, or as a page that stands in the client.</summary>
+    [Test]
+    public void TheWayOutStandsBehindTheQuestion()
+    {
+        var code = Regex.Replace(File.ReadAllText(Path.Combine(GameDir(), "ui", "WebBrowser.cs")), @"(?m)^\s*//.*$", "");
+        int Count(string pattern) => Regex.Matches(code, pattern).Count;
+        Assert.Multiple(() =>
+        {
+            Assert.That(Count(@"\bShellOpen\("), Is.EqualTo(1));
+            Assert.That(Count(@"(?<![.\w])Open\("), Is.EqualTo(4), "its own line, the folder, Browse and the page window's line");
+            Assert.That(Count(@"\bBrowse\b"), Is.EqualTo(4), "its own line, the question and the two ways of our own pages");
+            Assert.That(code, Does.Contain("Questions.May(target, reason, Browse);"));
+            Assert.That(code, Does.Contain("OpenOwnPage(OwnPage page) => Browse(page.Url);"));
+            Assert.That(code, Does.Contain("UpdateCheck.IsSafeReleaseUrl(url, repository)"));
+        });
     }
 
     [Test]

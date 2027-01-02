@@ -11,6 +11,8 @@ public sealed record ProfileParts(bool Keys)
     public const string StateSection = "client";
     /// <summary>In it: the newest version of the update notes the player has seen.</summary>
     public const string NewsSeenKey = "news_seen";
+    /// <summary>The web sites the player opens without a question. They stay with this install: no file brings any or takes them along.</summary>
+    public const string WebSitesKey = "web_sites";
     /// <summary>The section with the keys of undo and redo while building, which are keys and nothing else.</summary>
     public const string BuildKeysSection = "build_keys";
 

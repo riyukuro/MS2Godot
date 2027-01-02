@@ -2694,6 +2694,15 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_opt_shift_click_on_the_minimap_sets_one" xml:space="preserve">
     <value>Shift+Klick auf die Minikarte setzt dort eine Marke.</value>
   </data>
+  <data name="$s_ms2godot_opt_web_sites" xml:space="preserve">
+    <value>Websites...</value>
+  </data>
+  <data name="$s_ms2godot_opt_shows_the_sites_that_open_without_a_question" xml:space="preserve">
+    <value>Zeigt die Websites, die ohne Frage öffnen, und nimmt sie aus der Liste.</value>
+  </data>
+  <data name="$s_ms2godot_opt_a_site_gets_on_it_with_always_open" xml:space="preserve">
+    <value>Eine Website kommt mit „Diese Website immer öffnen“ in der Frage vor einer Webseite hinein.</value>
+  </data>
   <data name="$s_ms2godot_opt_npc_talk" xml:space="preserve">
     <value>NSC-Gespräch</value>
   </data>
@@ -4641,8 +4650,62 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_say_could_not_collect_the_debug_info" xml:space="preserve">
     <value>Debug-Infos konnten nicht gesammelt werden</value>
   </data>
-  <data name="$s_ms2godot_say_open_this_address_in_your_web_browser" xml:space="preserve">
-    <value>Diese Adresse im Browser öffnen?</value>
+  <data name="$s_ms2godot_say_open_a_web_page" xml:space="preserve">
+    <value>Webseite öffnen?</value>
+  </data>
+  <data name="$s_ms2godot_say_do_not_open" xml:space="preserve">
+    <value>Nicht öffnen</value>
+  </data>
+  <data name="$s_ms2godot_say_always_open_this_site" xml:space="preserve">
+    <value>Diese Website immer öffnen</value>
+  </data>
+  <data name="$s_ms2godot_say_the_server_wants_to_open_this_address" xml:space="preserve">
+    <value>Der Server möchte diese Adresse öffnen.</value>
+  </data>
+  <data name="$s_ms2godot_say_another_player_put_this_address_here" xml:space="preserve">
+    <value>Diese Adresse stammt von einem anderen Spieler.</value>
+  </data>
+  <data name="$s_ms2godot_say_another_player_wrote_this_address_in_the_chat" xml:space="preserve">
+    <value>Ein anderer Spieler hat diese Adresse in den Chat geschrieben.</value>
+  </data>
+  <data name="$s_ms2godot_say_this_address_opens_on_your_press" xml:space="preserve">
+    <value>Dein Klick öffnet diese Adresse.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_text_before_the_is_not_the_site" xml:space="preserve">
+    <value>Der Text vor dem @ ist nicht die Website.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_name_of_the_site_is_written_in" xml:space="preserve">
+    <value>Der Name der Website ist in einem anderen Alphabet geschrieben (xn--). Seine Buchstaben können denen einer bekannten Website ähneln.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_site_uses_the_unusual_port_n0" xml:space="preserve">
+    <value>Die Website nutzt den ungewöhnlichen Port {0}.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_site_is_on_your_own_computer_or" xml:space="preserve">
+    <value>Die Website liegt auf deinem eigenen Computer oder in deinem Netzwerk.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_connection_is_not_encrypted_http" xml:space="preserve">
+    <value>Die Verbindung ist nicht verschlüsselt (http).</value>
+  </data>
+  <data name="$s_ms2godot_say_the_address_is_long_scroll_to_read_all" xml:space="preserve">
+    <value>Die Adresse ist lang: Scrolle, um alles zu lesen.</value>
+  </data>
+  <data name="$s_ms2godot_say_sites_that_open_without_a_question" xml:space="preserve">
+    <value>Websites, die ohne Frage öffnen</value>
+  </data>
+  <data name="$s_ms2godot_say_no_site_yet_every_address_asks_first" xml:space="preserve">
+    <value>Noch keine Website: Jede Adresse fragt zuerst.</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_site_first" xml:space="preserve">
+    <value>Wähle zuerst eine Website.</value>
+  </data>
+  <data name="$s_ms2godot_say_choose_a_site_to_take_it_off_the" xml:space="preserve">
+    <value>Wähle eine Website, um sie aus der Liste zu nehmen.</value>
+  </data>
+  <data name="$s_ms2godot_say_forget_all" xml:space="preserve">
+    <value>Alle vergessen</value>
+  </data>
+  <data name="$s_ms2godot_say_every_address_asks_first_again_forget_all_sites" xml:space="preserve">
+    <value>Jede Adresse fragt dann wieder zuerst. Alle Websites vergessen?</value>
   </data>
   <data name="$s_ms2godot_say_site_n0" xml:space="preserve">
     <value>Website: {0}</value>

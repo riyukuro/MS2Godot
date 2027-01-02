@@ -100,6 +100,8 @@ public partial class HudScene : Node, IUiStageHost
     {
         UiAudio.Ensure(this);   // the UI sounds' players outlive the field (the flow's when it runs, else the HUD's own)
         WebBrowser.InClient = NavigateInClient;
+        WebBrowser.Service.Refused -= PageRefused;
+        WebBrowser.Service.Refused += PageRefused;
         WebBrowser.InstallTestPages();
         // the page renderer, when set up: its node outlives the HUD (the renderer is the process's, as the service)
         if (WebHost.Install() is { } webHost) GetTree().Root.CallDeferred(Node.MethodName.AddChild, webHost);
@@ -447,6 +449,7 @@ public partial class HudScene : Node, IUiStageHost
         if (joyConnectionHooked) { Input.JoyConnectionChanged -= OnJoyConnection; joyConnectionHooked = false; }
         if (NoticeBack == (Func<bool>)FoldNotice) NoticeBack = null;
         if (WebBrowser.InClient == (System.Action<string>)NavigateInClient) WebBrowser.InClient = null;
+        WebBrowser.Service.Refused -= PageRefused;
         // the dialogs go with the scene without their hide (UiHost.Unload fires no Unloaded): the layers they hold are given
         // back here, or the next login starts with the action keys off and the next modal leaves the own pc frozen
         KeyInput.ReleaseAll();
@@ -2347,7 +2350,7 @@ public partial class HudScene : Node, IUiStageHost
     void BindChatCommands(Ms2Godot.Net.LiveSession live)
     {
         var h = ChatLog.CommandHooks;
-        h.Navigate = WebBrowser.Navigate;                                     // FindWebBrowser(0x4e6a)->Navigate(url, true)
+        h.Navigate = url => WebBrowser.Navigate(url, WebReason.Server);                                     // FindWebBrowser(0x4e6a)->Navigate(url, true)
         h.SetNotice = text => upperHudSide?.SetNotice(text);                  // UIUpperHudDialog 0x4ebe SetNotice
         h.SetNoticeSpeed = speed => upperHudSide?.SetNoticeSpeed(speed);      // UIUpperHudDialog 0x4ebe SetNoticeSpeed
         h.GuildInvite = name => GuildState().Invite(name);                   // CGuildManager FUN_1413b71c0
@@ -5225,8 +5228,8 @@ public partial class HudScene : Node, IUiStageHost
             FeatureEnabled = hudModel.IsFeatureEnabled,
             ExpandUrlPrefix = WebBrowser.Service.ExpandUrlPrefix,
             OpenRankingByUrl = url => { EnsureGameRanking().SelectCategoryByUrl(url); OpenGameRanking(null); return true; },
-            Navigate = WebBrowser.Navigate,
-            OpenExternal = WebBrowser.OpenExternal,
+            Navigate = url => WebBrowser.Navigate(url, WebReason.Server),
+            OpenExternal = url => WebBrowser.OpenExternal(url, WebReason.Server),
         };
         var tick = Callable.From(r.Tick);
         r.ScheduleTick = () => tick.CallDeferred();
@@ -5407,6 +5410,7 @@ public partial class HudScene : Node, IUiStageHost
             FeatureEnabledByName = f => Ms2.Ui.LobbyFeatures.IsEnabled(assets.Packs, f),
             MenuButtonLabels = MenuButtonLabelsOption,   // our "Show button labels" (null: feature 0xc4 decides), and a phone's menu
             OpenExternalWeb = WebBrowser.OpenExternal,   // UIObject::vfunc_45 "externalWeb"
+            OpenChatLink = WebBrowser.OpenExternal,
             ClosePopupMenu = ClosePopupMenu,
             BlockManager = () => Ms2Godot.Net.LiveSession.Instance?.Blocks,   // GetBlockManager()
             OpenWebPage = WebBrowser.Navigate,           // UIObject::vfunc_45 "webPage"
