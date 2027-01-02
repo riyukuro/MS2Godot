@@ -99,7 +99,6 @@ public partial class TouchHudDriver
                     if (behind == "chat") chat.Open(); else chat.Close();
                     yield return Settle(600);
                     string State() => $"list {Panel.Open}, chat {chat.IsOpen}, {Get("compactAt")} {Panel.Now}";
-                    string before = State();
                     bool aside = name == "skills" && behind == "strip";
                     if (aside)
                     {
@@ -107,6 +106,8 @@ public partial class TouchHudDriver
                         yield return Settle(1000);
                         foreach (string m in Aside) Check(Shows(m) != null, $"{when}: {m} is not there before the window opens");
                     }
+                    // after the aside: its coming may move the strip to its other place (an own rule of the places), the window must not
+                    string before = State();
                     Call(toggle);
                     yield return Settle(1500);
                     if (aside) foreach (string m in Aside) Check(Get(m) is MovieDialog { Folded: true }, $"{when}: {m} lies over the window");
