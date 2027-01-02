@@ -1557,9 +1557,9 @@ $s_ms2godot_say_export_house_layout_2	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_import_house_layout_2	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_debug_info_copied_to_the_clipboard	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_could_not_collect_the_debug_info	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_say_the_server_wants_to_open_a_web_page	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_say_another_player_posted_this_link	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_say_this_button_opens_a_web_page_the_server_chose	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_open_this_web_page_from_the_server	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_open_this_link_from_another_player	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_say_open_this_server_s_web_page	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_this_is_not_n0	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_the_name_may_imitate_a_site_you_know	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_say_the_connection_is_not_encrypted	de es fr ja ko pt_BR zh_Hans

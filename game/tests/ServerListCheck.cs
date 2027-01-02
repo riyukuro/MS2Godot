@@ -170,7 +170,7 @@ public partial class ServerListCheck : Node
             await Open(n, text);
             page.PictureOf = made.GetValueOrDefault;
             var questions = new Ms2.Ui.Hud.WebQuestions { Show = page.Servers.AskWeb };
-            page.Servers.OpenWeb = a => questions.May(a, Ms2.Ui.Hud.WebReason.Press, url => done.Add("web " + url));
+            page.Servers.OpenWeb = a => questions.May(a, Ms2.Ui.Hud.WebReason.ServerPage, url => done.Add("web " + url));
             await Frames(3);
         }
         foreach (bool measured in new[] { false, true })
@@ -189,7 +189,7 @@ public partial class ServerListCheck : Node
             bool InBox(Ms2.Ui.Hud.WebAsk ask)
             {
                 MessageBoxLayer.Ensure(GetTree().Root);
-                Ms2.Ui.Hud.MessageBoxQueue.Show(Ms2.Ui.Hud.WebQuestionBox.Make(ask, Settings.TextSize));
+                Ms2.Ui.Hud.MessageBoxQueue.Show(Ms2.Ui.Hud.WebQuestionBox.Make(ask));
                 return true;
             }
             async Task Boxed(string name)
@@ -208,7 +208,7 @@ public partial class ServerListCheck : Node
             s.No();
             if (measured) continue;
             // With the game's art the question is the game's message box over the list.
-            s.OpenWeb = a => new Ms2.Ui.Hud.WebQuestions { Show = InBox }.May(a, Ms2.Ui.Hud.WebReason.Press, url => done.Add("web " + url));
+            s.OpenWeb = a => new Ms2.Ui.Hud.WebQuestions { Show = InBox }.May(a, Ms2.Ui.Hud.WebReason.ServerPage, url => done.Add("web " + url));
             s.AskDiscord();
             await Boxed("open-link");
             s.Choose(RowOfServer(3));

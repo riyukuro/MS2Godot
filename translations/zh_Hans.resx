@@ -4731,14 +4731,14 @@
   <data name="$s_ms2godot_say_could_not_collect_the_debug_info" xml:space="preserve">
     <value>无法收集调试信息</value>
   </data>
-  <data name="$s_ms2godot_say_the_server_wants_to_open_a_web_page" xml:space="preserve">
-    <value>服务器想要打开一个网页。</value>
+  <data name="$s_ms2godot_say_open_this_web_page_from_the_server" xml:space="preserve">
+    <value>要打开服务器发来的网页吗？</value>
   </data>
-  <data name="$s_ms2godot_say_another_player_posted_this_link" xml:space="preserve">
-    <value>这是其他玩家发布的链接。</value>
+  <data name="$s_ms2godot_say_open_this_link_from_another_player" xml:space="preserve">
+    <value>要打开其他玩家发布的链接吗？</value>
   </data>
-  <data name="$s_ms2godot_say_this_button_opens_a_web_page_the_server_chose" xml:space="preserve">
-    <value>此按钮会打开服务器指定的网页。</value>
+  <data name="$s_ms2godot_say_open_this_server_s_web_page" xml:space="preserve">
+    <value>要打开此服务器的网页吗？</value>
   </data>
   <data name="$s_ms2godot_say_this_is_not_n0" xml:space="preserve">
     <value>这不是 {0}。</value>

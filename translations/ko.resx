@@ -4731,14 +4731,14 @@
   <data name="$s_ms2godot_say_could_not_collect_the_debug_info" xml:space="preserve">
     <value>디버그 정보를 모으지 못했습니다</value>
   </data>
-  <data name="$s_ms2godot_say_the_server_wants_to_open_a_web_page" xml:space="preserve">
-    <value>서버가 웹 페이지를 열려고 합니다.</value>
+  <data name="$s_ms2godot_say_open_this_web_page_from_the_server" xml:space="preserve">
+    <value>서버가 보낸 웹 페이지를 여시겠습니까?</value>
   </data>
-  <data name="$s_ms2godot_say_another_player_posted_this_link" xml:space="preserve">
-    <value>다른 플레이어가 올린 링크입니다.</value>
+  <data name="$s_ms2godot_say_open_this_link_from_another_player" xml:space="preserve">
+    <value>다른 플레이어가 올린 링크를 여시겠습니까?</value>
   </data>
-  <data name="$s_ms2godot_say_this_button_opens_a_web_page_the_server_chose" xml:space="preserve">
-    <value>이 버튼은 서버가 정한 웹 페이지를 엽니다.</value>
+  <data name="$s_ms2godot_say_open_this_server_s_web_page" xml:space="preserve">
+    <value>이 서버의 웹 페이지를 여시겠습니까?</value>
   </data>
   <data name="$s_ms2godot_say_this_is_not_n0" xml:space="preserve">
     <value>{0} 사이트가 아닙니다.</value>

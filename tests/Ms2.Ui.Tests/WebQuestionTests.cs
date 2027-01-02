@@ -101,7 +101,7 @@ public class WebQuestionTests
 
     /// <summary>A button of ours never looks dead, and its answers change nothing for the server.</summary>
     [Test]
-    public void APressIsAskedAlsoInThePauseAndDoesNotEndIt([Values(WebReason.Press, WebReason.ChatLink)] WebReason press, [Values] bool yes)
+    public void APressIsAskedAlsoInThePauseAndDoesNotEndIt([Values(WebReason.Press, WebReason.ServerPage, WebReason.ChatLink)] WebReason press, [Values] bool yes)
     {
         var t = new Table();
         t.May(Page);

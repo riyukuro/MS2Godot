@@ -4733,14 +4733,14 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_say_could_not_collect_the_debug_info" xml:space="preserve">
     <value>Não foi possível reunir as informações de depuração</value>
   </data>
-  <data name="$s_ms2godot_say_the_server_wants_to_open_a_web_page" xml:space="preserve">
-    <value>O servidor quer abrir uma página da web.</value>
+  <data name="$s_ms2godot_say_open_this_web_page_from_the_server" xml:space="preserve">
+    <value>Abrir esta página da web do servidor?</value>
   </data>
-  <data name="$s_ms2godot_say_another_player_posted_this_link" xml:space="preserve">
-    <value>Outro jogador publicou este link.</value>
+  <data name="$s_ms2godot_say_open_this_link_from_another_player" xml:space="preserve">
+    <value>Abrir este link de outro jogador?</value>
   </data>
-  <data name="$s_ms2godot_say_this_button_opens_a_web_page_the_server_chose" xml:space="preserve">
-    <value>Este botão abre uma página da web escolhida pelo servidor.</value>
+  <data name="$s_ms2godot_say_open_this_server_s_web_page" xml:space="preserve">
+    <value>Abrir a página da web deste servidor?</value>
   </data>
   <data name="$s_ms2godot_say_this_is_not_n0" xml:space="preserve">
     <value>Isto não é {0}.</value>

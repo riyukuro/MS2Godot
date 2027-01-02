@@ -173,7 +173,7 @@ public partial class LauncherScene : Control, ILanguageScene
             Streaming = () => Settings.StreamerMode, Probe = Probe, ReadInfo = ReadInfo ?? Reader.Read, Heard = RegisterOffers.Note, Forgotten = WebLoginMemory.Forget,
             Connecting = (host, port) => Connect?.Invoke(host, port),
             SinglePlayer = () => SinglePlayer?.Invoke(),
-            OpenWeb = url => WebBrowser.OpenExternal(url, Ms2.Ui.Hud.WebReason.Press),
+            OpenWeb = url => WebBrowser.OpenExternal(url, Ms2.Ui.Hud.WebReason.ServerPage),
             Quitting = () => GetTree().Quit(0),
             LoadedFiles = () => Settings.DataDir, CommonFiles = () => Settings.CommonDataDir, LoadedGame = LoadedGame, PickFiles = PickFiles,
             Restart = (server, folder) => RunFiles.Restart(GetTree(), server, folder), EndFor = (server, folder) => RunFiles.End(GetTree(), server, folder),

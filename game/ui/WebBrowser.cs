@@ -28,7 +28,7 @@ public static class WebBrowser
     static bool AskInBox(WebAsk ask)
     {
         if (Engine.GetMainLoop() is not SceneTree tree || MessageBoxLayer.Ensure(tree.Root) == null) return false;
-        var box = WebQuestionBox.Make(ask, Settings.TextSize);
+        var box = WebQuestionBox.Make(ask);
         MessageBoxQueue.Show(box);
         if (MessageBoxQueue.Current() != box)
         {

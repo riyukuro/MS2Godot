@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Ms2.Avm2.Flash;
+using Ms2.Formats.World;
 using Ms2.Ui.Hud;
 using Ms2.Ui.Pad;
 using NUnit.Framework;
@@ -19,12 +20,12 @@ public partial class MessageBoxTests
         public MessageBoxData Box;
         public int Refused;
 
-        public Web(Shown s, string url = Page, WebReason reason = WebReason.Server, int percent = 100)
+        public Web(Shown s, string url = Page, WebReason reason = WebReason.Server)
         {
             S = s;
             Q.Show = ask =>
             {
-                Box = WebQuestionBox.Make(ask, percent);
+                Box = WebQuestionBox.Make(ask);
                 MessageBoxQueue.Show(Box);
                 return MessageBoxQueue.Current() == Box;
             };
@@ -217,11 +218,6 @@ public partial class MessageBoxTests
         return (high, 14 * by * 1.4);
     }
 
-    [TestCase("guide.example", 100, 24), TestCase("guide.example", 150, 24), TestCase("xn--pple-43d.example:8080", 100, 23), TestCase("xn--pple-43d.example:8080", 150, 15)]
-    [TestCase("a-rather-long-name.of-a-site.example", 100, 16), TestCase("a-rather-long-name.of-a-site.example", 150, 18)]
-    public void ASiteStaysOnOneLineWhileItIsNotSmallerThanTheText(string site, int percent, int size) =>
-        Assert.That(WebQuestionBox.SizeOf(site, percent), Is.EqualTo(size));
-
     /// <summary>The address stands in the message as letters and never as markup, the message is seen whole or scrolls to its end, and
     /// what opens is the whole address.</summary>
     [Test, GameData]
@@ -229,14 +225,15 @@ public partial class MessageBoxTests
     {
         var s = Drawn(phone ? Pixel : null);
         s.Window.Measure = (e, text, width) => Lettered(e, text, width, percent / 100.0);
-        var w = new Web(s, url, percent: percent);
+        var w = new Web(s, url);
         w.Wait();
         var a = w.Q.Open.Address;
-        string[] lines = HtmlText.Parse(w.Box.Msg).Text.Split('\n').Where(l => l != " ").ToArray();     // without the air around the warnings
+        string[] lines = HtmlText.Parse(w.Box.Msg).Text.Split('\n').Where(l => l != " ").ToArray();     // without the gaps
         Assert.That((lines[1], lines[2]), Is.EqualTo((WebQuestionBox.Site(a), WebQuestionBox.Address(a))));
-        Assert.That(lines, Has.Length.EqualTo(3 + WebQuestionBox.Notes(a).Count()));
+        Assert.That(lines, Has.Length.EqualTo(3 + Math.Min(2, WebQuestionBox.Notes(a).Count())));
         Assert.That(HtmlText.Parse(w.Box.Msg).Formats.Any(f => f.Bold || f.Url != null || f.Image != null), Is.False);
-        Assert.That(Regex.Matches(w.Box.Msg, "<[^>]*>").Select(m => m.Value).Distinct().All(t => t == "</font>" || Regex.IsMatch(t, @"\A<font color='#[0-9A-F]{6}'(?: size='\d+')?>\z")));
+        Assert.That(Regex.Matches(w.Box.Msg, "<[^>]*>").Select(m => m.Value).Distinct().All(t => t == "</font>" || Regex.IsMatch(t, @"\A<font (?:color='#[0-9A-F]{6}'|size='7')>\z")));
+        Assert.That(w.Box.Msg.Split('\n').Where(l => l.Contains("size=")).Distinct(), Is.EqualTo(new[] { "<font size='7'> </font>" }), "one size for every word");
 
         var laid = s.Window.Laid;
         Assert.That(laid.Height * s.Window.Scale, Is.LessThanOrEqualTo(s.Shell.Player.StageH), "the box is on the screen");
@@ -280,7 +277,7 @@ public partial class MessageBoxTests
         q.May("https://" + LongHost + "/" + new string('w', 400), WebReason.Server, _ => { });
         string[] lines = WebQuestionBox.Plain(asked).Split('\n');
         Assert.That(lines[1..], Is.EqualTo(new[] { WebQuestionBox.Site(asked.Address), WebQuestionBox.Address(asked.Address) }));
-        Assert.That(HtmlText.Parse(WebQuestionBox.Make(asked).Msg).Text.Split('\n'), Is.EqualTo(lines));
+        Assert.That(HtmlText.Parse(WebQuestionBox.Make(asked).Msg).Text.Split('\n').Where(l => l != " "), Is.EqualTo(lines));
     }
 
     /// <summary>A name before the '@' is repeated only when it could be taken for the site.</summary>
@@ -293,6 +290,58 @@ public partial class MessageBoxTests
         string first = WebQuestionBox.Notes(WebAddress.Read(url)).First();
         Assert.That(first, Is.EqualTo(name == null ? "The text before the @ is not the site." : $"This is not {name}."));
     }
+
+    const string NotIt = "This is not www.google.com.", Imitates = "The name may imitate a site you know.", Open = "The connection is not encrypted.",
+        Own = "The site is on your own computer or network.", Port = "The site uses the unusual port 8080.";
+
+    /// <summary>All there is to say is worked out, the gravest first, and the first two are shown.</summary>
+    [TestCase("http://www.google.com@xn--pple-43d.example:8080/", NotIt, Imitates, Open, Port)]
+    [TestCase("http://xn--pple-43d.example:8080/", Imitates, Open, Port)]
+    [TestCase("http://www.google.com@guide.example:8080/", NotIt, Open, Port)]
+    [TestCase("http://192.168.0.1:8080/", Open, Own, Port)]
+    [TestCase("https://192.168.0.1:8080/", Own, Port)]
+    [TestCase("http://guide.example:8080/", Open, Port)]
+    [TestCase("https://guide.example:8080/", Port)]
+    [TestCase(Page)]
+    public void TheTwoGravestWarningsAreShown(string url, params string[] all)
+    {
+        WebAsk asked = null;
+        new WebQuestions { Show = a => { asked = a; return true; } }.May(url, WebReason.Server, _ => { });
+        Assert.That(WebQuestionBox.Notes(asked.Address), Is.EqualTo(all));
+        string[] shown = HtmlText.Parse(WebQuestionBox.Make(asked).Msg).Text.Split('\n').Where(l => l.StartsWith("! ")).Select(l => l[2..]).ToArray();
+        Assert.That(shown, Is.EqualTo(all.Take(2)));
+    }
+
+    /// <summary>A gap between the question, the site with its address, and the warnings.</summary>
+    [TestCase(Page, WebReason.Server, "Q.SA")]
+    [TestCase("https://guide.example:8080/", WebReason.Server, "Q.SA.W")]
+    [TestCase("http://guide.example:8080/", WebReason.Server, "Q.SA.WW.")]
+    [TestCase("https://guide.example:8080/", WebReason.Player, "Q.SA.W.")]
+    public void TheThreePartsStandApart(string url, WebReason reason, string parts)
+    {
+        WebAsk asked = null;
+        new WebQuestions { Show = a => { asked = a; return true; } }.May(url, reason, _ => { });
+        string[] lines = HtmlText.Parse(WebQuestionBox.Make(asked).Msg).Text.Split('\n');
+        Assert.That(string.Concat(lines.Select(l => l == " " ? "." : l[0] == '!' ? "W" : l.EndsWith('?') ? "Q" : l.StartsWith("http") ? "A" : "S")), Is.EqualTo(parts));
+    }
+
+    [TestCase(WebReason.Server, "Open this web page from the server?"), TestCase(WebReason.Press, "Open this web page from the server?")]
+    [TestCase(WebReason.ServerPage, "Open this server's web page?")]
+    [TestCase(WebReason.Player, "Open this link from another player?"), TestCase(WebReason.ChatLink, "Open this link from another player?")]
+    public void TheQuestionSaysWhoseItIs(WebReason reason, string words)
+    {
+        WebAsk asked = null;
+        new WebQuestions { Show = a => { asked = a; return true; } }.May(Page, reason, _ => { });
+        Assert.That(WebQuestionBox.Plain(asked).Split('\n')[0], Is.EqualTo(words));
+        Assert.That(OwnWords.Has(words), "it has a row for the other languages");
+    }
+
+    [TestCase("abcdef.ghijkl", 10, false, "abcdef...")]
+    [TestCase("abcdef..ghijkl", 11, false, "abcdef...")]
+    [TestCase("abcdefg.hijkl", 10, false, "abcdefg...")]
+    [TestCase("abcdef.ghijkl", 10, true, "...ghijkl")]
+    [TestCase("abcdef.ghijkl", 13, false, "abcdef.ghijkl")]
+    public void ACutBesideADotIsThreeDots(string text, int most, bool front, string cut) => Assert.That(WebQuestionBox.Short(text, most, front), Is.EqualTo(cut));
 
     /// <summary>A box that is not guarded answers at once, Enter says yes, and it never asks for frames.</summary>
     [Test, GameData]

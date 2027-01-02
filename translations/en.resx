@@ -6355,17 +6355,17 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Could not collect the debug info</value>
     <comment>Bug report key: message; the reason follows.</comment>
   </data>
-  <data name="$s_ms2godot_say_the_server_wants_to_open_a_web_page" xml:space="preserve">
-    <value>The server wants to open a web page.</value>
-    <comment>Question before a web page opens: who wants it.</comment>
+  <data name="$s_ms2godot_say_open_this_web_page_from_the_server" xml:space="preserve">
+    <value>Open this web page from the server?</value>
+    <comment>Question before a web page opens: the question itself; the site and its address follow. The server sent the page.</comment>
   </data>
-  <data name="$s_ms2godot_say_another_player_posted_this_link" xml:space="preserve">
-    <value>Another player posted this link.</value>
-    <comment>Question before a web page opens: who wants it.</comment>
+  <data name="$s_ms2godot_say_open_this_link_from_another_player" xml:space="preserve">
+    <value>Open this link from another player?</value>
+    <comment>Question before a web page opens: the question itself; the site and its address follow. Another player wrote the link.</comment>
   </data>
-  <data name="$s_ms2godot_say_this_button_opens_a_web_page_the_server_chose" xml:space="preserve">
-    <value>This button opens a web page the server chose.</value>
-    <comment>Question before a web page opens: who wants it.</comment>
+  <data name="$s_ms2godot_say_open_this_server_s_web_page" xml:space="preserve">
+    <value>Open this server's web page?</value>
+    <comment>Question before a web page opens: the question itself; the site and its address follow. The player pressed a button for the page of a server in the server list.</comment>
   </data>
   <data name="$s_ms2godot_say_this_is_not_n0" xml:space="preserve" weblate-flags="c-sharp-format">
     <value>This is not {0}.</value>

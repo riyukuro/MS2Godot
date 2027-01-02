@@ -289,7 +289,7 @@ public class ServerInfoListTests
         b.Clock = () => now;
         var questions = new WebQuestions();
         questions.Show = b.AskWeb;
-        b.OpenWeb = url => questions.May(url, WebReason.Press, told.Opened.Add);
+        b.OpenWeb = url => questions.May(url, WebReason.ServerPage, told.Opened.Add);
         b.Refresh();
         b.Choose(0);
         b.AskDiscord();
