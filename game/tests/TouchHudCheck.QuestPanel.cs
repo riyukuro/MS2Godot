@@ -271,6 +271,22 @@ public partial class TouchHudDriver
         var under = (Rect2)Call("TouchHelpPlace", new Vector2(size.X * .15f, size.Y * .1f));
         float below = under.Position.Y - middle.End.Y;
         Check(below >= 0f && below < size.Y * .05f, $"meters: the help at {under} is not right under the meter at {middle}");
+        // the server's standing lines are drawn over the help too: one that hangs above its place leaves it there, and it goes below a second one
+        Places.Set(TouchHudPart.Meter, 0f, size.Y * .9f, size.X * .1f, size.Y * .1f);
+        var (first, second) = ((NoticeLine)Get("restartLine"), (NoticeLine)Get("ratesLine"));
+        var (firstHad, secondHad) = (first.Drawn, second.Drawn);
+        first.Drawn = second.Drawn = default;
+        Set("touchHelpAt", 0);
+        var alone = (Rect2)Call("TouchHelpPlace", new Vector2(size.X * .15f, size.Y * .1f));
+        first.Drawn = new Rect2(alone.Position.X, alone.Position.Y - size.Y * .05f, alone.Size.X, size.Y * .04f);
+        var one = (Rect2)Call("TouchHelpPlace", alone.Size);
+        Check(one == alone, $"lines: the help moves from {alone} to {one} for a line above it at {first.Drawn}");
+        second.Drawn = new Rect2(alone.GetCenter().X, alone.Position.Y + size.Y * .02f, size.X * .2f, size.Y * .05f);
+        var two = (Rect2)Call("TouchHelpPlace", alone.Size);
+        Check(two.Position.X == alone.Position.X && two.Position.Y >= second.Drawn.End.Y && two.Position.Y < second.Drawn.End.Y + size.Y * .05f,
+            $"lines: the help at {two} is not right under the second line at {second.Drawn}");
+        (first.Drawn, second.Drawn) = (firstHad, secondHad);
+        Places.Set(TouchHudPart.Meter, size.X * .4f, size.Y * .06f, size.X * .2f, size.Y * .2f);
         // a box so wide that it reaches the chat's line stands beside it, at the same height; the room kept for the quests is no bar to that,
         // the quests in it are: then it stands under both
         var line = (Rect2)Call("TouchPlaceBox", TouchHudPart.ChatLine);

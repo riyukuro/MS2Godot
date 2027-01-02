@@ -31,6 +31,8 @@ public enum ExtensionCommand : byte {
     ServerBlocks = 13,
     /// <summary>Extension bit ServerRestart: an announced restart, and the login without a password after it (<see cref="RestartMessage"/>).</summary>
     ServerRestart = 14,
+    /// <summary>Extension bit ServerRates: the server's rates, and an admin's change of them (<see cref="RatesMessage"/>).</summary>
+    ServerRates = 15,
     /// <summary>Extension bit ServerInfo: what a server tells of itself in the server list (<see cref="ServerInfoAnswer"/>).</summary>
     ServerInfo = 16,
 }

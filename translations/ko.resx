@@ -1644,6 +1644,114 @@
   <data name="$s_ms2godot_restart_now" xml:space="preserve">
     <value>지금 재시작합니다</value>
   </data>
+  <data name="$s_ms2godot_rates_title" xml:space="preserve">
+    <value>서버 배율</value>
+  </data>
+  <data name="$s_ms2godot_rates_exp" xml:space="preserve">
+    <value>경험치</value>
+  </data>
+  <data name="$s_ms2godot_rates_kill" xml:space="preserve">
+    <value>몬스터 경험치</value>
+  </data>
+  <data name="$s_ms2godot_rates_quest" xml:space="preserve">
+    <value>퀘스트 경험치</value>
+  </data>
+  <data name="$s_ms2godot_rates_meso" xml:space="preserve">
+    <value>메소</value>
+  </data>
+  <data name="$s_ms2godot_rates_drop" xml:space="preserve">
+    <value>아이템 드롭</value>
+  </data>
+  <data name="$s_ms2godot_rates_stand" xml:space="preserve">
+    <value>이 서버의 배율: {0}</value>
+  </data>
+  <data name="$s_ms2godot_rates_stand_until" xml:space="preserve">
+    <value>이 서버의 배율({1}까지): {0}</value>
+  </data>
+  <data name="$s_ms2godot_rates_changed" xml:space="preserve">
+    <value>배율이 변경되었습니다: {0}</value>
+  </data>
+  <data name="$s_ms2godot_rates_changed_until" xml:space="preserve">
+    <value>배율이 변경되었습니다({1}까지): {0}</value>
+  </data>
+  <data name="$s_ms2godot_rates_ended" xml:space="preserve">
+    <value>서버 배율이 1x로 돌아왔습니다.</value>
+  </data>
+  <data name="$s_ms2godot_rates_until" xml:space="preserve">
+    <value>{0}까지</value>
+  </data>
+  <data name="$s_ms2godot_rates_what" xml:space="preserve">
+    <value>종류</value>
+  </data>
+  <data name="$s_ms2godot_rates_now" xml:space="preserve">
+    <value>현재</value>
+  </data>
+  <data name="$s_ms2godot_rates_always" xml:space="preserve">
+    <value>상시</value>
+  </data>
+  <data name="$s_ms2godot_rates_event" xml:space="preserve">
+    <value>이벤트</value>
+  </data>
+  <data name="$s_ms2godot_rates_from_to" xml:space="preserve">
+    <value>이벤트: {0} ~ {1}</value>
+  </data>
+  <data name="$s_ms2godot_rates_ends_in" xml:space="preserve">
+    <value>이벤트 종료까지</value>
+  </data>
+  <data name="$s_ms2godot_rates_starts_in" xml:space="preserve">
+    <value>이벤트 시작까지</value>
+  </data>
+  <data name="$s_ms2godot_rates_ending" xml:space="preserve">
+    <value>이벤트가 종료됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_rates_starting" xml:space="preserve">
+    <value>이벤트가 시작됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_rates_local" xml:space="preserve">
+    <value>시간은 현지 시간 기준입니다.</value>
+  </data>
+  <data name="$s_ms2godot_rates_percent" xml:space="preserve">
+    <value>100은 기본값, 200은 두 배입니다.</value>
+  </data>
+  <data name="$s_ms2godot_rates_apply" xml:space="preserve">
+    <value>적용</value>
+  </data>
+  <data name="$s_ms2godot_rates_all_one" xml:space="preserve">
+    <value>모두 1x로</value>
+  </data>
+  <data name="$s_ms2godot_rates_ask_all_one" xml:space="preserve">
+    <value>모든 배율을 1x로 바꿀까요? 이벤트도 종료됩니다.</value>
+  </data>
+  <data name="$s_ms2godot_rates_at_once" xml:space="preserve">
+    <value>지금</value>
+  </data>
+  <data name="$s_ms2godot_rates_today" xml:space="preserve">
+    <value>오늘</value>
+  </data>
+  <data name="$s_ms2godot_rates_tomorrow" xml:space="preserve">
+    <value>내일</value>
+  </data>
+  <data name="$s_ms2godot_rates_start_day" xml:space="preserve">
+    <value>시작</value>
+  </data>
+  <data name="$s_ms2godot_rates_end_day" xml:space="preserve">
+    <value>종료</value>
+  </data>
+  <data name="$s_ms2godot_rates_start_event" xml:space="preserve">
+    <value>이벤트 설정</value>
+  </data>
+  <data name="$s_ms2godot_rates_change_event" xml:space="preserve">
+    <value>이벤트 변경</value>
+  </data>
+  <data name="$s_ms2godot_rates_end_event" xml:space="preserve">
+    <value>이벤트 종료</value>
+  </data>
+  <data name="$s_ms2godot_rates_ask_end" xml:space="preserve">
+    <value>이벤트를 종료할까요? 상시 배율로 돌아갑니다.</value>
+  </data>
+  <data name="$s_ms2godot_rates_days" xml:space="preserve">
+    <value>일 월 화 수 목 금 토</value>
+  </data>
   <data name="$s_ms2godot_server_web" xml:space="preserve">
     <value>보안 로그인</value>
   </data>

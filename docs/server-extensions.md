@@ -65,6 +65,7 @@ The fork has a switch (SERVER_EXTENSIONS=false) that leaves the hello at 19 byte
 | 13 | Windows a server describes ([server-windows.md](server-windows.md)) | Fork sends what the window holds and decides every press; client draws it | No such window, no menu entry |
 | 14 | Panels, marks and words a server shows ([server-blocks.md](server-blocks.md)) | Fork offers it while a feature uses it and decides every press; client draws them | No such panel, mark or word |
 | 15 | Planned restarts ([planned-restarts.md](planned-restarts.md)) | Fork announces the restart and gives a note for the return; client counts down, waits and logs in with it | The shutdown and system notices |
+| 16 | Live rates ([live-rates.md](live-rates.md)) | Fork keeps the rates, tells of them and checks every change; client shows them and has an admin's window | The game's own notice at a change, and quest texts that follow at the next login |
 | 17 | Server info: what a server tells the server list, on login connections only ([server-info.md](server-info.md), bytes below) | Fork answers from its owner's file; client asks and shows it | The server list as without it |
 
 Extension commands (the byte after opcode 0x7E00) are given out the same way, one owner each:
@@ -85,6 +86,7 @@ Extension commands (the byte after opcode 0x7E00) are given out the same way, on
 | 12 | Windows a server describes (bit 13) |
 | 13 | Panels, marks and words a server shows (bit 14) |
 | 14 | Planned restarts (bit 15) |
+| 15 | Live rates (bit 16) |
 | 16 | Server info (bit 17) |
 
 Bits 56 to 63 and commands 240 to 255 are for tries at home; no released client or server uses them. Another server's own feature gets its bit
@@ -207,6 +209,8 @@ website. What the owner writes, and what the client shows of it, is in [server-i
 | 4 | Address of the Discord, ASCII, of `discord.gg` or `discord.com` only |
 | 5 | Address of the website, ASCII |
 | 6 | The picture: its SHA-256 (32 bytes), then its size in bytes, i32 |
+| 7 | The rates of now, only while one is not 1x: four i32 percents, monster experience, quest experience, mesos, drops |
+| 8 | Seconds until the event these rates belong to ends, i32. Shown only together with field 7; without it they last. |
 
 - All of them may be left out, and a client skips a field it does not know by its length. A new field therefore needs no new version; the
   version goes up only when this frame changes, and a client shows nothing of a version it does not know. New fields are given out like bits.

@@ -95,6 +95,14 @@ public sealed class RichText : Ms2.Ui.Hud.ILaidText
         return new RichText { Lines = Lines[..n], Width = Width, Height = Lines[n - 1].Bottom, LineHeight = LineHeight, Text = Text, Formatted = Formatted, Sized = Sized, Uneven = Uneven };
     }
 
+    /// <summary>So many lines from the <paramref name="first"/> on. They keep their places under the block's top.</summary>
+    internal RichText Part(int first, int count)
+    {
+        first = Math.Clamp(first, 0, Lines.Length);
+        var part = Lines[first..Math.Min(Lines.Length, first + Math.Max(0, count))];
+        return new RichText { Lines = part, Width = Width, Height = part.Length > 0 ? part[^1].Bottom : 0, LineHeight = LineHeight, Text = Text, Formatted = Formatted, Sized = Sized, Uneven = Uneven };
+    }
+
     /// <summary>The line at <paramref name="y"/> under the block's top, the nearest one beside it; -1 without lines.</summary>
     public int LineAt(float y)
     {

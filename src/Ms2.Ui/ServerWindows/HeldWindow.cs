@@ -21,6 +21,9 @@ public sealed record ServerQuestion(string Part, string Row, ServerButton Button
 /// reason.</summary>
 public sealed record ServerLine(ServerText Text, bool Done);
 
+/// <summary>A button of a window of the client's own is pressed, with the value of every number and choice of it.</summary>
+public delegate void OwnPress(string part, string row, string button, IReadOnlyList<(string Part, int Value)> values);
+
 /// <summary>
 /// A window this client holds: shown, or waiting as a notice. The tree of the server's JSON is the truth; a change is made in it and
 /// the whole window is read and checked again, so a changed window obeys the same rules as a new one.
@@ -36,13 +39,17 @@ public sealed class HeldWindow
     int size;        // of the tree, never below what it has
     string tab;
 
-    internal HeldWindow(uint number, uint revision, JsonObject tree, int bytes, double now)
+    internal HeldWindow(uint number, uint revision, JsonObject tree, int bytes, double now, OwnPress own = null)
     {
-        Number = number;
-        Renew(revision, tree, WindowReader.Window(tree), bytes, now);
+        (Number, Own) = (number, own);
+        Renew(revision, tree, WindowReader.Window(tree, IsOwn), bytes, now);
     }
 
     public uint Number { get; }
+    /// <summary>Who takes the presses of a window the client made itself; null for a server's, whose presses go to the server.</summary>
+    internal OwnPress Own { get; }
+    /// <summary>The client's own window: no server knows its number, and nothing in it is marked as a server's word.</summary>
+    public bool IsOwn => Own != null;
     public uint Revision { get; private set; }
     public WindowDescription Now { get; private set; }
     /// <summary>Counts what changes the picture: a server's change, a press that went out or came back, a line, an entered value.</summary>
@@ -73,6 +80,14 @@ public sealed class HeldWindow
         (tree, Now, Revision, arrived, size, Stale) = (from, read, revision, now, bytes, false);
         arrivals.Clear();
         Settle();
+    }
+
+    /// <summary>Forgets what the player entered: the window shows its own values again.</summary>
+    internal void Afresh()
+    {
+        numbers.Clear();
+        choices.Clear();
+        Version++;
     }
 
     /// <summary>Makes a change of the server; throws InvalidDataException when it does not fit, and the window is stale then.</summary>
@@ -136,6 +151,9 @@ public sealed class HeldWindow
                 if (part.Options[i].Id == own) return i;
         return part.Value;
     }
+
+    /// <summary>Whether a choice that stands beside another has nothing to say, with what is chosen there.</summary>
+    public static bool Rests(ServerPart.Choice part, int before) => part.RestsAt >= 0 && part.RestsAt == before;
 
     /// <summary>Whether the window has a number or a choice with this id.</summary>
     public bool Has(string part)

@@ -14,7 +14,7 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
     const string Frame = "export_dialog_bg", Panel = "export_bg_02", Title = "export_label_title", Icon = "export_common_menu_worldmap", Row = "serverlist_renderer_server",
         Signal = "UIServerListDialog_fla.bg_sever_box_16", Small = "export_btn_type_a", Wide = "export_btn_type_a_186", Big = "export_btn_type_b_228_79",
         Corner = "export_icon_btn_lobby", Input = "export_input_text_common", Exit = "export_btn_exit", Bar = "export_scroll", Track = "track",
-        OptionIcon = "export_lobbyicon_option", QuitIcon = "export_lobbyicon_exit", Box = "msgbox_ok_title", ErrorBox = "msgbox_input_showerror";
+        OptionIcon = "export_lobbyicon_option", QuitIcon = "export_lobbyicon_exit", Tip = "export_common_tooltip_tooltipText", Box = "msgbox_ok_title", ErrorBox = "msgbox_input_showerror";
     const float Pitch = 7;      // from one bar of the signal to the next
     static readonly StringName NodeName = "ServerCanvas";
     static readonly Color Dark = Hex(0x303030), Soft = Hex(0x6a6f76), Faint = Hex(0x8f959c), Gold = Hex(0xb87800), Shade = new(0, 0, 0, 0.5f), Ring = Hex(0xffd200), Ground = new(1, 1, 1, 0.5f), Behind = Hex(0x8d949c) with { A = 0.8f };
@@ -23,12 +23,15 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
     readonly ServerWindow win;
     readonly NativeWindowArt boxArt;
     readonly Part[] rows = new Part[ServerWindow.MostRows], buttons = new Part[Buttons.Length], fields = new Part[2], answers = new Part[3];
-    DrawLayer back, light, sweep, front, info, note, track, ring, shade, ask, askRing;
-    Part up, down, thumb, files, filesSet, webForget, packForget;
+    DrawLayer back, light, sweep, front, info, note, track, wordsTrack, ring, tip, shade, ask, askRing;
+    Part up, down, thumb, wordsUp, wordsDown, wordsThumb, files, filesSet, webForget, packForget;
     bool boxClosed, wide;
     /// <summary>A server's picture by its hash, null while it is not there.</summary>
     internal Func<string, Texture2D> PictureOf { get; set; } = static _ => null;
+    /// <summary>One of the game's own pictures (<see cref="ServerBrowser.RatesPicture"/>), null where the player's files have none.</summary>
+    internal Func<string, Texture2D> IconOf { get; set; } = static _ => null;
     Texture2D shown;        // the layer draws it by its number only
+    readonly Texture2D[] marks = new Texture2D[ServerWindow.MostRows];
 
     public ServerCanvas(ServerWindow win, UiAssets assets, NativeWindowArt art, NativeWindowArt boxArt, Action<string> missing)
         : base(Movie, null, win, assets, art, null, missing)
@@ -67,6 +70,7 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         Only(p, Row, "textField"); Only(p, Signal, "textField");
         Lit(p); Unlit(p);
         p.Fitted(Bar, Track, 0, TrackSize);
+        p.Get(Tip + "/m_panel");
     }
 
     public static void AskBoxes(NativePictures p)
@@ -129,9 +133,15 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         down = NewPart(Down, 0, p => DrawPicture(p.Layer, pics.Get(Down, p.Frame), At(win.Scroll.X, win.Scroll.Y + win.Scroll.Arrow + win.Scroll.Track)));
         thumb = NewPart(Thumb, 0, p => DrawPicture(p.Layer, pics.Get(Thumb, p.Frame, new Transform2D(new Vector2(1, 0), new Vector2(0, (float)(win.Scroll.ThumbHeight / 25)), Vector2.Zero)),
             At(win.Scroll.X, win.Scroll.ThumbY)));
+        wordsTrack = NewLayer();
+        wordsUp = NewPart(Up, 1, p => DrawPicture(p.Layer, pics.Get(Up, p.Frame), At(win.Words.X, win.Words.Y)));
+        wordsDown = NewPart(Down, 1, p => DrawPicture(p.Layer, pics.Get(Down, p.Frame), At(win.Words.X, win.Words.Y + win.Words.Arrow + win.Words.Track)));
+        wordsThumb = NewPart(Thumb, 1, p => DrawPicture(p.Layer, pics.Get(Thumb, p.Frame, new Transform2D(new Vector2(1, 0), new Vector2(0, (float)(win.Words.ThumbHeight / 25)), Vector2.Zero)),
+            At(win.Words.X, win.Words.ThumbY)));
         for (int i = 0; i < buttons.Length; i++) buttons[i] = NewPart(SymbolOf(Buttons[i]), (int)Buttons[i], DrawButton);
         note = NewLayer();
         ring = NewLayer();
+        tip = NewLayer();
         shade = NewLayer();
         ask = NewLayer();
         for (int i = 0; i < fields.Length; i++) fields[i] = NewPart(Input, (int)ServerSpot.Name + i, p => DrawPicture(p.Layer, InputOf(p.Frame), At(win.BoxOf((ServerSpot)p.Index).X, win.BoxOf((ServerSpot)p.Index).Y)));
@@ -172,9 +182,11 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         DrawFront();
         DrawBar();
         DrawInfo();
+        DrawWordsBar();
         for (int i = 0; i < buttons.Length; i++)
             if (Buttons[i] is ServerSpot.Discord or ServerSpot.Website && !win.Shows(Buttons[i])) Hide(buttons[i]); else Show(buttons[i], StateOf(Buttons[i]));
         DrawRing(ring, !win.Asking);
+        DrawTip();
         DrawAsk();
         if (Filled) return;
         boxArt.Drawn();
@@ -228,14 +240,20 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
     {
         info.Clear();
         shown = null;
-        if (!win.Wide || win.List.Chosen < 0) return;
+        if (!DrawWords()) win.SizeWords(default, 0, 1);
+    }
+
+    /// <summary>True when the server has words of its own, which then have their place.</summary>
+    bool DrawWords()
+    {
+        if (!win.Wide || win.List.Chosen < 0) return false;
         var (list, row, box) = (win.List, win.List.Chosen, ServerWindow.InfoPanel);
         Put(info, Fine, list.Text(LaunchText.InfoFrom), box.X + ServerWindow.NameX + ServerWindow.ListEdge, ServerWindow.HeadY, box.W - 2 * ServerWindow.NameX, ServerWindow.HeadHeight, Soft);
         double x = box.X + 20, w = box.W - 40;
         if (list.InfoOf(row) is not { } said)
         {
             Paragraph(info, Over(Centred, x, box.Y + 20, w, box.H - 40), list.InfoMissing(row), Soft);
-            return;
+            return false;
         }
         double y = ServerWindow.PictureBox.Y;
         if (said.Picture.Length > 0 && PictureOf(said.Picture) is { } picture)
@@ -253,8 +271,89 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         y += line;
         string players = list.PlayersLine(row);
         if (players.Length > 0) { Put(info, Fine, players, x, y, w, small, Gold); y += small; }
-        if (said.Text.Length > 0) Paragraph(info, Over(Fine, x, y + 8, w, box.Bottom - 8 - y - 8), said.Text, Dark, true);
+        y += 8;
+        if (said.Text.Length == 0) return false;
+        // one size whatever the length: what does not fit is scrolled, by whole lines
+        double room = box.Bottom - 8 - y;
+        var (words, block) = Broken(said.Text, x, y, w, room);
+        int fit = block.WholeLines((float)room - 4);
+        if (fit < block.Count)
+        {
+            (words, block) = Broken(said.Text, x, y, box.Right - ServerWindow.ListEdge - ServerWindow.BarWidth - 6 - x, room);
+            fit = block.WholeLines((float)room - 4);
+        }
+        win.SizeWords(new ServerBox(x, y, w, room), block.Count, fit);
+        int first = win.Words.First;
+        DrawText(info, words, block.Part(first, fit), new Rect2(words.Rect.Position - new Vector2(0, block.Pitch * first), words.Rect.Size));
+        return true;
     }
+
+    (PictureText Text, RichText Block) Broken(string s, double x, double y, double w, double h)
+    {
+        var t = Over(Fine, x, y, w, h);
+        t = t with { Style = t.Style.Wrapped() };
+        return (t, LayOut(t, Html(s, Dark), t.Rect.Size.X));
+    }
+
+    static string Html(string s, Color color) => "<font color='#" + color.ToHtml(false) + "'>" + s.Replace("&", "&amp;").Replace("<", "&lt;") + "</font>";
+
+    void DrawWordsBar()
+    {
+        wordsTrack.Clear();
+        if (!win.HasWordsBar) { Hide(wordsUp); Hide(wordsDown); Hide(wordsThumb); return; }
+        DrawPicture(wordsTrack, pics.Fitted(Bar, Track, 0, At(ServerWindow.BarWidth, win.Words.Track)), At(win.Words.X, win.Words.Y + win.Words.Arrow));
+        Show(wordsUp, StateOf(ServerSpot.WordsBar, (int)Ms2.Ui.Hud.ScrollPart.Up));
+        Show(wordsDown, StateOf(ServerSpot.WordsBar, (int)Ms2.Ui.Hud.ScrollPart.Down));
+        Show(wordsThumb, win.Words.Dragging ? "down" : StateOf(ServerSpot.WordsBar, (int)Ms2.Ui.Hud.ScrollPart.Thumb));
+    }
+
+    // ---- the tip of the rates
+
+    const double TipSide = 12, TipEdge = 9, TipGap = 24, TipPart = 6;
+    /// <summary>In the panel of the game's own tips: a line for each of the rates, the name at the left and the value at the right, and
+    /// under them until when they count and how long that is.</summary>
+    void DrawTip()
+    {
+        tip.Clear();
+        if (!win.TipShown) return;
+        var (list, row, t) = (win.List, win.TipRow, Plain);
+        var rows = list.RatesRows(row);
+        if (rows.Count == 0) return;
+        double line = Math.Ceiling(20 * win.TextScale), widest = 0;
+        string[] parts = list.RatesUntilParts(row);
+        string until = string.Concat(parts), left = "";
+        if (until.Length > 0) left = Clock(list.RatesLeft(row) ?? 0);
+        foreach (var (name, value) in rows) widest = Math.Max(widest, TextWidth(t, name) + TipGap + TextWidth(t, value));
+        string leftName = list.Text(LaunchText.RatesEndsIn);
+        if (until.Length > 0)
+        {
+            // as wide as its widest digits: it does not change with every second
+            double digits = 0;
+            for (char c = '0'; c <= '9'; c++) digits = Math.Max(digits, TextWidth(t, Same(left, c)));
+            widest = Math.Max(widest, Math.Max(TextWidth(t, until), TextWidth(t, leftName) + TipGap + digits));
+        }
+        double inner = Math.Min(Math.Ceiling(widest) + 2, win.Screen.W - 2 * (TipSide + ServerWindow.TipGap)), w = inner + 2 * TipSide,
+            h = 2 * TipEdge + rows.Count * line + (until.Length > 0 ? TipPart + 2 * line : 0);
+        var box = win.TipPlace(w, h);
+        DrawPicture(tip, pics.Stretch(Tip + "/m_panel", (float)w, (float)h), At(box.X, box.Y));
+        double x = box.X + TipSide, y = box.Y + TipEdge;
+        void Line(string name, string value)
+        {
+            double wide = Math.Min(TextWidth(t, value) + 1, inner / 2);
+            Put(tip, t, name, x, y, inner - wide - 4, line, Colors.White);
+            Put(tip, t, value, x + inner - wide, y, wide, line, Ring);
+            y += line;
+        }
+        foreach (var (name, value) in rows) Line(name, value);
+        if (until.Length == 0) return;
+        y += TipPart;
+        foreach (var (s, at, value) in ServerBrowser.Placed(parts, s => TextWidth(t, s))) Put(tip, t, s, x + at, y, inner - at, line, value ? Ring : Colors.White);
+        y += line;
+        Line(leftName, left);
+    }
+
+    static string Clock(int seconds) => RestartWords.Clock(seconds);
+    static string Same(string s, char digit) => string.Concat(s.Select(c => char.IsAsciiDigit(c) ? digit : c));
 
     void Head(string key, (double X, double W) column, bool right = false)
     {
@@ -276,7 +375,7 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
     void Paragraph(DrawLayer l, PictureText t, string s, Color color, bool top = false)
     {
         t = t with { Style = t.Style.Wrapped() };
-        var block = LayOut(t, "<font color='#" + color.ToHtml(false) + "'>" + s.Replace("&", "&amp;").Replace("<", "&lt;") + "</font>", t.Rect.Size.X);
+        var block = LayOut(t, Html(s, color), t.Rect.Size.X);
         float room = t.Rect.Size.Y;
         if (block.Height + 4 > room) { DrawLaid(l, t, block, Vector2.Zero, true); return; }
         DrawText(l, t, block, new Rect2(t.Rect.Position + new Vector2(0, top ? 0 : (room - 4 - block.Height) / 2), t.Rect.Size));
@@ -319,11 +418,21 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         double bars = signal.X + signal.W - (3 * Pitch + 5), words = bars - 10 - signal.X, y = box.Y + (box.H - 20) / 2;
         DrawPicture(l, Unlit(pics), At(bars, y));
         for (int i = 0; i < list.BarsOf(row); i++) DrawPicture(l, Lit(pics), At(bars + i * Pitch, y));
+        // a server with other rates than 1x has a picture where the column begins
+        double from = signal.X;
+        marks[p.Index] = list.RatesPicture(row) is { } picture ? IconOf(picture) : null;
+        if (marks[p.Index] is { } sign)
+        {
+            var place = win.IconBox(p.Index);
+            RenderingServer.CanvasItemAddTextureRect(l.Id, R(place), sign.GetRid());
+            from = place.Right + ServerWindow.IconRoom;
+            words -= from - signal.X;
+        }
         string ms = list.MsText(row);
-        if (ms.Length == 0) { Put(l, Right, list.StateText(row), signal.X, box.Y, words, box.H, main); return; }
-        Put(l, Right, list.StateText(row), signal.X, top, words, high, main);
+        if (ms.Length == 0) { Put(l, Right, list.StateText(row), from, box.Y, words, box.H, main); return; }
+        Put(l, Right, list.StateText(row), from, top, words, high, main);
         double w = Math.Min(words, TextWidth(Fine, ms) + 1);
-        Put(l, Fine, ms, signal.X + words - w, top + high - 1, w, low, sub);
+        Put(l, Fine, ms, from + words - w, top + high - 1, w, low, sub);
     }
 
     void DrawBar()

@@ -1645,6 +1645,114 @@
   <data name="$s_ms2godot_restart_now" xml:space="preserve">
     <value>再起動します</value>
   </data>
+  <data name="$s_ms2godot_rates_title" xml:space="preserve">
+    <value>サーバー倍率</value>
+  </data>
+  <data name="$s_ms2godot_rates_exp" xml:space="preserve">
+    <value>経験値</value>
+  </data>
+  <data name="$s_ms2godot_rates_kill" xml:space="preserve">
+    <value>モンスター経験値</value>
+  </data>
+  <data name="$s_ms2godot_rates_quest" xml:space="preserve">
+    <value>クエスト経験値</value>
+  </data>
+  <data name="$s_ms2godot_rates_meso" xml:space="preserve">
+    <value>メル</value>
+  </data>
+  <data name="$s_ms2godot_rates_drop" xml:space="preserve">
+    <value>アイテムドロップ</value>
+  </data>
+  <data name="$s_ms2godot_rates_stand" xml:space="preserve">
+    <value>このサーバーの倍率: {0}</value>
+  </data>
+  <data name="$s_ms2godot_rates_stand_until" xml:space="preserve">
+    <value>このサーバーの倍率 ({1} まで): {0}</value>
+  </data>
+  <data name="$s_ms2godot_rates_changed" xml:space="preserve">
+    <value>倍率が変わりました: {0}</value>
+  </data>
+  <data name="$s_ms2godot_rates_changed_until" xml:space="preserve">
+    <value>倍率が変わりました ({1} まで): {0}</value>
+  </data>
+  <data name="$s_ms2godot_rates_ended" xml:space="preserve">
+    <value>サーバーの倍率が1xに戻りました。</value>
+  </data>
+  <data name="$s_ms2godot_rates_until" xml:space="preserve">
+    <value>{0} まで</value>
+  </data>
+  <data name="$s_ms2godot_rates_what" xml:space="preserve">
+    <value>種類</value>
+  </data>
+  <data name="$s_ms2godot_rates_now" xml:space="preserve">
+    <value>現在</value>
+  </data>
+  <data name="$s_ms2godot_rates_always" xml:space="preserve">
+    <value>常時</value>
+  </data>
+  <data name="$s_ms2godot_rates_event" xml:space="preserve">
+    <value>イベント</value>
+  </data>
+  <data name="$s_ms2godot_rates_from_to" xml:space="preserve">
+    <value>イベント: {0} ～ {1}</value>
+  </data>
+  <data name="$s_ms2godot_rates_ends_in" xml:space="preserve">
+    <value>イベント終了まで</value>
+  </data>
+  <data name="$s_ms2godot_rates_starts_in" xml:space="preserve">
+    <value>イベント開始まで</value>
+  </data>
+  <data name="$s_ms2godot_rates_ending" xml:space="preserve">
+    <value>イベントが終了します。</value>
+  </data>
+  <data name="$s_ms2godot_rates_starting" xml:space="preserve">
+    <value>イベントが始まります。</value>
+  </data>
+  <data name="$s_ms2godot_rates_local" xml:space="preserve">
+    <value>時刻はお使いの地域の時間です。</value>
+  </data>
+  <data name="$s_ms2godot_rates_percent" xml:space="preserve">
+    <value>100が通常の量、200で2倍です。</value>
+  </data>
+  <data name="$s_ms2godot_rates_apply" xml:space="preserve">
+    <value>適用</value>
+  </data>
+  <data name="$s_ms2godot_rates_all_one" xml:space="preserve">
+    <value>すべて1xに</value>
+  </data>
+  <data name="$s_ms2godot_rates_ask_all_one" xml:space="preserve">
+    <value>すべての倍率を1xにしますか？イベントも終了します。</value>
+  </data>
+  <data name="$s_ms2godot_rates_at_once" xml:space="preserve">
+    <value>今すぐ</value>
+  </data>
+  <data name="$s_ms2godot_rates_today" xml:space="preserve">
+    <value>今日</value>
+  </data>
+  <data name="$s_ms2godot_rates_tomorrow" xml:space="preserve">
+    <value>明日</value>
+  </data>
+  <data name="$s_ms2godot_rates_start_day" xml:space="preserve">
+    <value>開始</value>
+  </data>
+  <data name="$s_ms2godot_rates_end_day" xml:space="preserve">
+    <value>終了</value>
+  </data>
+  <data name="$s_ms2godot_rates_start_event" xml:space="preserve">
+    <value>イベント設定</value>
+  </data>
+  <data name="$s_ms2godot_rates_change_event" xml:space="preserve">
+    <value>イベント変更</value>
+  </data>
+  <data name="$s_ms2godot_rates_end_event" xml:space="preserve">
+    <value>イベント終了</value>
+  </data>
+  <data name="$s_ms2godot_rates_ask_end" xml:space="preserve">
+    <value>イベントを終了しますか？常時の倍率に戻ります。</value>
+  </data>
+  <data name="$s_ms2godot_rates_days" xml:space="preserve">
+    <value>日 月 火 水 木 金 土</value>
+  </data>
   <data name="$s_ms2godot_server_web" xml:space="preserve">
     <value>安全なログイン</value>
   </data>

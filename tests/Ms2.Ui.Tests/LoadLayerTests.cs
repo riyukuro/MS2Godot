@@ -61,6 +61,7 @@ public class LoadLayerTests
         (typeof(CommunityPopupController), CommonDepth.Damage),             // a UIHeadUpDisplay (uiheadupdisplay.cpp:33)
         (typeof(ServerNoticeController), CommonDepth.Damage),               // ours: the line of a server's window, beside the ticker
         (typeof(RestartNoticeController), CommonDepth.Damage),              // ours: the count to a restart, at the same place
+        (typeof(RatesNoticeController), CommonDepth.Damage),                // ours: the rates that are not 1x, at the same place
         (typeof(ChangeJobEffectController), CommonDepth.Damage),            // a UIHeadUpDisplay (uichangejobeffect.h:14, uiheadupdisplay.cpp:33)
         (typeof(ChapterBookController), CommonDepth.GuideEvent),            // uichapterbook.cpp:56 m_2c = 0x23
         (typeof(RandomCouponController), CommonDepth.GuideEvent),           // uirandomcoupon.cpp:81 m_2c = 0x23, LoadSwf(m_2c) on show

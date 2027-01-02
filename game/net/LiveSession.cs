@@ -3912,6 +3912,7 @@ public partial class LiveSession : Node
         var g = game;
         if (g == null) return;
         NoteWindowCause(pk);
+        NoteRatesCommand(pk);
 #if MS2_TESTHOOKS
         SendTap?.Invoke(pk);
 #endif
@@ -4167,6 +4168,7 @@ public partial class LiveSession : Node
         if (game == null) return;   // a GameToGame let the connection go: the next server's comes with the migration
         ShutdownNotices.Tick((uint)Time.GetTicksMsec());   // the client platform's update @0x140c77e80
         restart?.Tick();
+        rates?.Tick();
         if (ownGearPrep != null) TakeOwnGear();   // the new models are read (LiveSession.OwnGear.cs)
         TickFishing();   // CFishingManager::Update (LiveSession.Fishing.cs)
         TickFishingFloat(delta);   // StateFishingFloat (LiveSession.FishingFloat.cs)

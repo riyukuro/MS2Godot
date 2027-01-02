@@ -22,6 +22,8 @@ public sealed record ServerPiece(ServerPieceKind Kind, double X, double Y, doubl
     public double Share { get; init; }
     /// <summary>The seconds of a countdown as the server sent them.</summary>
     public long Seconds { get; init; }
+    /// <summary>The part it belongs to where the block has two of them; null: the block's.</summary>
+    public string Part { get; init; }
     /// <summary>The button's id, or the place of an option or an item cell.</summary>
     public string Button { get; init; }
     public int Index { get; init; }
@@ -68,6 +70,8 @@ public sealed record ServerWindowSizes
     public double Edge { get; init; }
     /// <summary>From an option's side to its text.</summary>
     public double Inset { get; init; } = 7;
+    /// <summary>The least width of an option that stands beside others.</summary>
+    public double OptionLeast { get; init; }
     public double Line { get; init; } = 3;
     public double Picture { get; init; } = 44;
     public double BigPicture { get; init; } = 88;
@@ -143,6 +147,15 @@ public sealed class ServerWindowLayout(ServerWindowSizes sizes, IServerWindowInk
         return widths[(text, how)] = Math.Ceiling(ink.Width(text, how));
     }
 
+    // the widest digit is another one in each typeface
+    double WidestClock(double left)
+    {
+        string text = Clock(left);
+        double most = 0;
+        for (char digit = '0'; digit <= '9'; digit++) most = Math.Max(most, WidthOf(string.Concat(text.Select(c => char.IsAsciiDigit(c) ? digit : c)), ServerInk.Title));
+        return most;
+    }
+
     /// <summary>The height of a text that stands outside the column: the client's own line, or the server's answer.</summary>
     public double TextHeight(string text, ServerInk how, double wide) => HeightOf(text, how, wide);
 
@@ -164,9 +177,8 @@ public sealed class ServerWindowLayout(ServerWindowSizes sizes, IServerWindowInk
     {
         (held, names, width, now, open) = (window, texts, wide, at, isOpen);
         var into = new List<ServerBlock>();
-        foreach (var part in window.Now.Parts) Add(into, part);
-        if (window.Now.Tabs.Count > 0)
-            foreach (var part in window.Now.Tabs[window.Tab].Parts) Add(into, part);
+        AddAll(into, window.Now.Parts);
+        if (window.Now.Tabs.Count > 0) AddAll(into, window.Now.Tabs[window.Tab].Parts);
         if (window.Now.Unknown && !string.IsNullOrEmpty(newer)) Note(into, null, newer);
         return into;
     }
@@ -244,6 +256,17 @@ public sealed class ServerWindowLayout(ServerWindowSizes sizes, IServerWindowInk
             all[at] = all[at] with { Y = all[at].Y + (under ? more : more / 2) };
         }
         return b with { Height = high, Pieces = all };
+    }
+
+    void AddAll(List<ServerBlock> into, IReadOnlyList<ServerPart> parts)
+    {
+        for (int i = 0; i < parts.Count; i++)
+            if (parts[i] is ServerPart.Choice first && i + 1 < parts.Count && parts[i + 1] is ServerPart.Choice { Beside: true } second)
+            {
+                AddPair(into, first, second);
+                i++;
+            }
+            else Add(into, parts[i]);
     }
 
     void Add(List<ServerBlock> into, ServerPart part)
@@ -342,7 +365,7 @@ public sealed class ServerWindowLayout(ServerWindowSizes sizes, IServerWindowInk
         if (counts)
         {
             // a clock beside the text keeps the room of its longest time, so nothing moves while it runs
-            double clock = WidthOf(Clock(seconds, true), ServerInk.Title), before = WidthOf(words, how);
+            double clock = WidestClock(seconds), before = WidthOf(words, how);
             double line = HeightOf("0", ServerInk.Title, room);
             if (row.Length == 0 && words.Length > 0 && !words.Contains('\n') && before + sizes.Space + clock <= room)
             {
@@ -493,6 +516,51 @@ public sealed class ServerWindowLayout(ServerWindowSizes sizes, IServerWindowInk
         Last(into);
     }
 
+    // how much of the line the two choices of a pair have, and how much of that the second
+    const double PairShare = .64, SecondShare = .38;
+
+    /// <summary>Two choices in one line, as a day and its hour: the name of the first stands before both. The options of the open one come
+    /// under the line, as many beside each other as have room.</summary>
+    void AddPair(List<ServerBlock> into, ServerPart.Choice first, ServerPart.Choice second)
+    {
+        double whole = width;
+        if (sizes.Read > 0) width = Math.Min(width, sizes.Read);
+        double y = Before(first.Text, Math.Floor(width * PairShare), out double x, out double wide);
+        double Needs(ServerPart.Choice c) => c.Options.Max(o => WidthOf(o.Text.Line(names), ServerInk.Normal)) + sizes.Pad + sizes.Entry;
+        double room = wide - sizes.Space, small = Math.Floor(room * SecondShare), least = Math.Max(Needs(second), WidthOf(second.Rest, ServerInk.Normal) + sizes.Pad + sizes.Entry);
+        // the second gives what the first lacks, and has what it needs itself before that
+        small = Math.Max(Math.Min(small, room - Needs(first)), Math.Min(least, room / 2));
+        int chosen = held.ValueOf(first);
+        bool rests = HeldWindow.Rests(second, chosen);
+        pieces.Add(FieldOf(first, chosen, x, y, room - small));
+        pieces.Add(FieldOf(second, held.ValueOf(second), x + wide - small, y, small) with { Index = 1 });
+        if (rests) pieces[^1] = pieces[^1] with { Text = second.Rest, Off = true, Chosen = false };
+        var shown = open(first.Id) ? first : open(second.Id) && !rests ? second : null;
+        into.Add(Block(first.Id, "", Low(), shown != null ? sizes.RowGap : sizes.Gap));
+        if (shown != null) AddGrid(into, shown);
+        width = whole;
+    }
+
+    ServerPiece FieldOf(ServerPart.Choice c, int chosen, double x, double y, double wide) =>
+        new(ServerPieceKind.Field, x, y, wide, sizes.Entry) { Text = c.Options[chosen].Text.Line(names), Cut = true, Chosen = open(c.Id), Part = c.Id };
+
+    void AddGrid(List<ServerBlock> into, ServerPart.Choice c)
+    {
+        const double Between = 2;
+        double each = Math.Min(width, Math.Max(sizes.OptionLeast, c.Options.Max(o => WidthOf(o.Text.In(names), ServerInk.Normal)) + 2 * sizes.Inset + 1));
+        int across = Math.Max(1, (int) ((width + Between) / (each + Between))), chosen = held.ValueOf(c);
+        each = (width - (across - 1) * Between) / across;
+        for (int i = 0; i < c.Options.Count; i += across)
+        {
+            double h = sizes.Entry;
+            for (int j = i; j < Math.Min(i + across, c.Options.Count); j++) h = Math.Max(h, HeightOf(c.Options[j].Text.In(names), ServerInk.Normal, each - 2 * sizes.Inset) + 2 * sizes.Line);
+            for (int j = i; j < Math.Min(i + across, c.Options.Count); j++)
+                pieces.Add(new(ServerPieceKind.Option, (j - i) * (each + Between), 0, each, h) { Text = c.Options[j].Text.In(names), Index = j, Chosen = j == chosen, Side = ServerSide.Middle });
+            into.Add(Block(c.Id, c.Options[i].Id, h, Between));
+        }
+        Last(into);
+    }
+
     /// <summary>A number has a track to slide on when its arrows alone would take long.</summary>
     const int TrackFrom = 10;
 
@@ -522,10 +590,9 @@ public sealed class ServerWindowLayout(ServerWindowSizes sizes, IServerWindowInk
 
     /// <summary>A time left as the windows write it: hours, minutes and seconds, the hours only where there are some.</summary>
     /// <param name="widest">The same length with the widest digits, to measure it.</param>
-    public static string Clock(double left, bool widest = false)
+    public static string Clock(double left)
     {
         long s = (long) Math.Ceiling(Math.Max(0, left)), h = s / 3600;
-        string text = h > 0 ? $"{h}:{s / 60 % 60:00}:{s % 60:00}" : $"{s / 60}:{s % 60:00}";
-        return widest ? string.Concat(text.Select(c => char.IsAsciiDigit(c) ? '8' : c)) : text;
+        return h > 0 ? $"{h}:{s / 60 % 60:00}:{s % 60:00}" : $"{s / 60}:{s % 60:00}";
     }
 }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Ms2.Formats.Options;
 using Ms2.Formats.World;
+using Ms2.Net.Packets;
 using Ms2.Ui.Hud;
 
 namespace Ms2.Ui.Launch;
@@ -53,6 +54,8 @@ public sealed class ServerBrowser
     public Func<string, string> Text = key => LaunchText.Of(key);
     public Func<bool> Streaming = () => false;
     public Func<DateTime> Now = () => DateTime.UtcNow;
+    /// <summary>The player's own clock, for the times of a server.</summary>
+    public TimeZoneInfo Zone = TimeZoneInfo.Local;
     public Func<string, int, CancellationToken, Task<ServerAnswer>> Probe = ServerProbe.Ask;
     /// <summary>What a server that says so tells of itself, as <see cref="ServerInfoReader.Read"/> gives it.</summary>
     public Func<string, int, string, CancellationToken, IAsyncEnumerable<ServerInfo>> ReadInfo = (_, _, _, _) => Silent();
@@ -162,6 +165,53 @@ public sealed class ServerBrowser
     public string PlayersText(int row) => StateOf(row) != ServerState.Up || SeenAt(row).Info is not { Players: { } n } info ? "" : info.Most is { } most
         ? n.ToString(CultureInfo.InvariantCulture) + " / " + most.ToString(CultureInfo.InvariantCulture) : n.ToString(CultureInfo.InvariantCulture);
     public string PlayersLine(int row) => PlayersText(row) is { Length: > 0 } n ? Filled(LaunchText.PlayersOnline, n) : "";
+
+    long Seconds => new DateTimeOffset(Now()).ToUnixTimeSeconds();
+    /// <summary>The rates of a server when one of them is not 1x; null when it does not say, does not answer, or they have ended since.</summary>
+    public ServerRateSet? RatesOf(int row) => RatesOf(row, Seconds);
+    ServerRateSet? RatesOf(int row, long now) =>
+        StateOf(row) == ServerState.Up && InfoOf(row) is { Rates: { IsOne: false } rates } info && !(info.RatesEnd <= now) ? rates : null;
+    /// <summary>The game's own picture (Resource/Image) that stands for a server's rates in its row, null for none.</summary>
+    public string RatesPicture(int row) => RatesOf(row) is not { } rates ? null
+        : rates.KillExp != ServerRateSet.One || rates.QuestExp != ServerRateSet.One ? ExpPicture : DropPicture;
+    public const string ExpPicture = "etc/exp.png", DropPicture = "skill/icon/bossdropratebonus_lv3.png";
+    /// <summary>What the picture's tip says, a name and a value each: the rates that are not 1x.</summary>
+    public List<(string Name, string Value)> RatesRows(int row) => RatesOf(row) is { } rates ? RatesWords.Rows(rates, Text) : new();
+    /// <summary>The seconds until they end, null when they stay.</summary>
+    public int? RatesLeft(int row)
+    {
+        long now = Seconds;         // read once: what is left is never 0
+        return RatesOf(row, now) != null && InfoOf(row).RatesEnd is { } end ? (int) Math.Min(int.MaxValue, end - now) : null;
+    }
+    /// <summary>"Until 18:00", "" when they stay.</summary>
+    public string RatesUntil(int row) => string.Concat(RatesUntilParts(row));
+    /// <summary>The same in the order of the language: the words before the time, the time and the words after it; empty when they stay.</summary>
+    public string[] RatesUntilParts(int row)
+    {
+        if (RatesLeft(row) == null) return [];
+        string time = RatesWords.Time(InfoOf(row).RatesEnd.Value, Seconds, Text, Zone), all = Filled(LaunchText.RatesUntil, time);
+        int at = all.IndexOf(time, StringComparison.Ordinal);
+        return at < 0 ? [all, "", ""] : [all[..at], time, all[(at + time.Length)..]];
+    }
+    /// <summary>The parts of a line as they are drawn: each without the spaces at its ends, and how far from the line's start it stands
+    /// so that the line looks as if it were drawn in one.</summary>
+    public static IEnumerable<(string Text, double X, bool Value)> Placed(string[] parts, Func<string, double> width)
+    {
+        string before = "";
+        for (int i = 0; i < parts.Length; i++)
+        {
+            before += parts[i];
+            if (parts[i].Trim() is { Length: > 0 } s) yield return (s, Math.Max(0, width(before.TrimEnd()) - width(s)), i == 1);
+        }
+    }
+    /// <summary>The seconds until the first of the events in the list ends, null for none: its row changes then.</summary>
+    public int? NextEnd()
+    {
+        int? next = null;
+        for (int i = 0; i < Count; i++) if (RatesLeft(i) is { } left && !(next <= left)) next = left;
+        return next;
+    }
+
     /// <summary>What stands in the place of a server's words when it has none.</summary>
     public string InfoMissing(int row) => Streaming() ? Text(LaunchText.InfoHidden) : SeenAt(row).Info != null ? "" : StateOf(row) == ServerState.Up ? Text(LaunchText.InfoNone) : StateText(row);
 

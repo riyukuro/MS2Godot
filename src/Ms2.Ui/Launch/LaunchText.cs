@@ -50,6 +50,18 @@ public static class LaunchText
         RestartOther = R + "other", RestartGone = R + "gone", RestartSaid = R + "said", RestartMoved = R + "moved", RestartOff = R + "off", RestartSoon = R + "soon",
         RestartIn = R + "in", RestartNow = R + "now";
 
+    // the live rates of the server (RatesWords, RatesWindow)
+    const string X = "$s_ms2godot_rates_";
+    public const string RatesTitle = X + "title", RatesExp = X + "exp", RatesKill = X + "kill", RatesQuest = X + "quest", RatesMeso = X + "meso",
+        RatesDrop = X + "drop", RatesStand = X + "stand", RatesStandUntil = X + "stand_until", RatesChanged = X + "changed",
+        RatesChangedUntil = X + "changed_until", RatesEnded = X + "ended", RatesUntil = X + "until", RatesWhat = X + "what", RatesNow = X + "now",
+        RatesAlways = X + "always", RatesEvent = X + "event", RatesFromTo = X + "from_to", RatesEndsIn = X + "ends_in",
+        RatesStartsIn = X + "starts_in", RatesEnding = X + "ending", RatesStarting = X + "starting", RatesLocal = X + "local",
+        RatesPercent = X + "percent", RatesApply = X + "apply", RatesAllOne = X + "all_one", RatesAskAllOne = X + "ask_all_one",
+        RatesAtOnce = X + "at_once", RatesToday = X + "today", RatesTomorrow = X + "tomorrow", RatesStartDay = X + "start_day",
+        RatesEndDay = X + "end_day", RatesStartEvent = X + "start_event",
+        RatesChangeEvent = X + "change_event", RatesEndEvent = X + "end_event", RatesAskEnd = X + "ask_end", RatesDays = X + "days";
+
     // the page that brings the game files onto a phone (PhoneFiles)
     const string F = "$s_ms2godot_files_";
     public const string PhoneTitle = F + "title", PhoneTitleSecond = F + "title_second", PhoneIntro = F + "intro", PhoneCable = F + "cable",

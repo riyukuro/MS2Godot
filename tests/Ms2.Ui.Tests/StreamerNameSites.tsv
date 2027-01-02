@@ -74,6 +74,7 @@ game/ui/native/RoomCanvas.cs	b.Missions[i].Name ?? ""	-	game data
 game/ui/native/ServerCanvas.cs	part == ServerSpot.Name ? LaunchText.Name : LaunchText.Address	1	not a name: the label of a field
 game/ui/native/SidePopupCanvas.cs	part.NameOf(p.Bride)	1	masked: NameOf is ShownName
 game/ui/native/SidePopupCanvas.cs	part.NameOf(p.Groom)	1	masked: NameOf is ShownName
+game/ui/ServerWindows/HudScene.Rates.cs	name is "ratesadmin" or "ratesalways" or "ratesevent"	1	not a player: the name of a picture of the scene check
 src/Ms2.Ui/Accessibility/UiReader.cs	Get(it.Target, LabelName)	-	game data
 src/Ms2.Ui/AchieveNotices.cs	name	-	game data
 src/Ms2.Ui/AchieveTexts.cs	(int)(target / 60)	-	game data
@@ -598,8 +599,11 @@ src/Ms2.Ui/Items/ItemTooltip.Socket.cs	bindName	2	masked where it is drawn: the 
 src/Ms2.Ui/Items/ItemTooltip.cs	name	-	game data
 src/Ms2.Ui/Items/PetActor.cs	name	-	game data
 src/Ms2.Ui/Launch/ServerDataPhoneWindow.cs	name + " " + i	1	not shown: the name of a part of the window
-src/Ms2.Ui/Launch/ServerPhoneWindow.cs	name	2	not shown: the name of a part of the window
+src/Ms2.Ui/Launch/ServerPhoneWindow.cs	name	4	not shown: the name of a part of the window, or the name of one of the server's rates, from the game's texts
 src/Ms2.Ui/Launch/ServerPhoneWindow.cs	name + " label"	2	not shown: the name of a part of the window
+src/Ms2.Ui/Launch/ServerPhoneWindow.cs	name + " value"	1	not shown: the name of a part of the window
+src/Ms2.Ui/Launch/ServerPhoneWindow.cs	rows[i].Name	1	the name of one of the server's rates, from the game's texts
+src/Ms2.Ui/Launch/ServerPhoneWindow.cs	leftName	2	the words before the time an event still runs, from the game's texts
 src/Ms2.Ui/LiveInteractObjects.cs	counts[name]	-	game data
 src/Ms2.Ui/LiveInteractObjects.cs	name	-	game data
 src/Ms2.Ui/OwnStateExit.cs	name	-	game data
@@ -620,6 +624,8 @@ src/Ms2.Ui/QuestUserFindAction.cs	targetName	2	masked where it is drawn: the cal
 src/Ms2.Ui/ServerListDialogController.cs	s.Name	-	game data
 src/Ms2.Ui/ServerListDialogController.cs	server.Name	-	game data
 src/Ms2.Ui/ServerWindows/PhoneServerWindow.cs	"text " + name + " " + Id(i)	1	the name of a part of the page
+src/Ms2.Ui/ServerWindows/RatesWindow.cs	name	1	not a player: the name of a rate or a button in our own texts
+src/Ms2.Ui/ServerWindows/RatesWindow.cs	text(name)	2	not a player: the name of a rate or a button in our own texts
 src/Ms2.Ui/Shop/BannerImages.cs	name	-	game data
 src/Ms2.Ui/Shop/MarketBillDialogController.cs	name	3	the name the user typed: the recipient of a gift, in the question and the request
 src/Ms2.Ui/Shop/MarketBillDialogController.cs	r.Name	-	game data
@@ -720,3 +726,5 @@ src/Ms2.Ui/Hud/PvpRankingWindow.cs	name	1	not drawn: a part's own name
 src/Ms2.Ui/Hud/PvpRankingWindow.cs	row.Name	1	masked before: the controller hands the shown name over
 src/Ms2.Ui/Hud/PvpRankingWindow.cs	name + " score"	1	not drawn: a part's own name
 game/ui/native/PvpGuildResultCanvas.cs	side.Name	1	masked before: the controller hands the guild's shown name over
+game/ui/native/ServerCanvas.cs	name	1	the name of one of the server's rates, from the game's texts
+game/ui/native/ServerCanvas.cs	leftName	1	the words before the time an event still runs, from the game's texts

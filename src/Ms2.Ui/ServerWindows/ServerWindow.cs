@@ -194,7 +194,7 @@ public sealed class ServerWindow : PlacedWindow
                 if (spot == ServerSpot.None && p.Cut && p.Kind == ServerPieceKind.Text && !Column.Layout.Fits(p)) spot = ServerSpot.Cut;
                 if (spot == ServerSpot.None) continue;
                 bool off = p.Off && (spot != ServerSpot.Button || View.WhyOff(b.Part, b.Row, p.Button) == null);
-                into.Add((int) spot, i * Pieces + j, List.X + p.X, List.YOf(i) + p.Y, p.W, p.H, ThingOf(b.Part, b.Row, p.Button ?? p.Index.ToString()), off,
+                into.Add((int) spot, i * Pieces + j, List.X + p.X, List.YOf(i) + p.Y, p.W, p.H, ThingOf(p.Part ?? b.Part, b.Row, p.Button ?? p.Index.ToString()), off,
                     FingerHit.Target, spot is not (ServerSpot.Slide or ServerSpot.Cut));
             }
         }
@@ -212,7 +212,7 @@ public sealed class ServerWindow : PlacedWindow
         // both are there from the first frame, and nothing of the server's comes up here
         void Close()
         {
-            into.Add((int) ServerSpot.From, 0, FromX, CloseY, ServerMark.Wide, ServerMark.High);
+            if (View.Signed) into.Add((int) ServerSpot.From, 0, FromX, CloseY, ServerMark.Wide, ServerMark.High);
             into.Add((int) ServerSpot.Close, 0, CloseX, CloseY, 26, 27);
         }
     }
@@ -229,10 +229,11 @@ public sealed class ServerWindow : PlacedWindow
                 if (PieceOf(hit) is not var (block, piece, row)) break;
                 View.Press(block, piece, shift ? 10 : 1);
                 // the options that opened come into view with their line
-                if (piece.Kind == ServerPieceKind.Field && View.IsOpen(block.Part))
+                string choice = piece.Part ?? block.Part;
+                if (piece.Kind == ServerPieceKind.Field && View.IsOpen(choice))
                 {
                     int last = row;
-                    while (last + 1 < Column.Blocks.Count && Column.Blocks[last + 1].Part == block.Part) last++;
+                    while (last + 1 < Column.Blocks.Count && Column.Blocks[last + 1].Part == choice) last++;
                     List.Show(last, Column.Blocks[last].Height);
                     List.Show(row, block.Height);
                     Relay(PlacedMarks.All);

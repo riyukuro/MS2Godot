@@ -1646,6 +1646,114 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
   <data name="$s_ms2godot_restart_now" xml:space="preserve">
     <value>O servidor reinicia</value>
   </data>
+  <data name="$s_ms2godot_rates_title" xml:space="preserve">
+    <value>Taxas do servidor</value>
+  </data>
+  <data name="$s_ms2godot_rates_exp" xml:space="preserve">
+    <value>Experiência</value>
+  </data>
+  <data name="$s_ms2godot_rates_kill" xml:space="preserve">
+    <value>Experiência de monstros</value>
+  </data>
+  <data name="$s_ms2godot_rates_quest" xml:space="preserve">
+    <value>Experiência de missões</value>
+  </data>
+  <data name="$s_ms2godot_rates_meso" xml:space="preserve">
+    <value>Mesos</value>
+  </data>
+  <data name="$s_ms2godot_rates_drop" xml:space="preserve">
+    <value>Itens</value>
+  </data>
+  <data name="$s_ms2godot_rates_stand" xml:space="preserve">
+    <value>Taxas deste servidor: {0}.</value>
+  </data>
+  <data name="$s_ms2godot_rates_stand_until" xml:space="preserve">
+    <value>Taxas deste servidor até {1}: {0}.</value>
+  </data>
+  <data name="$s_ms2godot_rates_changed" xml:space="preserve">
+    <value>As taxas mudaram: {0}.</value>
+  </data>
+  <data name="$s_ms2godot_rates_changed_until" xml:space="preserve">
+    <value>As taxas mudaram até {1}: {0}.</value>
+  </data>
+  <data name="$s_ms2godot_rates_ended" xml:space="preserve">
+    <value>As taxas do servidor voltaram a 1x.</value>
+  </data>
+  <data name="$s_ms2godot_rates_until" xml:space="preserve">
+    <value>Até {0}</value>
+  </data>
+  <data name="$s_ms2godot_rates_what" xml:space="preserve">
+    <value>Taxa</value>
+  </data>
+  <data name="$s_ms2godot_rates_now" xml:space="preserve">
+    <value>Agora</value>
+  </data>
+  <data name="$s_ms2godot_rates_always" xml:space="preserve">
+    <value>Sempre</value>
+  </data>
+  <data name="$s_ms2godot_rates_event" xml:space="preserve">
+    <value>Evento</value>
+  </data>
+  <data name="$s_ms2godot_rates_from_to" xml:space="preserve">
+    <value>Evento de {0} até {1}</value>
+  </data>
+  <data name="$s_ms2godot_rates_ends_in" xml:space="preserve">
+    <value>O evento termina em</value>
+  </data>
+  <data name="$s_ms2godot_rates_starts_in" xml:space="preserve">
+    <value>O evento começa em</value>
+  </data>
+  <data name="$s_ms2godot_rates_ending" xml:space="preserve">
+    <value>O evento termina agora.</value>
+  </data>
+  <data name="$s_ms2godot_rates_starting" xml:space="preserve">
+    <value>O evento começa agora.</value>
+  </data>
+  <data name="$s_ms2godot_rates_local" xml:space="preserve">
+    <value>Os horários são do seu fuso.</value>
+  </data>
+  <data name="$s_ms2godot_rates_percent" xml:space="preserve">
+    <value>100 é a quantidade normal, 200 é o dobro.</value>
+  </data>
+  <data name="$s_ms2godot_rates_apply" xml:space="preserve">
+    <value>Aplicar</value>
+  </data>
+  <data name="$s_ms2godot_rates_all_one" xml:space="preserve">
+    <value>Tudo em 1x</value>
+  </data>
+  <data name="$s_ms2godot_rates_ask_all_one" xml:space="preserve">
+    <value>Definir todas as taxas em 1x? Um evento também termina.</value>
+  </data>
+  <data name="$s_ms2godot_rates_at_once" xml:space="preserve">
+    <value>Agora</value>
+  </data>
+  <data name="$s_ms2godot_rates_today" xml:space="preserve">
+    <value>Hoje</value>
+  </data>
+  <data name="$s_ms2godot_rates_tomorrow" xml:space="preserve">
+    <value>Amanhã</value>
+  </data>
+  <data name="$s_ms2godot_rates_start_day" xml:space="preserve">
+    <value>Início</value>
+  </data>
+  <data name="$s_ms2godot_rates_end_day" xml:space="preserve">
+    <value>Fim</value>
+  </data>
+  <data name="$s_ms2godot_rates_start_event" xml:space="preserve">
+    <value>Definir evento</value>
+  </data>
+  <data name="$s_ms2godot_rates_change_event" xml:space="preserve">
+    <value>Mudar evento</value>
+  </data>
+  <data name="$s_ms2godot_rates_end_event" xml:space="preserve">
+    <value>Encerrar evento</value>
+  </data>
+  <data name="$s_ms2godot_rates_ask_end" xml:space="preserve">
+    <value>Encerrar o evento? As taxas de sempre voltam a valer.</value>
+  </data>
+  <data name="$s_ms2godot_rates_days" xml:space="preserve">
+    <value>dom seg ter qua qui sex sáb</value>
+  </data>
   <data name="$s_ms2godot_server_web" xml:space="preserve">
     <value>Login seguro</value>
   </data>

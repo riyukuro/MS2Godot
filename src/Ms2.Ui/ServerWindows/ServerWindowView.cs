@@ -36,9 +36,12 @@ public sealed class ServerWindowView : WindowView
     public string Title => Held?.Now.Title.Line(Names, WindowLimits.ShortText) ?? "";
     /// <summary>The name the player's own list has for the server this is from; "" when nothing is known.</summary>
     public Func<string> Server = static () => "";
-    public string From => FromLine(Words, Server());
-    /// <summary>What the client's sign beside the cross says.</summary>
-    public string SignWords => ServerMark.Words(Words, Server());
+    /// <summary>A server speaks here, and the client says so with its sign. A window of the client's own has no sign, no bubble and no word about passwords:
+    /// the sign means something only where it is never on anything else.</summary>
+    public bool Signed => Held is not { IsOwn: true };
+    public string From => Signed ? FromLine(Words, Server()) : "";
+    /// <summary>What the client's sign beside the cross says; "" where there is none.</summary>
+    public string SignWords => Signed ? ServerMark.Words(Words, Server()) : "";
     public readonly ServerMarkBubble Bubble = new();
     /// <summary>The bubble's text while it is there, or "".</summary>
     public string BubbleText => Bubble.Shows ? Words(ServerMark.MeansKey) : "";
@@ -48,7 +51,7 @@ public sealed class ServerWindowView : WindowView
     public static string FromLine(Func<string, string> words, string server) =>
         server is { Length: > 0 } && ServerBlockMessage.IsLine(server) ? words(FromKey) + ": " + server : words(FromKey);
     /// <summary>The client's own line under the parts of a window that could take a password or a PIN.</summary>
-    public string Warning => Held is { CouldTakeAPin: true } ? Words(PasswordKey) : "";
+    public string Warning => Held is { IsOwn: false, CouldTakeAPin: true } ? Words(PasswordKey) : "";
     /// <summary>What the client puts in place of the parts it does not draw.</summary>
     public string Newer => Words(NewerKey);
     /// <summary>The line that lies over the end of the column for a while, or "".</summary>
@@ -65,7 +68,12 @@ public sealed class ServerWindowView : WindowView
     {
         bool other = held != Held;
         (Held, Names) = (held, names);
-        if (other) { open = null; Bubble.Another(); }
+        if (other)
+        {
+            open = null;
+            Bubble.Another();
+            if (!Signed && Bubble.Leave()) Bubbled();
+        }
         Follow(other);
     }
 
@@ -78,7 +86,7 @@ public sealed class ServerWindowView : WindowView
         Follow();
         if (Held == null) return;
         Ticked();
-        if (!hidden && Bubble.Tick(Clock())) Bubbled();
+        if (!hidden && Signed && Bubble.Tick(Clock())) Bubbled();
     }
 
     /// <summary>Takes over what changed since the last time.</summary>
@@ -124,8 +132,8 @@ public sealed class ServerWindowView : WindowView
         switch (piece.Kind)
         {
             case ServerPieceKind.Button: PressButton(block.Part, block.Row, piece.Button); break;
-            case ServerPieceKind.Field:
-                open = IsOpen(block.Part) ? null : block.Part;
+            case ServerPieceKind.Field when !piece.Off:
+                open = IsOpen(piece.Part ?? block.Part) ? null : piece.Part ?? block.Part;
                 Moved(false);
                 break;
             case ServerPieceKind.Option:

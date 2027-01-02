@@ -3057,6 +3057,7 @@ public partial class HudScene : Node, IUiStageHost
         StubHudData.Instance.LoadedFields.Add(xblockFieldId);      // FUN_141bd7bf0's candidates, tested when the tiles are read
         fieldEnterMoviePending = true;
         LeaveRestart();
+        LeaveRates();
         fieldNamePending = true;
         houseMarkEntry.FieldMoved();
         worldMapTrail.Entered(xblockFieldId, worldMapTable);

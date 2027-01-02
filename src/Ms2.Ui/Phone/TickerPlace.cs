@@ -52,6 +52,28 @@ public readonly record struct TickerPlace(float Scale, float X, float Y, double 
         return new((float)scale, (float)Math.Round(x), (float)Math.Round(y), tap / scale);
     }
 
+    /// <summary>The box of a further line of this place, as a finger finds it: right under the one above. Where it would lie on a button of
+    /// the ring it begins a second column beside the first line, towards the middle of the screen.</summary>
+    /// <param name="first">The line the column begins with, and <paramref name="above"/> the last one so far; both empty for the first line.</param>
+    /// <param name="height">The height of the panel, in its units.</param>
+    public RectD Box(PhoneScreen screen, double width, double height, RectD first, RectD above, ReadOnlySpan<RectD> buttons)
+    {
+        double w = width * Scale, h = Reach * Scale;
+        if (above.IsEmpty) return new(X, Y - (Reach - height) / 2 * Scale, w, h);
+        var under = new RectD(above.X, above.Y + above.H, w, h);
+        if (!Meets(buttons, under)) return under;
+        double gap = 16 * PhoneMetrics.ScaleFor(screen, 0);
+        bool right = first.X + first.W / 2 >= screen.Width * .5;
+        var beside = under with { X = Math.Round(right ? above.X - gap - w : above.X + above.W + gap), Y = first.Y };
+        return beside.X < screen.Left || beside.X + w > screen.Width - screen.Right || Meets(buttons, beside) ? under : beside;
+    }
+
+    static bool Meets(ReadOnlySpan<RectD> any, RectD box)
+    {
+        foreach (var one in any) if (Meets(one, box.X, box.Y, box.W, box.H)) return true;
+        return false;
+    }
+
     /// <summary>The small map's box with the cards beside it. A part that is not shown has a box without a size at the screen's corner,
     /// which must not count: joined with the map it reaches over the whole screen.</summary>
     public static RectD Corner(RectD map, RectD signs) => map.W <= 0 ? signs.W <= 0 ? default : signs : signs.W <= 0 ? map : map.Union(signs);

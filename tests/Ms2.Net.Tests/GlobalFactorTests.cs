@@ -31,6 +31,16 @@ public class GlobalFactorTests {
         Assert.That(g.ExpRate(10, 5), Is.EqualTo(10f));
     }
 
+    [Test] public void TheLiveRatesMultiplyEveryQuestsAndEndWithTheSession() {
+        var g = new GlobalFactor(); g.Apply(new ByteReader(Packet(0, 5, 6, 7, 0, 1, 2)));
+        var (exp, meso) = g.QuestRates(0, 10);
+        g.Live = (2f, 1.5f);
+        Assert.That(g.QuestRates(0, 10), Is.EqualTo((exp * 2f, meso * 1.5f)));
+        Assert.That(g.QuestRates(99, 10), Is.EqualTo((2f, 1.5f)), "a type without a table");
+        g.Reset();
+        Assert.That(g.QuestRates(0, 10), Is.EqualTo((1f, 1f)));
+    }
+
     [Test] public void QuestRatesMapTypesToKinds() {
         var g = new GlobalFactor(); g.Apply(new ByteReader(Packet(0, 5, 6, 7, 0, 1, 2)));
         Assert.That(g.QuestRates(0, 10), Is.EqualTo((10f, 310f)));

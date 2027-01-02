@@ -41,6 +41,9 @@ public enum ServerExtension {
     /// <summary>Announced restarts: the time and the reason before one, and after it the way back without a password (extension command
     /// ServerRestart, docs/planned-restarts.md).</summary>
     ServerRestart = 15,
+    /// <summary>The server's rates of experience, mesos and drops, as they are and as they change (extension command ServerRates,
+    /// docs/live-rates.md).</summary>
+    ServerRates = 16,
     /// <summary>What a server tells of itself in the server list before anybody logs in (extension command ServerInfo,
     /// Ms2.Net.ServerInfoClient). Not in <see cref="ExtensionSet.Implemented"/>: only the list asks for it, on a connection of its own.</summary>
     ServerInfo = 17,
@@ -55,7 +58,7 @@ public readonly record struct ExtensionSet(ulong Bits) {
         Of(ServerExtension.ChannelLoad, ServerExtension.RemoteMotion, ServerExtension.SessionResume, ServerExtension.PacketCompression,
             ServerExtension.SeamlessChannel, ServerExtension.WebLogin, ServerExtension.BalanceTables, ServerExtension.DesignLabScript,
             ServerExtension.Register, ServerExtension.ServerData, ServerExtension.ServerWindows,
-            ServerExtension.ServerBlocks, ServerExtension.ServerRestart);
+            ServerExtension.ServerBlocks, ServerExtension.ServerRestart, ServerExtension.ServerRates);
 
     public bool IsEmpty => Bits == 0;
 

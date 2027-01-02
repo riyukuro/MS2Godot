@@ -159,6 +159,11 @@ public partial class LiveSession
             OnServerRestart(agreed, p);
             return;
         }
+        if (ChannelLoadAnswer.CommandOf(p) == ExtensionCommand.ServerRates)
+        {
+            OnServerRates(agreed, p);
+            return;
+        }
         ChannelLoadAnswer answer;
         DesignLabScriptMessage script;
         try { answer = ChannelLoadAnswer.Accept(agreed, p); script = DesignLabScriptMessage.Accept(agreed, p); }

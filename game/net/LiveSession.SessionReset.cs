@@ -77,6 +77,7 @@ public partial class LiveSession
         r.Register(nameof(serverWindows), () => serverWindows?.Reset());
         r.Register(nameof(serverBlocks), () => { serverBlocks?.Reset(); (wireBlocks, wireBlocksPack, wireBlocksAgreed) = (null, null, false); serverNamed = default; });
         r.Register(nameof(restart), () => restart?.Clear());   // a wait has taken its note out before
+        r.Register(nameof(rates), () => rates?.Clear());
         r.Register(nameof(ChannelLoads), () => { ChannelLoads.Clear(); lastChannelLoadAsk = long.MinValue / 2; });
         r.Register(nameof(LastLoginRefusal), () =>
         {

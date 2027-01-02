@@ -92,6 +92,67 @@ public class ServerWindowStateTests
         Assert.That(rig.Took(), Is.EqualTo(new[] { Closed(1) }));
     }
 
+    // ---- a window of the client's own
+
+    static System.Text.Json.Nodes.JsonObject Tree(string json) => WindowReader.Tree(Encoding.UTF8.GetBytes(json));
+    const string Own = """{"title":"Own","parts":[{"part":"number","id":"n","min":1,"max":99,"value":1},{"part":"buttons","id":"go","buttons":[{"id":"set","text":"Set"},{"id":"ask","text":"Ask","ask":"Sure?"}]}]}""";
+
+    /// <summary>With or without servers' windows: what is done in our own window never goes to the server as a press or a close.</summary>
+    [Test]
+    public void AWindowOfOursNeverSpeaksToTheServer([Values] bool agreed)
+    {
+        var r = new Rig(agreed, offered: agreed);
+        var pressed = new List<string>();
+        var held = r.State.ShowOwn(Tree(Own), (part, row, button, values) => pressed.Add(part + "/" + row + "/" + button + "/" + string.Join(",", values.Select(v => v.Part + v.Value))));
+        Assert.That((r.State.Shown == held, held.IsOwn), Is.EqualTo((true, true)));
+        held.Enter("n", 7);
+        r.State.Press("go", "", "set");
+        r.State.Press("go", "", "set");
+        Assert.That(pressed, Is.EqualTo(new[] { "go//set/n7" }), "one at a time");
+        r.State.AnswerOwn(held, "Done.", true);
+        r.State.Press("go", "", "ask");
+        r.State.Answer(true);
+        Assert.That(pressed, Has.Count.EqualTo(2));
+        r.Pass(60);
+        Assert.That((held.IsOut("go", "", "ask"), held.Line), Is.EqualTo((false, (ServerLine) null)), "no answer came");
+        r.State.Close();
+        Assert.That((r.State.Shown, r.Took().Length), Is.EqualTo(((HeldWindow) null, 0)));
+    }
+
+    /// <summary>A server cannot reach into our window by its number, and its own window takes the place as another of its would.</summary>
+    [Test]
+    public void AServerCannotChangeAWindowOfOurs()
+    {
+        var r = new Rig();
+        var held = r.State.ShowOwn(Tree(Own), (_, _, _, _) => { });
+        string before = held.Now.Title.ToString();
+        r.Change(1, """{"title":"Other"}""", 0);
+        r.Answer(0, json: """{"text":"a"}""", window: 0);
+        r.State.Take(new ServerWindowMessage.Close(0));
+        r.State.TakeTrouble();
+        Assert.That((r.State.Shown == held, held.Now.Title.ToString(), held.Line), Is.EqualTo((true, before, (ServerLine) null)));
+        r.Sent.Clear();
+        r.Asked();
+        Assert.That(r.State.Shown.IsOwn, Is.False);
+        r.State.ShowOwn(Tree(Own), (_, _, _, _) => { });
+        Assert.That(r.Took(), Is.EqualTo(new[] { Closed(1) }), "the server hears that its window is gone");
+    }
+
+    [Test]
+    public void OurWindowKeepsWhatWasEnteredUnlessItStartsAfresh()
+    {
+        var r = new Rig();
+        var held = r.State.ShowOwn(Tree(Own), (_, _, _, _) => { });
+        int Value() => held.ValueOf(held.Now.Entries.OfType<ServerPart.Number>().Single());
+        held.Enter("n", 7);
+        r.State.RenewOwn(held, Tree(Own), false);
+        Assert.That(Value(), Is.EqualTo(7));
+        r.State.RenewOwn(held, Tree(Own), true);
+        Assert.That(Value(), Is.EqualTo(1));
+        r.Covered = true;
+        Assert.That(r.State.ShowOwn(Tree(Own), (_, _, _, _) => { }), Is.Null);
+    }
+
     /// <summary>A server that sends only rubbish does not fill the log.</summary>
     [Test]
     public void WhatDoesNotReadIsOneLineASecond()

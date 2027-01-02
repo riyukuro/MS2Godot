@@ -161,6 +161,53 @@ public partial class ServerWindowTests
         Assert.That((Bubble(r), seen.Count), Is.EqualTo((false, 1)));
     }
 
+    const string PinLike = """{"title":"Pad","parts":[{"part":"number","id":"n","min":0,"max":9999,"value":1},{"part":"buttons","id":"go","buttons":[{"id":"set","text":"Set","ask":"Sure?"}]}]}""";
+
+    static bool Sign(Rig r)
+    {
+        if (r.Pc is { } w) return Box(w, ServerSpot.From, out _) >= 0;
+        r.Hand.Page.Settle();
+        return r.Hand.Page.Bar.Parts.Any(p => p.Name == "from");
+    }
+
+    /// <summary>The sign means something only while it is on a server's windows and on nothing else: the client's own window has no sign, no
+    /// bubble and no line about passwords, and the next window of the server has them all.</summary>
+    [Test, GameData]
+    public void AWindowOfTheClientsOwnHasNoSign([Values] bool phone)
+    {
+        var (r, seen) = Bubbling(phone);
+        Assert.That((Sign(r), Bubble(r), r.View.SignWords.Contains(Never)), Is.EqualTo((true, true, true)));
+
+        r.State.ShowOwn((System.Text.Json.Nodes.JsonObject) System.Text.Json.Nodes.JsonNode.Parse(PinLike), (_, _, _, _) => { });
+        r.Later(0.1);
+        r.Wait(0.1);
+        Assert.That(r.State.Shown.IsOwn, Is.True);
+        Assert.That((Sign(r), Bubble(r), r.View.From, r.View.SignWords, r.View.Warning ?? ""), Is.EqualTo((false, false, "", "", "")));
+        Assert.That(seen, Is.Empty, "a bubble that left with its window was not read");
+        r.Later(ServerMark.BubbleTime + 1);
+        Assert.That((Bubble(r), seen.Count), Is.EqualTo((false, 0)), "nor does it come here");
+
+        r.State.Take(new Ms2.Net.Packets.ServerWindowMessage.Offer(2, System.Text.Encoding.UTF8.GetBytes("""{"entries":[{"id":"board","title":"Event board"}]}""")));
+        r.State.Ask("board");
+        r.State.Take(new Ms2.Net.Packets.ServerWindowMessage.Open(2, 1, Ms2.Net.Packets.ServerWindowCause.Act, r.Sent.OfType<Ms2.Net.Packets.ServerWindowAsk>().Last().Act, System.Text.Encoding.UTF8.GetBytes(PinLike)));
+        r.Later(0.1);
+        r.Wait(0.1);
+        Assert.That(r.State.Shown.IsOwn, Is.False, r.State.TakeTrouble());
+        Assert.That((Sign(r), Bubble(r), r.View.SignWords.Contains(Never), (r.View.Warning ?? "").Length > 0), Is.EqualTo((true, true, true, true)));
+    }
+
+    /// <summary>The question of the client's own window does not say that it is the server's.</summary>
+    [Test, GameData]
+    public void AQuestionOfTheClientsOwnWindowIsNotFromTheServer()
+    {
+        var r = Marked(false);
+        var held = r.State.ShowOwn((System.Text.Json.Nodes.JsonObject) System.Text.Json.Nodes.JsonNode.Parse(PinLike), (_, _, _, _) => { });
+        r.Later(0.1);
+        r.Press("go", "set");
+        Assert.That(held.Question, Is.Not.Null);
+        Assert.That(r.C.QuestionText(held.Question), Is.EqualTo("Sure?"));
+    }
+
     /// <summary>A press in the moment the bubble came was not by somebody who read it.</summary>
     [Test]
     public void AnEarlyPressDoesNotCountAsRead()

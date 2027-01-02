@@ -23,10 +23,11 @@ public sealed class ServerPhoneWindow : PhoneWindow
         Servers = servers;
         int beside = M.S(720);
         list = AddArea("servers", Inside.X, Inside.W - beside - M.Gap, list: true);
-        side = AddArea("chosen", Inside.Right - beside, beside);
+        side = AddArea("chosen", Inside.Right - beside, beside, list: true);
         int close = M.S(248);
         CloseEdges = new PhoneRect(Inside.Right - close, Inside.Y, close, Inside.H);
         servers.Changed = Followed;
+        endsIn = servers.NextEnd() ?? 0;
         servers.Asked = Asked;
         SetTitle(servers.Text(LaunchText.Title), TitlePicture);
         if (servers.Question != ServerAsk.None) Asked();
@@ -35,6 +36,9 @@ public sealed class ServerPhoneWindow : PhoneWindow
     void Followed()
     {
         Mark(list); Mark(side);
+        endsIn = Servers.NextEnd() ?? 0;
+        if (endsIn > 0) Wake();
+        if (PopupName == Tip && TipRow < 0) ClosePopup();
         if (!Popup.Hidden) Mark(Popup);
     }
 
@@ -81,7 +85,14 @@ public sealed class ServerPhoneWindow : PhoneWindow
         if (bar) { high = (view.H + M.Gap) / fit - M.Gap; list.List.View = view = view with { H = fit * (high + M.Gap) - M.Gap }; }
         int pitch = high + M.Gap;
         int w = view.W - (bar ? M.S(6) + M.Gap : 0);
-        for (int i = 0; i < Servers.Count; i++) l.Parts.Add(RowOf(i, new PhoneRect(0, i * pitch, w, high)));
+        marked = false;
+        for (int i = 0; i < Servers.Count; i++) marked |= Servers.RatesOf(i) != null;
+        for (int i = 0; i < Servers.Count; i++)
+        {
+            var row = new PhoneRect(0, i * pitch, w, high);
+            l.Parts.Add(RowOf(i, row));
+            if (Servers.RatesPicture(i) is { } picture) l.Parts.Add(MarkOf(i, picture, MarkBox(row)));
+        }
         l.Row = pitch;
         l.Rim = M.Rim;
         l.Content = Servers.Count * pitch - M.Gap;
@@ -89,7 +100,27 @@ public sealed class ServerPhoneWindow : PhoneWindow
         l.Sized();
         if (shownChosen == Servers.Chosen) return;
         shownChosen = Servers.Chosen;
-        if (shownChosen >= 0) l.Show(l.Parts[shownChosen]);
+        if (shownChosen >= 0) l.Show(l.Find(RowName + shownChosen));
+    }
+
+    const string RowName = "server ", MarkName = "rates ";
+    /// <summary>The name of a picture of the game's own for the page that draws: this and its entry.</summary>
+    public const string IconName = "server icon/";
+    /// <summary>A server in the list has other rates than 1x: every row then leaves the same place for the picture.</summary>
+    bool marked;
+
+    int Bars(PhoneRect row) => row.Right - 2 * M.Gap - 3 * M.S(26) - M.S(18);
+    int WordsWide => M.S(420);
+
+    /// <summary>What a finger hits of the picture: as high as the row, and as wide as the other small buttons. It stands before the words of the signal.</summary>
+    PhoneRect MarkBox(PhoneRect row) => new(Bars(row) - 2 * M.Gap - WordsWide - M.Gap - M.Button, row.Y, M.Button, row.H);
+
+    PhonePart MarkOf(int row, string picture, PhoneRect box)
+    {
+        int size = M.S(88), id = Servers.IdOf(row);
+        var p = new PhonePart { Name = MarkName + row, Kind = PhoneKind.Field, Look = PhoneLook.None, Box = box, Key = Servers.NameOf(row), Clicks = true, Tap = () => OpenTip(id) };
+        p.Icons.Add(new PhoneIcon(IconName + picture, new PhoneRect(box.X + (box.W - size) / 2, box.Y + (box.H - size) / 2, size, size)));
+        return p;
     }
 
     PhonePart RowOf(int row, PhoneRect box)
@@ -97,21 +128,21 @@ public sealed class ServerPhoneWindow : PhoneWindow
         bool on = row == Servers.Chosen, off = Servers.StateOf(row) == ServerState.Down && !on;
         var p = new PhonePart
         {
-            Name = "server " + row, Kind = PhoneKind.Field, Look = on ? PhoneLook.CardOn : PhoneLook.Card, Box = box, Key = Servers.NameOf(row), Row = null, Again = true, Clicks = true,
+            Name = RowName + row, Kind = PhoneKind.Field, Look = on ? PhoneLook.CardOn : PhoneLook.Card, Box = box, Key = Servers.NameOf(row), Row = null, Again = true, Clicks = true,
             Tap = () => Tapped(row),
         };
-        int left = box.X + 2 * M.Gap, right = box.Right - 2 * M.Gap;
+        int left = box.X + 2 * M.Gap;
         // the signal at the end, the words before it, the name with its address in front
-        int bar = M.S(18), step = M.S(26), tall = M.S(76), bars = right - 3 * step - bar, middle = box.Y + box.H / 2;
+        int bar = M.S(18), step = M.S(26), tall = M.S(76), bars = Bars(box), middle = box.Y + box.H / 2;
         for (int i = 0; i < ServerBrowser.Bars; i++)
             p.Icons.Add(new PhoneIcon(PhoneIcon.Fill, new PhoneRect(bars + i * step, middle - tall / 2, bar, tall), i < Servers.BarsOf(row) ? Lit : Unlit));
-        int upper = middle - M.S(34), lower = middle + M.S(38), words = M.S(420), sub = M.Text(38), size = M.Text(54);
+        int upper = middle - M.S(34), lower = middle + M.S(38), words = WordsWide, sub = M.Text(38), size = M.Text(54);
         uint main = off ? PhoneKit.Quiet : PhoneKit.White, second = off ? Faint : PhoneKit.Quiet;
         int end = bars - 2 * M.Gap;
         string ms = Servers.MsText(row), kind = Servers.KindText(row);
         Put(p, Servers.StateText(row), M.Text(44), main, end, ms.Length > 0 ? upper : middle, words, PhoneAlign.Right);
         if (ms.Length > 0) Put(p, ms, sub, second, end, lower, words, PhoneAlign.Right);
-        int room = end - words - 2 * M.Gap - left;
+        int room = (marked ? MarkBox(box).X - M.Gap : end - words - 2 * M.Gap) - left;
         Put(p, Servers.NameOf(row), size, main, left, upper, room);
         string under = Servers.AddressOf(row);
         double after = Put(p, under, sub, second, left, lower, room);
@@ -134,6 +165,102 @@ public sealed class ServerPhoneWindow : PhoneWindow
         if (again) Servers.Connect(); else Servers.Choose(row);
     }
 
+    // ---- the tip of the rates
+
+    const string Tip = "rates";
+    /// <summary>The server whose tip is open; its row can change.</summary>
+    int tipOf;
+    int? tipLeft;
+    double endsIn;
+
+    /// <summary>The row of the open tip, -1 when there is none or its server has the rates no more.</summary>
+    public int TipRow
+    {
+        get
+        {
+            if (PopupName != Tip) return -1;
+            for (int i = 0; i < Servers.Count; i++) if (Servers.IdOf(i) == tipOf) return Servers.RatesOf(i) == null ? -1 : i;
+            return -1;
+        }
+    }
+
+    void OpenTip(int server)
+    {
+        // no tap on a row that a next one would follow with a connect
+        tapped = -1;
+        tipOf = server;
+        OpenPopup(Tip, default, BuildTip);
+        Wake();
+    }
+
+    /// <summary>A line for each of the rates, the name at the left and the value at the right, and under them until when they count
+    /// and how long that is. It stands beside the picture that opened it, inside the screen.</summary>
+    void BuildTip()
+    {
+        int row = TipRow, size = M.Text(44), pitch = PhoneKit.LinePitch(size) + M.S(12), g = M.Gap, apart = M.S(56);
+        if (row < 0) return;
+        var rows = Servers.RatesRows(row);
+        string[] parts = Servers.RatesUntilParts(row);
+        string until = string.Concat(parts), leftName = T(LaunchText.RatesEndsIn);
+        tipLeft = Servers.RatesLeft(row);
+        string left = tipLeft is { } seconds ? RestartWords.Clock(seconds) : "";
+        double wide = 0;
+        foreach (var (name, value) in rows) wide = Math.Max(wide, Kit.Width(name, size) + apart + Kit.Width(value, size));
+        if (until.Length > 0)
+        {
+            // as wide as its widest digits: it does not change with every second
+            double digits = 0;
+            for (char c = '0'; c <= '9'; c++) digits = Math.Max(digits, Kit.Width(string.Concat(left.Select(x => char.IsAsciiDigit(x) ? c : x)), size));
+            wide = Math.Max(wide, Math.Max(Kit.Width(until, size), Kit.Width(leftName, size) + apart + digits));
+        }
+        int inner = Math.Min((int)Math.Ceiling(wide) + 2, Inside.W - 4 * g), w = inner + 4 * g, h = rows.Count * pitch + (until.Length > 0 ? 2 * pitch + g : 0) + 4 * g;
+        PhoneRect mark = default;
+        if (list.List.Find(MarkName + row) is { } at) mark = at.Box.Moved(list.List.View.X, list.List.View.Y - list.List.Scroll.Offset);
+        int x = Math.Clamp(mark.X + (mark.W - w) / 2, Inside.X, Math.Max(Inside.X, Inside.Right - w));
+        int y = mark.Y - g - h >= Inside.Y ? mark.Y - g - h : mark.Bottom + g;
+        PopupPanel(x, Math.Clamp(y, Inside.Y, Math.Max(Inside.Y, Inside.Bottom - h)), w, h);
+        int from = x + 2 * g, line = Popup.Box.Y + 2 * g + pitch / 2;
+        void Line(string name, string s, string value)
+        {
+            double room = Kit.Width(value, size);
+            Popup.Parts.Add(Kit.Text(name, s, size, PhoneKit.White, from, line, width: inner - room - g));
+            Popup.Parts.Add(Kit.Text(name + " value", value, size, PhoneKit.Gold, from + inner, line, PhoneAlign.Right, room + 1));
+            line += pitch;
+        }
+        for (int i = 0; i < rows.Count; i++) Line("rate " + i, rows[i].Name, rows[i].Value);
+        if (until.Length == 0) return;
+        line += g;
+        foreach (var (s, start, value) in ServerBrowser.Placed(parts, s => Kit.Width(s, size)))
+            Popup.Parts.Add(Kit.Text(value ? "until value" : "until", s, size, value ? PhoneKit.Gold : PhoneKit.White, from + PhoneKit.Round(start), line, width: inner - start));
+        line += pitch;
+        Line("left", leftName, left);
+    }
+
+    protected override void Tapped(PhoneArea area, double x, double y)
+    {
+        if (area == Popup && PopupName == Tip) ClosePopup();
+    }
+
+    /// <summary>Back with an open tip closes it and does nothing else.</summary>
+    public bool CloseTip()
+    {
+        if (PopupName != Tip) return false;
+        ClosePopup();
+        return true;
+    }
+
+    public override bool Counting => base.Counting || endsIn > 0 || PopupName == Tip && tipLeft != null;
+
+    public override void Advance(double dt)
+    {
+        base.Advance(dt);
+        if (endsIn > 0 && (endsIn -= dt) <= 0) { Followed(); return; }
+        if (PopupName != Tip || tipLeft == null) return;
+        int row = TipRow;
+        if (row < 0) ClosePopup();
+        else if (Servers.RatesLeft(row) != tipLeft) Mark(Popup);
+    }
+
     /// <summary>A text in a row, made smaller or cut to its room; how wide it is.</summary>
     double Put(PhonePart p, string s, int size, uint color, int x, int middle, double width, PhoneAlign align = PhoneAlign.Left)
     {
@@ -146,10 +273,15 @@ public sealed class ServerPhoneWindow : PhoneWindow
     /// <summary>The name of a server's picture for the page that draws: this and its hash. With a slash: a name without one is the phone's own art.</summary>
     public const string PictureName = "server picture/";
     const double PictureHeight = 300, LeastPicture = 120;
+    /// <summary>So many lines of the server's own words show at once, or all of them: with large letters the picture goes for them, then the lines above scroll with them.</summary>
+    const int LeastLines = 3;
 
     void BuildSide()
     {
         var content = ContentOf(side);
+        side.List.Clear();
+        side.List.View = side.List.Bar = default;
+        side.List.Content = 0;
         int b = M.Button, g = M.Gap;
         var foot = FootOf(side);
         bool any = Servers.Chosen >= 0;
@@ -184,17 +316,33 @@ public sealed class ServerPhoneWindow : PhoneWindow
             bottom = left.Y - g;
         }
         int High(string s, int size) => s.Length == 0 ? 0 : Kit.Wrap(new[] { new PhoneRun(s, 0) }, size, w).Count * (PhoneKit.LinePitch(size) + M.S(8));
-        if (info is { Picture.Length: > 0, PictureWidth: > 0, PictureHeight: > 0 })
+        // the note stands at the end, and the words leave it its place
+        int note = Servers.Note.Length > 0 ? g + High(Servers.Note, M.Text(40)) : 0;
+        int rest = 0, own = 0, least = 0;
+        if (info != null)
+        {
+            rest = bottom - y - note - High(Servers.NameOf(row), M.Text(60)) - High(Servers.PlayersLine(row), M.Text(44)) - 2 * g;
+            own = High(info.Text, M.Text(40));
+            if (own > 0) rest -= High(T(LaunchText.InfoFrom), M.Text(36));
+            least = Math.Min(own, LeastLines * (PhoneKit.LinePitch(M.Text(40)) + M.S(8)));
+        }
+        if (info is { Picture.Length: > 0, PictureWidth: > 0, PictureHeight: > 0 } && rest - least - g >= M.S(LeastPicture))
         {
             // fitted into the room its words leave, never stretched
-            int words = High(Servers.NameOf(row), M.Text(60)) + High(Servers.PlayersLine(row), M.Text(44)) + 2 * g + High(T(LaunchText.InfoFrom), M.Text(36)) + High(info.Text, M.Text(40));
-            double k = Math.Min((double)w / info.PictureWidth, (double)Math.Clamp(bottom - y - words - g, M.S(LeastPicture), M.S(PictureHeight)) / info.PictureHeight);
+            double k = Math.Min((double)w / info.PictureWidth, (double)Math.Clamp(rest - own - g, M.S(LeastPicture), M.S(PictureHeight)) / info.PictureHeight);
             int pw = (int)Math.Round(info.PictureWidth * k), ph = (int)Math.Round(info.PictureHeight * k);
             var at = new PhoneRect(x + (w - pw) / 2, y, pw, ph);
             var picture = new PhonePart { Name = "picture", Kind = PhoneKind.Picture, Box = at };
             picture.Icons.Add(new PhoneIcon(PictureName + info.Picture, at));
             side.Parts.Add(picture);
             y += ph + g;
+        }
+        if (rest < least)
+        {
+            y = Words(info.Text, new PhoneRect(x, y, w, bottom - note - y), ("chosen name", Servers.NameOf(row), M.Text(60), PhoneKit.White),
+                ("players", Servers.PlayersLine(row), M.Text(44), PhoneKit.Gold), ("info from", own > 0 ? T(LaunchText.InfoFrom) : "", M.Text(36), PhoneKit.Quiet));
+            Note();
+            return;
         }
         Line("chosen name", Servers.NameOf(row), M.Text(60), PhoneKit.White);
         y += g;
@@ -213,9 +361,60 @@ public sealed class ServerPhoneWindow : PhoneWindow
             y += g;
             string words = info?.Text ?? Servers.InfoMissing(row);
             if (words.Length > 0 && info != null) Line("info from", T(LaunchText.InfoFrom), M.Text(36), PhoneKit.Quiet);
-            Line("info", words, M.Text(40), info == null ? PhoneKit.Quiet : PhoneKit.OnCell);
+            if (info == null) Line("info", words, M.Text(40), PhoneKit.Quiet);
+            else y = Words(words, new PhoneRect(x, y, w, bottom - note - y));
         }
-        if (Servers.Note.Length > 0) { y += g; Line("note", Servers.Note, M.Text(40), Servers.NoteInforms ? PhoneKit.Quiet : PhoneKit.Bad); }
+        Note();
+
+        void Note()
+        {
+            if (Servers.Note.Length == 0) return;
+            y += g;
+            Line("note", Servers.Note, M.Text(40), Servers.NoteInforms ? PhoneKit.Quiet : PhoneKit.Bad);
+        }
+    }
+
+    int wordsOf = -1;
+
+    /// <summary>The server's own words have one size: what does not fit is scrolled, by whole lines. The lines above that scroll with them take whole lines too. Where they end.</summary>
+    int Words(string words, PhoneRect room, params (string Name, string Text, int Size, uint Color)[] above)
+    {
+        int size = M.Text(40), pitch = PhoneKit.LinePitch(size) + M.S(8), fit = room.H / pitch;
+        if (words.Length == 0 && above.Length == 0 || fit < 1) return room.Y;
+        var l = side.List;
+        int count = Fill(room.W);
+        if (count > fit)
+        {
+            int bar = M.S(6);
+            count = Fill(room.W - bar - M.Gap);
+            l.Bar = new PhoneRect(room.Right - bar, room.Y, bar, fit * pitch);
+        }
+        l.View = room with { H = Math.Min(fit, count) * pitch };
+        (l.Row, l.Content) = (pitch, count * pitch);
+        l.Sized();
+        // another server's words begin at their top
+        int server = Servers.IdOf(Servers.Chosen);
+        if (wordsOf != server) l.Scroll.Jump(0);
+        wordsOf = server;
+        return l.View.Bottom;
+
+        int Fill(int width)
+        {
+            int n = 0;
+            l.Parts.Clear();
+            void Add(string name, string s, int z, uint color, int rows)
+            {
+                if (s.Length == 0) return;
+                foreach (var line in Kit.Wrap(new[] { new PhoneRun(s, color) }, z, width))
+                {
+                    l.Parts.Add(Kit.Line(name, line, z, 0, n * pitch, rows * pitch));
+                    n += rows;
+                }
+            }
+            foreach (var (name, s, z, color) in above) Add(name, s, z, color, (PhoneKit.LinePitch(z) + pitch - 1) / pitch);
+            Add("info", words, size, PhoneKit.OnCell, 1);
+            return n;
+        }
     }
 
     // ---- what is asked
@@ -341,22 +540,33 @@ public sealed class ServerPhoneWindow : PhoneWindow
     public void Arrow(int dx, int dy)
     {
         Settle();
+        // on an open tip there is nothing to go to
+        if (CloseTip()) return;
+        // the picture of the rates lies in its row: the keys go into the row and out of it again
+        string mark = MarkName + Servers.Chosen;
+        if (Popup.Hidden && focus == RowName + Servers.Chosen && dx > 0 && list.List.Find(mark) != null) { Go(mark); return; }
+        if (Popup.Hidden && focus != null && focus.StartsWith(MarkName, StringComparison.Ordinal))
+        {
+            if (dx < 0 || focus != mark || list.List.Find(mark) == null) { Go(RowName + Servers.Chosen); return; }
+            if (dy != 0) focus = RowName + Servers.Chosen;
+        }
         // in the list the keys choose, and leave it at its end
-        bool onRow = Popup.Hidden && (focus == null ? Servers.Count > 0 : focus.StartsWith("server ", StringComparison.Ordinal));
+        bool onRow = Popup.Hidden && (focus == null ? Servers.Count > 0 : focus.StartsWith(RowName, StringComparison.Ordinal));
         if (onRow && dy != 0)
         {
-            if (focus == null) { Go("server " + Servers.Chosen); return; }
-            if (Servers.Step(dy)) { Settle(); Go("server " + Servers.Chosen); return; }
+            if (focus == null) { Go(RowName + Servers.Chosen); return; }
+            if (Servers.Step(dy)) { Settle(); Go(RowName + Servers.Chosen); return; }
         }
-        if (focus == null) { Go(!Popup.Hidden ? "no" : Servers.Count > 0 ? "server " + Servers.Chosen : "single"); return; }
+        if (focus == null) { Go(!Popup.Hidden ? "no" : Servers.Count > 0 ? RowName + Servers.Chosen : "single"); return; }
         PhoneRect from = default;
         foreach (var (p, box) in Reached()) if (p.Name == focus) from = box;
         string best = null;
         double least = double.MaxValue;
         foreach (var (p, box) in Reached())
         {
-            bool server = p.Name.StartsWith("server ", StringComparison.Ordinal);
-            if (p.Name == focus || server && (onRow || p.Name != "server " + Servers.Chosen)) continue;
+            bool server = p.Name.StartsWith(RowName, StringComparison.Ordinal);
+            if (p.Name == focus || server && (onRow || p.Name != RowName + Servers.Chosen)) continue;
+            if (p.Name.StartsWith(MarkName, StringComparison.Ordinal)) continue;
             double along = dx > 0 ? box.X - from.Right : dx < 0 ? from.X - box.Right : dy > 0 ? box.Y - from.Bottom : from.Y - box.Bottom;
             if (along < 0) continue;
             double beside = dx != 0 ? Apart(from.Y, from.Bottom, box.Y, box.Bottom) : Apart(from.X, from.Right, box.X, box.Right);
@@ -376,14 +586,15 @@ public sealed class ServerPhoneWindow : PhoneWindow
     public void Enter()
     {
         Settle();
+        if (CloseTip()) return;
         if (focus == null) { if (!Popup.Hidden) return; Click?.Invoke(); if (Servers.Count > 0) Servers.Connect(); else Servers.PlaySingle(); return; }
         foreach (var (p, _) in Reached())
         {
             if (p.Name != focus) continue;
             Click?.Invoke();
             // the keys chose the row when they came to it: no second press
-            if (!focus.StartsWith("server ", StringComparison.Ordinal)) { p.Tap(); return; }
-            Servers.Choose(int.Parse(focus.AsSpan("server ".Length), System.Globalization.CultureInfo.InvariantCulture));
+            if (!focus.StartsWith(RowName, StringComparison.Ordinal)) { p.Tap(); return; }
+            Servers.Choose(int.Parse(focus.AsSpan(RowName.Length), System.Globalization.CultureInfo.InvariantCulture));
             Servers.Connect();
             return;
         }

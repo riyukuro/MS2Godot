@@ -47,6 +47,14 @@ public sealed class ServerMarkBubble
     /// <summary>Another window is there: it may be another server's.</summary>
     public void Another() => asked = false;
 
+    /// <summary>A window without the sign took the place of the one it explained: it goes, and the next window of the server has it again. True when it was there.</summary>
+    public bool Leave()
+    {
+        bool shown = Shows;
+        ends = double.NaN;
+        return shown;
+    }
+
     /// <summary>A press anywhere ends it, after the press itself was taken.</summary>
     public void Press()
     {

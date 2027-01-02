@@ -96,7 +96,14 @@ public abstract record ServerPart(string Id)
         public override IEnumerable<(string Row, ServerButton Button)> Pressable => Rows.Where(r => r.Button != null).Select(r => (r.Id, r.Button));
     }
     public sealed record Table(string Id, IReadOnlyList<ServerColumn> Columns, IReadOnlyList<ServerTableRow> Rows, ServerText Empty) : ServerPart(Id);
-    public sealed record Choice(string Id, ServerText Text, IReadOnlyList<(string Id, ServerText Text)> Options, int Value) : ServerPart(Id);
+    public sealed record Choice(string Id, ServerText Text, IReadOnlyList<(string Id, ServerText Text)> Options, int Value) : ServerPart(Id)
+    {
+        /// <summary>In a window of the client's own: it stands right of the choice before it, in one line with it.</summary>
+        public bool Beside { get; init; }
+        /// <summary>The option of that choice with which this one has nothing to say, or -1: it is off then and shows <see cref="Rest"/>.</summary>
+        public int RestsAt { get; init; } = -1;
+        public string Rest { get; init; } = "";
+    }
     public sealed record Number(string Id, ServerText Text, int Min, int Max, int Step, int Value) : ServerPart(Id)
     {
         /// <summary>The nearest number the part allows: whole steps from the smallest one.</summary>
@@ -162,7 +169,7 @@ public sealed record WindowDescription(ServerText Title, IReadOnlyList<ServerPar
 /// <summary>The limits of the page (docs/server-windows.md, "What the client holds the server to").</summary>
 public static class WindowLimits
 {
-    public const int Depth = 16, PartsEach = 40, Tabs = 6, Foot = 3, ButtonsEach = 3, ItemsEach = 8, Columns = 5, Rows = 200, Options = 20,
+    public const int Depth = 16, PartsEach = 40, Tabs = 6, Foot = 3, ButtonsEach = 3, ItemsEach = 8, Columns = 5, Rows = 200, Options = 20, OwnOptions = 40,
         MenuEntries = 8, NumbersAndChoices = 20, Args = 8, ShortText = 40, LongText = 500, Id = 40, Key = 64, PackPath = 200, Marks = 4;
     /// <summary>The largest number of a description: the largest one every JSON writer keeps exactly.</summary>
     public const long Most = 9007199254740991;

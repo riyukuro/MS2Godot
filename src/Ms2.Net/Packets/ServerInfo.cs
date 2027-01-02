@@ -19,6 +19,7 @@ public sealed record ServerInfoAsk(bool Picture) : IOutPacket {
 /// </summary>
 public sealed record ServerInfoAnswer {
     public const int HashBytes = 32;
+    const int RatesBytes = 16;
     /// <summary>The layout this client reads; a field with an id it does not know is skipped, so a new field needs no new one.</summary>
     public const byte Version = 1;
 
@@ -30,6 +31,10 @@ public sealed record ServerInfoAnswer {
     /// <summary>The SHA-256 of the picture in small hex letters, and its size in bytes.</summary>
     public string Picture { get; init; }
     public int PictureSize { get; init; }
+    /// <summary>The live rates of now; a server with 1x does not send them.</summary>
+    public ServerRateSet? Rates { get; init; }
+    /// <summary>Seconds until they end.</summary>
+    public int? RatesLeft { get; init; }
 
     /// <summary>The info an Extension packet carries for a connection that agreed on <paramref name="agreed"/>: null for another command or
     /// kind, and null unread when the connection did not agree on it. Throws when an agreed one does not read.</summary>
@@ -49,6 +54,8 @@ public sealed record ServerInfoAnswer {
                 4 => info with { Discord = Encoding.UTF8.GetString(bytes) },
                 5 => info with { Website = Encoding.UTF8.GetString(bytes) },
                 6 => info with { PictureSize = Number(id, bytes, HashBytes, HashBytes + 4), Picture = Convert.ToHexString(bytes, 0, HashBytes).ToLowerInvariant() },
+                7 => info with { Rates = new(Number(id, bytes, 0, RatesBytes), Number(id, bytes, 4, RatesBytes), Number(id, bytes, 8, RatesBytes), Number(id, bytes, 12, RatesBytes)) },
+                8 => info with { RatesLeft = Number(id, bytes, 0, 4) },
                 _ => info,
             };
         }

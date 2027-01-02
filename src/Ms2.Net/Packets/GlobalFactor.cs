@@ -16,6 +16,10 @@ public sealed class GlobalFactor {
     /// <summary>The highest level the rate getters answer for (CFeatureManager::GetLevelCap); 1.0 above it.</summary>
     public int LevelCap { get; set; } = Levels;
 
+    /// <summary>The server's live rates on top of the tables, for every quest (extension ServerRates, docs/live-rates.md); 1 without them.
+    /// The tables of a server with that extension are without the live rates.</summary>
+    public (float Exp, float Meso) Live { get; set; } = (1f, 1f);
+
     static float[][] NewTable(int kinds) { var t = new float[kinds][]; for (int k = 0; k < kinds; k++) { t[k] = new float[Levels + 1]; Array.Fill(t[k], 1f); } return t; }
 
     /// <summary>OnGlobalFactor: reads the six tables; false (and nothing changed) when a packet was already applied.</summary>
@@ -37,13 +41,19 @@ public sealed class GlobalFactor {
         for (int k = 0; k < ExpKinds; k++) Array.Fill(exp[k], 1f);
         for (int k = 0; k < MesoKinds; k++) Array.Fill(meso[k], 1f);
         Applied = false;
+        Live = (1f, 1f);
     }
 
     public float ExpRate(int level, int kind) => level < 1 || level > LevelCap || kind < 0 || kind >= ExpKinds ? 1f : exp[kind][level];
     public float MesoRate(int level, int kind) => level < 1 || level > LevelCap || kind < 0 || kind >= MesoKinds ? 1f : meso[kind][level];
 
-    /// <summary>The (exp, meso) factors QuestDataTable::FUN_14074ee30 applies to a quest of basic questType <paramref name="questType"/> and level: types 0, 1, 3 use exp kinds 5, 6, 7 and meso kinds 0, 1, 2; other types 1.0.</summary>
-    public (float Exp, float Meso) QuestRates(int questType, int level) => questType switch {
+    /// <summary>The (exp, meso) factors QuestDataTable::FUN_14074ee30 applies to a quest of basic questType <paramref name="questType"/> and level: types 0, 1, 3 use exp kinds 5, 6, 7 and meso kinds 0, 1, 2; other types 1.0; <see cref="Live"/> on all.</summary>
+    public (float Exp, float Meso) QuestRates(int questType, int level) {
+        var (exp, meso) = TableRates(questType, level);
+        return (exp * Live.Exp, meso * Live.Meso);
+    }
+
+    (float Exp, float Meso) TableRates(int questType, int level) => questType switch {
         0 => (ExpRate(level, 5), MesoRate(level, 0)),
         1 => (ExpRate(level, 6), MesoRate(level, 1)),
         3 => (ExpRate(level, 7), MesoRate(level, 2)),

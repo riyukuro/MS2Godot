@@ -43,16 +43,24 @@ public class ServerInfoTests {
     }
 
     [Test] public async Task AFieldOfALaterVersionIsSkippedAndNoneIsAnAnswerToo() {
-        using var s = new FakeInfoServer { Info = new[] { new byte[] { 16, 9, 1 }, new byte[] { 3, 0 }, Answer((7, new byte[300]), Field(1, 5), (200, Array.Empty<byte>())) } };
+        using var s = new FakeInfoServer { Info = new[] { new byte[] { 16, 9, 1 }, new byte[] { 3, 0 }, Answer((9, new byte[300]), Field(1, 5), (200, Array.Empty<byte>())) } };
         using (var c = await Ask(s)) Assert.That(c.Info, Is.EqualTo(new ServerInfoAnswer { Players = 5 }));
         s.Info = new[] { Answer() };
         using (var c = await Ask(s)) Assert.That(c.Info, Is.EqualTo(new ServerInfoAnswer()));
+    }
+
+    [Test] public async Task TheLiveRatesAreTheirOwnFields() {
+        static byte[] Rates(params int[] percents) => percents.SelectMany(BitConverter.GetBytes).ToArray();
+        using var s = new FakeInfoServer { Info = new[] { Answer(Field(1, 5), (7, Rates(300, 200, 150, 1000)), Field(8, 7200)) } };
+        using (var c = await Ask(s)) Assert.That(c.Info, Is.EqualTo(new ServerInfoAnswer { Players = 5, Rates = new ServerRateSet(300, 200, 150, 1000), RatesLeft = 7200 }));
     }
 
     static IEnumerable<TestCaseData> Broken() {
         TestCaseData Case(string name, byte[] b) => new TestCaseData(b).SetName("BrokenAnswer: " + name);
         yield return Case("another version", AnswerOf(2, Field(1, 5)));
         yield return Case("a number of three bytes", Answer((1, new byte[3])));
+        yield return Case("rates of fifteen bytes", Answer((7, new byte[15])));
+        yield return Case("rates' seconds of three bytes", Answer((8, new byte[3])));
         yield return Case("a picture without its size", Answer((6, new byte[32])));
         yield return Case("bytes behind the last field", Answer(Field(1, 5)).Append((byte) 0).ToArray());
         yield return Case("a field shorter than it says", Answer(Field(3, "abc"))[..^1]);

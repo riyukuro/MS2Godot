@@ -1,11 +1,16 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Ms2.Net.Packets;
+using Ms2.Ui;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Launch;
 using Ms2.Ui.Phone;
 using Ms2.Ui.ServerWindows;
 using Ms2Godot.Ui;
+using ServerSpot = Ms2.Ui.ServerWindows.ServerSpot;
+using ServerWindow = Ms2.Ui.ServerWindows.ServerWindow;
 
 namespace Ms2Godot.Tests;
 
@@ -13,7 +18,7 @@ namespace Ms2Godot.Tests;
 /// The window a server describes (progress_window and phone_progress with --window serverwindow --looks): a board of goals with two tabs, a
 /// stall with a choice, an amount and a question, and what the server changes and answers meanwhile. It has no movie to be compared with.
 /// </summary>
-sealed class ServerWindowCase : TableCase
+class ServerWindowCase : TableCase
 {
     public override string MovieField => "serverWindowMovie";
     public override string ControllerField => "serverWindow";
@@ -22,7 +27,7 @@ sealed class ServerWindowCase : TableCase
     public override Type Page => typeof(PhoneServerWindow);
     public override bool OwnMiddle => true;
 
-    ServerWindowState state;
+    protected ServerWindowState state;
     double? held;
     uint number;
     bool noticed;
@@ -136,7 +141,7 @@ sealed class ServerWindowCase : TableCase
     }
 
     /// <summary>Taps a button of the page, which the list brings into sight first.</summary>
-    static async Task Tap(ProgressDriver d, PhoneServerWindow w, string name, int times = 1)
+    protected static async Task Tap(ProgressDriver d, PhoneServerWindow w, string name, int times = 1)
     {
         w.Settle();
         if (w.Main.List.Parts.FirstOrDefault(p => p.Name == name) is { } at)
@@ -149,7 +154,7 @@ sealed class ServerWindowCase : TableCase
     }
 
     /// <summary>Presses a button of a row, which the list brings into sight first.</summary>
-    static async Task Press(ProgressDriver d, ServerWindow w, string part, string row, string button, int times = 1)
+    protected static async Task Press(ProgressDriver d, ServerWindow w, string part, string row, string button, int times = 1)
     {
         for (int i = 0; i < w.Column.Blocks.Count; i++)
         {
@@ -168,7 +173,7 @@ sealed class ServerWindowCase : TableCase
         d.Check(false, $"no button {part}/{row}/{button}");
     }
 
-    static async Task Spot(ProgressDriver d, ServerWindow w, ServerPieceKind kind, ServerSpot spot, int index = -1)
+    protected static async Task Spot(ProgressDriver d, ServerWindow w, ServerPieceKind kind, ServerSpot spot, int index = -1)
     {
         for (int i = 0; i < w.Column.Blocks.Count; i++)
             for (int j = 0; j < w.Column.Blocks[i].Pieces.Count; j++)
@@ -292,5 +297,124 @@ sealed class ServerWindowCase : TableCase
         D.Once<ServerWindowPress>("the player's yes buys once");
         await D.Seconds(0.3);
         D.Sent.Clear();
+    }
+}
+
+/// <summary>An admin's window of the server's rates (--window rates, docs/live-rates.md): its three pages, and the times of an event with each of their
+/// lists open. On the desktop no page of it scrolls.</summary>
+sealed class RatesWindowCase : ServerWindowCase
+{
+    const long Hour = 3600, Day = 24 * Hour;
+    readonly List<Ms2.Net.Wire.IOutPacket> asked = [];
+    LiveRates rates;
+    RatesPanel panel;
+
+    public override void Prepare()
+    {
+        base.Prepare();
+        rates = new() { Clock = static () => Godot.Time.GetTicksMsec() / 1000.0, Send = asked.Add };
+        panel = new(rates, state, UiAssets.OwnText, TimeZoneInfo.Local);
+    }
+
+    static readonly ServerRateSet raised = new(200, 200, 150, 100);
+
+    /// <param name="start">From now; null is no event.</param>
+    void Take(long? start, long end = 0, RatesKind kind = RatesKind.State)
+    {
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        rates.Take(new RatesMessage(kind, kind == RatesKind.Answer, "", true, ServerRateSet.AllOne, start is { } s ? new RatesEvent(raised, now + s, now + end) : null, now,
+            start <= 0 ? raised : ServerRateSet.AllOne));
+    }
+
+    public override void Open()
+    {
+        Take(null);
+        panel.Open();
+        D.Call("TickServerWindows");
+    }
+
+    public override void OpenAgain() => Open();
+
+    /// <summary>The whole page is in sight, whatever list of it is open.</summary>
+    async Task Look(string name, ServerWindow w, bool whole = true)
+    {
+        await D.Seconds(0.3);
+        if (whole && w != null) D.Check(w.List.Bar.Last == 0, $"{name}: the page does not scroll ({w.List.Bar.Last} too high)");
+        await D.Look(name);
+    }
+
+    static ServerPart.Choice ChoiceOf(ServerWindowState state, string id) => state.Shown.Now.Entries.OfType<ServerPart.Choice>().First(c => c.Id == id);
+
+    public override async Task Mouse(PlacedWindow window)
+    {
+        var w = (ServerWindow)window;
+        await Look("now", w);
+        await D.Click(ServerSpot.Tab, 1);
+        await Look("always", w);
+        await D.Click(ServerSpot.Tab, 2);
+        await Look("event", w);
+        await Field("start_hour");
+        D.Check(!w.Column.Blocks.Any(b => b.Pieces.Any(p => p.Kind == ServerPieceKind.Option)), "the hour is off while the event is to start now");
+        await Field("start_day");
+        await Look("event-day", w, false);
+        await Option(3);
+        await Look("event-chosen", w);
+        await Field("start_hour");
+        await Look("event-hour", w, false);
+        await Option(18);
+        await Look("event-hour-chosen", w);
+        D.Check((state.Shown.ValueOf(ChoiceOf(state, "start_day")), state.Shown.ValueOf(ChoiceOf(state, "start_hour"))) == (3, 18), "the day and the hour that were pressed are chosen");
+        D.Check(asked.Count == 0, "a choice waits for a press");
+        await Press(D, w, "event_go", "", "set");
+        D.Check(asked is [RatesRequest { Action: RatesAction.Event }], "the event is asked for once");
+        Take(2 * Day + 17 * 60, 4 * Day, RatesKind.Answer);
+        await Look("event-planned", w);
+        await D.Click(ServerSpot.Tab, 0);
+        await Look("now-planned", w);
+        Take(-Hour, 2 * Day);
+        await Look("now-runs", w);
+
+        async Task Field(string part) => await Piece(ServerPieceKind.Field, ServerSpot.Field, (b, p) => (p.Part ?? b.Part) == part, part);
+        async Task Option(int index) => await Piece(ServerPieceKind.Option, ServerSpot.Option, (_, p) => p.Index == index, "option " + index);
+        async Task Piece(ServerPieceKind kind, ServerSpot spot, Func<ServerBlock, ServerPiece, bool> wanted, string what)
+        {
+            for (int i = 0; i < w.Column.Blocks.Count; i++)
+                for (int j = 0; j < w.Column.Blocks[i].Pieces.Count; j++)
+                    if (w.Column.Blocks[i].Pieces[j] is var p && p.Kind == kind && wanted(w.Column.Blocks[i], p))
+                    {
+                        w.List.Show(i, w.Column.Blocks[i].Height);
+                        w.MarkAll();
+                        await D.Click(spot, ServerWindow.HitOf(spot, i, j).Index);
+                        return;
+                    }
+            D.Check(false, "no " + what);
+        }
+    }
+
+    public override async Task Fingers(PhoneWindow page)
+    {
+        var w = (PhoneServerWindow)page;
+        await Look("now", null);
+        await D.Tap(w.Main, "tab 1");
+        await Look("always", null);
+        await D.Tap(w.Main, "tab 2");
+        await Look("event", null);
+        await Tap(D, w, "choice start_day");
+        await Look("event-day", null);
+        await Tap(D, w, "option start_day 3");
+        await Look("event-chosen", null);
+        await Tap(D, w, "choice start_hour");
+        await Look("event-hour", null);
+        await Tap(D, w, "option start_hour 18");
+        await Look("event-hour-chosen", null);
+        D.Check((state.Shown.ValueOf(ChoiceOf(state, "start_day")), state.Shown.ValueOf(ChoiceOf(state, "start_hour"))) == (3, 18), "the day and the hour that were tapped are chosen");
+        await Tap(D, w, "button event_go/set");
+        D.Check(asked is [RatesRequest { Action: RatesAction.Event }], "the event is asked for once");
+        Take(2 * Day + 17 * 60, 4 * Day, RatesKind.Answer);
+        await Look("event-planned", null);
+        await D.Tap(w.Main, "tab 0");
+        await Look("now-planned", null);
+        Take(-Hour, 2 * Day);
+        await Look("now-runs", null);
     }
 }

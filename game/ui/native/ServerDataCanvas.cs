@@ -12,7 +12,7 @@ sealed partial class ServerDataCanvas : PlacedCanvas
     const string Dialog = "login_dialog", Button = "export_btn_type_a";
     const double ButtonOwn = 106;
     static readonly StringName NodeName = "ServerDataCanvas";
-    static readonly Color Ground = PhoneArt.Rgb(0xe3e7ea) with { A = 0.94f }, Dark = PhoneArt.Rgb(0x303030), Soft = PhoneArt.Rgb(0x565c63), Warns = PhoneArt.Rgb(0xb8241a), Ring = PhoneArt.Rgb(0xffd200),
+    static readonly Color Ground = PhoneArt.Rgb(0xe3e7ea), Dark = PhoneArt.Rgb(0x303030), Soft = PhoneArt.Rgb(0x565c63), Warns = PhoneArt.Rgb(0xb8241a), Ring = PhoneArt.Rgb(0xffd200),
         BarGround = PhoneArt.Rgb(0x8f979e), BarFull = PhoneArt.Rgb(0xf5a800);
     static readonly Func<string, string, bool> face = static (n, _) => n is null or "textField";
 
@@ -41,7 +41,7 @@ sealed partial class ServerDataCanvas : PlacedCanvas
 
     protected override void DrawGround(DrawLayer back, DrawLayer front)
     {
-        // the glass alone lets too much of the picture behind it through
+        // the glass alone lets the picture behind it through; under the texts nothing of it may show, the logo of the login screen stands there
         using var ground = new StyleBoxFlat { BgColor = Ground };
         ground.SetCornerRadiusAll(12);
         ground.Draw(back.Id, new Rect2(4, 4, (float)ServerDataWindow.Wide - 8, (float)ServerDataWindow.High - 8));
