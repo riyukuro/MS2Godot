@@ -169,7 +169,8 @@ public partial class ServerListCheck : Node
         {
             await Open(n, text);
             page.PictureOf = made.GetValueOrDefault;
-            page.Servers.OpenWeb = a => done.Add("web " + a);
+            var questions = new Ms2.Ui.Hud.WebQuestions { Show = page.Servers.AskWeb };
+            page.Servers.OpenWeb = a => questions.May(a, Ms2.Ui.Hud.WebReason.Press, url => done.Add("web " + url));
             await Frames(3);
         }
         foreach (bool measured in new[] { false, true })

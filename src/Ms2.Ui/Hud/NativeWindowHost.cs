@@ -368,6 +368,7 @@ public abstract partial class NativeWindowHost : INativeWindowHost, Guide.IGuide
         if (!Over(ev)) { LetGoBeside(x, y); return; }
         if (Deaf) { LetGoBeside(x, y); return; }
         window.Lights = LitParts.All;   // nothing is held any more: a finger that moved on its button has pressed it all the same
+        using var press = OwnPress.Begin();
         window.MouseUp(x, y, Player.ShiftKeyDown);
     }
 

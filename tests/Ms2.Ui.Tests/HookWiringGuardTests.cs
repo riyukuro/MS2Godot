@@ -36,6 +36,7 @@ public class HookWiringGuardTests
     [TestCase("game/ui/HudScene.cs", "BlockingDialogOpen = () => PvpObserver != null || GuildTeamDialog != null,", TestName = "TargetBarStaysAwayFromTheMatchWindows")]
     [TestCase("game/ui/HudScene.Trade.cs", "book.CanOpenDialog = () => !GuideRefusesOpen(\"TradeDialogEx\");", TestName = "TradeRequestAsksTheDialogLimit")]
     [TestCase("game/ui/HudScene.cs", "OpenWebUrl = WebBrowser.OpenExternal,", TestName = "BannerAddressOpensTheBrowser")]
+    [TestCase("game/ui/HudScene.cs", "OpenChatLink = WebBrowser.OpenExternal,", TestName = "ChatAddressGoesToTheQuestion")]
     [TestCase("game/ui/HudScene.Beauty.cs", "ColoringShop(live).CanPayFee(fee.Type, fee.ItemId, amount), CapSlotHidden = () => GemEquip.IsSlotHidden(live.Me.Gems, 0),", TestName = "BeautyShopKnowsTheHiddenCap")]
     [TestCase("game/ui/HudScene.Beauty.cs", "?.Clone(), CapSlotHidden = () => GemEquip.IsSlotHidden(live.Me.Gems, 0),", TestName = "StyleWindowKnowsTheHiddenCap")]
     [TestCase("game/ui/HudScene.Beauty.cs", "ItemNoticeText = id =>", TestName = "BeautyShopNamesTheUsedItem")]

@@ -51,6 +51,7 @@ public class WebBrowserDialogTests
         var c = new WebBrowserDialogController();
         c.Service.SetMaviewUrl("http://maview.test");
         c.Service.Pages = pages;
+        c.Service.Ask = (url, go, _) => go(url);
         c.NewsRequested += (flag, id) => news.Add(flag + " " + id);
         before?.Invoke(c);
         Load(c);
@@ -176,6 +177,7 @@ public class WebBrowserDialogTests
         popup.Service.SetMaviewUrl("http://maview.test");
         var popupPages = new Pages();
         popup.Service.Pages = popupPages;
+        popup.Service.Ask = (url, go, _) => go(url);
         popup.NewsRequested += (flag, id) => popupNews.Add(flag + " " + id);
         popup.Navigate("maview:/Rank/Main", false);
         Load(popup);
@@ -239,7 +241,7 @@ public class WebBrowserDialogTests
     public void TheServiceIgnoresBrowserIdsOutsideZeroToSix()
     {
         var pages = new Pages();
-        var s = new WebBrowserService { Pages = pages, Log = null };
+        var s = new WebBrowserService { Pages = pages, Log = null, Ask = (url, go, _) => go(url) };
         s.Command(6, 0);
         Assert.That(pages.Calls, Is.Empty, "home with no maview address from the server");
         s.ServerEnter("http://h:1", "", "");
@@ -248,6 +250,65 @@ public class WebBrowserDialogTests
         s.Command(7, 0);
         s.Command(6, 0);
         Assert.That(pages.Calls, Is.EqualTo(new[] { "go 6 http://h:1" }));
+    }
+
+    /// <summary>The question stands before every page of every browser, and before a page that leads to another site.</summary>
+    [Test]
+    public void AWindowShowsAPageAfterTheYesAndAsksAgainForAnotherSite()
+    {
+        var pages = new Pages();
+        var asked = new List<(string Url, Action<string> Go, Action No)>();
+        var refused = new List<int>();
+        long now = 0;
+        var s = new WebBrowserService { Pages = pages, Log = null, Clock = () => now };
+        s.Refused += refused.Add;
+        s.OpenBrowser(5, "https://a.example/", "t", 1);
+        Assert.That((pages.Calls.Count, refused.Count), Is.EqualTo((0, 1)), "nobody asks: nothing opens");
+        s.Ask = (url, go, no) => asked.Add((url, go, no));
+        pages.Calls.Clear();
+
+        s.OpenBrowser(5, "https://a.example/", "t", 1);
+        s.OpenBrowser(5, "https://b.example/", "t", 1);
+        Assert.That((asked.Count, pages.Calls.Any(c => c.Contains("example"))), Is.EqualTo((1, false)));
+        asked[0].Go("https://a.example/");
+        Assert.That(pages.Calls.Count(c => c.Contains("https://a.example/")), Is.EqualTo(1));
+        s.Navigate(5, "https://a.example/next");
+        Assert.That((asked.Count, pages.Calls.Last()), Is.EqualTo((1, "go 5 https://a.example/next")));
+        foreach (string other in new[] { "https://b.example/", "http://a.example/", "https://a.example:444/" }) { s.Navigate(5, other); asked[^1].No(); }
+        Assert.That((asked.Count, pages.Calls.Last()), Is.EqualTo((4, "go 5 https://a.example/next")));
+        Assert.That(refused, Has.Count.EqualTo(1), "the page that stands stays");
+
+        // a yes that comes after the window has gone opens nothing, and the next window asks anew
+        s.Navigate(5, "https://b.example/");
+        s.CloseBrowser(5);
+        int calls = pages.Calls.Count;
+        asked[^1].Go("https://b.example/");
+        Assert.That(pages.Calls, Has.Count.EqualTo(calls));
+        s.OpenBrowser(5, "https://a.example/", "t", 1);
+        Assert.That(asked, Has.Count.EqualTo(6));
+        asked[^1].No();
+        Assert.That(refused, Is.EqualTo(new[] { 5, 5 }));
+    }
+
+    /// <summary>The yes given before a window opened is good for one browser, that site and a minute.</summary>
+    [Test]
+    public void AYesBeforeTheWindowIsNotAskedForAgain()
+    {
+        var pages = new Pages();
+        var asked = new List<string>();
+        long now = 0;
+        var s = new WebBrowserService { Pages = pages, Log = null, Clock = () => now, Ask = (url, _, _) => asked.Add(url) };
+        s.Approve("https://a.example/x");
+        s.OpenBrowser(0, "https://a.example/y", "", 0);
+        Assert.That(asked, Is.Empty);
+        s.OpenBrowser(1, "https://a.example/y", "", 0);
+        Assert.That(asked, Has.Count.EqualTo(1), "once");
+        s.Approve("https://a.example/x");
+        s.OpenBrowser(2, "https://b.example/", "", 0);
+        Assert.That(asked, Has.Count.EqualTo(2));
+        now = WebBrowserService.ApprovalMs;
+        s.OpenBrowser(3, "https://a.example/", "", 0);
+        Assert.That(asked, Has.Count.EqualTo(3), "too late");
     }
 
     /// <summary>Records, at every "alignment" call, the browser size the controller set since the last one ("none" when
@@ -295,6 +356,7 @@ public class WebBrowserDialogTests
         var c = new WebBrowserPopupController();
         c.Service.SetMaviewUrl("http://maview.test");
         c.Service.Pages = pages;
+        c.Service.Ask = (url, go, _) => go(url);
         c.NewsRequested += (flag, id) => news.Add(flag + " " + id);
         Load(c);
         TestContext.Out.WriteLine($"popup size {c.Width}x{c.Height} min {c.MinWidth}x{c.MinHeight} max {c.MaxWidth}x{c.MaxHeight} "

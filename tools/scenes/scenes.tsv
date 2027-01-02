@@ -186,7 +186,7 @@ skill_window	-		--window-ui=native ;; --window-ui=classic
 # These save settings, options or keys (CheckProfile refuses it in the user folder shared with the game).
 front_end_pad_lazy	-	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg	
 name_tag_enemy_option	-	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg	
-own_window	-	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg	
+own_window	bare>=3200x1500	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg	--window profiles ;; --window news ;; --window pins ;; --window web ;; --window web --size 1920x1080 --text 150 ;; --window sites ;; --window web --touch --size 3120x1440 --text 150 ;; --window sites --touch --size 3120x1440 --text 150	900
 settings_file	-	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg	
 phone_chat	bare>=3200x1500	SEED_UIGEN=1 XDG_DATA_HOME=@TMP@/xdg@RUN@	--options-file @OPTS@ --size 3120x1440 --safe 145,0,0,0 --groupchat-fixture		--fixed-fps 60
 phone_trade	bare>=3200x1500	MS2_TOUCH_DPI=512 MS2_TOUCH_SAFE=145,0,0,0	--size 3120x1440 --shot-dir @TMP@ ;; --size 3120x1440 --text 150 --shot-dir @TMP@	600

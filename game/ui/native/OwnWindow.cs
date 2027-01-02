@@ -55,12 +55,20 @@ public sealed partial class OwnWindow : CanvasLayer
 
     /// <summary>A message box is shown (the note about a crash and the news can open together): it takes the clicks and the keys, so
     /// it is drawn over this window, which waits behind it.</summary>
-    static bool Behind => !Ms2.Ui.Hud.MessageBoxQueue.IsIdle;
+    bool Behind => !view.OverAll && (Top != null || !Ms2.Ui.Hud.MessageBoxQueue.IsIdle);
+
+    /// <summary>The open window that stands over everything (<see cref="SmallWindow.OverAll"/>), or null.</summary>
+    static OwnWindow Top => IsInstanceValid(top) && !top.leaving && top.IsInsideTree() ? top : null;
+    static OwnWindow top;
+    /// <summary>Such a window is open: the message boxes take neither the mouse nor the keys.</summary>
+    public static bool OverAllOpen => Top != null;
 
     void GiveWay()
     {
-        int layer = Behind ? UiCanvasOrder.MessageBox - 1 : 30;
+        int layer = view.OverAll ? UiCanvasOrder.OverLoadingCover : Behind ? UiCanvasOrder.MessageBox - 1 : 30;
         if (Layer != layer) Layer = layer;
+        // the last child of the root gets the keys first
+        if (view.OverAll && IsInsideTree() && GetIndex() != GetParent().GetChildCount() - 1) GetParent().MoveChild(this, -1);
     }
 
     /// <summary>Opens a window; one of the same name that is open goes.</summary>
@@ -69,8 +77,13 @@ public sealed partial class OwnWindow : CanvasLayer
         if (Engine.GetMainLoop() is not SceneTree tree || tree.Root == null || !NativeUi.Init()) return null;
         if (tree.Root.GetNodeOrNull<OwnWindow>(name) is { } open) open.Leave(false);
         var w = new OwnWindow(name, view);
+        if (view.OverAll) top = w;
         tree.Root.AddChild(w);
-        return w;
+        if (w.IsInsideTree()) return w;
+        // the root takes no child at this moment: nobody would see the window or could answer it
+        if (top == w) top = null;
+        w.Free();
+        return null;
     }
 
     public override void _Ready()
@@ -103,6 +116,12 @@ public sealed partial class OwnWindow : CanvasLayer
         UiScale.Changed += Resized;
         // nothing behind the window keeps the keys
         GetViewport().GuiReleaseFocus();
+        // a stick that is pushed already moves nothing here before it was let go
+        foreach (int pad in Input.GetConnectedJoypads())
+        {
+            if (stickX == 0) stickX = Side(Input.GetJoyAxis(pad, JoyAxis.LeftX), 0);
+            if (stickY == 0) stickY = Side(Input.GetJoyAxis(pad, JoyAxis.LeftY), 0);
+        }
         stage.Modulate = Settings.ReduceUiMotion ? Colors.White : new Color(1, 1, 1, 0);
     }
 
@@ -151,7 +170,8 @@ public sealed partial class OwnWindow : CanvasLayer
     /// up it only takes the keyboard.</summary>
     public static bool GoBack(Node root)
     {
-        if (Behind) return false;
+        if (Top is { } over) { over.view.Back(); return true; }
+        if (!Ms2.Ui.Hud.MessageBoxQueue.IsIdle) return false;
         for (int i = root.GetChildCount() - 1; i >= 0; i--)
         {
             if (root.GetChild(i) is not OwnWindow { leaving: false } w) continue;
@@ -403,7 +423,7 @@ public sealed partial class OwnWindow : CanvasLayer
 
     void Do(PhonePart p)
     {
-        if (p == null) return;
+        if (p == null || leaving) return;
         Ms2.Ui.UiSound.Play(Ms2.Ui.UiSound.ButtonClick);
         view.Press(p);
     }
@@ -473,11 +493,14 @@ public sealed partial class OwnWindow : CanvasLayer
 
     void Step(int dx, int dy)
     {
+        if (!view.Listens) return;
         if (field != null && field.HasFocus()) field.ReleaseFocus();
         if (dy != 0 && view.List is { Scroll.Max: > 0 }) { Scroll(dy); return; }
         view.MoveFocus(dx, dy);
         DrawFocus();
     }
+
+    void Enter() { if (view.Listens) Do(view.Focus ?? view.Default); }
 
     int stickX, stickY;
 
@@ -491,12 +514,13 @@ public sealed partial class OwnWindow : CanvasLayer
         switch (e)
         {
             case InputEventKey { Pressed: true } k:
+                if (k.Echo && !view.HeldKeys) break;
                 switch (k.Keycode)
                 {
                     case Key.Escape: if (!k.Echo) view.Back(); break;
                     case Key.Enter or Key.KpEnter:
                         if (k.Echo) break;
-                        if (typing) { field.ReleaseFocus(); view.FieldEntered(); } else Do(view.Focus ?? view.Default);
+                        if (typing) { field.ReleaseFocus(); view.FieldEntered(); } else Enter();
                         break;
                     case Key.Up: Step(0, -1); break;
                     case Key.Down: Step(0, 1); break;
@@ -510,7 +534,7 @@ public sealed partial class OwnWindow : CanvasLayer
             case InputEventJoypadButton { Pressed: true } b:
                 switch (b.ButtonIndex)
                 {
-                    case JoyButton.A: Do(view.Focus ?? view.Default); break;
+                    case JoyButton.A: Enter(); break;
                     case JoyButton.B: view.Back(); break;
                     case JoyButton.DpadUp: Step(0, -1); break;
                     case JoyButton.DpadDown: Step(0, 1); break;

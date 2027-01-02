@@ -2545,6 +2545,27 @@ public static class Settings
         return file.Save();
     }
 
+    /// <summary>The web sites that open without a question (<see cref="Ms2.Ui.Hud.WebSites"/>): <c>[client] web_sites</c> in
+    /// <c>user://settings.cfg</c>. No backup and no profile carries them (<see cref="Ms2.Formats.Options.ProfileParts.WebSitesKey"/>).</summary>
+    public static string[] WebSites
+    {
+        get
+        {
+            var cfg = new ConfigFile();
+            return SettingsFile.Read(cfg, UserConfig) && cfg.HasSectionKey(Ms2.Formats.Options.ProfileParts.StateSection, Ms2.Formats.Options.ProfileParts.WebSitesKey)
+                ? cfg.GetValue(Ms2.Formats.Options.ProfileParts.StateSection, Ms2.Formats.Options.ProfileParts.WebSitesKey).AsStringArray() ?? []
+                : [];
+        }
+    }
+
+    /// <summary>Writes <see cref="WebSites"/>.</summary>
+    public static Error SaveWebSites(string[] sites)
+    {
+        var file = SettingsFile.Open();
+        file.Config.SetValue(Ms2.Formats.Options.ProfileParts.StateSection, Ms2.Formats.Options.ProfileParts.WebSitesKey, sites ?? []);
+        return file.Save();
+    }
+
     /// <summary>
     /// Whether a character with no option file yet starts with the game pad on (the quick setup's controls page; the
     /// client starts every new character on keyboard and mouse, defaultcharacteroption.xml, which stays the default).

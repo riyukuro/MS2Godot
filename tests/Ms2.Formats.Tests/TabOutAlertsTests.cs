@@ -121,6 +121,15 @@ public class TabOutAlertsTests
         Assert.That(decoded, Does.Contain("&lt;Alice &amp; Bob&gt;"));
     }
 
+    /// <summary>The name of another player in a notification is no link: neither as markup nor in the backslash forms notify-send reads first.</summary>
+    [TestCase("<a href=\"http://x.example\">A & B</a>", "&lt;a href=\"http://x.example\"&gt;A &amp; B&lt;/a&gt;")]
+    [TestCase("\\074a href=\"http://x.example\"\\076A\\074/a\\076", "\\\\074a href=\"http://x.example\"\\\\076A\\\\074/a\\\\076")]
+    public void ANameInALinuxNotificationIsNoLink(string name, string given)
+    {
+        var p = TabOutAlerts.BuildNotificationProcess("Trade", name, isLinux: true, isWindows: false, linuxNotifySendPath: "/usr/bin/notify-send");
+        Assert.That(p.ArgumentList[^1], Is.EqualTo(given));
+    }
+
     [Test]
     public void FindExecutableOnPathResolvesOrReturnsNull()
     {

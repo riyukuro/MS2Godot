@@ -121,25 +121,80 @@ public sealed class WebBrowserService
     /// shows inside the client (the host sends addresses to the system browser instead).</summary>
     public IWebPages Pages;
 
+    /// <summary>Asks the player whether the address may open (our own addition, <see cref="WebQuestions"/>): the address, what runs with
+    /// its checked form on a yes, and what runs when it will not open. Nothing opens as long as nobody asks.</summary>
+    public Action<string, Action<string>, Action> Ask = (_, _, refused) => refused();
+
+    /// <summary>A browser the host opened a window for has no page, as the address may not open.</summary>
+    public event Action<int> Refused;
+
+    /// <summary>How long <see cref="Approve"/> waits for its browser (the window loads, the news reply comes).</summary>
+    public const long ApprovalMs = 60_000;
+    /// <summary>A clock in milliseconds that never goes back.</summary>
+    public Func<long> Clock = () => Environment.TickCount64;
+
     readonly Action<string>[] navigated = new Action<string>[MaxBrowsers];
+    readonly WebAddress[] granted = new WebAddress[MaxBrowsers];   // the site the player let each browser open
+    readonly int[] closes = new int[MaxBrowsers];
+    readonly bool[] asking = new bool[MaxBrowsers], shown = new bool[MaxBrowsers];
+    WebAddress approved;
+    long approvedUntil;
+
+    /// <summary>The player has said yes to <paramref name="target"/> before its window opened: the next browser that wants that site opens
+    /// it without a second question, once.</summary>
+    public void Approve(string target) => (approved, approvedUntil) = (WebAddress.Read(target), Clock() + ApprovalMs);
+
+    /// <summary>Browser <paramref name="id"/> wants to show <paramref name="url"/>. A blank page and the site it already may show go on
+    /// at once; any other host is asked about, also when the page itself leads there. The yes lasts until the browser closes.</summary>
+    public void Follow(int id, string url, Action<string> go)
+    {
+        if (!IsValidIndex(id)) return;
+        if (string.IsNullOrEmpty(url) || url == "about:blank") { go(url ?? ""); return; }
+        var next = WebAddress.Read(url);
+        if (next != null && granted[id] is { } site && site.SameSite(next)) { granted[id] = next; go(next.Target); return; }
+        if (next != null && approved is { } yes && yes.SameSite(next) && Clock() < approvedUntil)
+        {
+            approved = null;
+            granted[id] = next;
+            go(next.Target);
+            return;
+        }
+        if (asking[id]) return;
+        int close = closes[id];
+        bool put = false;
+        asking[id] = true;
+        Ask(url, target =>
+        {
+            asking[id] = false;
+            if (closes[id] != close) return;   // its window is gone
+            granted[id] = WebAddress.Read(target);
+            go(target);
+            if (put) Pages?.Show(id, shown[id]);   // the window has gone on meanwhile
+        }, () =>
+        {
+            asking[id] = false;
+            if (closes[id] == close && granted[id] == null) Refused?.Invoke(id);
+        });
+        put = true;
+    }
 
     static bool IsValidIndex(int id) => (uint)id < MaxBrowsers;
 
     /// <summary>
     /// OpenBrowser (@0x141b781e0): the page (the maview home when null), the login info (token, window type) and the browser
-    /// created or sent to the page, then focused. An index outside 0 to 6 does nothing. With no page and no maview address
+    /// created or sent to the page, then focused. The player is asked about the address first (<see cref="Follow"/>, ours). An index outside 0 to 6 does nothing. With no page and no maview address
     /// from the server the browser opens blank (the client would load its unreachable start host).
     /// </summary>
     public void OpenBrowser(int id, string page, string token, int windowType)
     {
         if (!IsValidIndex(id)) return;
-        Pages?.Open(id, page ?? MaviewUrl, token ?? "", windowType);
+        Follow(id, page ?? MaviewUrl, url => Pages?.Open(id, url, token ?? "", windowType));
     }
 
     /// <summary>Navigate (@0x141b786f0): the browser loads the address.</summary>
     public void Navigate(int id, string url)
     {
-        if (IsValidIndex(id)) Pages?.Navigate(id, url ?? "");
+        Follow(id, url, target => Pages?.Navigate(id, target));
     }
 
     /// <summary>FUN_141b78760 (@0x141b78760), a browser button: 0 sends it to the maview home (the feature 0x5c test around it is
@@ -155,7 +210,9 @@ public sealed class WebBrowserService
     /// <summary>ShowBrowser (@0x141b78840): the browser's focus follows the dialog's.</summary>
     public void ShowBrowser(int id, bool show)
     {
-        if (IsValidIndex(id)) Pages?.Show(id, show);
+        if (!IsValidIndex(id)) return;
+        shown[id] = show;
+        Pages?.Show(id, show);
     }
 
     /// <summary>ResizeBrowser (@0x141b788b0): SetViewSize.</summary>
@@ -175,6 +232,9 @@ public sealed class WebBrowserService
     {
         if (!IsValidIndex(id)) return;
         navigated[id] = null;
+        granted[id] = null;
+        closes[id]++;
+        asking[id] = false;
         Pages?.Close(id);
     }
 

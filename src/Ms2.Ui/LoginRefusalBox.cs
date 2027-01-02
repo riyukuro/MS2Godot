@@ -29,7 +29,7 @@ public static class LoginRefusalBox
     public const string MaintenanceExitTag = "maintenanceExit", AlreadyReconnectTag = "alreadyReconnect";
     public const string ExternalBlockTag = "externalBlock", AutoExternalBlockTag = "autoExternalBlock";
     /// <summary>OnFoundersMsgBoxResult @0x1415395a0 (networkservice.cpp:634-641): the page its first button opens.</summary>
-    public const string FoundersUrl = "http://maplestory2.nexon.net/founders";
+    public static readonly Hud.OwnPage Founders = Hud.OwnPage.Founders;
 
     /// <summary>FUN_140cc1fb0 @0x140cc1fb0: the common string of a login refusal.</summary>
     public static int RefusalString(int result) => result switch

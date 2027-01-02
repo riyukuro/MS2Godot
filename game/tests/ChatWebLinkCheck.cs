@@ -5,18 +5,20 @@ using Godot;
 using Ms2.Avm2.Flash;
 using Ms2.Net.Packets;
 using Ms2.Ui.Hud;
+using Ms2.Ui.Phone;
 using Ms2Godot.Flow;
 using Ms2Godot.Ui;
+using Ms2Godot.Ui.Native;
 
 namespace Ms2Godot.Tests;
 
 /// <summary>
 /// On-display check for web links in chat (res://tests/chat_web_link_check.tscn; needs MS2_SHELL_OPEN_LOG, so nothing
 /// opens a real browser): enters the HUD, adds a player's chat line with an address, clicks the address in the chat
-/// window's movie and checks that the confirm box shows the site and the whole address, that Cancel, the Enter key and the
-/// Escape key open nothing and OK hands the address to the system browser (the shell-open log) once. The box of the longest
-/// address that becomes a link stays on the screen. Then the option off draws the line as plain text and a click asks
-/// nothing. --out DIR saves the line, the boxes and the line without links. The window size comes from the
+/// window's movie and checks that one question comes up with the site and the whole address, that its No, the Enter key and
+/// the Escape key open nothing and its Open hands the address to the system browser (the shell-open log) once. The window of the
+/// longest address that becomes a link stays on the screen. Then the option off draws the line as plain text and a click asks
+/// nothing. --out DIR saves the line, the windows and the line without links. The window size comes from the
 /// options file (--options-file). Quits with 0 when all of that holds, else 1.
 /// </summary>
 public partial class ChatWebLinkCheck : Node
@@ -78,6 +80,33 @@ public partial class ChatWebLinkDriver : Node
         await Frames(20);
     }
 
+    long clock;
+
+    /// <summary>The window of the question, while it stands.</summary>
+    OwnWindow Question() => GetTree().Root.GetNodeOrNull<OwnWindow>(WebBrowser.QuestionNode);
+
+    /// <summary>A click on the address and the question it brings. The chat is a movie, so a no holds the next one back for a while:
+    /// that while is over at each call.</summary>
+    async System.Threading.Tasks.Task<WebQuestionView> Ask(MessengerController chat)
+    {
+        clock += WebQuestions.LongPauseMs;
+        if (!ClickAddress(chat)) { Fail("the address is not drawn in the chat window"); return null; }
+        if (!await Until(() => Question() is { Shown: true }, 600)) { Fail("a click on the address showed no question"); return null; }
+        await ToSignal(GetTree().CreateTimer(WebQuestionView.WaitSeconds + 0.3), SceneTreeTimer.SignalName.Timeout);
+        if (!MessageBoxQueue.IsIdle) Fail("the click asks a second time in a message box");
+        return (WebQuestionView)Question().View;
+    }
+
+    static string Drawn(WebQuestionView v, string name) =>
+        string.Concat(v.List.Parts.Where(p => p.Name.StartsWith(name + " ", StringComparison.Ordinal)).SelectMany(p => p.Texts).Select(t => t.Text));
+
+    async System.Threading.Tasks.Task Gone(string by, int opened)
+    {
+        if (!await Until(() => Question() == null, 120)) Fail(by + " left the question up");
+        await Frames(10);
+        if (Opened().Length != opened) Fail($"{by}: {Opened().Length} addresses opened, expected {opened}");
+    }
+
     public override async void _Ready()
     {
         var args = OS.GetCmdlineUserArgs();
@@ -87,6 +116,7 @@ public partial class ChatWebLinkDriver : Node
         if (string.IsNullOrEmpty(openLog)) { Done("MS2_SHELL_OPEN_LOG is not set (the check would open a browser)"); return; }
         File.WriteAllText(openLog, "");
 
+        WebBrowser.Questions.Clock = () => clock;
         Settings.ChatWebLinks = true;
         var hud = GD.Load<PackedScene>(GameFlow.GameScene).Instantiate<HudScene>();
         GetTree().Root.AddChild(hud);
@@ -104,59 +134,57 @@ public partial class ChatWebLinkDriver : Node
         if (!HudScene.ChatLog.Logs.Last().Msg.Contains("event:" + ChatWebLinks.Event, StringComparison.Ordinal)) Fail("the line has no web link");
         Shot("weblink_line.png");
 
-        // a click asks first; Cancel opens nothing
-        if (!ClickAddress(chat)) { Done("the address is not drawn in the chat window"); return; }
-        if (!await Until(() => MessageBoxQueue.Current() != null, 120)) { Done("a click on the address showed no box"); return; }
-        await Frames(20);
-        var asked = MessageBoxQueue.Current();
-        if (!asked.Msg.Contains(System.Net.WebUtility.HtmlEncode(Address), StringComparison.Ordinal)) Fail($"the box does not show the whole address: '{asked.Msg}'");
-        if (!asked.Msg.Contains("Site: guide.example\n", StringComparison.Ordinal)) Fail($"the box does not show the site: '{asked.Msg}'");
+        // a click asks first; No opens nothing
+        if (await Ask(chat) is not { } asked) { Done("no question"); return; }
+        if (Drawn(asked, "address") != Address) Fail($"the question does not show the whole address: '{Drawn(asked, "address")}'");
+        if (Drawn(asked, "site") != "guide.example") Fail($"the question does not show the site: '{Drawn(asked, "site")}'");
+        if (asked.Find("always") != null) Fail("another player's link can be remembered");
         if (Opened().Length != 0) Fail("something opened before the answer");
         Shot("weblink_confirm.png");
-        MessageBoxQueue.Layer.OnClick(1, asked.Id, "", null);
-        await Frames(20);
-        if (!MessageBoxQueue.IsIdle) Fail("Cancel left the box up");
-        if (Opened().Length != 0) Fail("Cancel opened the address");
+        asked.Press(asked.Find("no"));
+        await Gone("No", 0);
 
-        // Enter leaves the box alone, Escape closes it; neither opens anything
+        // right after the no the link asks nothing
         ClickAddress(chat);
-        if (!await Until(() => MessageBoxQueue.Current() != null, 120)) { Done("a click after Cancel showed no box"); return; }
-        await Frames(20);
-        await Press(Key.Enter);
-        if (MessageBoxQueue.IsIdle) Fail("Enter answered the box");
-        if (Opened().Length != 0) Fail("Enter opened the address");
-        await Press(Key.Escape);
-        if (!MessageBoxQueue.IsIdle) Fail("Escape left the box up");
-        if (Opened().Length != 0) Fail("Escape opened the address");
-        MessageBoxQueue.Clear(0);
-        await Frames(5);
+        await Frames(30);
+        if (Question() != null) Fail("the link asks again right after a no");
+
+        // Enter and Escape are a no
+        foreach (var key in new[] { Key.Enter, Key.Escape })
+        {
+            if (await Ask(chat) == null) { Done("no question"); return; }
+            await Press(key);
+            await Gone(key.ToString(), 0);
+        }
 
         // the longest address, with the longest site
         string longest = "https://" + string.Concat(Enumerable.Repeat(new string('w', 60) + ".", 4)) + "example/";
         longest += new string('W', ChatWebLinks.MaxLength - longest.Length);
-        MessageBoxQueue.ShowMessageBox(ChatWebLinks.ConfirmText(ChatWebLinks.Check(longest)), 1, null, "");
-        await Frames(30);
+        clock += WebQuestions.LongPauseMs;
+        WebBrowser.OpenExternal(longest, WebReason.Player);
+        if (!await Until(() => Question() is { Shown: true }, 600)) { Done("no question for the longest address"); return; }
+        await Frames(60);
+        asked = (WebQuestionView)Question().View;
+        if (Drawn(asked, "address") != longest) Fail("the longest address is not whole");
         Shot("weblink_longest.png");
-        MessageBoxQueue.Clear(0);
-        await Frames(20);
+        asked.Press(asked.Find("no"));
+        await Gone("No to the longest address", 0);
 
-        // OK opens it once
-        ClickAddress(chat);
-        if (!await Until(() => MessageBoxQueue.Current() != null, 120)) { Done("a second click showed no box"); return; }
-        await Frames(5);
-        MessageBoxQueue.Layer.OnClick(0, MessageBoxQueue.Current().Id, "", null);
-        await Frames(20);
-        var opened = Opened();
-        if (opened.Length != 1 || opened[0] != Address) Fail($"OK opened [{string.Join(", ", opened)}], expected {Address}");
+        // Open opens it once
+        if ((asked = await Ask(chat)) == null) { Done("no question"); return; }
+        asked.Press(asked.Find("yes"));
+        await Gone("Open", 1);
+        if (Opened() is not [Address]) Fail($"Open opened [{string.Join(", ", Opened())}], expected {Address}");
 
         // the option off: plain text, a click asks nothing
         Settings.ChatWebLinks = false;
         HudScene.ChatLog.SetWebLinks(false);
         await Frames(20);
         if (HudScene.ChatLog.Logs.Last().Msg.Contains(ChatWebLinks.Event, StringComparison.Ordinal)) Fail("the option off kept the link");
+        clock += WebQuestions.LongPauseMs;
         ClickAddress(chat);
         await Frames(30);
-        if (!MessageBoxQueue.IsIdle) Fail("a click with the option off showed a box");
+        if (Question() != null || !MessageBoxQueue.IsIdle) Fail("a click with the option off asks");
         Shot("weblink_off.png");
         Settings.ChatWebLinks = true;
         HudScene.ChatLog.SetWebLinks(true);

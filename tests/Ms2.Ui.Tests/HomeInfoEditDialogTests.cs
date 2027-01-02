@@ -166,7 +166,7 @@ public class HomeInfoEditDialogTests
         var map = House(77, "Their home", "");
         var news = new List<(bool, int)>();
         var pages = new WebBrowserDialogTests.Pages();
-        var web = new WebBrowserService { Pages = pages };
+        var web = new WebBrowserService { Pages = pages, Ask = (url, go, _) => go(url) };
         web.ServerEnter("http://h:1", "", "");
         var c = new VisitorsBookDialogController { CubeMap = () => map, ExpandUrlPrefix = web.ExpandUrlPrefix, Service = web };
         c.NewsRequested += (f, id) => news.Add((f, id));

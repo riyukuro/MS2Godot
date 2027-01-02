@@ -22,6 +22,16 @@ public class OskPlatformTests
         return null;
     };
 
+    /// <summary>The program that opens Steam's links would open any address: it gets the keyboard's and no other.</summary>
+    [Test]
+    public void OnlyTheKeyboardsLinksGoToSteam()
+    {
+        Assert.That(OskPlatform.IsKeyboardLink(OskPlatform.SteamOpenUrl(1, 2, 3, 4, 0)), Is.True);
+        Assert.That(OskPlatform.IsKeyboardLink(OskPlatform.SteamCloseUrl), Is.True);
+        foreach (var other in new[] { null, "", "https://play.example/", "steam://openurl/https://play.example/", "steam://run/1", "steam://open/keyboardx", "file:///bin/sh" })
+            Assert.That(OskPlatform.IsKeyboardLink(other), Is.False, other);
+    }
+
     [Test]
     public void EachPlatformGetsItsKeyboard()
     {

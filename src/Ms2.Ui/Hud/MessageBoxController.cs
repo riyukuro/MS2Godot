@@ -1363,12 +1363,12 @@ public sealed class MessageBoxController : UiController
     {
         if (button != 0) return true;
         int type = data?.ArgInt(0, -1) ?? -1;
-        if (type == 0) ExternalBlock?.Invoke("http://maplestory2.nexon.com/Auth/Certify", true);
-        else if (type == 1) ExternalBlock?.Invoke("http://maplestory2.nexon.com/auth/identification", false);
+        if (type == 0) ExternalBlock?.Invoke(OwnPage.Certify, true);
+        else if (type == 1) ExternalBlock?.Invoke(OwnPage.Identification, false);
         return true;
     }
     /// <summary>The externalBlock tags' OK: the page to open, and whether the client quits after it.</summary>
-    public event Action<string, bool> ExternalBlock;
+    public event Action<OwnPage, bool> ExternalBlock;
 
     /// <summary>HandleForceloginButton @0x1419fb3c0 (uimessagebox.cpp:1206-1222): in character select (0x620000d), quits
     /// the game and returns false; otherwise returns to the login scene (or runs UISceneLogin::FUN_141acf470 if already there)

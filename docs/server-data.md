@@ -231,7 +231,7 @@ file's size does not explain. This is a test that stays, with a fixed seed.
 | Give a cheap item the name or picture of a dear one, also in a trade window | The server hands out the items and could do that anyway. All its players see the same: names, texts and item pictures can only be in a needed pack |
 | Write texts that ask for a password | A server can write such a text in the chat or a mail today. The login window, the pack's question and the security notices take their texts from the player's own files or from the client, never from a pack. The game itself has no other window that takes a password for the account |
 | Make a map too heavy to play | The limits above; leaving the server ends it |
-| Lead to a web page | It cannot: see above. Links that players write in the chat are asked about as before |
+| Lead to a web page | It cannot: see above. A server can still name a page in a message of its own. The client then shows the whole address and asks first, as it does for links in the chat |
 | Change another server's or the plain game | It cannot: one pack per run, kept by its hash, the player's files are only read |
 
 **What may be left out.** A pack with `needed: false` may hold only models, sounds and pictures that are not item pictures. With names or

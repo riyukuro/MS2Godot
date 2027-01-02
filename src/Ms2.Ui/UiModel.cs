@@ -297,6 +297,9 @@ public sealed class UiModel
     /// browser to open (FUN_1418fe1c0, offscreenwebbrowser.cpp:76). Null = no browser here.</summary>
     public Action<string> OpenExternalWeb;
 
+    /// <summary>A web address of another player's chat line was clicked (<see cref="Hud.ChatWebLinks"/>): the host asks, then opens it.</summary>
+    public Action<string, Hud.WebReason> OpenChatLink;
+
     /// <summary>ClosePopupMenu (uipartydialog.cpp:3693): a dialog that opens closes the player menu, which would lie over it and take its first
     /// Escape. Null = no such menu here.</summary>
     public Action ClosePopupMenu;

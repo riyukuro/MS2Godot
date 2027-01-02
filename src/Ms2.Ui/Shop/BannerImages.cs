@@ -50,8 +50,7 @@ public sealed class BannerImages
     public static bool IsAllowedUrl(string url)
     {
         if (string.IsNullOrWhiteSpace(url)) return false;
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
-        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return false;
+        if (Ms2.Net.WebUri.Read(url) is not { } uri) return false;
         if (!string.IsNullOrEmpty(uri.UserInfo)) return false;
 
         string host = uri.DnsSafeHost;

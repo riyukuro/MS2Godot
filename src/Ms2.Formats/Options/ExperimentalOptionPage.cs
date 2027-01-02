@@ -1105,6 +1105,8 @@ public static class ExperimentalOptionPage
         {
             new ActionItem("map_pins", "m_mapPins", "Map pins...",
                 "Your own marks on the minimap of this map."),
+            new ActionItem("web_sites", "m_webSites", "Web sites...",
+                "The sites that open without a question."),
         }),
         (OwnOptionTab.GamePad, "Gamepad", new[]
         {

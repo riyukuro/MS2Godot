@@ -298,6 +298,7 @@ public sealed class UiHost
     /// </summary>
     object External(string ev, object[] args)
     {
+        using var movie = Hud.OwnPress.Suspend();   // whatever started it, this is the movie's call
         // one-argument shell calls from the shared library classes' initialize()
         if (ev == "dataBindingInit" || ev == "gameDataModelInit") { RT.Guard(ev, InstallShared); return null; }
         bool own = false;
@@ -544,7 +545,7 @@ public sealed class UiHost
     }
 
     void Static(AsClass cls, string name, Func<object[], object> f) =>
-        RT.SetProperty(cls, Name.Public(name), new AsPlainFunction(RT, new NativeMethod(cls.Name + "." + name, (s, a) => f(a))));
+        RT.SetProperty(cls, Name.Public(name), new AsPlainFunction(RT, new NativeMethod(cls.Name + "." + name, (s, a) => { using var movie = Hud.OwnPress.Suspend(); return f(a); })));
 
     // ---- data bindings (DataBinding.createBinding(name, setter, scope)) ---------------------------------------
 
