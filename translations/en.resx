@@ -2196,7 +2196,7 @@ Close it and start it again: it then goes on to "{0}".</value>
     <comment>Button: ends the wait for the server and shows the login screen.</comment>
   </data>
   <data name="$s_ms2godot_restart_is_back" xml:space="preserve">
-    <value>The server is back. Please log in again.</value>
+    <value>The server is back. You can log in now.</value>
     <comment>The server is up again, and the player has to log in.</comment>
   </data>
   <data name="$s_ms2godot_restart_other" xml:space="preserve">
@@ -2204,7 +2204,7 @@ Close it and start it again: it then goes on to "{0}".</value>
     <comment>A warning: the server that answers after the restart could not prove that it is the one from before.</comment>
   </data>
   <data name="$s_ms2godot_restart_gone" xml:space="preserve">
-    <value>The server did not come back. Please try again later.</value>
+    <value>The server did not come back. Try once more in a while.</value>
     <comment>The wait ended by itself: the server did not come back.</comment>
   </data>
   <data name="$s_ms2godot_restart_said" xml:space="preserve" weblate-flags="c-sharp-format">

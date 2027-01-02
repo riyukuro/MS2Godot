@@ -1626,7 +1626,7 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
     <value>Dieser Server konnte nicht beweisen, dass er der ist, auf dem du gespielt hast. Du wurdest deshalb nicht angemeldet.</value>
   </data>
   <data name="$s_ms2godot_restart_gone" xml:space="preserve">
-    <value>Der Server ist nicht wiedergekommen. Bitte versuche es später noch einmal.</value>
+    <value>Der Server ist nicht wiedergekommen. Versuche es in einer Weile wieder.</value>
   </data>
   <data name="$s_ms2godot_restart_said" xml:space="preserve">
     <value>Der Server startet um {0} Uhr neu, in {1} min: {2}</value>
