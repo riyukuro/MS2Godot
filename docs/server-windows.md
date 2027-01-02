@@ -161,7 +161,8 @@ done in this order. `list/row` names a row; `window` (its `title`) and `foot` (i
 `to` names a list or a table, and without `at` a row goes to its end. A change adds rows only, never parts.
 `set` replaces exactly the fields it names, and `null` takes one away. `part` and `id` cannot be changed. A place in the list, a chosen tab, a
 number the player entered and an open question all stay through a change, unless their own part or button is gone, or the change names the
-`value` of that number or choice itself. Of a tab, a change can set the `title` or remove it; other parts for a tab come with a new Open
+`value` of that number or choice itself. An open question also closes, as a no, when what it asks about changed: the button's `text`, `on`,
+`ask` or `cost`, or its row's `title`, `text`, `picture` or `items`. Of a tab, a change can set the `title` or remove it; other parts for a tab come with a new Open
 under the same number, which keeps the tab, the numbers and the place in the lists too.
 
 **Late and double presses.** The client sends a button once and draws it off until the Answer, at most 5 seconds. The server must not rely on

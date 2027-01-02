@@ -30,6 +30,10 @@ public abstract record ServerText
     public sealed record Number(long Value) : ServerText;
     public sealed record Pack(string Name, string Fallback) : ServerText;
 
+    /// <summary>Both say the same. Two readings of one text are not equal as records: each has its own list of arguments.</summary>
+    public static bool Same(ServerText a, ServerText b) => a is Key x && b is Key y
+        ? x.Name == y.Name && x.Args.Count == y.Args.Count && x.Args.Zip(y.Args).All(t => Same(t.First, t.Second)) : Equals(a, b);
+
     /// <summary>The text as the player reads it, at most <paramref name="most"/> characters: a text of the game or a pack may be longer
     /// than one a server can send.</summary>
     public string In(IServerWindowNames names, int most = WindowLimits.LongText) => WindowLimits.Cut(this switch
@@ -106,7 +110,12 @@ public abstract record ServerPart(string Id)
 
 /// <summary>A row of a list. <c>Of</c> 0 has no bar, <c>Seconds</c> below 0 no countdown.</summary>
 public sealed record ServerRow(string Id, ServerPicture Picture, ServerText Title, ServerText Text, IReadOnlyList<ServerItem> Items,
-    long Value, long Of, long Seconds, ServerButton Button, bool Mark);
+    long Value, long Of, long Seconds, ServerButton Button, bool Mark)
+{
+    /// <summary>The other row says the same of what it is: its title, text, picture and items. Its numbers and its button are not looked at.</summary>
+    public bool SaysWhat(ServerRow other) => ServerText.Same(Title, other.Title) && ServerText.Same(Text, other.Text) && Picture == other.Picture
+        && (Items ?? []).SequenceEqual(other.Items ?? []);
+}
 
 public sealed record ServerColumn(ServerText Title, bool Right, int Wide);
 public sealed record ServerTableRow(string Id, IReadOnlyList<ServerText> Cells, bool Mark);
@@ -132,6 +141,9 @@ public sealed record WindowDescription(ServerText Title, IReadOnlyList<ServerPar
     public bool HasNumber => Entries.Any(e => e is ServerPart.Number);
 
     public IEnumerable<ServerPart> All => Tabs.Aggregate((IEnumerable<ServerPart>) Parts, (all, tab) => all.Concat(tab.Parts));
+
+    /// <summary>The row of a list, or null.</summary>
+    public ServerRow Row(string part, string row) => row.Length == 0 ? null : (All.FirstOrDefault(p => p.Id == part) as ServerPart.List)?.Rows.FirstOrDefault(r => r.Id == row);
 
     /// <summary>The button of a press, or null: <paramref name="row"/> is empty outside a list.</summary>
     public ServerButton Button(string part, string row, string button)
