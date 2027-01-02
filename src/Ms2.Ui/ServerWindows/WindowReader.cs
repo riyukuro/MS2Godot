@@ -367,12 +367,21 @@ public static class WindowReader
     static bool Bool(JsonObject o, string field, bool without) =>
         o[field] is not { } node ? without : node is JsonValue v && v.TryGetValue(out bool b) ? b : throw Bad($"a {field} that is neither true nor false");
 
+    // a number made in memory (the client's own window) is taken only as the type it was made with, one that was read as any
+    static bool Whole(JsonValue v, out long n)
+    {
+        if (v.TryGetValue(out n)) return true;
+        bool whole = v.TryGetValue(out int i);
+        n = i;
+        return whole;
+    }
+
     static long Long(JsonObject o, string field, long least) => Long(o, field, least, WindowLimits.Most);
 
     static int Int(JsonObject o, string field, int least, int most) => (int) Long(o, field, least, most);
 
     static long Long(JsonObject o, string field, long least, long most) =>
-        o[field] is JsonValue v && v.TryGetValue(out long n) && n >= least && n <= most ? n
+        o[field] is JsonValue v && Whole(v, out long n) && n >= least && n <= most ? n
             : throw Bad(string.Create(CultureInfo.InvariantCulture, $"a {field} that is no whole number from {least} to {most}"));
 
     static IEnumerable<JsonNode> Array(JsonObject o, string field, int most, bool needed = false)
