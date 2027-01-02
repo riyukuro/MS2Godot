@@ -3869,6 +3869,12 @@ public class GameOptionDialogTests
         foreach (var tab in simpleTabs)
             d.ExtrasOf(tab).SetSimpleMode(true);
         Assert.That(ButtonsOf(d.ExtrasOf(OwnOptionTab.Graphics)), Is.EqualTo(backup.Concat(bugReport).Concat(setupButtons)), "lobby: backup and bug report on Graphics");
+        // the buttons stand under the heading the What's new text names them by, so a player can find them
+        var lobbyRows = d.ExtrasOf(OwnOptionTab.Graphics).Rows.ToArray();
+        int head = Array.FindIndex(lobbyRows, r => r.Kind == OwnRowKind.Header && r.Text == ExperimentalOptionPage.BackupHeading);
+        Assert.That(head, Is.GreaterThan(0), "lobby: Graphics heads its backup buttons");
+        Assert.That(lobbyRows[head + 1].Name, Is.EqualTo("m_exportSettings"), "lobby: the heading stands directly over the first button");
+        Assert.That(lobbyRows.Take(head).Any(r => r.Kind == OwnRowKind.Button), Is.False, "lobby: no button above the heading");
         Assert.That(ButtonsOf(d.ExtrasOf(OwnOptionTab.Interface)), Is.Empty, "lobby: not on Interface");
         Assert.That(ButtonsOf(d.ExtrasOf(OwnOptionTab.Lighting)), Is.Empty, "lobby: not on Lighting");
         Assert.That(ButtonsOf(d.ExtrasOf(OwnOptionTab.Backup)), Is.Empty, "lobby: not on Backup & Support");
@@ -3876,6 +3882,8 @@ public class GameOptionDialogTests
         foreach (var tab in simpleTabs)
             d.ExtrasOf(tab).SetSimpleMode(false);
         Assert.That(ButtonsOf(d.ExtrasOf(OwnOptionTab.Graphics)), Is.Empty, "in game: backup and bug report off Graphics");
+        Assert.That(d.ExtrasOf(OwnOptionTab.Graphics).Rows.Any(r => r.Text == ExperimentalOptionPage.BackupHeading), Is.False,
+            "in game: no backup heading on Graphics");
         Assert.That(ButtonsOf(d.ExtrasOf(OwnOptionTab.Interface)), Is.Empty, "in game: none on Interface");
         Assert.That(ButtonsOf(d.ExtrasOf(OwnOptionTab.Backup)),
             Is.EqualTo(backup.Concat(new[] { "m_bugReportCopy", "m_openLogFolder" }).Concat(setupButtons)), "in game: Backup & Support");
@@ -4096,7 +4104,8 @@ public class GameOptionDialogTests
         Assert.That(copyRow, Is.GreaterThan(importRow), "the bug report buttons follow the settings backup");
         int quickRow = gfxRows.FindIndex(r => r.Kind == OwnRowKind.Button && r.Name == "m_quickSetup");
         Assert.That(quickRow, Is.GreaterThan(copyRow), "the setup button follows the bug report");
-        Assert.That(gfxRows.Any(r => r.Kind == OwnRowKind.Header), Is.False, "no group labels on Graphics");
+        Assert.That(gfxRows.Where(r => r.Kind == OwnRowKind.Header).Select(r => r.Text), Is.EqualTo(new[] { ExperimentalOptionPage.BackupHeading }),
+            "Graphics has one group label: the heading of the backup buttons");
         Assert.That(ExperimentalOptionPage.LobbyPass("quick_setup"), Is.EqualTo(2));
         Assert.That(ExperimentalOptionPage.LobbyPass("whats_new"), Is.EqualTo(2));
         Assert.That(ExperimentalOptionPage.LobbyPass("import_settings"), Is.EqualTo(0));
