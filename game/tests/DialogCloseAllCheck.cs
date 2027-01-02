@@ -362,6 +362,7 @@ public partial class DialogCloseAllDriver : Node
     static readonly Dictionary<string, string> OutsideGame = new()
     {
         ["GuideMovieDialogController"] = "opened only by the character creation (OpenDialog(0x4ea7), uicameraeditdialog.cpp:1290, :1413; closed by :1591 and the movie's own onEscapeKey), not in the game",
+        ["WebSitesController"] = "ours, opened from the options and never with a movie (WebSitesWindow): the own_window scene presses its Cancel, OK, Escape, the back key and the pad",
     };
 
     static UiController Make(Type t)
