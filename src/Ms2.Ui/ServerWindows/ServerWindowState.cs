@@ -176,7 +176,7 @@ public sealed class ServerWindowState
     {
         ArgumentNullException.ThrowIfNull(pressed);
         if (Covered()) return null;
-        Show(new HeldWindow(0, 0, tree, 0, clock()) { Own = pressed });
+        Show(new HeldWindow(0, 0, tree, 0, clock(), pressed));
         return Shown;
     }
 
@@ -184,7 +184,7 @@ public sealed class ServerWindowState
     public void RenewOwn(HeldWindow window, JsonObject tree, bool afresh)
     {
         if (window is not { IsOwn: true }) return;
-        window.Renew(0, tree, WindowReader.Window(tree), 0, clock());
+        window.Renew(0, tree, WindowReader.Window(tree, own: true), 0, clock());
         if (afresh) window.Afresh();
     }
 

@@ -12,15 +12,14 @@ namespace Ms2.Ui.ServerWindows;
 public sealed class RatesWindow
 {
     const int Days = 14, FineMost = 1000, Coarse = 10;
-    const string Same = "same", AtOnce = "now", Always = "a_", Event = "e_";
+    const string AtOnce = "now", Always = "a_", Event = "e_";
 
     readonly LiveRates rates;
     readonly Func<string, string> text;
     readonly TimeZoneInfo zone;
     readonly long now;
     readonly RatesEvent planned;
-    // what stands behind the options of the two days; null is "now" or the time that is set
-    readonly List<(string Id, string Text, DateTime? Day)> starts = [], ends = [];
+    Moment start, end;
 
     public JsonObject Tree { get; }
 
@@ -104,25 +103,12 @@ public sealed class RatesWindow
     {
         var parts = new JsonArray(Text(text(LaunchText.RatesPercent), "small"));
         Numbers(parts, Event, planned?.Rates ?? rates.Always);
-        DateTime today = RatesWords.Local(now, zone);
-        starts.Add((AtOnce, text(LaunchText.RatesAtOnce), null));
-        if (planned is { } e)
-        {
-            starts.Add((Same, Time(e.Start), null));
-            ends.Add((Same, Time(e.End), null));
-        }
-        for (int i = 0; i <= Days; i++)
-        {
-            DateTime day = today.Date.AddDays(i);
-            var option = (day.ToString("'d'yyyyMMdd", CultureInfo.InvariantCulture), RatesWords.Day(day, text), (DateTime?) day);
-            starts.Add(option);
-            ends.Add(option);
-        }
-        parts.Add(Choice("start_day", LaunchText.RatesStartDay, starts, planned != null ? Same : AtOnce));
-        parts.Add(Number("start_hour", text(LaunchText.RatesStartHour), 0, 23, 1, today.Hour));
-        parts.Add(Choice("end_day", LaunchText.RatesEndDay, ends, planned != null ? Same : ends[1].Id));
-        parts.Add(Number("end_hour", text(LaunchText.RatesEndHour), 0, 23, 1, today.Hour));
-        parts.Add(Text(text(LaunchText.RatesHours), "small"));
+        (start, end) = (new(this, planned?.Start, true), new(this, planned?.End, false));
+        parts.Add(Choice("start_day", LaunchText.RatesStartDay, start.Days, start.Day));
+        parts.Add(HourOf("start_hour", start));
+        parts.Add(Choice("end_day", LaunchText.RatesEndDay, end.Days, end.Day));
+        parts.Add(HourOf("end_hour", end));
+        parts.Add(Text(text(LaunchText.RatesLocal), "small"));
         var go = Button("set", planned != null ? LaunchText.RatesChangeEvent : LaunchText.RatesStartEvent, null);
         parts.Add(planned != null ? Buttons("event_go", go, Button("end", LaunchText.RatesEndEvent, LaunchText.RatesAskEnd)) : Buttons("event_go", go));
         return parts;
@@ -140,11 +126,63 @@ public sealed class RatesWindow
     static JsonObject Number(string id, string name, int min, int max, int step, int value) =>
         new() { ["part"] = "number", ["id"] = id, ["text"] = name, ["min"] = min, ["max"] = max, ["step"] = step, ["value"] = value };
 
-    JsonObject Choice(string id, string name, List<(string Id, string Text, DateTime?)> options, string value) => new()
+    JsonObject Choice<T>(string id, string name, List<(string Id, string Text, T)> options, string value)
     {
-        ["part"] = "choice", ["id"] = id, ["text"] = text(name), ["value"] = value,
-        ["options"] = new JsonArray([.. options.Select(o => (JsonNode) new JsonObject { ["id"] = o.Id, ["text"] = o.Text })]),
-    };
+        var choice = new JsonObject
+        {
+            ["part"] = "choice", ["id"] = id, ["value"] = value,
+            ["options"] = new JsonArray([.. options.Select(o => (JsonNode) new JsonObject { ["id"] = o.Id, ["text"] = o.Text })]),
+        };
+        if (name != null) choice["text"] = text(name);
+        return choice;
+    }
+
+    // the hour stands right of its day, and is off while the event is to start now
+    JsonObject HourOf(string id, Moment of)
+    {
+        var hour = Choice(id, null, of.Hours, of.Hour);
+        hour["beside"] = true;
+        if (of.Days[0].Id == AtOnce) (hour["rests_at"], hour["rest"]) = (AtOnce, "--:--");
+        return hour;
+    }
+
+    /// <summary>What an admin chooses a time from: the day, and the hour of it on the player's own clock. A time that is set already is among
+    /// them to the minute, and stays as it is to the second while it is the one chosen.</summary>
+    sealed class Moment
+    {
+        readonly long? set;
+        readonly TimeZoneInfo zone;
+        public readonly List<(string Id, string Text, DateTime? Day)> Days = [];
+        public readonly List<(string Id, string Text, TimeSpan Hour)> Hours = [];
+        /// <summary>The options chosen at first.</summary>
+        public readonly string Day, Hour;
+
+        public Moment(RatesWindow of, long? set, bool mayBeNow)
+        {
+            (this.set, zone) = (set, of.zone);
+            DateTime local = RatesWords.Local(of.now, zone), today = local.Date;
+            DateTime? own = set is { } at ? RatesWords.Local(at, zone) : null;
+            if (mayBeNow) Days.Add((AtOnce, of.text(LaunchText.RatesAtOnce), null));
+            if (own?.Date < today) Add(own.Value.Date);
+            for (int i = 0; i <= RatesWindow.Days; i++) Add(today.AddDays(i));
+            if (own?.Date > today.AddDays(RatesWindow.Days)) Add(own.Value.Date);
+            for (int i = 0; i < 24; i++) Hours.Add(At(TimeSpan.FromHours(i)));
+            if (own is { Minute: > 0 } odd) Hours.Insert(odd.Hour + 1, At(new(odd.Hour, odd.Minute, 0)));
+            Day = own is { } day ? IdOf(day) : mayBeNow ? AtOnce : IdOf(today.AddDays(1));
+            Hour = At(own is { } hour ? new(hour.Hour, hour.Minute, 0) : TimeSpan.FromHours(Math.Min(23, local.Hour + 1))).Id;
+
+            void Add(DateTime day) => Days.Add((IdOf(day), day == today ? of.text(LaunchText.RatesToday) : day == today.AddDays(1) ? of.text(LaunchText.RatesTomorrow) : RatesWords.Day(day, today, of.text), day));
+            static string IdOf(DateTime day) => day.ToString("'d'yyyyMMdd", CultureInfo.InvariantCulture);
+            static (string Id, string Text, TimeSpan Hour) At(TimeSpan hour) => (hour.ToString("'h'hhmm", CultureInfo.InvariantCulture), hour.ToString("hh':'mm", CultureInfo.InvariantCulture), hour);
+        }
+
+        /// <summary>The time of two options; 0 is now.</summary>
+        public long Of(int day, int hour)
+        {
+            if (day < 0 || day >= Days.Count || hour < 0 || hour >= Hours.Count || Days[day].Day is not { } date) return 0;
+            return set is { } at && Days[day].Id == Day && Hours[hour].Id == Hour ? at : RatesWords.Unix(date + Hours[hour].Hour, zone);
+        }
+    }
 
     static JsonObject Buttons(string id, params JsonNode[] buttons) => new() { ["part"] = "buttons", ["id"] = id, ["buttons"] = new JsonArray(buttons) };
 
@@ -164,17 +202,11 @@ public sealed class RatesWindow
             return 0;
         }
         ServerRateSet Set(string of) => new(Value(of + "kill"), Value(of + "quest"), Value(of + "meso"), Value(of + "drop"));
-        long At(string day, string hour, List<(string, string, DateTime? Day)> options, long same)
-        {
-            int chosen = Value(day);
-            return chosen >= 0 && chosen < options.Count && options[chosen].Day is { } date ? RatesWords.Unix(date.AddHours(Value(hour)), zone)
-                : chosen >= 0 && chosen < options.Count && options[chosen].Item1 == Same ? same : 0;
-        }
         return (part, button) switch
         {
             ("always_go", "set") => new(RatesAction.Always, Set(Always)),
             ("always_go", "one") => new(RatesAction.AllOne),
-            ("event_go", "set") => new(RatesAction.Event, Set(Event), At("start_day", "start_hour", starts, planned?.Start ?? 0), At("end_day", "end_hour", ends, planned?.End ?? 0)),
+            ("event_go", "set") => new(RatesAction.Event, Set(Event), start.Of(Value("start_day"), Value("start_hour")), end.Of(Value("end_day"), Value("end_hour"))),
             ("event_go", "end") => new(RatesAction.NoEvent),
             _ => null,
         };

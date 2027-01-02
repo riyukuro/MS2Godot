@@ -83,7 +83,7 @@ public class LiveRatesTests
         Assert.That((r.Took(), r.Rates.Until), Is.EqualTo((Array.Empty<string>(), (long?) null)));
         r.Rates.Take(State(One, Weekend()));
         Assert.That(r.Rates.Until, Is.EqualTo(Noon + 2 * Day));
-        Assert.That(r.Took().Single(), Does.Contain("2027-01-03 12:30"));
+        Assert.That(r.Took().Single(), Does.Contain("Sun 12:30"));
     }
 
     [Test]
@@ -198,7 +198,7 @@ public class LiveRatesTests
             foreach (bool may in new[] { false, true })
             {
                 rates.Take(State(One, new(Double, 0, RatesMessage.LastSecond), may, now: now));
-                Assert.That(() => WindowReader.Window(new RatesWindow(rates, English, zone).Tree), Throws.Nothing);
+                Assert.That(() => WindowReader.Window(new RatesWindow(rates, English, zone).Tree, own: true), Throws.Nothing);
                 Assert.That(() => RatesWords.Of(RatesSay.Stand, rates, English, zone), Throws.Nothing);
             }
     }
@@ -264,8 +264,14 @@ public class LiveRatesTests
     [Test]
     public void ATimeIsOnThePlayersClockWithItsDayWhenItIsAnother()
     {
-        Assert.That(RatesWords.Time(Noon + Hour, Noon, English, Zone), Is.EqualTo("13:30"));
-        Assert.That(RatesWords.Time(Noon + Day, Noon, English, Zone), Is.EqualTo("Sat 2027-01-02 12:30"));
+        string At(long time, long now = Noon) => RatesWords.Time(time, now, English, Zone);
+        Assert.That((At(Noon + Hour), At(Noon - 12 * Hour)), Is.EqualTo(("13:30", "00:30")), "today");
+        Assert.That((At(Noon + Day), At(Noon + 6 * Day)), Is.EqualTo(("Sat 12:30", "Thu 12:30")), "the weekday says which day");
+        Assert.That(At(Noon + 7 * Day), Is.EqualTo("Fri 01-08 12:30"), "today's weekday again is not today");
+        Assert.That(At(Noon - Day), Is.EqualTo("Thu 2026-12-31 12:30"), "a day that is past, and another year");
+        Assert.That(At(Noon, Noon + Day), Is.EqualTo("Fri 01-01 12:30"), "a day that is past");
+        Assert.That(At(Noon + 365 * Day), Is.EqualTo("Sat 2028-01-01 12:30"));
+        Assert.That(At(Noon, Noon - Day), Is.EqualTo("Fri 12:30"), "over the new year too");
         Assert.That(RatesWords.Unix(RatesWords.Local(Noon, Zone), Zone), Is.EqualTo(Noon));
     }
 
@@ -291,7 +297,7 @@ public class LiveRatesTests
                 var rates = new LiveRates { Clock = () => 0 };
                 rates.Take(message);
                 var tree = new RatesWindow(rates, Words, Zone).Tree;
-                var rig = new ServerWindowLayoutTests.Rig(tree.ToJsonString(), phone ? 560 : 400, phone ? new() { Columns = 3 } : null);
+                var rig = new ServerWindowLayoutTests.Rig(tree.ToJsonString(), phone ? 560 : 400, phone ? new() { Columns = 3 } : null, own: true);
                 Assert.That(rig.View.Tabs, Is.EqualTo(message.MayChange ? 3 : 0));
                 for (int t = 0; t < Math.Max(1, rig.View.Tabs); t++)
                 {
@@ -299,7 +305,51 @@ public class LiveRatesTests
                     Assert.That(rig.Blocks, Is.Not.Empty);
                     rig.Fits();
                 }
+                if (!message.MayChange) continue;
+                foreach (string choice in new[] { "start_day", "end_day", "end_hour" })
+                {
+                    var (block, field) = rig.Blocks.SelectMany(b => b.Pieces.Select(p => (b, p))).First(x => x.p.Kind == ServerPieceKind.Field && (x.p.Part ?? x.b.Part) == choice);
+                    rig.View.Press(block, field);
+                    Assert.That(rig.Blocks.Any(b => b.Part == choice && b.Pieces.Any(p => p.Kind == ServerPieceKind.Option)), Is.True, choice + " is open");
+                    rig.Fits();
+                }
             }
+    }
+
+    static (ServerPiece Day, ServerPiece Hour) Row(ServerWindowLayoutTests.Rig rig, string day) =>
+        rig.Blocks.First(b => b.Part == day && b.Pieces.Any(p => p.Kind == ServerPieceKind.Field)).Pieces.Where(p => p.Kind == ServerPieceKind.Field).ToList() is [var a, var b] ? (a, b) : default;
+
+    /// <summary>A start and an end take a row each: the day and its hour side by side, and no hour while the event is to start now.</summary>
+    [Test]
+    public void ADayAndItsHourStandInOneRow()
+    {
+        var rates = new LiveRates { Clock = () => 0 };
+        rates.Take(State(One, may: true));
+        var rig = new ServerWindowLayoutTests.Rig(new RatesWindow(rates, English, Zone).Tree.ToJsonString(), own: true);
+        rig.View.ShowTab(2);
+        var (day, hour) = Row(rig, "start_day");
+        Assert.That((day.Text, hour.Text, hour.Off, hour.Part, day.Y == hour.Y, day.X + day.W < hour.X), Is.EqualTo(("Now", "--:--", true, "start_hour", true, true)));
+        var (end, until) = Row(rig, "end_day");
+        Assert.That((end.Text, until.Text, until.Off, end.X, until.X, until.W), Is.EqualTo(("Tomorrow", "13:00", false, day.X, hour.X, hour.W)));
+        int closed = rig.Blocks.Count;
+        rig.View.Press(rig.Blocks.First(b => b.Part == "start_day"), hour);
+        Assert.That(rig.Blocks, Has.Count.EqualTo(closed), "an hour that is off does not open");
+
+        rig.Held.Enter("start_day", 3);
+        rig.Column.Place(rig.View, rig.Width);
+        Assert.That((Row(rig, "start_day").Day.Text, Row(rig, "start_day").Hour.Text, Row(rig, "start_day").Hour.Off), Is.EqualTo(("Sun 01-03", "13:00", false)));
+    }
+
+    [Test]
+    public void AServersWindowHasNoneOfThat()
+    {
+        string Options(int n) => string.Join(",", Enumerable.Range(0, n).Select(i => $$"""{"id":"o{{i}}","text":"{{i}}"}"""));
+        string Two(int n) => $$"""{"title":"t","parts":[{"part":"choice","id":"a","options":[{{Options(2)}}]},{"part":"choice","id":"b","beside":true,"rests_at":"o0","rest":"-","options":[{{Options(n)}}]}]}""";
+        WindowDescription Read(int n, bool own) => WindowReader.Window(WindowReader.Tree(System.Text.Encoding.UTF8.GetBytes(Two(n))), own);
+        Assert.That(Read(3, false).Entries.OfType<ServerPart.Choice>().Any(c => c.Beside), Is.False);
+        Assert.That(Read(40, true).Entries.OfType<ServerPart.Choice>().Last(), Has.Property("Beside").True.And.Property("RestsAt").EqualTo(0));
+        Assert.That(() => Read(WindowLimits.Options + 1, false), Throws.Exception);
+        Assert.That(() => Read(WindowLimits.OwnOptions + 1, true), Throws.Exception);
     }
 
     [Test]
@@ -353,7 +403,7 @@ public class LiveRatesTests
         r.Panel.Open();
         foreach (string id in new[] { "e_kill", "e_quest", "e_meso", "e_drop" }) r.Windows.Shown.Enter(id, 200);
         r.Press("event_go", "set");
-        Assert.That(r.Sent.Single(), Is.EqualTo(new RatesRequest(RatesAction.Event, Double, 0, Noon - Hour / 2 + Day)), "from now to this hour tomorrow");
+        Assert.That(r.Sent.Single(), Is.EqualTo(new RatesRequest(RatesAction.Event, Double, 0, Noon + Hour / 2 + Day)), "from now to the next whole hour, tomorrow");
 
         r.Sent.Clear();
         r.Rates.Take(State(One, may: true, kind: RatesKind.Answer, done: false, answer: "No."));
@@ -376,6 +426,14 @@ public class LiveRatesTests
         r.Windows.Shown.Enter("e_kill", 500);
         r.Press("event_go", "set");
         Assert.That(r.Sent.Single(), Is.EqualTo(new RatesRequest(RatesAction.Event, Double with { KillExp = 500 }, planned.Start, planned.End)), "to the second");
+        r.Rates.Take(State(One, planned, may: true, kind: RatesKind.Answer, done: false, answer: "No."));
+        r.Sent.Clear();
+        var hours = r.Windows.Shown.Now.Entries.OfType<ServerPart.Choice>().First(c => c.Id == "start_hour").Options;
+        Assert.That((hours.Count, hours[13].Id, hours[14].Id, hours[15].Id), Is.EqualTo((25, "h1300", "h1330", "h1400")), "its own minute is among the hours");
+        r.Windows.Shown.Enter("start_hour", 15);
+        r.Press("event_go", "set");
+        Assert.That(((RatesRequest) r.Sent.Single()).Start, Is.EqualTo(Noon + Hour + Hour / 2), "the whole hour");
+        r.Rates.Take(State(One, planned, may: true, kind: RatesKind.Answer, done: false, answer: "No."));
         r.Sent.Clear();
         r.Press("event_go", "end");
         r.Windows.Answer(true);
@@ -390,7 +448,7 @@ public class LiveRatesTests
         r.Panel.Open();
         r.Windows.Shown.Enter("end_day", 2);
         r.Windows.Shown.Enter("end_hour", 20);
-        r.Rates.Take(State(One, Weekend(start: Noon + Hour), may: true));       // another admin: a row "as set" stands before the days now
+        r.Rates.Take(State(One, Weekend(start: Noon + Hour), may: true));       // another admin: an hour with minutes stands among the hours now
         r.Press("event_go", "set");
         Assert.That(((RatesRequest) r.Sent.Single()).End, Is.EqualTo(Noon + 2 * Day + 7 * Hour + Hour / 2));
     }

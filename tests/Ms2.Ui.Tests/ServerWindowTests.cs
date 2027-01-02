@@ -512,6 +512,18 @@ public partial class ServerWindowTests
         Assert.That(r.Value("c"), Is.EqualTo(0));
     }
 
+    /// <summary>The chosen option's cell is light: its words are dark there, the others' light.</summary>
+    [Test, GameData]
+    public void TheChosenOptionIsReadOnItsLightCellOnAPhone()
+    {
+        var r = new Rig(true, """{"title":"T","parts":[{"part":"choice","id":"c","value":"b","options":[{"id":"a","text":"First"},{"id":"b","text":"Second"}]}]}""", screens[0]);
+        r.Field("c");
+        r.Hand.Page.Settle();
+        var list = ((PhoneServerWindow) r.Hand.Page).Main.List.Parts;
+        uint Of(int i) => list.Where(p => list.Single(c => c.Name == "option c " + i).Box.Has(p.Box)).SelectMany(p => p.Texts).Select(t => t.Color).Distinct().Single();
+        Assert.That((Of(0), Of(1)), Is.EqualTo((PhoneKit.White, PhoneKit.InkOn(PhoneLook.CellOn))));
+    }
+
     /// <summary>A text on no ground begins where the texts of the rows do, not at the edge of the page.</summary>
     [Test, GameData]
     public void TheTextsOfAPhonesPageBeginAtOnePlace([Values(0, 1, 2)] int screen, [Values(1, 2)] double text)

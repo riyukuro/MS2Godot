@@ -24,7 +24,8 @@ every change to its log: who, what it was before, and what it is now.
 | `/rates event off` | Ends the event or takes it back; the lasting rates count again. |
 | `/rates off` | No event and everything at 1x. |
 
-The window has the same: what counts now, the lasting rates, and the event. It takes percents (100 is 1x) and days and hours in your own local time.
+The window has the same: what counts now, the lasting rates, and the event. It takes percents (100 is 1x), and for the start and
+the end of an event a day and an hour in your own local time.
 
 | | Limit |
 |---|---|

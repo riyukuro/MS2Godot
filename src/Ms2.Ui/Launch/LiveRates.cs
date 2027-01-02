@@ -164,21 +164,23 @@ public static class RatesWords
             : RestartWords.Fill(text, what == RatesSay.Stand ? LaunchText.RatesStand : LaunchText.RatesChanged, list);
     }
 
-    /// <summary>A time on the player's own clock: 18:00, and on another day than now Sat 2027-01-02 18:00.</summary>
+    /// <summary>A time on the player's own clock: 18:00 today, Sat 18:00 in the days up to the same weekday again, and with its date else.</summary>
     public static string Time(long at, long now, Func<string, string> text, TimeZoneInfo zone)
     {
-        DateTime time = Local(at, zone);
+        DateTime time = Local(at, zone), today = Local(now, zone).Date;
         string hour = time.ToString("HH:mm", CultureInfo.InvariantCulture);
-        return time.Date == Local(now, zone).Date ? hour : Day(time, text) + " " + hour;
+        int days = (time.Date - today).Days;
+        return days == 0 ? hour : (days is > 0 and < 7 && Weekday(time, text) is { } name ? name : Day(time, today, text)) + " " + hour;
     }
 
-    /// <summary>Sat 2027-01-02.</summary>
-    public static string Day(DateTime day, Func<string, string> text)
+    /// <summary>Sat 01-02, and in another year than today's Sat 2028-01-01.</summary>
+    public static string Day(DateTime day, DateTime today, Func<string, string> text)
     {
-        string date = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        string[] names = text(LaunchText.RatesDays).Split(' ');
-        return names.Length == 7 ? names[(int) day.DayOfWeek] + " " + date : date;
+        string date = day.ToString(day.Year == today.Year ? "MM-dd" : "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return Weekday(day, text) is { } name ? name + " " + date : date;
     }
+
+    static string Weekday(DateTime day, Func<string, string> text) => text(LaunchText.RatesDays).Split(' ') is { Length: 7 } names ? names[(int) day.DayOfWeek] : null;
 
     public static DateTime Local(long at, TimeZoneInfo zone) => TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeSeconds(at), zone).DateTime;
     public static long Unix(DateTime local, TimeZoneInfo zone) => new DateTimeOffset(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), zone.GetUtcOffset(local)).ToUnixTimeSeconds();

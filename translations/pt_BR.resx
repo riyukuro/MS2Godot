@@ -1729,22 +1729,19 @@ Feche e abra-o de novo: ele continua em "{0}".</value>
     <value>Definir todas as taxas em 1x? Um evento também termina.</value>
   </data>
   <data name="$s_ms2godot_rates_at_once" xml:space="preserve">
-    <value>Agora mesmo</value>
+    <value>Agora</value>
+  </data>
+  <data name="$s_ms2godot_rates_today" xml:space="preserve">
+    <value>Hoje</value>
+  </data>
+  <data name="$s_ms2godot_rates_tomorrow" xml:space="preserve">
+    <value>Amanhã</value>
   </data>
   <data name="$s_ms2godot_rates_start_day" xml:space="preserve">
     <value>Início</value>
   </data>
-  <data name="$s_ms2godot_rates_start_hour" xml:space="preserve">
-    <value>Hora de início</value>
-  </data>
   <data name="$s_ms2godot_rates_end_day" xml:space="preserve">
     <value>Fim</value>
-  </data>
-  <data name="$s_ms2godot_rates_end_hour" xml:space="preserve">
-    <value>Hora de fim</value>
-  </data>
-  <data name="$s_ms2godot_rates_hours" xml:space="preserve">
-    <value>As horas valem com um dia escolhido, no seu horário local.</value>
   </data>
   <data name="$s_ms2godot_rates_start_event" xml:space="preserve">
     <value>Definir evento</value>

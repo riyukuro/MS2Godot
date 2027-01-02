@@ -79,8 +79,8 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
 
     static ServerWindowSizes SizesOf(PhoneMetrics m) => new()
     {
-        Gap = m.S(24), RowGap = m.S(12), Space = m.S(16), Apart = m.S(56), Pad = m.S(16), Edge = m.S(16), Inset = m.Gap + m.Rim, Line = m.S(6), Picture = m.S(110), BigPicture = m.S(200), Slot = Math.Max(m.S(110), m.Tap),
-        Bar = Math.Max(m.S(40), PhoneKit.LinePitch(m.Text(GaugeText))), Button = m.Tap, ButtonLeast = m.S(220), ButtonMost = m.S(520), ButtonPad = m.S(36), ButtonStep = 1, Entry = Math.Max(m.Tap, PhoneKit.LinePitch(m.Text(NormalText)) + m.Gap), Arrow = m.Tap, Value = m.Text(200), Track = m.Tap, TableRow = m.Tap, Columns = 3, RowLeast = m.Text(RowLeast), Read = m.Text(Widest),
+        Gap = m.S(24), RowGap = m.S(12), Space = m.S(16), Apart = m.S(56), Pad = m.S(16), Edge = m.S(16), Inset = m.Gap + m.Rim, OptionLeast = m.Tap, Line = m.S(6), Picture = m.S(110), BigPicture = m.S(200), Slot = Math.Max(m.S(110), m.Tap),
+        Bar = Math.Max(m.S(40), PhoneKit.LinePitch(m.Text(GaugeText))), Button = m.Tap, ButtonLeast = Math.Max(m.S(220), m.Tap), ButtonMost = m.S(520), ButtonPad = m.S(36), ButtonStep = 1, Entry = Math.Max(m.Tap, PhoneKit.LinePitch(m.Text(NormalText)) + m.Gap), Arrow = m.Tap, Value = m.Text(200), Track = m.Tap, TableRow = m.Tap, Columns = 3, RowLeast = m.Text(RowLeast), Read = m.Text(Widest),
     };
 
     public override void Start() { WriteTitle(); MarkAll(); }
@@ -281,7 +281,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
     }
 
     /// <summary>A text of a block. It has the room it was measured in; a tap on its row says all of one that is cut.</summary>
-    void BuildText(List<PhonePart> parts, string name, ServerPiece p, PhoneRect box)
+    void BuildText(List<PhonePart> parts, string name, ServerPiece p, PhoneRect box, bool lit = false)
     {
         int size = letters.Size(p.Ink), pitch = letters.Pitch(p.Ink);
         uint color = p.Kind == ServerPieceKind.Value ? PhoneKit.White : Letters.Color(p.Ink);
@@ -297,13 +297,14 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
         for (int i = 0; i < lines.Length; i++)
         {
             if (lines[i].Length == 0) continue;
+            var line = lit ? Array.ConvertAll(lines[i], r => r with { Color = PhoneKit.InkOn(PhoneLook.CellOn) }) : lines[i];      // dark on the light cell
             int x = box.X;
             if (p.Side != ServerSide.Left)
             {
                 int free = box.W - (int) lines[i].Sum(r => Kit.Advance(r.Text, size));
                 x += Math.Max(0, p.Side == ServerSide.Middle ? free / 2 : free);
             }
-            parts.Add(Kit.Line("text " + name + " " + Id(i), lines[i], size, x, box.Y + i * pitch, pitch));
+            parts.Add(Kit.Line("text " + name + " " + Id(i), line, size, x, box.Y + i * pitch, pitch));
         }
     }
 
@@ -362,11 +363,12 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
                     break;
                 }
                 case ServerPieceKind.Field:
-                    field = Card("choice " + of, box, () => { opens = !p.Chosen; View.Press(b, p); }, PhoneLook.Field);
+                    var shut = Card("choice " + (p.Part ?? of), box, p.Off ? null : () => { opens = !p.Chosen; View.Press(b, p); }, PhoneLook.Field);
                     int sign = M.S(48);
-                    Kit.Put(field, p.Text, letters.Size(p.Ink), PhoneKit.White, box.X + M.Gap, box.Y + box.H / 2, box.W - 3 * M.Gap - sign, cut: true);
-                    field.Icons.Add(new PhoneIcon(p.Chosen ? "up" : "down", new PhoneRect(box.Right - M.Gap - sign, box.Y + (box.H - sign) / 2, sign, sign)));
-                    parts.Add(field);
+                    Kit.Put(shut, p.Text, letters.Size(p.Ink), p.Off ? PhoneKit.OffInk : PhoneKit.White, box.X + M.Gap, box.Y + box.H / 2, box.W - 3 * M.Gap - sign, cut: true);
+                    if (!p.Off) shut.Icons.Add(new PhoneIcon(p.Chosen ? "up" : "down", new PhoneRect(box.Right - M.Gap - sign, box.Y + (box.H - sign) / 2, sign, sign)));
+                    parts.Add(shut);
+                    if (p.Chosen) field = shut;
                     break;
                 case ServerPieceKind.Option:
                     box = new(box.X + M.Rim, box.Y, box.W - 2 * M.Rim, box.H);      // the list ends at the column's edge: room for the frame of the chosen one
@@ -374,7 +376,7 @@ public sealed class PhoneServerWindow : PhoneProgressWindow
                     last.Chosen = p.Chosen;
                     parts.Add(last);
                     int high = (int) letters.Height(p.Text, p.Ink, box.W - 2 * M.Gap);
-                    BuildText(parts, name, p, new(box.X + M.Gap, box.Y + (box.H - high) / 2, box.W - 2 * M.Gap, high));
+                    BuildText(parts, name, p, new(box.X + M.Gap, box.Y + (box.H - high) / 2, box.W - 2 * M.Gap, high), p.Chosen);
                     break;
                 case ServerPieceKind.Less or ServerPieceKind.More:
                 {

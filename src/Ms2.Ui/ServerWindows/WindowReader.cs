@@ -26,7 +26,10 @@ public static class WindowReader
         return tree;
     });
 
-    public static WindowDescription Window(JsonObject tree) => Guarded(() => new Reading().Window(tree));
+    public static WindowDescription Window(JsonObject tree) => Window(tree, false);
+    /// <param name="own">The client made it itself: a choice may have more options then, and stand beside another (docs/live-rates.md). A server's
+    /// window has neither.</param>
+    internal static WindowDescription Window(JsonObject tree, bool own) => Guarded(() => new Reading(own).Window(tree));
 
     /// <summary>The body of an offer: what the game menu shows.</summary>
     public static IReadOnlyList<(string Id, ServerText Title)> Offer(byte[] json)
@@ -75,7 +78,7 @@ public static class WindowReader
     }
 
     /// <summary>What one window, or one panel of a server, counts over all its parts.</summary>
-    internal sealed class Reading
+    internal sealed class Reading(bool own = false)
     {
         readonly HashSet<string> ids = [WindowDescription.WindowName, WindowDescription.FootName];
         readonly List<ServerPart> entries = [];
@@ -187,12 +190,15 @@ public static class WindowReader
                 {
                     var options = new List<(string Id, ServerText Text)>();
                     var seen = new HashSet<string>();
-                    foreach (var x in Objects(o, "options", WindowLimits.Options, needed: true))
+                    foreach (var x in Objects(o, "options", own ? WindowLimits.OwnOptions : WindowLimits.Options, needed: true))
                         options.Add((Fresh(IdOf(x), seen), Seen(x, "text", WindowLimits.LongText)));
                     if (options.Count < 2) throw Bad("a choice of less than two");
                     int value = 0;
                     if (o["value"] is { } chosen && (value = options.FindIndex(x => x.Id == String(chosen))) < 0) throw Bad("a chosen option that is not there");
-                    return Entry(new ServerPart.Choice(Needed(), Text(o, "text", WindowLimits.LongText), options, value));
+                    var choice = new ServerPart.Choice(Needed(), Text(o, "text", WindowLimits.LongText), options, value);
+                    if (own && Bool(o, "beside", false) && entries.Count > 0 && entries[^1] is ServerPart.Choice before)
+                        choice = choice with { Beside = true, RestsAt = before.Options.ToList().FindIndex(x => x.Id == String(o["rests_at"])), Rest = String(o["rest"]) ?? "" };
+                    return Entry(choice);
                 }
                 case "number":
                 {

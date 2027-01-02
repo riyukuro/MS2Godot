@@ -14,6 +14,13 @@ public class ServerWindowLayoutTests
         public double Height(string text, ServerInk ink, double width) => 16 * text.Split('\n').Sum(l => Math.Max(1, (int) Math.Ceiling(10.0 * l.Length / width)));
     }
 
+    /// <summary>A typeface whose 0 is wider than its 8.</summary>
+    sealed class WideZero : IServerWindowInk
+    {
+        public double Width(string text, ServerInk ink) => text.Sum(c => c == '0' ? 13 : 10);
+        public double Height(string text, ServerInk ink, double width) => 16;
+    }
+
     internal sealed class Rig
     {
         public double Now = 100;
@@ -24,12 +31,12 @@ public class ServerWindowLayoutTests
         public readonly List<string> Pressed = [];
         public readonly double Width;
 
-        public Rig(string parts, double width = 400, ServerWindowSizes sizes = null)
+        public Rig(string parts, double width = 400, ServerWindowSizes sizes = null, bool own = false, IServerWindowInk ink = null)
         {
             byte[] json = Encoding.UTF8.GetBytes(parts.TrimStart('{', ' ', '\n').StartsWith("\"title\"") ? parts : "{\"title\":\"t\",\"parts\":[" + parts + "]}");
-            Held = new(1, 1, WindowReader.Tree(json), json.Length, Now);
+            Held = new(1, 1, WindowReader.Tree(json), json.Length, Now, own ? static (_, _, _, _) => { } : null);
             Width = width;
-            Column = new(sizes ?? new(), new Ink());
+            Column = new(sizes ?? new(), ink ?? new Ink());
             View.Clock = () => Now;
             View.Pressed = (p, r, b) => Pressed.Add(p + "/" + r + "/" + b);
             View.Moved = other => { Moved.Add(other); Relaid = Column.Place(View, Width); };
@@ -248,7 +255,17 @@ public class ServerWindowLayoutTests
     public void AClockSaysHoursOnlyWhereThereAreSome(double left, string text)
     {
         Assert.That(ServerWindowLayout.Clock(left), Is.EqualTo(text));
-        Assert.That(ServerWindowLayout.Clock(left, true), Has.Length.EqualTo(text.Length));
+    }
+
+    /// <summary>The room beside the text holds every time the clock runs through, whichever digit is the widest.</summary>
+    [Test]
+    public void AClockHasRoomForItsWidestTime()
+    {
+        var ink = new WideZero();
+        var rig = new Rig("""{"part":"countdown","id":"c","text":"Ends in","seconds":172800}""", ink: ink);
+        var time = rig.Piece(ServerPieceKind.Time);
+        foreach (double left in new[] { 172800, 172799, 108000, 72000, 36000, 0.0 })
+            Assert.That(ink.Width(ServerWindowLayout.Clock(left), time.Ink), Is.LessThanOrEqualTo(time.W), ServerWindowLayout.Clock(left));
     }
 
     /// <summary>A change of the server draws only what looks different.</summary>

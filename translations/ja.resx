@@ -1730,20 +1730,17 @@
   <data name="$s_ms2godot_rates_at_once" xml:space="preserve">
     <value>今すぐ</value>
   </data>
-  <data name="$s_ms2godot_rates_start_day" xml:space="preserve">
-    <value>開始日</value>
+  <data name="$s_ms2godot_rates_today" xml:space="preserve">
+    <value>今日</value>
   </data>
-  <data name="$s_ms2godot_rates_start_hour" xml:space="preserve">
-    <value>開始時刻</value>
+  <data name="$s_ms2godot_rates_tomorrow" xml:space="preserve">
+    <value>明日</value>
+  </data>
+  <data name="$s_ms2godot_rates_start_day" xml:space="preserve">
+    <value>開始</value>
   </data>
   <data name="$s_ms2godot_rates_end_day" xml:space="preserve">
-    <value>終了日</value>
-  </data>
-  <data name="$s_ms2godot_rates_end_hour" xml:space="preserve">
-    <value>終了時刻</value>
-  </data>
-  <data name="$s_ms2godot_rates_hours" xml:space="preserve">
-    <value>時刻は日付を選んだときに使われます（お使いの地域の時間）。</value>
+    <value>終了</value>
   </data>
   <data name="$s_ms2godot_rates_start_event" xml:space="preserve">
     <value>イベント設定</value>

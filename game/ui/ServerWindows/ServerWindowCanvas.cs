@@ -14,7 +14,7 @@ public sealed partial class ServerWindowCanvas : PlacedCanvas, IServerWindowInk
     static readonly StringName NodeName = "ServerWindowCanvas";
     static readonly Func<string, string, bool> tabParts = static (n, _) => n is null or TextField;
     static readonly Color white = Colors.White, gold = new(0xffcf4aff), soft = new(0xc8c8c8ff), own = new(0x8fc8ffff), good = new(0x7be04aff),
-        rowGround = new(0x00000050), marked = new(0xffc40030), groove = new(0x00000090), done = new(0x3f86c8ff), knob = new(0xe8e8e8ff), answer = new(0x20262eff);
+        rowGround = new(0x00000050), marked = new(0xffc40030), groove = new(0x00000090), done = new(0x3f86c8ff), knob = new(0xe8e8e8ff), answer = new(0x20262eff), faint = new(0x8d9299ff);
 
     readonly ServerWindow win;
     readonly ServerWindowView view;
@@ -237,7 +237,7 @@ public sealed partial class ServerWindowCanvas : PlacedCanvas, IServerWindowInk
             }
             case ServerSpot.Foot: return p.Index < win.Foot.Count ? Pressed(win.Foot[p.Index]) : null;
             case ServerSpot.Button: return win.PieceOf(p.Hit) is var (_, button, _) ? Pressed(button) : null;
-            case ServerSpot.Field: return win.PieceOf(p.Hit) is var (_, field, _) ? new(DropDown) { Wide = DropDownWide, Selected = field.Chosen } : null;
+            case ServerSpot.Field: return win.PieceOf(p.Hit) is var (_, field, _) ? new(DropDown) { Wide = DropDownWide, Selected = field.Chosen, State = field.Off ? "disabled" : null } : null;
             case ServerSpot.Option: return win.PieceOf(p.Hit) is var (_, option, _) ? new(ListRow) { Wide = ListRowWide, High = ListRowHigh, Selected = option.Chosen } : null;
             case ServerSpot.Less: return new(Before) { Wide = StepOwn, High = StepOwn };
             case ServerSpot.More: return new(After) { Wide = StepOwn, High = StepOwn };
@@ -286,11 +286,11 @@ public sealed partial class ServerWindowCanvas : PlacedCanvas, IServerWindowInk
                     Say(l, ServerWindowLayout.Clock(win.Column.Left(view, row, p)), p.Ink, p.X, p.Y, p.W, p.H, p.Side, Tint(p.Ink));
                     break;
                 case ServerPieceKind.Field:
-                    Say(v.Over, p.Text, p.Ink, p.X + Sizes.Pad, p.Y, p.W - Sizes.Pad - Sizes.Entry, p.H, ServerSide.Left, Tint(p.Ink));
+                    Say(v.Over, p.Text, p.Ink, p.X + Sizes.Pad, p.Y, p.W - Sizes.Pad - Sizes.Entry, p.H, ServerSide.Left, p.Off ? faint : Tint(p.Ink));
                     break;
                 case ServerPieceKind.Option:
                     Fill(l, p.X, p.Y, p.W, p.H, groove);
-                    Tell(v.Over, p.Text, p.Ink, p.X + Sizes.Inset, p.Y + Sizes.Line, p.W - 2 * Sizes.Inset, p.H - 2 * Sizes.Line, ServerSide.Left, p.Chosen ? gold : white);
+                    Tell(v.Over, p.Text, p.Ink, p.X + Sizes.Inset, p.Y + Sizes.Line, p.W - 2 * Sizes.Inset, p.H - 2 * Sizes.Line, p.Side, p.Chosen ? gold : white);
                     break;
                 case ServerPieceKind.Value:
                     Fill(l, p.X, p.Y + 2, p.W, p.H - 4, groove);

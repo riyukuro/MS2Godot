@@ -1729,22 +1729,19 @@ Ferme-le et relance-le : il continuera avec « {0} ».</value>
     <value>Remettre tous les taux à 1x ? Un événement se termine aussi.</value>
   </data>
   <data name="$s_ms2godot_rates_at_once" xml:space="preserve">
-    <value>Tout de suite</value>
+    <value>Maintenant</value>
+  </data>
+  <data name="$s_ms2godot_rates_today" xml:space="preserve">
+    <value>Aujourd'hui</value>
+  </data>
+  <data name="$s_ms2godot_rates_tomorrow" xml:space="preserve">
+    <value>Demain</value>
   </data>
   <data name="$s_ms2godot_rates_start_day" xml:space="preserve">
     <value>Début</value>
   </data>
-  <data name="$s_ms2godot_rates_start_hour" xml:space="preserve">
-    <value>Heure de début</value>
-  </data>
   <data name="$s_ms2godot_rates_end_day" xml:space="preserve">
     <value>Fin</value>
-  </data>
-  <data name="$s_ms2godot_rates_end_hour" xml:space="preserve">
-    <value>Heure de fin</value>
-  </data>
-  <data name="$s_ms2godot_rates_hours" xml:space="preserve">
-    <value>Les heures comptent avec un jour choisi, à ton heure locale.</value>
   </data>
   <data name="$s_ms2godot_rates_start_event" xml:space="preserve">
     <value>Fixer</value>

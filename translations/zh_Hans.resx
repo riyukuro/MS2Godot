@@ -1729,20 +1729,17 @@
   <data name="$s_ms2godot_rates_at_once" xml:space="preserve">
     <value>立即</value>
   </data>
-  <data name="$s_ms2godot_rates_start_day" xml:space="preserve">
-    <value>开始日期</value>
+  <data name="$s_ms2godot_rates_today" xml:space="preserve">
+    <value>今天</value>
   </data>
-  <data name="$s_ms2godot_rates_start_hour" xml:space="preserve">
-    <value>开始时刻</value>
+  <data name="$s_ms2godot_rates_tomorrow" xml:space="preserve">
+    <value>明天</value>
+  </data>
+  <data name="$s_ms2godot_rates_start_day" xml:space="preserve">
+    <value>开始</value>
   </data>
   <data name="$s_ms2godot_rates_end_day" xml:space="preserve">
-    <value>结束日期</value>
-  </data>
-  <data name="$s_ms2godot_rates_end_hour" xml:space="preserve">
-    <value>结束时刻</value>
-  </data>
-  <data name="$s_ms2godot_rates_hours" xml:space="preserve">
-    <value>选择日期后时刻才生效，按你的本地时间。</value>
+    <value>结束</value>
   </data>
   <data name="$s_ms2godot_rates_start_event" xml:space="preserve">
     <value>设置活动</value>

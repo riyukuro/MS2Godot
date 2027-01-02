@@ -556,11 +556,10 @@ $s_ms2godot_rates_apply	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_rates_all_one	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_rates_ask_all_one	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_rates_at_once	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_rates_today	de es fr ja ko pt_BR zh_Hans
+$s_ms2godot_rates_tomorrow	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_rates_start_day	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_rates_start_hour	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_rates_end_day	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_rates_end_hour	de es fr ja ko pt_BR zh_Hans
-$s_ms2godot_rates_hours	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_rates_start_event	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_rates_change_event	de es fr ja ko pt_BR zh_Hans
 $s_ms2godot_rates_end_event	de es fr ja ko pt_BR zh_Hans

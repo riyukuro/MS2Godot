@@ -39,15 +39,15 @@ public sealed class HeldWindow
     int size;        // of the tree, never below what it has
     string tab;
 
-    internal HeldWindow(uint number, uint revision, JsonObject tree, int bytes, double now)
+    internal HeldWindow(uint number, uint revision, JsonObject tree, int bytes, double now, OwnPress own = null)
     {
-        Number = number;
-        Renew(revision, tree, WindowReader.Window(tree), bytes, now);
+        (Number, Own) = (number, own);
+        Renew(revision, tree, WindowReader.Window(tree, IsOwn), bytes, now);
     }
 
     public uint Number { get; }
     /// <summary>Who takes the presses of a window the client made itself; null for a server's, whose presses go to the server.</summary>
-    internal OwnPress Own { get; init; }
+    internal OwnPress Own { get; }
     /// <summary>The client's own window: no server knows its number, and nothing in it is marked as a server's word.</summary>
     public bool IsOwn => Own != null;
     public uint Revision { get; private set; }
@@ -151,6 +151,9 @@ public sealed class HeldWindow
                 if (part.Options[i].Id == own) return i;
         return part.Value;
     }
+
+    /// <summary>Whether a choice that stands beside another has nothing to say, with what is chosen there.</summary>
+    public static bool Rests(ServerPart.Choice part, int before) => part.RestsAt >= 0 && part.RestsAt == before;
 
     /// <summary>Whether the window has a number or a choice with this id.</summary>
     public bool Has(string part)

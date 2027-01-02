@@ -2341,28 +2341,24 @@ Close it and start it again: it then goes on to "{0}".</value>
     <comment>Question after that button.</comment>
   </data>
   <data name="$s_ms2godot_rates_at_once" xml:space="preserve" weblate-flags="max-length:30">
-    <value>At once</value>
+    <value>Now</value>
     <comment>Choice for the start of an event.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_today" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Today</value>
+    <comment>Choice of a day.</comment>
+  </data>
+  <data name="$s_ms2godot_rates_tomorrow" xml:space="preserve" weblate-flags="max-length:18">
+    <value>Tomorrow</value>
+    <comment>Choice of a day.</comment>
   </data>
   <data name="$s_ms2godot_rates_start_day" xml:space="preserve" weblate-flags="max-length:18">
     <value>Start</value>
     <comment>Name of a choice of days.</comment>
   </data>
-  <data name="$s_ms2godot_rates_start_hour" xml:space="preserve" weblate-flags="max-length:18">
-    <value>Start Hour</value>
-    <comment>Name of a number from 0 to 23.</comment>
-  </data>
   <data name="$s_ms2godot_rates_end_day" xml:space="preserve" weblate-flags="max-length:18">
     <value>End</value>
     <comment>Name of a choice of days.</comment>
-  </data>
-  <data name="$s_ms2godot_rates_end_hour" xml:space="preserve" weblate-flags="max-length:18">
-    <value>End Hour</value>
-    <comment>Name of a number from 0 to 23.</comment>
-  </data>
-  <data name="$s_ms2godot_rates_hours" xml:space="preserve">
-    <value>The hours count with a chosen day, in your local time.</value>
-    <comment>Small text under these entries.</comment>
   </data>
   <data name="$s_ms2godot_rates_start_event" xml:space="preserve" weblate-flags="max-length:18">
     <value>Set Event</value>

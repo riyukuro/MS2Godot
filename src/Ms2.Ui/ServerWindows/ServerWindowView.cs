@@ -132,8 +132,8 @@ public sealed class ServerWindowView : WindowView
         switch (piece.Kind)
         {
             case ServerPieceKind.Button: PressButton(block.Part, block.Row, piece.Button); break;
-            case ServerPieceKind.Field:
-                open = IsOpen(block.Part) ? null : block.Part;
+            case ServerPieceKind.Field when !piece.Off:
+                open = IsOpen(piece.Part ?? block.Part) ? null : piece.Part ?? block.Part;
                 Moved(false);
                 break;
             case ServerPieceKind.Option:

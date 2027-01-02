@@ -1731,20 +1731,17 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_rates_at_once" xml:space="preserve">
     <value>Sofort</value>
   </data>
+  <data name="$s_ms2godot_rates_today" xml:space="preserve">
+    <value>Heute</value>
+  </data>
+  <data name="$s_ms2godot_rates_tomorrow" xml:space="preserve">
+    <value>Morgen</value>
+  </data>
   <data name="$s_ms2godot_rates_start_day" xml:space="preserve">
     <value>Beginn</value>
   </data>
-  <data name="$s_ms2godot_rates_start_hour" xml:space="preserve">
-    <value>Startstunde</value>
-  </data>
   <data name="$s_ms2godot_rates_end_day" xml:space="preserve">
     <value>Ende</value>
-  </data>
-  <data name="$s_ms2godot_rates_end_hour" xml:space="preserve">
-    <value>Endstunde</value>
-  </data>
-  <data name="$s_ms2godot_rates_hours" xml:space="preserve">
-    <value>Die Stunden gelten bei einem gewählten Tag, in deiner Ortszeit.</value>
   </data>
   <data name="$s_ms2godot_rates_start_event" xml:space="preserve">
     <value>Event festlegen</value>

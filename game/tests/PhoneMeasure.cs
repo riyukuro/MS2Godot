@@ -269,6 +269,9 @@ public sealed class PhoneMeasure
             }
         // the shape on a job's diagram reaches close to the words round it
         if (window is Ms2.Ui.Hud.PhoneJobChangeWindow && s.Part.Name.StartsWith("word ", StringComparison.Ordinal)) return Common(r, close);
+        // a lit row's light edge stands close to its first and last words
+        var own = s.Part.Box;
+        if (window is PhoneServerWindow && s.Part.Name.StartsWith("text ", StringComparison.Ordinal) && (s.Area.List?.Parts ?? s.Area.Parts).Any(p => p.Look == PhoneLook.CardOn && p.Box.Has(own))) return Common(r, close);
         // under a file's picture they are looked for from its lower edge: a light place in it is no letter
         foreach (var i in s.Part.Icons)
             if (!PhoneArt.Owns(i.Name) && i.Box.Bottom + s.Dy is var under && under > r.Y && under <= e.Position.Y)
@@ -850,9 +853,9 @@ public sealed class PhoneMeasure
     }
 
     /// <summary>The server's sign and the cross after it end the title bar together: both as wide as a button, a gap apart, the cross at the
-    /// last area's edge.</summary>
-    bool Signed(List<PhoneArea> below, PhoneRect part) => window is PhoneServerWindow && window.Bar.Find("from")?.Box is { } sign && window.Bar.Find("close")?.Box is { } cross
-        && (part == sign || part == cross) && sign.W == m.Button && cross.W == m.Button && cross.X - sign.Right == m.Gap && below.Any(a => a.Box.Right == cross.Right);
+    /// last area's edge. A window of the client's own has the cross alone there.</summary>
+    bool Signed(List<PhoneArea> below, PhoneRect part) => window is PhoneServerWindow && window.Bar.Find("close")?.Box is { } cross && cross.W == m.Button
+        && (window.Bar.Find("from")?.Box is { } sign ? (part == sign || part == cross) && sign.W == m.Button && cross.X - sign.Right == m.Gap : part == cross) && below.Any(a => a.Box.Right == cross.Right);
 
     /// <summary>What stands in the title bar has the edges of the areas below it, and as much bar above it as below.</summary>
     void TitleBar(List<PhoneArea> areas)
