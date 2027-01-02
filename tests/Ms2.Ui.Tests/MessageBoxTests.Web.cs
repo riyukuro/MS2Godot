@@ -292,13 +292,16 @@ public partial class MessageBoxTests
     }
 
     const string NotIt = "This is not www.google.com.", Imitates = "The name may imitate a site you know.", Open = "The connection is not encrypted.",
-        Own = "The site is on your own computer or network.", Port = "The site uses the unusual port 8080.";
+        Own = "The site is on your own computer or network.", Port = "The site uses the unusual port 8080.",
+        UserText = "The text before the @ is not the site.";
 
     /// <summary>All there is to say is worked out, the gravest first, and the first two are shown.</summary>
     [TestCase("http://www.google.com@xn--pple-43d.example:8080/", NotIt, Imitates, Open, Port)]
     [TestCase("http://xn--pple-43d.example:8080/", Imitates, Open, Port)]
     [TestCase("http://www.google.com@guide.example:8080/", NotIt, Open, Port)]
-    [TestCase("http://192.168.0.1:8080/", Open, Own, Port)]
+    [TestCase("http://192.168.0.1:8080/", Own, Open, Port)]
+    [TestCase("http://www.google.com@192.168.0.1:8080/", NotIt, Own, Open, Port)]
+    [TestCase("http://admin:admin@192.168.0.1/", UserText, Own, Open)]
     [TestCase("https://192.168.0.1:8080/", Own, Port)]
     [TestCase("http://guide.example:8080/", Open, Port)]
     [TestCase("https://guide.example:8080/", Port)]

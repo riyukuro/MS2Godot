@@ -76,8 +76,13 @@ public class ServerRestartTests {
 
     [Test] public void AReasonIsReadToItsLimit() {
         Assert.That(((RestartPlanned) Read(PlanBody(reason: new string('x', 200)))).Reason, Has.Length.EqualTo(200));
-        Assert.That(() => Read(PlanBody(reason: new string('x', 201))), Throws.InstanceOf<InvalidDataException>());
+        Assert.That(((RestartPlanned) Read(PlanBody(reason: new string('x', 201)))).Reason, Is.EqualTo(new string('x', 197) + "..."));
     }
+
+    [TestCase("New maps tonight", 16, "New maps tonight")] [TestCase("New maps tonight", 15, "New maps...")] [TestCase("New maps tonight", 11, "New maps...")]
+    [TestCase("New maps. Tonight", 13, "New maps...")] [TestCase("New mapsandmore", 12, "New mapsa...")] [TestCase("\uC0C8\uC9C0\uC5ED\uACFC\uBCF4\uC2A4", 5, "\uC0C8\uC9C0...")]
+    [TestCase("ab\U0001F600cdef", 6, "ab...")]
+    public void ALongerTextEndsAtAWholeWord(string text, int most, string shown) => Assert.That(SeenText.Cut(text, most), Is.EqualTo(shown));
 
     [Test] public void ABodyOfAnotherLengthIsRefused() {
         Assert.That(() => Read([.. PlanBody(), 0]), Throws.Exception);

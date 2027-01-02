@@ -1587,38 +1587,41 @@
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>游戏无法自动重新启动。</value>
   </data>
-  <data name="$s_ms2godot_restart_title" xml:space="preserve">
-    <value>服务器重启</value>
-  </data>
   <data name="$s_ms2godot_restart_waits" xml:space="preserve">
-    <value>服务器正在重启，预计在{0}左右恢复。</value>
+    <value>{0}正在重启。</value>
+  </data>
+  <data name="$s_ms2godot_restart_back_in" xml:space="preserve">
+    <value>预计{0}左右恢复（{1}）</value>
   </data>
   <data name="$s_ms2godot_restart_late" xml:space="preserve">
     <value>服务器尚未恢复，所需时间比预计更长。</value>
   </data>
   <data name="$s_ms2godot_restart_turn" xml:space="preserve">
-    <value>服务器已恢复，即将为你登录。</value>
+    <value>服务器已恢复，将在{0}秒后自动登录。</value>
+  </data>
+  <data name="$s_ms2godot_restart_turn_last" xml:space="preserve">
+    <value>服务器已恢复，将在1秒后自动登录。</value>
+  </data>
+  <data name="$s_ms2godot_restart_turn_long" xml:space="preserve">
+    <value>服务器已恢复，将在{0}后自动登录。</value>
   </data>
   <data name="$s_ms2godot_restart_enters" xml:space="preserve">
     <value>正在登录...</value>
   </data>
   <data name="$s_ms2godot_restart_returns" xml:space="preserve">
-    <value>恢复后将自动登录。你可以随时离开。</value>
+    <value>恢复后将自动登录。</value>
   </data>
   <data name="$s_ms2godot_restart_tells" xml:space="preserve">
-    <value>恢复后此窗口会通知你，届时请自行登录。</value>
+    <value>恢复后请重新登录。</value>
   </data>
   <data name="$s_ms2godot_restart_leave" xml:space="preserve">
     <value>停止等待</value>
   </data>
   <data name="$s_ms2godot_restart_is_back" xml:space="preserve">
-    <value>服务器已恢复，请登录后继续。</value>
-  </data>
-  <data name="$s_ms2godot_restart_unknown" xml:space="preserve">
-    <value>服务器已恢复，但无法自动登录，请重新登录。</value>
+    <value>服务器已恢复，请重新登录。</value>
   </data>
   <data name="$s_ms2godot_restart_other" xml:space="preserve">
-    <value>当前响应的服务器无法证明自己就是你之前游玩的服务器，因此没有登录。</value>
+    <value>该服务器无法证明自己就是你之前游玩的服务器，因此没有登录。</value>
   </data>
   <data name="$s_ms2godot_restart_gone" xml:space="preserve">
     <value>服务器没有恢复，请稍后再试。</value>

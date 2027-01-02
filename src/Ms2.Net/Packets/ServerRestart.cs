@@ -9,7 +9,7 @@ namespace Ms2.Net.Packets;
 /// login connection 4 <see cref="ReturnProven"/>, 5 <see cref="ReturnNotNow"/>.
 /// </summary>
 public abstract record RestartMessage {
-    /// <summary>The longest reason that is read.</summary>
+    /// <summary>The longest reason that is shown; a longer one is cut to it.</summary>
     public const int MaxReason = 200;
     /// <summary>The longest times that are taken as the server says them; anything longer is cut to it.</summary>
     public const int MaxDownSeconds = 24 * 3600, MaxSpreadSeconds = 3600;
@@ -26,8 +26,8 @@ public abstract record RestartMessage {
             case 0: {
                 var plan = new RestartPlanned(r.ReadBytes(ReturnNote.PlanSize), r.ReadInt(), Seconds(r, MaxDownSeconds), Seconds(r, MaxSpreadSeconds), r.ReadUnicodeString());
                 if (plan.MsLeft < 0) throw new InvalidDataException($"a restart {plan.MsLeft} ms from now");
-                if (plan.Reason.Length > MaxReason || !SeenText.Shows(plan.Reason)) throw new InvalidDataException("a restart with a reason that does not show");
-                m = plan;
+                if (!SeenText.Shows(plan.Reason)) throw new InvalidDataException("a restart with a reason that does not show");
+                m = plan with { Reason = SeenText.Cut(plan.Reason, MaxReason) };
                 break;
             }
             case 1: m = new RestartEnded(); break;

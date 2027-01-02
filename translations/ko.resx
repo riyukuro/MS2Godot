@@ -1587,38 +1587,41 @@
   <data name="$s_ms2godot_server_not_started" xml:space="preserve">
     <value>게임을 다시 시작하지 못했습니다.</value>
   </data>
-  <data name="$s_ms2godot_restart_title" xml:space="preserve">
-    <value>서버 재시작</value>
-  </data>
   <data name="$s_ms2godot_restart_waits" xml:space="preserve">
-    <value>서버가 재시작 중입니다. {0}쯤 다시 열릴 예정입니다.</value>
+    <value>{0} 서버가 재시작 중입니다.</value>
+  </data>
+  <data name="$s_ms2godot_restart_back_in" xml:space="preserve">
+    <value>{0}쯤 다시 열릴 예정입니다. ({1})</value>
   </data>
   <data name="$s_ms2godot_restart_late" xml:space="preserve">
     <value>서버가 아직 열리지 않았습니다. 예정보다 오래 걸리고 있습니다.</value>
   </data>
   <data name="$s_ms2godot_restart_turn" xml:space="preserve">
-    <value>서버가 다시 열렸습니다. 곧 로그인합니다.</value>
+    <value>서버가 다시 열렸습니다. {0}초 후 자동으로 로그인합니다.</value>
+  </data>
+  <data name="$s_ms2godot_restart_turn_last" xml:space="preserve">
+    <value>서버가 다시 열렸습니다. 1초 후 자동으로 로그인합니다.</value>
+  </data>
+  <data name="$s_ms2godot_restart_turn_long" xml:space="preserve">
+    <value>서버가 다시 열렸습니다. {0} 후 자동으로 로그인합니다.</value>
   </data>
   <data name="$s_ms2godot_restart_enters" xml:space="preserve">
     <value>로그인하는 중...</value>
   </data>
   <data name="$s_ms2godot_restart_returns" xml:space="preserve">
-    <value>다시 열리면 자동으로 로그인합니다. 언제든지 나갈 수 있습니다.</value>
+    <value>다시 열리면 자동으로 로그인합니다.</value>
   </data>
   <data name="$s_ms2godot_restart_tells" xml:space="preserve">
-    <value>다시 열리면 이 창에서 알려 드립니다. 그다음 직접 로그인하세요.</value>
+    <value>다시 열리면 로그인하세요.</value>
   </data>
   <data name="$s_ms2godot_restart_leave" xml:space="preserve">
     <value>그만 기다리기</value>
   </data>
   <data name="$s_ms2godot_restart_is_back" xml:space="preserve">
-    <value>서버가 다시 열렸습니다. 계속하려면 로그인하세요.</value>
-  </data>
-  <data name="$s_ms2godot_restart_unknown" xml:space="preserve">
-    <value>서버가 다시 열렸지만 자동으로 로그인하지 못했습니다. 다시 로그인하세요.</value>
+    <value>서버가 다시 열렸습니다. 다시 로그인하세요.</value>
   </data>
   <data name="$s_ms2godot_restart_other" xml:space="preserve">
-    <value>지금 응답하는 서버가 플레이하던 서버라는 것을 증명하지 못했습니다. 로그인하지 않았습니다.</value>
+    <value>플레이하던 서버인지 확인할 수 없어 로그인하지 않았습니다.</value>
   </data>
   <data name="$s_ms2godot_restart_gone" xml:space="preserve">
     <value>서버가 다시 열리지 않았습니다. 나중에 다시 시도하세요.</value>

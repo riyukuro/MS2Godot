@@ -1,4 +1,3 @@
-using System.Globalization;
 using Ms2.Net;
 
 namespace Ms2.Ui.Launch;
@@ -11,7 +10,7 @@ public enum RestartStep
     /// <summary>It is there; the login waits for its turn among all who come back.</summary>
     Turn,
     Entering,
-    /// <summary>The wait is over without a login, and the window says why.</summary>
+    /// <summary>The wait is over without a login, and the box says why.</summary>
     Stopped,
 }
 
@@ -35,7 +34,7 @@ public enum RestartTry
     /// <summary>Not now: the server is full or not open after all.</summary>
     Later,
     Unknown, OtherServer,
-    /// <summary>The login screen says or asks something itself: the window goes.</summary>
+    /// <summary>The login screen says or asks something itself: this box goes.</summary>
     Told,
 }
 
@@ -67,14 +66,14 @@ public enum RestartEnd
 }
 
 /// <summary>
-/// The wait for a server that starts again and the login after it (docs/planned-restarts.md), without its looks: the window over the
-/// login screen shows it (<see cref="IAskForm"/>). It looks for the server at growing, random distances, takes its turn among all who come
+/// The wait for a server that starts again and the login after it (docs/planned-restarts.md), without its looks: the message box over
+/// the login screen shows it (<see cref="RestartBox"/>). It looks for the server at growing, random distances, takes its turn among all who come
 /// back, and ends by itself when the server stays away. The player can leave at any time.
 /// </summary>
 /// <param name="note">What logs in again. One that is not ready only asks when the server is back, and the wait ends with the login screen.</param>
 /// <param name="backAt">When the server is expected back, by <see cref="Now"/>.</param>
 /// <param name="spreadSeconds">Over how long the server wants the logins spread.</param>
-public sealed class RestartWait(ReturnNote note, long backAt, int spreadSeconds) : IAskForm
+public sealed class RestartWait(ReturnNote note, long backAt, int spreadSeconds)
 {
     /// <summary>The first pause between two looks, and the longest: that of a server with many players is longer.</summary>
     public const int FirstPauseMs = 5000, LongPauseMs = 60_000, LongestPauseMs = 120_000;
@@ -104,7 +103,7 @@ public sealed class RestartWait(ReturnNote note, long backAt, int spreadSeconds)
     long lookAt, lastLook, enterAt;
     double pause = FirstPauseMs;
     bool busy, hadTurn, closed;
-    bool unseen;    // the window went in the middle of the login
+    bool unseen;    // the box went in the middle of the login
     string problem = "";
     int shownSecond = int.MinValue;
 
@@ -125,36 +124,39 @@ public sealed class RestartWait(ReturnNote note, long backAt, int spreadSeconds)
 
     // ---- what it shows
 
-    public string Title => Text(LaunchText.Restart);
-    public string Subject => Server;
-    public string Line => Step switch
+    /// <summary>The text of the box, a line for each thing there is to say. It is markup: the server's name and the owner's reason stand in
+    /// it as they were typed.</summary>
+    public string Message => string.Join("\n", Lines().Where(line => line.Length > 0));
+
+    IEnumerable<string> Lines()
     {
-        RestartStep.Waiting => Now() < backAt ? Filled(LaunchText.RestartWaits, TimeOfDay(backAt)) : Text(LaunchText.RestartLate),
-        RestartStep.Turn => Text(LaunchText.RestartTurn),
-        RestartStep.Entering => Text(LaunchText.RestartEnters),
-        RestartStep.Stopped => problem,
-        _ => "",
-    };
-    public bool Warns => Step == RestartStep.Stopped && !back;
-    bool back;      // it ended well, only without a login
-    /// <summary>The time until the server should be back, or until the login.</summary>
-    public string SizeText => Step switch
-    {
-        RestartStep.Waiting when Now() < backAt => Clock(backAt - Now()),
-        RestartStep.Turn => Clock(enterAt - Now()),
-        _ => "",
-    };
-    public string What => Step == RestartStep.Waiting ? Reason : "";
-    public string Note => Step == RestartStep.Waiting ? Text(Returns ? LaunchText.RestartReturns : LaunchText.RestartTells) : "";
-    public bool HasBar => false;
-    public double Part => 0;
-    public string Progress => "";
-    public string YesText => Step == RestartStep.Stopped ? Text(LaunchText.Ok) : "";
-    public string NoText => Step is RestartStep.Waiting or RestartStep.Turn or RestartStep.Entering ? Text(LaunchText.RestartLeave) : "";
-    int IAskForm.StepKey => (int)Step;
+        switch (Step)
+        {
+            case RestartStep.Waiting:
+                long left = backAt - Now();
+                yield return left > 0 ? RestartWords.Fill(Text, LaunchText.RestartWaits, PlayerText.Escape(Server)) : Text(LaunchText.RestartLate);
+                yield return PlayerText.Escape(Reason);
+                if (left > 0) yield return RestartWords.Fill(Text, LaunchText.RestartBackIn, TimeOfDay(backAt), RestartWords.Clock(Seconds(left)));
+                yield return Text(Returns ? LaunchText.RestartReturns : LaunchText.RestartTells);
+                break;
+            case RestartStep.Turn:
+                yield return Seconds(enterAt - Now()) switch
+                {
+                    <= 1 => Text(LaunchText.RestartTurnLast),
+                    < 60 and var s => RestartWords.Fill(Text, LaunchText.RestartTurn, s),
+                    var s => RestartWords.Fill(Text, LaunchText.RestartTurnLong, RestartWords.Clock(s)),
+                };
+                break;
+            case RestartStep.Entering: yield return Text(LaunchText.RestartEnters); break;
+            case RestartStep.Stopped: yield return problem; break;
+        }
+    }
+
+    static int Seconds(long ms) => (int)(Math.Max(0, ms + 999) / 1000);
+
+    /// <summary>The label of the one button.</summary>
+    public string Button => Text(Step == RestartStep.Stopped ? LaunchText.Ok : LaunchText.RestartLeave);
     public bool Works => Step is RestartStep.Waiting or RestartStep.Turn or RestartStep.Entering;
-    /// <summary>The wait may be long, and a phone that was dark goes on when it is used again.</summary>
-    public bool KeepsAwake => false;
 
     // ---- the ways through it
 
@@ -166,9 +168,8 @@ public sealed class RestartWait(ReturnNote note, long backAt, int spreadSeconds)
         Show(RestartStep.Waiting);
     }
 
-    public void Yes() { if (Step == RestartStep.Stopped) End(RestartEnd.Login); }
-    public void No() => End(RestartEnd.Login);
-    public void Back() => End(RestartEnd.Login);
+    /// <summary>The one button, by whichever input.</summary>
+    public void Answer() => End(RestartEnd.Login);
 
     /// <summary>The login screen goes. That is so when the login got through it too: that one goes on.</summary>
     public void Drop()
@@ -183,7 +184,7 @@ public sealed class RestartWait(ReturnNote note, long backAt, int spreadSeconds)
         Ended += _ => ended();
     }
 
-    /// <summary>Every now and then, by the window.</summary>
+    /// <summary>Every now and then, by the box.</summary>
     public async void Look() => await LookAsync();
 
     internal async Task LookAsync()
@@ -211,14 +212,14 @@ public sealed class RestartWait(ReturnNote note, long backAt, int spreadSeconds)
         if (closed) return;
         switch (found)
         {
-            case RestartLook.Ready when !Returns: back = true; Stop(LaunchText.RestartIsBack); break;
+            case RestartLook.Ready when !Returns: Stop(LaunchText.RestartIsBack); break;
             case RestartLook.Ready:
                 // once: who had a turn and was sent away comes at the time of their own pause
                 enterAt = Now() + (hadTurn ? 0 : (long)(Chance() * spreadSeconds * 1000));
                 hadTurn = true;
                 Show(RestartStep.Turn);
                 break;
-            case RestartLook.Unknown: Stop(LaunchText.RestartUnknown); break;
+            case RestartLook.Unknown: Stop(LaunchText.RestartIsBack); break;
             case RestartLook.OtherServer: Stop(LaunchText.RestartOther); break;
             default: NotYet(); break;
         }
@@ -236,7 +237,7 @@ public sealed class RestartWait(ReturnNote note, long backAt, int spreadSeconds)
         {
             case RestartTry.In: End(RestartEnd.In); break;
             case RestartTry.Later: Show(RestartStep.Waiting); NotYet(); break;
-            case RestartTry.Unknown: Stop(LaunchText.RestartUnknown); break;
+            case RestartTry.Unknown: Stop(LaunchText.RestartIsBack); break;
             case RestartTry.OtherServer: Stop(LaunchText.RestartOther); break;
             default: End(RestartEnd.Login); break;
         }
@@ -258,7 +259,7 @@ public sealed class RestartWait(ReturnNote note, long backAt, int spreadSeconds)
 
     void Stop(string key)
     {
-        problem = Filled(key, Server);
+        problem = Text(key);
         DropNote();
         Show(RestartStep.Stopped);
     }
@@ -286,12 +287,4 @@ public sealed class RestartWait(ReturnNote note, long backAt, int spreadSeconds)
         note?.Dispose();
         note = null;
     }
-
-    static string Clock(long ms)
-    {
-        long s = Math.Max(0, (ms + 999) / 1000);
-        return s >= 3600 ? string.Create(CultureInfo.InvariantCulture, $"{s / 3600}:{s / 60 % 60:00}:{s % 60:00}") : string.Create(CultureInfo.InvariantCulture, $"{s / 60}:{s % 60:00}");
-    }
-
-    string Filled(string key, string with) => string.Format(CultureInfo.InvariantCulture, Text(key), with);
 }

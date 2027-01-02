@@ -365,6 +365,9 @@ public sealed partial class MessageBoxController : UiController
     int count;              // m_count
     bool closing;           // m_closing
 
+    /// <summary>Every box closes now (<see cref="CloseAll"/>): the answer that a box gets is not the player's.</summary>
+    public bool ClosesAll => closing;
+
     /// <summary>The box shown now (GetCurrentBox @0x1419f8470).</summary>
     public MessageBoxData CurrentBox => data;
 

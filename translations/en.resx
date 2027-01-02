@@ -2155,52 +2155,56 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>The game could not start itself again.</value>
     <comment>Server page: under the list, the restart failed.</comment>
   </data>
-  <data name="$s_ms2godot_restart_title" xml:space="preserve">
-    <value>Server Restart</value>
-    <comment>Title of the window over the login screen while the server restarts.</comment>
-  </data>
   <data name="$s_ms2godot_restart_waits" xml:space="preserve" weblate-flags="c-sharp-format">
-    <value>The server is restarting. It should be back at about {0}.</value>
-    <comment>While the server is down for an announced restart. {0} is a time of day, 15:40.</comment>
+    <value>{0} is restarting.</value>
+    <comment>Message box over the login screen while the server is down for an announced restart, first line. {0} is the server's name.</comment>
+  </data>
+  <data name="$s_ms2godot_restart_back_in" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>Back at about {0} ({1})</value>
+    <comment>The same box: when the server should be back. {0} is a time of day, 15:40, {1} counts down to it, 9:58.</comment>
   </data>
   <data name="$s_ms2godot_restart_late" xml:space="preserve">
     <value>The server is not back yet. It is taking longer than planned.</value>
-    <comment>The same window, when the announced time is over and the server is not there.</comment>
+    <comment>The same box, when the announced time is over and the server is not there.</comment>
   </data>
-  <data name="$s_ms2godot_restart_turn" xml:space="preserve">
-    <value>The server is back. You will be logged in shortly.</value>
-    <comment>The server is up again; a countdown to the login stands under it.</comment>
+  <data name="$s_ms2godot_restart_turn" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The server is back. You'll be logged in in {0} seconds.</value>
+    <comment>The same box, when the server is up again. {0} counts down from 59 to 2.</comment>
+  </data>
+  <data name="$s_ms2godot_restart_turn_last" xml:space="preserve">
+    <value>The server is back. You'll be logged in in 1 second.</value>
+    <comment>The same text in the last second.</comment>
+  </data>
+  <data name="$s_ms2godot_restart_turn_long" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>The server is back. You'll be logged in in {0}.</value>
+    <comment>The same text while it is a minute or more. {0} is the time left, 4:32.</comment>
   </data>
   <data name="$s_ms2godot_restart_enters" xml:space="preserve">
     <value>Logging you in...</value>
     <comment>While the game logs the player in again.</comment>
   </data>
   <data name="$s_ms2godot_restart_returns" xml:space="preserve">
-    <value>You will be logged in automatically when it is back. You can leave at any time.</value>
-    <comment>Under the wait for the server.</comment>
+    <value>You'll be logged in automatically.</value>
+    <comment>Last line under the wait for the server.</comment>
   </data>
   <data name="$s_ms2godot_restart_tells" xml:space="preserve">
-    <value>This window tells you when it is back. You then log in again yourself.</value>
-    <comment>Under the wait for the server, when the game cannot log in by itself.</comment>
+    <value>Log in again when it is back.</value>
+    <comment>Last line under the wait for the server, when the game cannot log in by itself.</comment>
   </data>
   <data name="$s_ms2godot_restart_leave" xml:space="preserve" weblate-flags="max-length:18">
-    <value>Stop Waiting</value>
+    <value>Stop waiting</value>
     <comment>Button: ends the wait for the server and shows the login screen.</comment>
   </data>
   <data name="$s_ms2godot_restart_is_back" xml:space="preserve">
-    <value>The server is back. Log in to go on.</value>
-    <comment>The server is up again and the player has to log in.</comment>
-  </data>
-  <data name="$s_ms2godot_restart_unknown" xml:space="preserve">
-    <value>The server is back, but it did not take the automatic login. Log in to go on.</value>
-    <comment>The server is up, but takes no automatic login any more.</comment>
+    <value>The server is back. Please log in again.</value>
+    <comment>The server is up again, and the player has to log in.</comment>
   </data>
   <data name="$s_ms2godot_restart_other" xml:space="preserve">
-    <value>The server that answers now could not prove that it is the one you played on. You were not logged in.</value>
+    <value>This server could not prove that it is the one you played on, so you were not logged in.</value>
     <comment>A warning: the server that answers after the restart could not prove that it is the one from before.</comment>
   </data>
   <data name="$s_ms2godot_restart_gone" xml:space="preserve">
-    <value>The server did not come back. Look again at another time.</value>
+    <value>The server did not come back. Please try again later.</value>
     <comment>The wait ended by itself: the server did not come back.</comment>
   </data>
   <data name="$s_ms2godot_restart_said" xml:space="preserve" weblate-flags="c-sharp-format">

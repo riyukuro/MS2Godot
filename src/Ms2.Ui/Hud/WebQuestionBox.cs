@@ -40,14 +40,14 @@ public static partial class WebQuestionBox
         _ => OwnWords.Of("Open this web page from the server?"),
     };
 
-    /// <summary>Everything there is to say about the address, the gravest first: it is not the site it seems to be, then who can read
-    /// along, then where it is.</summary>
+    /// <summary>Everything there is to say about the address, the gravest first: it is not the site it seems to be, then that it is the
+    /// player's own network. The last two can be read in the address as well (http:// and the port), so they are the ones to drop out.</summary>
     public static IEnumerable<string> Notes(WebAddress a)
     {
         if (a.HasUser) yield return NameBefore(a) is { } name ? OwnWords.Of("This is not {0}.", name) : OwnWords.Of("The text before the @ is not the site.");
         if (a.OtherAlphabet) yield return OwnWords.Of("The name may imitate a site you know.");
-        if (!a.Https) yield return OwnWords.Of("The connection is not encrypted.");
         if (a.OwnNetwork) yield return OwnWords.Of("The site is on your own computer or network.");
+        if (!a.Https) yield return OwnWords.Of("The connection is not encrypted.");
         if (a.OddPort) yield return OwnWords.Of("The site uses the unusual port {0}.", a.Port.ToString(CultureInfo.InvariantCulture));
     }
 
