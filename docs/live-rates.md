@@ -32,9 +32,11 @@ The window has the same: what counts now, the lasting rates, and the event. It t
 | Item drops | 0.1x to 10x |
 | Event | One at a time. It ends later than now and than its start, and starts and ends within 366 days. |
 
-During an event its rates count in place of the lasting ones, they are not multiplied with them. A rate that the event does not name is the lasting one.
+During an event its rates count in place of the lasting ones, they are not multiplied with them. A rate that the event does not name is the one
+that lasts at the moment the event is set; a later change of the lasting rates does not reach into the event.
 
-The World server keeps the rates, over a restart too, and its clock starts and ends the event. Nobody needs to be online for it. A server whose rates
+The World server keeps the rates, over a restart too, and its clock starts and ends the event. Nobody needs to be online for it. An event keeps its
+times when the machine's clock is set. A server whose rates
 were never changed stores nothing and tells the original client nothing.
 
 ## For the player
@@ -86,7 +88,13 @@ Then, in all three, the state:
 | rate set | The rates that count now |
 
 A connection that agreed always gets the state at the entry, at 1x too. The client refuses a packet with a rate outside the limits, an event that ends
-before it starts, or a byte too many, and keeps what it had. A kind it does not know is skipped.
+before it starts, a time after the year 9998, or a byte too many, and keeps what it had. A kind it does not know is skipped.
+
+The client decides what a server can make it show:
+
+- The window opens once for each chat command (a line that begins with `/`), and within 10 seconds of it. Any other "open" counts as a state.
+- The line of an answer shows only when the window has sent a request that is not answered yet.
+- Eight packets count at once, and one a second after that. Of those that come faster only the newest counts, as soon as it may.
 
 ### Client to server
 
@@ -95,9 +103,10 @@ Kind 0, 35 bytes with the command and the kind. Any other length is dropped.
 | Field | |
 |---|---|
 | byte action | 0 tell me the state, 1 set the lasting rates, 2 set the event, 3 no event, 4 no event and everything at 1x |
-| rate set | A rate of 0 stays as it is; in an event it is the lasting one |
+| rate set | A rate of 0 stays as it is; in an event it is the one that lasts when the event is set |
 | time start | 0: at once |
 | time end | |
 
-A request of somebody without the Admin permission is dropped and logged, and gets no answer. The World server checks the numbers and times itself, and a
+A request of somebody without the Admin permission is dropped and logged, and gets no answer. Neither does one that comes too fast: a session has
+10 requests at once, and one a second after that. The World server checks the numbers and times itself, and a
 refused request changes nothing.
