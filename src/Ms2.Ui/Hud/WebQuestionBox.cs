@@ -6,21 +6,24 @@ using Ms2.Formats.World;
 namespace Ms2.Ui.Hud;
 
 /// <summary>
-/// The question before a web address opens (<see cref="WebQuestions"/>), as a message box of the game: who wants it, the site, the whole
-/// address, what is special about it, and "Always open this site". The box is a guarded one (<see cref="MessageBoxData.Guarded"/>), and a
-/// long address scrolls in it. The address is somebody else's text: nothing in it becomes markup.
+/// The question before a web address opens (<see cref="WebQuestions"/>), as a message box of the game: who wants it, the site, the
+/// address, what is special about it, and "Always open this site". The box is a guarded one (<see cref="MessageBoxData.Guarded"/>). A site
+/// that is too long loses its front, for its end says whose it is; a long address loses its end, and opens whole all the same. The address
+/// is somebody else's text: nothing in it becomes markup.
 /// </summary>
 public static partial class WebQuestionBox
 {
     /// <summary>"Open" takes no press before the box was seen this long: it can come up under a finger or a mouse that is already on its way.</summary>
     public const double WaitSeconds = 0.7;
-    /// <summary>The box with two checks: the one that grows with its message and scrolls it. The row of the second check is left out.</summary>
+    /// <summary>The box with two checks: the one that grows with its message. The row of the second check is left out.</summary>
     const int BoxType = 0x19;
     const int Centre = 1;
     const int SiteSize = 24, LongSiteSize = 18, AddressSize = 12;
-    /// <summary>A site of more letters takes the smaller size and breaks; an address of more letters stands under the warnings, or it
-    /// would push them out of sight.</summary>
-    const int LongSite = 26, LongAddress = 150;
+    /// <summary>A site of more letters takes the smaller size and breaks.</summary>
+    const int LongSite = 26;
+    /// <summary>How much of a site, of an address and of the text before its '@' is shown, in letters of common width (<see cref="Wide"/>):
+    /// about two lines of the site and three of the address.</summary>
+    internal const double MostSite = 70, MostAddress = 150, MostUser = 24;
     /// <summary>A name before the '@' is repeated up to this length.</summary>
     const int LongestName = 60;
     const string White = "#EEEEEE", Gold = "#FFCE46", Grey = "#C9C9C9", Warning = "#FF9646";
@@ -55,18 +58,45 @@ public static partial class WebQuestionBox
         return name.Length <= LongestName && SiteName().IsMatch(name) ? name.ToLowerInvariant() : null;
     }
 
+    const string Cut = "...";
+    /// <summary>How many letters of common width this one is as wide as.</summary>
+    static double Wide(char c) => char.IsAsciiLetterUpper(c) || c is 'm' or 'w' or '@' or '%' or '&' ? 1.5 : 1;
+    internal static double Wide(string s) { double sum = 0; foreach (char c in s) sum += Wide(c); return sum; }
+
+    /// <summary>A text of at most this width, its end or its front left out.</summary>
+    internal static string Short(string s, double most, bool front = false)
+    {
+        if (Wide(s) <= most) return s;
+        double room = most - Cut.Length;
+        int n = 0;
+        for (; n < s.Length; n++) if ((room -= Wide(front ? s[^(n + 1)] : s[n])) < 0) break;
+        return front ? Cut + s[^n..] : s[..n] + Cut;
+    }
+
+    /// <summary>The site as the question shows it. Its end, which says whose it is, is always there.</summary>
+    public static string Site(WebAddress a) => Short(a.Site, MostSite, front: true);
+
+    /// <summary>The address as the question shows it: the site in it is never the part left out.</summary>
+    public static string Address(WebAddress a)
+    {
+        int from = a.Target.IndexOf("://", StringComparison.Ordinal) + 3, end = a.Target.IndexOfAny(['/', '?', '#'], from);
+        int site = a.HasUser ? a.Target.LastIndexOf('@', (end < 0 ? a.Target.Length : end) - 1) + 1 : from;
+        string user = a.HasUser ? Short(a.Target[from..(site - 1)], MostUser) + "@" : "";
+        return Short(a.Target[..from] + user + Site(a) + a.Target[(site + a.Site.Length)..], MostAddress);
+    }
+
     [GeneratedRegex(@"\A(?:[a-z0-9-]+\.)+[a-z]{2,}\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SiteName();
 
     /// <summary>The same words without markup, for the page that has to ask before the game's art is there.</summary>
     public static string Plain(WebAsk ask) =>
-        Who(ask.Reason) + "\n" + ask.Address.Site + "\n" + ask.Address.Target + string.Concat(Notes(ask.Address).Select(static n => "\n! " + n));
+        Who(ask.Reason) + "\n" + Site(ask.Address) + "\n" + Address(ask.Address) + string.Concat(Notes(ask.Address).Select(static n => "\n! " + n));
 
     /// <summary>The box for <paramref name="ask"/>. It answers once it is gone, however it goes: with a no unless "Open" was pressed.</summary>
     /// <param name="percent">The text size option. The box scales its own size by it, not one that a text names.</param>
     public static MessageBoxData Make(WebAsk ask, int percent = 100)
     {
-        string site = ask.Address.Site, address = ask.Address.Target;
+        string site = Site(ask.Address);
         var text = new StringBuilder();
         void Line(string words, string color, int size = 0)
         {
@@ -77,10 +107,8 @@ public static partial class WebQuestionBox
         }
         Line(Who(ask.Reason), White);
         Line(site, Gold, site.Length > LongSite ? LongSiteSize : SiteSize);
-        bool last = address.Length > LongAddress;
-        if (!last) Line(address, Grey, AddressSize);
+        Line(Address(ask.Address), Grey, AddressSize);
         foreach (string note in Notes(ask.Address)) Line("! " + note, Warning);
-        if (last) Line(address, Grey, AddressSize);
 
         bool yes = false, always = false;
         var box = MessageBoxQueue.CreateWithCallback(text.ToString(), BoxType, (button, data) =>

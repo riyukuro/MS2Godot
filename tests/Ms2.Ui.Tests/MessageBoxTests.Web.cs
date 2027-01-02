@@ -217,9 +217,10 @@ public partial class MessageBoxTests
         return (high, 14 * by * 1.4);
     }
 
-    /// <summary>All of the address stands in the message as letters and never as markup, and the message can be read to its end.</summary>
+    /// <summary>The address stands in the message as letters and never as markup, the message is seen whole or scrolls to its end, and
+    /// what opens is the whole address.</summary>
     [Test, GameData]
-    public void TheWholeAddressCanBeReadBeforeTheYes([ValueSource(nameof(OddAddresses))] string url, [Values] bool phone, [Values(100, 150)] int percent)
+    public void TheAddressIsReadBeforeTheYesAndOpensWhole([ValueSource(nameof(OddAddresses))] string url, [Values] bool phone, [Values(100, 150)] int percent)
     {
         var s = Drawn(phone ? Pixel : null);
         s.Window.Measure = (e, text, width) => Lettered(e, text, width, percent / 100.0);
@@ -227,8 +228,7 @@ public partial class MessageBoxTests
         w.Wait();
         var a = w.Q.Open.Address;
         string[] lines = HtmlText.Parse(w.Box.Msg).Text.Split('\n');
-        Assert.That(lines[1], Is.EqualTo(a.Site));
-        Assert.That(lines.Count(l => l == a.Target), Is.EqualTo(1), string.Join("|", lines));
+        Assert.That((lines[1], lines[2]), Is.EqualTo((WebQuestionBox.Site(a), WebQuestionBox.Address(a))));
         Assert.That(lines, Has.Length.EqualTo(3 + WebQuestionBox.Notes(a).Count()));
         Assert.That(HtmlText.Parse(w.Box.Msg).Formats.Any(f => f.Bold || f.Url != null || f.Image != null), Is.False);
         Assert.That(Regex.Matches(w.Box.Msg, "<[^>]*>").Select(m => m.Value).Distinct().All(t => t == "</font>" || Regex.IsMatch(t, @"\A<font color='#[0-9A-F]{6}'(?: size='\d+')?>\z")));
@@ -240,24 +240,42 @@ public partial class MessageBoxTests
             var b = laid.Find(BoxItem.Button, button);
             Assert.That((b.Y >= laid.Message.Y + laid.Message.Height - 1, b.Y + b.Height <= laid.Height), Is.EqualTo((true, true)), "button " + button);
         }
-        if (url.Length == WebAddress.MaxLength) Assert.That(s.Window.HasScroll);
-        if (!s.Window.HasScroll) Assert.That(laid.Message.Height, Is.GreaterThanOrEqualTo(laid.Message.Content));
+        // large text on a phone and every warning at once: only that scrolls, and to its end
+        if (!phone || percent < 150) Assert.That(s.Window.HasScroll, Is.False);
         s.Window.Scroll.MoveTo(100000);
         Assert.That(s.Window.Offset + laid.Message.Height, Is.GreaterThanOrEqualTo(laid.Message.Content - 0.01), "its end can be seen");
         s.Click(BoxItem.Button, 0);
         Assert.That(w.Urls, Is.EqualTo(new[] { a.Target }));
     }
 
-    /// <summary>The warnings stand above an address that would push them out of sight.</summary>
+    static WebAddress Long(string user, string host, string rest) => WebAddress.Read("https://" + user + host + rest);
+    static readonly string LongHost = "www.google.com." + string.Concat(Enumerable.Repeat(new string('w', 50) + ".", 4)) + "owner.example";
+
     [Test]
-    public void TheWarningsStandBeforeALongAddress([Values] bool isLong)
+    public void ALongSiteLosesItsFrontAndALongAddressItsEnd([Values("", "www.google.com@", "long")] string user, [Values] bool longHost, [Values("/a", "W", "w", "i")] string path)
+    {
+        if (user == "long") user = new string('M', 300) + "@";
+        string host = longHost ? LongHost : "guide.example";
+        var a = Long(user, host, path == "/a" ? path : "/" + string.Concat(Enumerable.Repeat(path, 600)));
+        string site = WebQuestionBox.Site(a), address = WebQuestionBox.Address(a);
+        Assert.That((a.Site, WebQuestionBox.Wide(site) <= WebQuestionBox.MostSite, WebQuestionBox.Wide(address) <= WebQuestionBox.MostAddress), Is.EqualTo((host, true, true)));
+        if (longHost) Assert.That((site[..3], site.Length > 40, host.EndsWith(site[3..])), Is.EqualTo(("...", true, true)), site);
+        else Assert.That(site, Is.EqualTo(host));
+        Assert.That(address, Does.StartWith("https://").And.Contain((user.Length > 0 ? "@" : "//") + site + "/"), "the site is never cut out of it");
+        Assert.That(address.EndsWith("..."), Is.EqualTo(path != "/a"));
+        if (!longHost && user.Length < 20 && path == "/a") Assert.That(address, Is.EqualTo(a.Target));
+    }
+
+    /// <summary>The question on the page before the game's art is there says the same.</summary>
+    [Test]
+    public void TheWordsWithoutMarkupAreShortenedToo()
     {
         WebAsk asked = null;
         var q = new WebQuestions { Show = a => { asked = a; return true; } };
-        q.May("http://guide.example/" + new string('w', isLong ? 400 : 10), WebReason.Server, _ => { });
-        string[] lines = HtmlText.Parse(WebQuestionBox.Make(asked).Msg).Text.Split('\n');
-        Assert.That(lines[isLong ? 3 : 2], Is.EqualTo(asked.Address.Target));
-        Assert.That(lines[isLong ? 2 : 3], Does.StartWith("! "));
+        q.May("https://" + LongHost + "/" + new string('w', 400), WebReason.Server, _ => { });
+        string[] lines = WebQuestionBox.Plain(asked).Split('\n');
+        Assert.That(lines[1..], Is.EqualTo(new[] { WebQuestionBox.Site(asked.Address), WebQuestionBox.Address(asked.Address) }));
+        Assert.That(HtmlText.Parse(WebQuestionBox.Make(asked).Msg).Text.Split('\n'), Is.EqualTo(lines));
     }
 
     /// <summary>A name before the '@' is repeated only when it could be taken for the site.</summary>

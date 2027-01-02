@@ -111,9 +111,44 @@ public class WebSitesTests
         s.Add("home.example:6000", name + ":443");
         s.Add("home.example:6000", "short.example:8443");
         var rows = Open(s, false).Model.Rows;
-        Assert.That((rows[0].Text.Length, rows[0].Text[..3], rows[0].Tip), Is.EqualTo((WebSitesController.LineLetters, "...", name)));
+        Assert.That((WebQuestionBox.Wide(rows[0].Text) <= WebSitesController.LineLetters, rows[0].Text.Length > 30, rows[0].Text[..3], rows[0].Tip), Is.EqualTo((true, true, "...", name)));
         Assert.That(name, Does.EndWith(rows[0].Text[3..]));
         Assert.That((rows[1].Text, rows[1].Tip), Is.EqualTo(("short.example:8443", (string)null)), "only the usual port is left out");
+    }
+
+    /// <summary>On a phone there is no tooltip: the whole name stands under the one that lost its front, in a card high enough for it.</summary>
+    [Test, GameData]
+    public void OnAPhoneALongSiteIsWrittenOutUnderItsEnd([Values(1, 1.5, 2)] double text, [Values(44, 250)] int letters)
+    {
+        string name = string.Concat(Enumerable.Repeat("wide-name.", 30))[..(letters - 13)] + "owner.example";
+        var s = new WebSites();
+        s.Add("home.example:6000", "a.example:443");
+        s.Add("home.example:6000", name + ":443");
+        s.Add("home.example:6000", "z.example:443");
+        foreach (var screen in new[] { PhonePartsTests.Phone, new PhoneScreen(2400, 1080, 400, Left: 100), new PhoneScreen(1280, 720, 270) })
+        {
+            var b = Open(s, true, text, screen);
+            b.FitsFingers();
+            var l = b.Phone.Areas.Single(static a => a.Name == "rooms").List;
+            Assert.That(l.Parts, Has.Count.EqualTo(3));
+            for (int i = 0; i < 3; i++)
+            {
+                var p = l.Parts[i];
+                if (i > 0) Assert.That(p.Box.Y, Is.GreaterThan(l.Parts[i - 1].Box.Bottom));
+                foreach (var t in p.Texts)
+                {
+                    Assert.That(t.X + b.Phone.Kit.Width(t.Text, t.Size), Is.LessThanOrEqualTo(p.Box.Right), t.Text);
+                    Assert.That((t.Y - t.Size / 2 >= p.Box.Y, t.Y + t.Size / 2 <= p.Box.Bottom), Is.EqualTo((true, true)), t.Text);
+                }
+            }
+            Assert.That(l.Content, Is.EqualTo(l.Parts[2].Box.Bottom));
+            var said = l.Parts[1].Texts;
+            if (said.Count == 1) { Assert.That(said[0].Text, Is.EqualTo(name)); continue; }
+            Assert.That((said[0].Text[0], name.EndsWith(said[0].Text[1..])), Is.EqualTo(('\u2026', true)), said[0].Text);
+            Assert.That(string.Concat(said.Skip(1).Select(static t => t.Text)), Is.EqualTo(name));
+            b.Tap("room 1");
+            Assert.That(b.Model.IsTicked(1), Is.False);
+        }
     }
 
     [Test, GameData]

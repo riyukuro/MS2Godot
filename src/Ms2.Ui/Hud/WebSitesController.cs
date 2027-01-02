@@ -17,8 +17,8 @@ public sealed class WebSitesController(WebSites sites = null) : RoomPickControll
     public override string TypeName => "WebSitesDialog";
     protected override bool TweenEnabled => true;
 
-    /// <summary>The letters of a site that a line has room for.</summary>
-    public const int LineLetters = 44;
+    /// <summary>The letters of common width that a line has room for.</summary>
+    public const double LineLetters = 44;
 
     readonly WebSites sites = sites ?? new();
     readonly SortedSet<uint> ticked = new();
@@ -49,7 +49,7 @@ public sealed class WebSitesController(WebSites sites = null) : RoomPickControll
         for (int i = 0; i < rows.Length; i++)
         {
             string whole = Shown(list[i]), line = Line(whole);
-            rows[i] = new((uint)i, line, true, line == whole ? null : whole);
+            rows[i] = new((uint)i, line, true, line == whole ? null : whole, Front: true);
         }
         Native.SetRows(rows);
     }
@@ -58,7 +58,7 @@ public sealed class WebSitesController(WebSites sites = null) : RoomPickControll
     static string Shown(string site) => site.EndsWith(":443", StringComparison.Ordinal) ? site[..^4] : site;
 
     /// <summary>A long site loses its beginning: whose it is stands at the end.</summary>
-    static string Line(string site) => site.Length <= LineLetters ? site : "..." + site[^(LineLetters - 3)..];
+    static string Line(string site) => WebQuestionBox.Short(site, LineLetters, front: true);
 
     public override bool Toggle(int row)
     {
