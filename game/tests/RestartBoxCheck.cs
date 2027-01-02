@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Godot;
 using Ms2.Formats.Options;
 using Ms2.Formats.Pack;
+using Ms2.Formats.World;
 using Ms2.Net;
 using Ms2.Net.Packets;
 using Ms2.Net.Wire;
@@ -133,8 +134,14 @@ public partial class RestartBoxDriver : Node
         Check(ScreenMode.PixelSize(GetWindow()) == size, $"the window is {ScreenMode.PixelSize(GetWindow())}, not {size}");
     }
 
-    /// <summary>The words as the game gives them to the box: in its own language.</summary>
-    static string Say(string key) => LaunchText.Of(key, UiAssets.OwnText);
+    /// <summary>The words as the game gives them to the box: in its own language. The Korean folder of a translated data set is in English and
+    /// our texts follow it, so the Korean ones come from our own table: they are measured with every data set.</summary>
+    static string Say(string key) =>
+        InKorean && OwnTexts.Of("kr").TryGetValue(key, out string text) && text.Length > 0 ? text : LaunchText.Of(key, UiAssets.OwnText);
+
+    static bool InKorean => GameOptions.StringLanguage == "kr";
+
+    const string KoreanReason = "\uC0C8 \uC9C0\uC5ED\uACFC \uC0C8 \uBCF4\uC2A4";
 
     // ---- the input
 
@@ -180,8 +187,8 @@ public partial class RestartBoxDriver : Node
 
     // ---- the wait
 
-    /// <summary>A reason as long as the server takes one.</summary>
-    static readonly string LongReason = string.Concat(Enumerable.Repeat("New maps and a new boss tonight. ", 7))[..200];
+    /// <summary>A reason longer than one is shown, as it is cut.</summary>
+    static readonly string LongReason = SeenText.Cut(string.Concat(Enumerable.Repeat("New maps and a new boss tonight. ", 7)), RestartMessage.MaxReason);
 
     sealed class Wait
     {
@@ -299,29 +306,37 @@ public partial class RestartBoxDriver : Node
         await Seconds(0.5);
 
         Wait w = null;
-        async Task One(string name, string reason, bool note = true, string server = "Our small server")
+        async Task Counts(int ms)
+        {
+            var (high, place) = (MessageBoxLayer.NativeWindow.Laid.Height, MessageBoxLayer.NativeWindow.PlaceOf(MessageBoxLayer.NativeWindow.Current));
+            string text = w.Form.Message;
+            w.Now += ms;
+            await Shown(w, tag);
+            Check(text != w.Form.Message && high == MessageBoxLayer.NativeWindow.Laid.Height && place == MessageBoxLayer.NativeWindow.PlaceOf(MessageBoxLayer.NativeWindow.Current), $"{tag}: the box jumps when its count goes on to '{w.Form.Message}'");
+        }
+        async Task One(string name, string why, bool note = true, string server = "Our small server")
         {
             if (w != null) RestartBoxLayer.Drop();
             await Seconds(0.4);
-            w = await Start(tag, reason, note, server);
+            w = await Start(tag, why, note, server);
             await Look($"{tag} {name}", size);
         }
-        await One("wait", "New maps and a new boss");
+        string reason = InKorean ? KoreanReason : "New maps and a new boss";
+        await One("wait", reason);
+        Check(GameStrings.IsKorean(w.Form.Message.Replace(reason, "")) == InKorean, $"{tag}: the box is in another language: '{w.Form.Message}'");
         // a second later: the box has not moved, and only its count is another
-        var (high, place) = (MessageBoxLayer.NativeWindow.Laid.Height, MessageBoxLayer.NativeWindow.PlaceOf(MessageBoxLayer.NativeWindow.Current));
-        string text = w.Form.Message;
-        w.Now += 1000;
-        await Shown(w, tag);
-        Check(text != w.Form.Message && high == MessageBoxLayer.NativeWindow.Laid.Height && place == MessageBoxLayer.NativeWindow.PlaceOf(MessageBoxLayer.NativeWindow.Current), tag + ": the box jumps when its count goes on");
+        await Counts(1000);
         await One("no reason", "");
-        await One("no note", "New maps and a new boss", note: false);
+        await One("no note", reason, note: false);
         await One("long", LongReason, server: new string('W', 60));
-        await One("korean", "\uC0C8 \uC9C0\uC5ED\uACFC \uC0C8 \uBCF4\uC2A4");
+        await One("korean", KoreanReason);
         w.Now += 10 * 60_000;       // it should be back by now
         await Found(w, RestartLook.NotYet, RestartStep.Waiting, tag);
         await Look(tag + " late", size);
         await Found(w, RestartLook.Ready, RestartStep.Turn, tag);
         await Look(tag + " turn", size);
+        await Counts(21_000);       // 9 seconds, and the last one
+        await Counts(8_000);
         w.Now += 60_000;
         Check(await Until(() => w.Form.Step == RestartStep.Entering, 5), tag + ": its turn came, and it is at " + w.Form.Step);
         await Shown(w, tag);

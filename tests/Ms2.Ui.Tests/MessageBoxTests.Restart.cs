@@ -28,7 +28,7 @@ public partial class MessageBoxTests
             {
                 Text = key => key switch
                 {
-                    LaunchText.RestartWaits => "{0} is away until {1}.", LaunchText.RestartBackIn => "back {0}", LaunchText.RestartLoginIn => "login {0}", _ => key,
+                    LaunchText.RestartWaits => "{0} is away.", LaunchText.RestartBackIn => "back {0} ({1})", LaunchText.RestartTurn => "login {0} s", LaunchText.RestartTurnLong => "login {0}", _ => key,
                 },
                 Server = "Garden", Reason = reason, Now = () => Now, Chance = () => .5, TimeOfDay = _ => "18:26",
                 LookAt = (_, _) => Task.FromResult(Found),
@@ -57,12 +57,12 @@ public partial class MessageBoxTests
         var s = Drawn();
         var r = new RestartCase();
         var box = r.Shown;
-        Assert.That((box.Type, box.Btn0, box.Msg), Is.EqualTo((0, LaunchText.RestartLeave, "Garden is away until 18:26.\nNew maps\nback 10:00\n" + LaunchText.RestartReturns)));
+        Assert.That((box.Type, box.Btn0, box.Msg), Is.EqualTo((0, LaunchText.RestartLeave, "Garden is away.\nNew maps\nback 18:26 (10:00)\n" + LaunchText.RestartReturns)));
         s.Run(0.6);
         double high = s.Window.Laid.Height;
         r.Go(2000);
         s.Run(0.1);
-        Assert.That((r.Shown == box, MessageBoxQueue.Count, s.Window.Box.Message), Is.EqualTo((true, 0, "Garden is away until 18:26.\nNew maps\nback 9:58\n" + LaunchText.RestartReturns)));
+        Assert.That((r.Shown == box, MessageBoxQueue.Count, s.Window.Box.Message), Is.EqualTo((true, 0, "Garden is away.\nNew maps\nback 18:26 (9:58)\n" + LaunchText.RestartReturns)));
         Assert.That(s.Window.Laid.Height, Is.EqualTo(high), "the same lines, the same height");
         r.Go(11 * 60_000);
         Assert.That((r.Shown == box, r.Ends.Count), Is.EqualTo((true, 0)), "the countdown's end presses nothing");

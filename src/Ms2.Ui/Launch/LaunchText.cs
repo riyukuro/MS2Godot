@@ -44,8 +44,9 @@ public static class LaunchText
 
     // an announced restart of the server (RestartCount, RestartWait)
     const string R = "$s_ms2godot_restart_";
-    public const string RestartWaits = R + "waits", RestartBackIn = R + "back_in", RestartLoginIn = R + "login_in", RestartLate = R + "late", RestartTurn = R + "turn", RestartEnters = R + "enters",
-        RestartReturns = R + "returns", RestartTells = R + "tells", RestartLeave = R + "leave", RestartIsBack = R + "is_back", RestartUnknown = R + "unknown",
+    public const string RestartWaits = R + "waits", RestartBackIn = R + "back_in", RestartLate = R + "late", RestartTurn = R + "turn",
+        RestartTurnLast = R + "turn_last", RestartTurnLong = R + "turn_long", RestartEnters = R + "enters",
+        RestartReturns = R + "returns", RestartTells = R + "tells", RestartLeave = R + "leave", RestartIsBack = R + "is_back",
         RestartOther = R + "other", RestartGone = R + "gone", RestartSaid = R + "said", RestartMoved = R + "moved", RestartOff = R + "off", RestartSoon = R + "soon",
         RestartIn = R + "in", RestartNow = R + "now";
 

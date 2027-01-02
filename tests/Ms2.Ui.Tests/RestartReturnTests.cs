@@ -287,20 +287,21 @@ public class RestartReturnTests
 
     static string WaitWords(string key) => key switch
     {
-        LaunchText.RestartWaits => "{0} is away until {1}.", LaunchText.RestartBackIn => "back {0}", LaunchText.RestartLoginIn => "login {0}", _ => key,
+        LaunchText.RestartWaits => "{0} is away.", LaunchText.RestartBackIn => "back {0} ({1})", LaunchText.RestartTurn => "login {0} s", LaunchText.RestartTurnLong => "login {0}",
+        _ => key,
     };
 
-    /// <summary>What the box says while the server is away: the server and the time, the owner's reason if there is one, the time left, and
+    /// <summary>What the box says while the server is away: the server, the owner's reason if there is one, when it is back with the time left, and
     /// what happens then. Nothing is empty, and the time over, no clock stands still at nought.</summary>
     [Test] public void TheWaitSaysWhenWhyAndHowLong([Values("", "New maps")] string reason)
     {
         var w = Wait(down: 600, reason: reason);
         w.Text = WaitWords;
         string[] why = reason == "" ? [] : [reason];
-        string first = $"Garden is away until at {now + 600_000}.";
-        Assert.That(w.Message.Split('\n'), Is.EqualTo((string[])[first, .. why, "back 10:00", LaunchText.RestartReturns]));
+        string back = $"back at {now + 600_000}";
+        Assert.That(w.Message.Split('\n'), Is.EqualTo((string[])["Garden is away.", .. why, back + " (10:00)", LaunchText.RestartReturns]));
         now += 125_000;
-        Assert.That(w.Message.Split('\n'), Is.EqualTo((string[])[first, .. why, "back 7:55", LaunchText.RestartReturns]));
+        Assert.That(w.Message.Split('\n'), Is.EqualTo((string[])["Garden is away.", .. why, back + " (7:55)", LaunchText.RestartReturns]));
         now += 600_000;
         Assert.That(w.Message.Split('\n'), Is.EqualTo((string[])[LaunchText.RestartLate, .. why, LaunchText.RestartReturns]));
     }
@@ -309,7 +310,7 @@ public class RestartReturnTests
     {
         var w = Wait(down: 2 * 3600 + 5);
         w.Text = WaitWords;
-        Assert.That(w.Message, Does.Contain("back 2:00:05"));
+        Assert.That(w.Message, Does.Contain("(2:00:05)"));
     }
 
     [Test] public void TheTurnSaysHowLongUntilTheLogin()
@@ -318,7 +319,11 @@ public class RestartReturnTests
         w.Text = WaitWords;
         server = () => RestartLook.Ready;
         for (int i = 0; i < 1000 && w.Step != RestartStep.Turn; i++) Run(w, 200);
-        Assert.That(w.Message.Split('\n'), Is.EqualTo(new[] { LaunchText.RestartTurn, "login 5:00" }));
+        foreach (string said in new[] { "login 5:00", "login 1:00", "login 59 s", "login 2 s", LaunchText.RestartTurnLast })
+        {
+            now += said switch { "login 5:00" => 0, "login 1:00" => 240_000, "login 59 s" => 1000, "login 2 s" => 57_000, _ => 1000 };
+            Assert.That(w.Message, Is.EqualTo(said));
+        }
     }
 
     /// <summary>The box reads markup: a name or a reason with signs of it is shown as it was typed.</summary>
@@ -416,7 +421,7 @@ public class RestartReturnTests
         Assert.That(looks[before] - woke, Is.LessThan(5000));
     }
 
-    [TestCase(RestartLook.Unknown, LaunchText.RestartUnknown)] [TestCase(RestartLook.OtherServer, LaunchText.RestartOther)]
+    [TestCase(RestartLook.Unknown, LaunchText.RestartIsBack)] [TestCase(RestartLook.OtherServer, LaunchText.RestartOther)]
     public void AServerThatIsNotTheSameIsNotLoggedInto(RestartLook found, string line)
     {
         var w = Wait();
@@ -425,7 +430,7 @@ public class RestartReturnTests
         Assert.That((w.Step, w.Message, logins, looks.Count), Is.EqualTo((RestartStep.Stopped, line, 0, 1)));
     }
 
-    [TestCase(RestartTry.Unknown, LaunchText.RestartUnknown)] [TestCase(RestartTry.OtherServer, LaunchText.RestartOther)]
+    [TestCase(RestartTry.Unknown, LaunchText.RestartIsBack)] [TestCase(RestartTry.OtherServer, LaunchText.RestartOther)]
     public void ALoginThatFindsAnotherServerStops(RestartTry how, string line)
     {
         var w = Wait();

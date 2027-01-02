@@ -25,10 +25,10 @@ still waiting to their password instead, and nothing is lost by it:
 A line under the ticker shows the time left and the owner's reason. The cross folds it away until the last minute, or until the time moves; a press on
 it says the whole announcement again in the chat. The chat also tells of it ten, five and one minute before.
 
-When the connection ends because of the restart, the login screen comes up with the game's message box over it: when the server is expected back, the
-owner's reason, a countdown, and a button that ends the waiting at any time. Its text goes on in place. The wait ends by itself with a word about why
-when the server does not come back in time, is another server, has other data than this client runs with, or does not take the note. The player then
-logs in as always. After a return, a later login out of the lobby asks for the password again, because the client has none.
+When the connection ends because of the restart, the login screen comes up with the game's message box over it: the owner's reason, when the server is
+expected back with a countdown, and a button that ends the waiting at any time. Its text goes on in place. The wait ends by itself with a word about
+why when the server does not come back in time, is another server, has other data than this client runs with, or does not take the note. The player
+then logs in as always. After a return, a later login out of the lobby asks for the password again, because the client has none.
 
 A client that got no note (it came in during the last seconds) waits too, but can only see that the restart is over. It then says that the server is
 back, and the player logs in. Nothing proves that server's word, and the client sends it nothing but the question.

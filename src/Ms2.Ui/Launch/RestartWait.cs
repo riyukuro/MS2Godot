@@ -134,21 +134,25 @@ public sealed class RestartWait(ReturnNote note, long backAt, int spreadSeconds)
         {
             case RestartStep.Waiting:
                 long left = backAt - Now();
-                yield return left > 0 ? RestartWords.Fill(Text, LaunchText.RestartWaits, PlayerText.Escape(Server), TimeOfDay(backAt)) : Text(LaunchText.RestartLate);
+                yield return left > 0 ? RestartWords.Fill(Text, LaunchText.RestartWaits, PlayerText.Escape(Server)) : Text(LaunchText.RestartLate);
                 yield return PlayerText.Escape(Reason);
-                if (left > 0) yield return CountedDown(LaunchText.RestartBackIn, left);
+                if (left > 0) yield return RestartWords.Fill(Text, LaunchText.RestartBackIn, TimeOfDay(backAt), RestartWords.Clock(Seconds(left)));
                 yield return Text(Returns ? LaunchText.RestartReturns : LaunchText.RestartTells);
                 break;
             case RestartStep.Turn:
-                yield return Text(LaunchText.RestartTurn);
-                yield return CountedDown(LaunchText.RestartLoginIn, enterAt - Now());
+                yield return Seconds(enterAt - Now()) switch
+                {
+                    <= 1 => Text(LaunchText.RestartTurnLast),
+                    < 60 and var s => RestartWords.Fill(Text, LaunchText.RestartTurn, s),
+                    var s => RestartWords.Fill(Text, LaunchText.RestartTurnLong, RestartWords.Clock(s)),
+                };
                 break;
             case RestartStep.Entering: yield return Text(LaunchText.RestartEnters); break;
             case RestartStep.Stopped: yield return problem; break;
         }
     }
 
-    string CountedDown(string key, long ms) => RestartWords.Fill(Text, key, RestartWords.Clock((int)(Math.Max(0, ms + 999) / 1000)));
+    static int Seconds(long ms) => (int)(Math.Max(0, ms + 999) / 1000);
 
     /// <summary>The label of the one button.</summary>
     public string Button => Text(Step == RestartStep.Stopped ? LaunchText.Ok : LaunchText.RestartLeave);
@@ -215,7 +219,7 @@ public sealed class RestartWait(ReturnNote note, long backAt, int spreadSeconds)
                 hadTurn = true;
                 Show(RestartStep.Turn);
                 break;
-            case RestartLook.Unknown: Stop(LaunchText.RestartUnknown); break;
+            case RestartLook.Unknown: Stop(LaunchText.RestartIsBack); break;
             case RestartLook.OtherServer: Stop(LaunchText.RestartOther); break;
             default: NotYet(); break;
         }
@@ -233,7 +237,7 @@ public sealed class RestartWait(ReturnNote note, long backAt, int spreadSeconds)
         {
             case RestartTry.In: End(RestartEnd.In); break;
             case RestartTry.Later: Show(RestartStep.Waiting); NotYet(); break;
-            case RestartTry.Unknown: Stop(LaunchText.RestartUnknown); break;
+            case RestartTry.Unknown: Stop(LaunchText.RestartIsBack); break;
             case RestartTry.OtherServer: Stop(LaunchText.RestartOther); break;
             default: End(RestartEnd.Login); break;
         }
