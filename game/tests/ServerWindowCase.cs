@@ -122,6 +122,19 @@ sealed class ServerWindowCase : TableCase
         for (int i = 0; i < 600 && GameAsks.Game.Seen < from + GameAsks.Still + 0.05; i++) await d.Frames(1);
     }
 
+    /// <summary>The question before a web address is a box of the game: while it is up no button of a server's window takes a press.</summary>
+    async Task WebQuestion(Func<Task> press)
+    {
+        WebBrowser.OpenExternal("https://guide.example/a", WebReason.Server);
+        D.Check(!MessageBoxQueue.IsIdle && (bool)D.Call("GameAsksNow"), "the question before a web address counts as the game asking");
+        await press();
+        D.Check(state.Shown.Question == null, "no button of a server's window takes a press under the question before a web address");
+        D.Nothing("nor does it send anything");
+        WebBrowser.DropQuestion();
+        await D.Seconds(0.7);
+        D.Check(!(bool)D.Call("GameAsksNow"), "the game asks no more once that question is gone");
+    }
+
     /// <summary>Taps a button of the page, which the list brings into sight first.</summary>
     static async Task Tap(ProgressDriver d, PhoneServerWindow w, string name, int times = 1)
     {
@@ -232,6 +245,7 @@ sealed class ServerWindowCase : TableCase
         await Spot(D, w, ServerPieceKind.More, ServerSpot.More);
         D.Nothing("a choice and an amount wait for a press");
         await D.Look("chosen");
+        await WebQuestion(() => Press(D, w, "goods", "g1", "buy"));
         await Press(D, w, "goods", "g1", "buy", 2);
         D.Nothing("a price asks first");
         D.Check(state.Shown.Question != null, "the question stands");
@@ -271,6 +285,7 @@ sealed class ServerWindowCase : TableCase
         await D.Tap(w.Main, "more amount");
         await D.Seconds(0.7);
         D.Nothing("a choice and an amount wait for a press");
+        await WebQuestion(() => Tap(D, w, "button goods/g1/buy"));
         await Tap(D, w, "button goods/g1/buy");
         D.Nothing("a price asks first");
         state.Answer(true);
