@@ -82,10 +82,7 @@ public class RatesNoticeTests
     {
         var r = new Rig();
         r.Take(LiveRatesTests.State(LiveRatesTests.One, Weekend));
-        for (int i = 0; i < 50; i++) r.C.Tick();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 200; i++) r.C.Tick();
-        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(200 * 16));
+        Assert.That(Alloc.Least(() => { for (int i = 0; i < 100; i++) r.C.Tick(); }), Is.Zero);
         r.Away();
     }
 }
