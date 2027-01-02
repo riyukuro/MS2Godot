@@ -26,7 +26,7 @@ public partial class HudScene
         try
         {
             var table = World.NpcTalk.ClientQuests(assets.Packs);
-            return new QuestRules(table, live.QuestStartState(assets.Packs, table)).PostboxQuests();
+            return live.QuestStartState(assets.Packs, table).Rules.PostboxQuests();
         }
         catch (System.Exception e) { GD.PushWarning($"quest postbox: list skipped ({e.Message})"); return System.Array.Empty<int>(); }
     }

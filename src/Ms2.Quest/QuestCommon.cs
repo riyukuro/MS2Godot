@@ -59,11 +59,7 @@ public static class QuestCommon
     /// </summary>
     public static int CountCompletedLevelGuideQuests(QuestTable table, IQuestState state)
     {
-        if (table == null || state == null) return 0;
-        int count = 0;
-        foreach (var q in state.Records)
-            if (q.Complete && table.Quest(q.Id) is { Type: 3, GuideType: 1 or 2 }) count++;
-        return count;
+        return table == null || state == null ? 0 : state.CountCompleteGuideQuests(table, 1, 2);
     }
 
     /// <summary>
@@ -72,11 +68,7 @@ public static class QuestCommon
     /// </summary>
     public static int CountCompletedDailyMissionQuests(QuestTable table, IQuestState state)
     {
-        if (table == null || state == null) return 0;
-        int count = 0;
-        foreach (var q in state.Records)
-            if (q.Complete && table.Quest(q.Id) is { Type: 3, GuideType: 3 or 4 or 5 }) count++;
-        return count;
+        return table == null || state == null ? 0 : state.CountCompleteGuideQuests(table, 3, 5);
     }
 
     /// <summary>

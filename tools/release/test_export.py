@@ -48,7 +48,7 @@ PRESETS = '[preset.0]\n\nname="Linux"\n\n[preset.0.options]\n\ncustom_template/d
 ENGINE, STOCK = uuid.UUID(int=0x1234 << 64), uuid.UUID(int=0x5678 << 64)
 
 
-def dll(mvid, il_only=True, text="Node"):
+def dll(mvid, il_only=True, text="AudioStreamMPEGFrames"):
     """The least a managed dll has: headers, one section, the CLI header, metadata with a #Strings, a #GUID and a #US stream. il_only=False
     puts other bytes in front of the metadata, as a ReadyToRun image of the same module has."""
     cli, md = 0x10, 0x60 if il_only else 0x90
@@ -122,7 +122,7 @@ class ExportTest(unittest.TestCase):
 
     def export(self, import_rc, platform="linux", game_rc=0, ships="engine", **more):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("MS2_", "GODOT_ANDROID_")) and k not in ("ANDROID_HOME", "JAVA_HOME")}
-        env.update(self.tools if platform == "android" else {}, **{"AOT_SAYS": "AOT: 7 methods in 2 libraries", "API": self.api("Node"), **more})
+        env.update(self.tools if platform == "android" else {}, **{"AOT_SAYS": "AOT: 7 methods in 2 libraries", "API": self.api("AudioStreamMPEGFrames"), **more})
         r = subprocess.run(["bash", os.path.join(self.root, "tools", "release", "export.sh"), platform, self.eng, self.out],
                            capture_output=True, text=True, env={**env, "PATH": self.path, "ENG": self.eng, "IMPORT_RC": str(import_rc), "GAME_RC": str(game_rc), "SHIPS": ships})
         with open(os.path.join(self.eng, "calls")) as f:
@@ -168,7 +168,10 @@ class ExportTest(unittest.TestCase):
             with self.subTest(platform=platform):
                 r, calls = self.export(0, platform, API=self.api("Node", "AudioStreamMPEGFrames"))
                 self.assertEqual((1, ["build"]), (r.returncode, calls[-1:]), r.stdout + r.stderr)
-                self.assertIn("another engine: 1 names are missing (AudioStreamMPEGFrames)", r.stderr)
+                self.assertIn("another engine: 1 names are missing (Node)", r.stderr)
+        r, _ = self.export(0, API=self.api())
+        self.assertEqual(1, r.returncode, r.stdout + r.stderr)
+        self.assertIn("the editor has no AudioStreamMPEGFrames", r.stderr)
         r, _ = self.export(0, API="")
         self.assertEqual(1, r.returncode, "an editor that does not answer")
 

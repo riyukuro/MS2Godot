@@ -53,6 +53,20 @@ public class AutoEquipTests
         }
     }
 
+    /// <summary>The worn items are asked for only for the gear of the new level, not for each item of the bag.</summary>
+    [Test]
+    public void ALevelUpAsksForTheWornItemsOnlyForGearOfThatLevel()
+    {
+        var f = new Field { Level = 20 };
+        for (int i = 1; i <= 60; i++) f.Bag.Add(Gear(i, i, 3 + i % 5));
+        var a = f.Make();
+        int asked = 0;
+        var worn = a.WornAt;
+        a.WornAt = (slot, layer) => { asked++; return worn(slot, layer); };
+        Assert.That(a.CollectAutoEquipCandidates(20).Select(i => i.Uid), Is.EqualTo(new long[] { 20 }));
+        Assert.That(asked, Is.EqualTo(1));
+    }
+
     [Test]
     public void LevelUpAsksTheBestItemOfEachEmptySlotOfThatLevel()
     {

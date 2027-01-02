@@ -33,6 +33,9 @@ public interface IGameMenuButton
 public interface IGameMenuView
 {
     void Clear();
+    /// <summary>The entries it has are the ones asked for again: each goes back to what <see cref="Add"/> made it, on and without a mark,
+    /// at the place it has now, and the open list closes. False for a view that has to make them new.</summary>
+    bool Renew() => false;
     /// <summary>Adds a top entry; <paramref name="rows"/> is null for one without a list.</summary>
     void Add(in GameMenuRow entry, IReadOnlyList<GameMenuRow> rows);
     /// <summary>All entries are there: the captions take the size they share.</summary>

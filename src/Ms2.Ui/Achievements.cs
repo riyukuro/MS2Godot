@@ -319,6 +319,7 @@ public sealed class AchieveBook
     readonly SortedDictionary<int, Achieve> map = new();
     Achieve[] walk;     // the map's values in its order, for a walk that makes nothing; null after a trophy came or went
     readonly int[] tally = new int[3];
+    readonly Dictionary<int, int> rewards = new();      // GetRewardTotal's answers by type, 0 = all
 
     /// <summary><paramref name="data"/>: GetAchieveData (@0x14015d9e0); <paramref name="allData"/>: GetAll (Reload's
     /// list), also DAT_143aab428 (GetListFromTable's load order).</summary>
@@ -391,15 +392,18 @@ public sealed class AchieveBook
     /// <summary>GetFirstList (@0x140935ee0) = GetList(2, 0, 0, 0).</summary>
     public List<Achieve> GetFirstList() => GetList(2, 0, false, false);
 
-    /// <summary>GetRewardTotal (@0x1409364d0): the reward counts of the type's trophies whose grade is reached. Summed in
-    /// place, not over GetList: the game menu's badge asks for it on every Achieve mode 2, so a burst of kills would copy
-    /// the whole book into a new list per packet.</summary>
-    public int GetRewardTotal(int type)
+    /// <summary>GetRewardTotal (@0x1409364d0): the reward counts of the type's trophies whose grade is reached. Kept with each
+    /// trophy's change: the game menu's badge asks for it on every Achieve mode 2, where the client walks the whole book.</summary>
+    public int GetRewardTotal(int type) => rewards.GetValueOrDefault(type);
+
+    /// <summary>A trophy's part of <see cref="GetRewardTotal"/> comes in (<paramref name="sign"/> 1) or goes (-1).</summary>
+    void CountRewards(Achieve a, int sign)
     {
-        int total = 0;
-        foreach (var a in map.Values)
-            if (Passes(a, type, 0, false, true)) total += a.RewardCount;
-        return total;
+        if (!a.IsGradeReached) return;
+        int n = sign * a.RewardCount;
+        if (n == 0) return;
+        rewards[0] = rewards.GetValueOrDefault(0) + n;
+        if (a.Data.Type != 0) rewards[a.Data.Type] = rewards.GetValueOrDefault(a.Data.Type) + n;
     }
 
     /// <summary>The trophies a reward waits for, in id order, those of type <paramref name="except"/> left out; the first
@@ -460,6 +464,8 @@ public sealed class AchieveBook
                 {
                     if (Init(id, grade, 0) is not { } a) continue;              // decoded and dropped
                     a.Decode(progress);
+                    if (map.TryGetValue(id, out var held)) CountRewards(held, -1);
+                    CountRewards(a, 1);
                     map[id] = a;                                                // m_map.SetAt
                     Add(a);                                                     // Tally: started or not
                 }
@@ -469,7 +475,9 @@ public sealed class AchieveBook
                 Pending.Add(u.Id);                                              // DAT_143af0f30.SetAt(nId, 1)
                 if (!map.TryGetValue(u.Id, out var a)) return false;
                 int oldStart = a.StartGrade, oldGrade = a.CurGrade, oldState = a.State;
+                CountRewards(a, -1);
                 a.Decode(u.Progress);
+                CountRewards(a, 1);
                 if (oldGrade != a.CurGrade || (oldState != 3 && a.State == 3))
                 {
                     Notices?.NotifyClear(a);
@@ -492,6 +500,7 @@ public sealed class AchieveBook
         map.Clear();
         walk = null;
         Array.Clear(tally);
+        rewards.Clear();                                                        // at its lowest grade none is reached
         foreach (var d in allData())
             if (Init(d.Id, d.FirstGrade, 2) is { } a) map[d.Id] = a;
     }

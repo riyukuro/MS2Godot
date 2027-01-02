@@ -13,8 +13,9 @@ public static class CameraShakes
     /// <summary>CameraMgr's camera effects; one for the game, as the client's singleton.</summary>
     public static readonly CameraEffects Effects = new();
 
-    /// <summary>The game time the effects run on (CMainSystem::GetGameTime), in seconds.</summary>
-    public static double Now => Time.GetTicksUsec() / 1e6;
+    /// <summary>The game time the effects run on (CMainSystem::GetGameTime), in seconds; in a perf gate session the gate's frame clock,
+    /// so an effect's delay and length end in the same frame each run.</summary>
+    public static double Now => Ui.HudScene.GateTickMs is { } gate ? gate() / 1000.0 : Time.GetTicksUsec() / 1e6;
 
     /// <summary>The camera option's vibrateEffect (CGameOption camera m_b01).</summary>
     public static bool Option => GameOptions.Current.CameraOption.VibrateEffect;

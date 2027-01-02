@@ -26,6 +26,9 @@ public class QuestFeatureListTests
         var guide = byList.CollectType3QuestsByGuideType(1);
         Assert.That(guide.Count, Is.EqualTo(23));
         Assert.That(guide.Min(q => q.Conditions[0].Target.FirstValue), Is.EqualTo(10));
+        Assert.That(byList.CollectType3QuestsByGuideType(1), Is.SameAs(guide), "a guide type's list is made once");
+        Assert.That(Alloc.Least(() => byList.CollectType3QuestsByGuideType(1)), Is.Zero);
+        Assert.That(byList.CollectType3QuestsByGuideType(0).Count(q => q.GuideType == 1), Is.EqualTo(23), "0 is every type");
         // empty enabled set must never turn unknown features on (unlike an empty blacklist)
         var empty = QuestTable.LoadEnabled(packs, languages, locale, Array.Empty<string>());
         Assert.That(empty.Quest(70000015), Is.Null);

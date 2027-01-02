@@ -98,16 +98,20 @@ public class ChangeJobTests
         var t = ChangeJobTable.Load(packs, Features(packs), tables);
         var jobs = tables.Skills.Jobs;
         int start = t.GetStartQuestId(300);
+        int asked = 0;
         bool Can(bool player, int sub, int level, int state) =>
-            ChangeJobDialogController.CanChangeJob(t, jobs, tables.ChangeJobLevel, player, 30, sub, level, q => q == start ? state : 0);
+            ChangeJobDialogController.CanChangeJob(() => { asked++; return t; }, jobs, tables.ChangeJobLevel, player, 30, sub, level, q => q == start ? state : 0);
         Assert.That(Can(true, 300, 60, 0), Is.True);
         Assert.That(Can(true, 300, 60, 3), Is.True, "another state than accepted or completed");
         Assert.That(Can(true, 300, 60, 1), Is.False, "the start quest accepted");
         Assert.That(Can(true, 300, 60, 2), Is.False, "the start quest completed");
+        Assert.That(asked, Is.EqualTo(4));
+        asked = 0;
         Assert.That(Can(true, 300, 59, 0), Is.False, "below ChangeJobLevel");
         Assert.That(Can(true, 301, 70, 0), Is.False, "already changed");
         Assert.That(Can(false, 300, 60, 0), Is.False, "no local player");
-        Assert.That(ChangeJobDialogController.CanChangeJob(ChangeJobTable.Empty, jobs, 60, true, 30, 300, 60, _ => 0), Is.False, "feature 0xca off");
+        Assert.That(asked, Is.Zero, "its file is not read for a player who cannot change");
+        Assert.That(ChangeJobDialogController.CanChangeJob(() => ChangeJobTable.Empty, jobs, 60, true, 30, 300, 60, _ => 0), Is.False, "feature 0xca off");
     }
 
     /// <summary>OnLoadComplete fills the window with the sub job's row; onChangeJob closes it and asks for the start quest's

@@ -5,7 +5,7 @@ namespace Ms2Godot;
 
 /// <summary>
 /// A bank sound the engine plays from its own bytes (the engine fork's AudioStreamMPEGFrames): the MPEG frames are decoded
-/// where they are mixed, as they are heard, so a play unpacks nothing on the main thread. An engine without the class, and a
+/// where they are mixed, as they are heard, so a play unpacks nothing on the main thread. An engine without the class (the log says so at the start, <see cref="Fault"/>), and a
 /// payload it does not take (it wants what <see cref="MpegFrameRun.Open(byte[])"/> does: whole layer I or II frames of one
 /// format, then zeros), play the decoded wave as before (<see cref="FieldAudio.EventStream(Pcm16, SoundClip)"/>).
 /// </summary>
@@ -27,9 +27,9 @@ static class BankStream
         return s != null;
     }
 
-    /// <summary>What <see cref="EngineNeeds"/> says when the two halves of the engine do not belong together; null when they do, and on
-    /// an engine from before the class.</summary>
-    public static string Fault { get; } = Available || !ClassDB.ClassExists(Class) ? null : $"its C# library (GodotSharp) is another build's and has no {Class}";
+    /// <summary>What <see cref="EngineNeeds"/> says when the engine is from before the class, or its two halves do not belong together; null
+    /// when all is there.</summary>
+    public static string Fault { get; } = Available ? null : ClassDB.ClassExists(Class) ? $"its C# library (GodotSharp) is another build's and has no {Class}" : $"it has no {Class}";
 
     static AudioStream Make()
     {

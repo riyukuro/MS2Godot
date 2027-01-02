@@ -36,12 +36,16 @@ public partial class LiveSession
     /// effect preload as the book's do (their sounds with the book's, PredecodeOwnSounds), and the body sequences of those and
     /// of the book's skills, with the skills each turns into (<see cref="CastPrefetch.AddFollowUps"/>), are read on a worker (<see cref="Movement.ActionAnims.Prefetch"/>), taken by the
     /// cast's <see cref="Movement.ActionAnims.Sequence"/>. At the book's listing and when the own player is bound (the
-    /// earlier of the two has no body yet); a sequence already queued or built is skipped.
+    /// earlier of the two has no body yet); a sequence already queued or built is skipped, and so is a book with the same learned
+    /// skills for the same field, body and weapon (<see cref="Ms2.Ui.Skills.ListedBook"/>).
     /// </summary>
     void PrefetchOwnCasts(Field field)
     {
         if (field?.Packs is not { } packs) return;
         var casts = CastPrefetch.Casts(packs, Me.Equips, null);   // the normal attacks, ahead of the book's skills
+        var body = player != null && IsInstanceValid(player) ? player.Anims : null;
+        bool sameAttacks = casts.SequenceEqual(listedAttacks);
+        if (listedCasts.Same(SkillBook, field, body, body != null ? player.Weapons?.Prefix : null) && sameAttacks) return;   // a level up's book
         listedAttacks.Clear();
         listedAttacks.AddRange(casts);
         CastPrefetch.AddFollowUps(packs, casts);
@@ -53,7 +57,7 @@ public partial class LiveSession
                 if (s.Level > 0) casts.Add((s.SkillId, s.Level));
             CastPrefetch.AddFollowUps(packs, casts);
         }
-        if (player != null && IsInstanceValid(player) && player.Anims is { } anims)
+        if (body is { } anims)
         {
             // the stance and the jumps with the weapon in hand: the first skill that leaps falls and lands with them
             if (player.Weapons?.Prefix is { Length: > 0 } weapon)
@@ -75,6 +79,7 @@ public partial class LiveSession
 
     // the normal attacks of the weapons in hand at the last listing
     readonly List<(int Id, int Level)> listedAttacks = new();
+    readonly Ms2.Ui.Skills.ListedBook listedCasts = new();
 
     /// <summary>The worn items changed: another weapon's normal attack is made ready as the ones of the field's load were, over the next
     /// frames.</summary>

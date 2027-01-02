@@ -34,7 +34,7 @@ public partial class HudScene
         var live = Ms2Godot.Net.LiveSession.Instance;
         var rule = live?.LevelUpPackage;
         if (rule == null || rule.Package == 0) { SystemNotice("s_quest_scroll_package_invalid_event"); return; }
-        if (!LevelUpPackageController.HasOpenPackageQuest(rule, QuestLogSource()?.State))
+        if (!LevelUpPackageController.HasOpenPackageQuest(rule, QuestStateSource()))
         {
             string text = ClientFormat.Format(hudModel.Tables.Common("s_quest_scroll_package_use_item_warn") ?? "",
                 hudModel.Tables.StringTableText(1, rule.Package));
@@ -80,5 +80,5 @@ public partial class HudScene
     }
 
     int LevelUpPackageNotifyCount() =>
-        Ms2Godot.Net.LiveSession.Instance is { } live ? LevelUpPackageController.CompleteCount(live.LevelUpPackage, QuestLogSource()?.State) : 0;
+        Ms2Godot.Net.LiveSession.Instance is { } live ? LevelUpPackageController.CompleteCount(live.LevelUpPackage, QuestStateSource()) : 0;
 }
