@@ -100,6 +100,8 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
         if (TestHooks.Env(Hook.UPDATE_RUN) is { Length: > 0 } run) AddChild(new Ms2Godot.Tests.UpdateRun(this, run));
 #endif
         UpdateCheckHost.CheckCompleted += OnCheckCompleted;
+        MessageBoxQueue.ShownChanged += Cover;
+        Cover();
         wentBack = GameUpdate.TakeWentBack();
         if (wentBack) Tell();
         if (UpdateCheckHost.Available is { } existing)
@@ -111,6 +113,7 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
     public override void _ExitTree()
     {
         UpdateCheckHost.CheckCompleted -= OnCheckCompleted;
+        MessageBoxQueue.ShownChanged -= Cover;
         GetTree().Root.SizeChanged -= Fit;
         UiScale.Changed -= Fit;
         if (instance == this) instance = null;
@@ -244,9 +247,17 @@ public sealed partial class UpdateNoticeBanner : CanvasLayer
     void OnNewsPressed()
     {
         if (NewsWindow.Open(news) is not { } window) return;
-        Visible = false;
-        window.TreeExited += () => { if (IsInstanceValid(this)) Visible = true; };
+        behindNews = true;
+        Cover();
+        window.TreeExited += () => { if (IsInstanceValid(this)) { behindNews = false; Cover(); } };
     }
+
+    bool behindNews;
+
+    /// <summary>A message box (the notice of a crash, a server's question) takes every click on the page, and this layer lies over its dimming:
+    /// the banner waits out of sight like the rest of the page under the box, and is back when the box goes, instead of lighting up
+    /// with buttons that do nothing.</summary>
+    void Cover() => Visible = !behindNews && MessageBoxQueue.IsIdle;
 
     void OnOpenPressed()
     {

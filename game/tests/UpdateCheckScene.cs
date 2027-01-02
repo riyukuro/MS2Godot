@@ -121,6 +121,14 @@ public partial class UpdateCheckDriver : Node
         if (banner.Visible) Fail("the banner lies over the notes");
         notes?.Close();
         if (!await Until(() => banner.Visible, 120)) Fail("the banner did not come back after the notes");
+        // a message box on the page (the notice of a crash) takes every click: the banner waits under it, and is back when it goes
+        MessageBoxLayer.Ensure(launcher);
+        CrashReport.Show();
+        await Frames(20);
+        if (banner.Visible) Fail("the banner lies lit over a message box, and takes no click");
+        Shot("c_update_notice_behind_box.png");
+        Ms2.Ui.Hud.MessageBoxQueue.Clear(0);
+        if (!await Until(() => banner.Visible && Ms2.Ui.Hud.MessageBoxQueue.IsIdle, 300)) Fail("the banner did not come back after the box");
         // every word it can say, on this screen
         foreach (var state in UpdateNoticeBanner.TestStates)
         {
