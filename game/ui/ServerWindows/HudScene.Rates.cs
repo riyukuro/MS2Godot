@@ -42,7 +42,7 @@ public partial class HudScene
 
     static void OpenRates() => (Net.LiveSession.Instance?.RatesPanel ?? offlineRatesPanel)?.Open();
 
-    /// <summary>ratesnotice: the line; rateswindow: what every player sees; ratesadmin and ratesevent: an admin's entries.</summary>
+    /// <summary>ratesnotice: the line; rateswindow: what every player sees; ratesadmin, ratesalways and ratesevent: an admin's three pages.</summary>
     void RatesShot(string name)
     {
         if (offlineRates == null)
@@ -54,7 +54,8 @@ public partial class HudScene
         offlineRates.Asked();
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var raised = new ServerRateSet(200, 200, 150, 100);
-        offlineRates.Take(new RatesMessage(name == "ratesnotice" ? RatesKind.State : RatesKind.Open, false, "", name is "ratesadmin" or "ratesevent",
+        offlineRates.Take(new RatesMessage(name == "ratesnotice" ? RatesKind.State : RatesKind.Open, false, "", name is "ratesadmin" or "ratesalways" or "ratesevent",
             ServerRateSet.AllOne, new RatesEvent(raised, now - 3600, now + 2 * 86400), now, raised));
+        ServerWindowsNow.Shown?.ShowTab(name switch { "ratesalways" => 1, "ratesevent" => 2, _ => 0 });
     }
 }
