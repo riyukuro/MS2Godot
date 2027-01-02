@@ -77,6 +77,42 @@ public class PressGateTests
         Assert.That(gate.Take(now, 0), Is.True);
     }
 
+    sealed class Window(bool tween = false) : UiController
+    {
+        public bool Small;
+        public override string Movie => "test";
+        protected override string EntityMethod => "test";
+        protected override bool TweenEnabled => tween;
+        public override bool Minimized => Small;
+        public override void SaveTransform() { }
+        public Window Opened() { MarkOpen(); return this; }
+    }
+
+    // The player closes a window of the game that lay over a server's, and presses once more where its button was; or the server takes its
+    // own question back in the moment the player says yes, and its button behind the box would take the press.
+    [TestCase("closed"), TestCase("gone"), TestCase("small")]
+    public void WhatLayUnderAWindowTakesNoPressWhenItGoes(string how)
+    {
+        Window under = new Window().Opened(), over = new Window().Opened();
+        List<UiController> live = [under, over];
+        var windows = new OwnWindows();
+        asks.Went = () => windows.Went(live);
+        Pass(1);
+        Assert.That(gate.Take(now, 0), Is.True, "windows that stand are in nobody's way");
+        double began = now;
+        if (how == "closed") over.Close();
+        else if (how == "gone") live.Remove(over);
+        else over.Small = true;
+        Assert.That(gate.Take(now, 0), Is.False, "before the next frame too");
+        Pass(0.4);
+        Assert.That((gate.Take(now, 0), gate.Take(began, 0)), Is.EqualTo((false, false)));
+        Pass(0.2);
+        Assert.That((gate.Take(now, 0), gate.Take(began, 0)), Is.EqualTo((true, false)));
+        live.Insert(0, new Window().Opened());
+        Pass(0.025);
+        Assert.That(gate.Take(now, 0), Is.True, "one that comes hides nothing new");
+    }
+
     [Test]
     public void AQuestionThatOpenedOverAPressEndsIt()
     {

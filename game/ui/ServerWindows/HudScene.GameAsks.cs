@@ -14,12 +14,17 @@ public partial class HudScene
     {
         noScreen = DisplayServer.GetName() == "headless";
         GameAsks.Game.Open = GameAsksNow;
+        GameAsks.Game.Went = WindowWent;
     }
 
     void LeaveGameAsks()
     {
         if (GameAsks.Game.Open == GameAsksNow) GameAsks.Game.Open = null;
+        if (GameAsks.Game.Went == WindowWent) GameAsks.Game.Went = null;
     }
+
+    readonly OwnWindows ownWindows = new();
+    bool WindowWent() => ownWindows.Went(MovieDialog.Live);
 
     void TickGameAsks()
     {

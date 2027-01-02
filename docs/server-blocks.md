@@ -191,6 +191,7 @@ The client sends no press
   press: put what moves into the value.
 - for a finger or mouse button that went down before that, or on another button or row.
 - while the game itself asks something (a question, a trade, a purchase, a login), and for half a second after it.
+- in the half second after any window closed, of the game or of the server: the player's next press may have been meant for it.
 - more than 5 times a second, counted over everything of the server: panels, places and windows.
 
 A press goes out once and has no answer of its own. The server shows what came of it with values, a new Show or a window.

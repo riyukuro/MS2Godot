@@ -4,7 +4,7 @@ namespace Ms2.Ui.ServerWindows;
 
 /// <summary>
 /// The rules for a press on anything a server drew, one gate for all of it: a button takes none in the first half second after it came,
-/// moved or changed, nor from a touch or click that began before that; none goes out while a question, a trade, a purchase or a login of
+/// moved or changed or a window over it went, nor from a touch or click that began before that; none goes out while a question, a trade, a purchase or a login of
 /// the game is open, or began while one was; and five a second leave the client at most. So no server can put a button under a finger
 /// that is already on its way.
 /// </summary>
