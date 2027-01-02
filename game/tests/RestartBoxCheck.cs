@@ -290,8 +290,10 @@ public partial class RestartBoxDriver : Node
     async Task Looks(string tag, Vector2I size)
     {
         // the game's own box with one button, to hold ours against
+        MessageBoxLayer.Ensure(this);
         MessageBoxQueue.ShowWithCallback(Say(LaunchText.RestartIsBack), 0, (_, _) => true);
-        await Seconds(0.6);
+        Check(await Until(() => MessageBoxLayer.NativeWindow?.Laid != null && MessageBoxLayer.NativeWindow.Box != null, 20), tag + ": the game's own box does not come up");
+        await Seconds(0.5);
         await Look(tag + " own", size);
         MessageBoxQueue.Clear(1);
         await Seconds(0.5);
