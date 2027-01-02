@@ -42,7 +42,8 @@ were never changed stores nothing and tells the original client nothing.
 A line under the ticker shows the rates while they are not 1x, and until when. A press on it opens the window with the whole list; the cross puts the
 line away until the rates change. The chat tells of the rates at the entry when they are not 1x, and of every change.
 
-The server list shows them too, before anybody logs in, when the server tells the list about itself ([server-info.md](server-info.md)).
+The server list shows them too, before anybody logs in, when the server tells the list about itself ([server-info.md](server-info.md)). A server whose rates are not
+1x has a small picture in its row; pointing at it, or tapping it on a phone, shows the rates and until when they count.
 
 The experience and mesos in the texts of the quests are counted by the client, and this client counts them with the rates of now.
 

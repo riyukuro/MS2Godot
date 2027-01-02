@@ -3,7 +3,7 @@ using Ms2.Ui.Hud;
 namespace Ms2.Ui.Launch;
 
 /// <summary>A part of the server window that can be pressed.</summary>
-public enum ServerSpot { None, Row, Bar, Add, Edit, Remove, Refresh, Single, Connect, Options, Quit, Close, Name, Address, Files, FilesSet, WebForget, PackForget, Also, Yes, No, Discord, Website }
+public enum ServerSpot { None, Row, Bar, Add, Edit, Remove, Refresh, Single, Connect, Options, Quit, Close, Name, Address, Files, FilesSet, WebForget, PackForget, Also, Yes, No, Discord, Website, Words, WordsBar }
 
 public readonly record struct ServerBox(double X, double Y, double W, double H)
 {
@@ -17,7 +17,7 @@ public readonly record struct ServerBox(double X, double Y, double W, double H)
 /// The desktop's window of the server list (<see cref="ServerBrowser"/>): where its parts stand, in the units of the client's movies,
 /// and what the mouse, the keys and the pad do to them. Its question stands over it. The game draws it.
 /// </summary>
-public sealed class ServerWindow : IDrawn
+public sealed partial class ServerWindow : IDrawn
 {
     public const double Width = 760, Height = 606, TitleHeight = 50, Side = 20;
     public const double HeadY = 56, HeadHeight = 26, ListEdge = 5, ListY = 88, RowGap = 2, RowX = Side + ListEdge, RowWidth = Width - 2 * RowX, BarWidth = 24, BarGap = 4;
@@ -61,6 +61,7 @@ public sealed class ServerWindow : IDrawn
         List = list;
         PlaceBar();
         Scroll.Moved = Mark;
+        Words.Moved = WordsMoved;
         list.Changed = Followed;
         list.Asked = Asked;
         Focus = list.Count > 0 ? ServerSpot.Row : ServerSpot.Single;
@@ -100,6 +101,9 @@ public sealed class ServerWindow : IDrawn
             if (List.Chosen >= 0) ShowRow(List.Chosen);
         }
         if (Focus == ServerSpot.Row && List.Count == 0) Focus = ServerSpot.Add;
+        FollowWords();
+        FollowEnds();
+        FollowTip();
         Mark();
     }
 
@@ -119,6 +123,7 @@ public sealed class ServerWindow : IDrawn
         // a new server is chosen: Enter connects to it
         else if (askedBefore) Focus = List.Count > countBefore ? ServerSpot.Row : List.Count == 0 && !Enabled(before) || before == ServerSpot.Row && List.Count == 0 ? ServerSpot.Add : before;
         askedBefore = Asking;
+        FollowTip();
         FieldsChanged?.Invoke();
         Mark();
     }
@@ -185,6 +190,8 @@ public sealed class ServerWindow : IDrawn
             ServerSpot.Also => new(first, y, ButtonWidth, ButtonHeight),
             ServerSpot.Yes => new(yes, y, ButtonWidth, ButtonHeight),
             ServerSpot.No => new(yes + ButtonWidth + AskButtonGap, y, ButtonWidth, ButtonHeight),
+            ServerSpot.Words => WordsBox,
+            ServerSpot.WordsBar => HasWordsBar ? new(Words.X, Words.Y, Words.Width, 2 * Words.Arrow + Words.Track) : default,
             ServerSpot.Row => List.Chosen >= Scroll.First && List.Chosen < Scroll.First + ShownRows ? RowBox(List.Chosen - Scroll.First) : RowBox(0),
             _ => default,
         };
@@ -203,11 +210,12 @@ public sealed class ServerWindow : IDrawn
         ServerSpot.WebForget => !List.WebGoes,
         ServerSpot.PackForget => !List.PackGoes,
         ServerSpot.Discord or ServerSpot.Website => Shows(part),
+        ServerSpot.Words => HasWordsBar,
         _ => true,
     };
 
     static readonly ServerSpot[] Page = { ServerSpot.Row, ServerSpot.Connect, ServerSpot.Single, ServerSpot.Add, ServerSpot.Edit, ServerSpot.Remove, ServerSpot.Refresh, ServerSpot.Options, ServerSpot.Quit },
-        WidePage = { ServerSpot.Row, ServerSpot.Discord, ServerSpot.Website, ServerSpot.Connect, ServerSpot.Single, ServerSpot.Add, ServerSpot.Edit, ServerSpot.Remove, ServerSpot.Refresh, ServerSpot.Options, ServerSpot.Quit };
+        WidePage = { ServerSpot.Row, ServerSpot.Words, ServerSpot.Discord, ServerSpot.Website, ServerSpot.Connect, ServerSpot.Single, ServerSpot.Add, ServerSpot.Edit, ServerSpot.Remove, ServerSpot.Refresh, ServerSpot.Options, ServerSpot.Quit };
     static readonly ServerSpot[] FieldParts = { ServerSpot.Name, ServerSpot.Address, ServerSpot.Files, ServerSpot.FilesSet, ServerSpot.Yes, ServerSpot.No },
         WebParts = { ServerSpot.Name, ServerSpot.Address, ServerSpot.Files, ServerSpot.FilesSet, ServerSpot.WebForget, ServerSpot.Yes, ServerSpot.No },
         PackParts = { ServerSpot.Name, ServerSpot.Address, ServerSpot.Files, ServerSpot.FilesSet, ServerSpot.PackForget, ServerSpot.Yes, ServerSpot.No },
@@ -226,8 +234,9 @@ public sealed class ServerWindow : IDrawn
             return row < List.Count ? (ServerSpot.Row, row) : default;
         }
         if (!Asking && HasBar && Scroll.PartAt(x, y) is not ScrollPart.None and var bar) return (ServerSpot.Bar, (int)bar);
+        if (!Asking && HasWordsBar && Words.PartAt(x, y) is not ScrollPart.None and var words) return (ServerSpot.WordsBar, (int)words);
         if (!Asking && BoxOf(ServerSpot.Close).Has(x, y)) return (ServerSpot.Close, 0);
-        foreach (var p in Parts) if (p != ServerSpot.Row && BoxOf(p).Has(x, y)) return Enabled(p) ? (p, 0) : default;
+        foreach (var p in Parts) if (p is not (ServerSpot.Row or ServerSpot.Words) && BoxOf(p).Has(x, y)) return Enabled(p) ? (p, 0) : default;
         return default;
     }
 
@@ -244,37 +253,51 @@ public sealed class ServerWindow : IDrawn
     public void MouseMove(double x, double y)
     {
         if (Scroll.Dragging) { Scroll.Drag(y); return; }
+        if (Words.Dragging) { Words.Drag(y); return; }
+        mouse = (x, y);
+        FollowTip();
         var now = At(x, y);
         if (now == Hover) return;
         Hover = now;
         Mark();
     }
 
-    public void MouseGone() { if (Hover == default) return; Hover = default; Mark(); }
+    public void MouseGone()
+    {
+        mouse = null;
+        FollowTip();
+        if (Hover == default) return;
+        Hover = default;
+        Mark();
+    }
 
     /// <summary>What a press on a part sounds like: a line to write in and the scroll bar's track are silent, as the original's.</summary>
-    static bool Clicks(ServerSpot part, ScrollPart bar) => part is not (ServerSpot.Name or ServerSpot.Address) && (part != ServerSpot.Bar || bar != ScrollPart.Track);
+    static bool Clicks(ServerSpot part, ScrollPart bar) => part is not (ServerSpot.Name or ServerSpot.Address) && (part is not (ServerSpot.Bar or ServerSpot.WordsBar) || bar != ScrollPart.Track);
 
     public void MouseDown(double x, double y)
     {
         MouseMove(x, y);
         Pressed = Hover = At(x, y);
         KeysUsed = false;
+        FollowTip();
         if (Pressed.Part == ServerSpot.None) { if (!Asking) return; Mark(); return; }
         // before the press: a step to the end of the list switches the arrow off
         if (Clicks(Pressed.Part, (ScrollPart)Pressed.Row)) Sound(UiSound.ButtonClick);
         if (Pressed.Part == ServerSpot.Bar) Scroll.Press((ScrollPart)Pressed.Row, y);
+        if (Pressed.Part == ServerSpot.WordsBar) Words.Press((ScrollPart)Pressed.Row, y);
+        if (Counting) Started?.Invoke();
         Mark();
     }
 
     public void MouseUp(double x, double y)
     {
         Scroll.Release();
+        Words.Release();
         var was = Pressed;
         Pressed = default;
         MouseMove(x, y);
         Mark();
-        if (was.Part is ServerSpot.None or ServerSpot.Bar || At(x, y) != was) return;
+        if (was.Part is ServerSpot.None or ServerSpot.Bar or ServerSpot.WordsBar || At(x, y) != was) return;
         if (was.Part == ServerSpot.Row)
         {
             Focus = ServerSpot.Row;
@@ -290,15 +313,17 @@ public sealed class ServerWindow : IDrawn
 
     public bool Wheel(double x, double y, int notches)
     {
+        if (!Asking && HasWordsBar && InfoPanel.Has(x, y))
+        {
+            Words.Wheel(notches);
+            MouseMove(x, y);
+            return true;
+        }
         if (Asking || !HasBar || y < ListY || y >= ListY + ListHeight || x < Side || x >= ListWidth - Side) return false;
         Scroll.Wheel(notches);
         MouseMove(x, y);
         return true;
     }
-
-    /// <summary>Time for a held arrow of the scroll bar.</summary>
-    public void Advance(double dt) => Scroll.Advance(dt);
-    public bool Counting => Scroll.Repeating;
 
     // ---- the keys and the pad
 
@@ -306,13 +331,20 @@ public sealed class ServerWindow : IDrawn
     public ServerSpot Focus { get; private set; }
     public bool KeysUsed { get; private set; }
 
-    void Used() { if (!KeysUsed) { KeysUsed = true; Mark(); } }
+    void Used()
+    {
+        if (KeysUsed) return;
+        KeysUsed = true;
+        FollowTip();
+        Mark();
+    }
 
     void Go(ServerSpot part)
     {
         if (part == Focus) return;
         bool fields = List.HasFields;
         Focus = part;
+        FollowTip();
         Mark();
         if (fields) FieldsChanged?.Invoke();
     }
@@ -337,6 +369,8 @@ public sealed class ServerWindow : IDrawn
     {
         Used();
         if (Focus == ServerSpot.Row && dy != 0 && List.Step(dy)) return;
+        // a text longer than its place moves under the keys, and lets them go on at its end
+        if (Focus == ServerSpot.Words && dy != 0 && Words.MoveTo(Words.First + dy)) return;
         var from = BoxOf(Focus);
         // from any row the way down goes on under the list
         if (Focus == ServerSpot.Row) from = new ServerBox(RowX, ListY, ShownRowWidth, ListHeight);
@@ -363,7 +397,7 @@ public sealed class ServerWindow : IDrawn
     {
         Used();
         if (Focus == ServerSpot.Name) { Go(ServerSpot.Address); return; }
-        if (!Enabled(Focus)) return;
+        if (!Enabled(Focus) || Focus == ServerSpot.Words) return;
         Sound(UiSound.ButtonClick);
         Do(Focus == ServerSpot.Address ? ServerSpot.Yes : Focus == ServerSpot.Row ? ServerSpot.Connect : Focus);
     }
