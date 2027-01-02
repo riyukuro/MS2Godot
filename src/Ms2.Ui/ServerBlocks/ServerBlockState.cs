@@ -318,14 +318,19 @@ public sealed class ServerBlockState
             return;
         }
         markBytes.Take(now, m.Bytes);
-        int map = Map();
+        int map = Map(), bad = 0;
         foreach (ref readonly var one in m.Each.AsSpan())
             switch (one.Does)
             {
                 case ServerBlockMark.Act.Put:
                     marksFresh |= marks.Remove((source, one.Id));       // one that does not read leaves nothing of the old one
+                    if (bad == ServerBlockLimits.BadMarks) break;
                     try { Put(source, one.Id, ServerBlockReader.Mark(table, one.Id, one.Json, map), now); }
-                    catch (InvalidDataException ex) { Refused(ex); }
+                    catch (InvalidDataException ex)
+                    {
+                        Refused(ex);
+                        if (++bad == ServerBlockLimits.BadMarks) trouble.Add("a packet of marks that do not read, of which the rest is left out");
+                    }
                     break;
                 case ServerBlockMark.Act.Move:
                     if (!marks.TryGetValue((source, one.Id), out var mark) || mark.HeldOver || mark.Now.Object != 0) break;

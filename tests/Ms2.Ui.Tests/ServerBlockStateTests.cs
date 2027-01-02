@@ -297,6 +297,20 @@ public class ServerBlockStateTests
         Assert.That(r.State.Marks, Is.Empty, "the old one of its number goes too");
     }
 
+    // One that does not read costs far more than one that does, and a packet has room for thousands.
+    [Test]
+    public void APacketOfBrokenMarksIsLeftAtTheSixtyFourth([Values(63, 64)] int broken)
+    {
+        var r = new Rig();
+        r.Put(1);
+        r.Put(2);
+        byte[] good = Encoding.UTF8.GetBytes("""{"at":{"map":1,"x":1,"y":2,"z":3},"show":["world"],"text":"Here"}""");
+        r.Marks([.. Enumerable.Range(0, broken).Select(i => new ServerBlockMark(ServerBlockMark.Act.Put, (uint) i + 100, "{}"u8.ToArray(), 0, 0, 0)),
+            new(ServerBlockMark.Act.Put, 1, good, 0, 0, 0), new(ServerBlockMark.Act.Put, 3, good, 0, 0, 0), new(ServerBlockMark.Act.Move, 2, null, 7, 0, 0)]);
+        Assert.That(r.State.Marks.Select(m => m.Id), Is.EquivalentTo(broken < 64 ? new[] { 1u, 2u, 3u } : [2u]), "the old one of its number goes too");
+        Assert.That(r.State.Marks.Single(m => m.Id == 2).X, Is.EqualTo(7));
+    }
+
     [Test]
     public void MarksHaveTheirNumbers()
     {

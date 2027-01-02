@@ -142,7 +142,7 @@ to a map (a Show with `ends` 1, every mark, and a word that ends with the map) i
 drops what it has of it when it leaves a map, and with that whatever came between leaving and entering.
 
 **What does not read.** A message whose fields do not fit together is left out. A body that does not read closes that one panel, a mark that does not read
-is not there, and the rest stays. Each leaves a line in the client's log, one a second at most. Nothing a server sends here ends the connection
+is not there, and the rest stays. After 64 marks of a packet that do not read, its other new marks are not read either. Each leaves a line in the client's log, one a second at most. Nothing a server sends here ends the connection
 or stops the client.
 
 ## When something goes

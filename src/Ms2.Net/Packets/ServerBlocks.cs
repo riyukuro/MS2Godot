@@ -24,6 +24,8 @@ public static class ServerBlockLimits {
     public const int MarksPacket = 32 << 10, MarksPerSecond = 16 << 10, MarksAtOnce = 64 << 10;
     public const double MarksEvery = 0.1;
     public const int MarksAtPlaces = 256, MarksOnTags = 256, MarkBody = 1 << 10, MarkText = 24, MarksThrough = 8;
+    /// <summary>The marks of one packet that may not read: each costs far more than one that does, so the rest of the packet is left out.</summary>
+    public const int BadMarks = 64;
     public const int Coordinate = 1_000_000, Near = 5000, Radius = 3000, MarkSeconds = 86400;
 
     public const int WordsPerSecond = 5, WordsAtOnce = 10;
