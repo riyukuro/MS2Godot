@@ -684,7 +684,7 @@ public partial class OwnWindowCheck : Node
             if (p == null) { Check(false, "no " + name); return; }
             await ClickPixel(new Vector2(p.Box.X + p.Box.W / 2f, p.Box.Y + p.Box.H / 2f));
         }
-        else await ClickAt(w.Movie.View.Native.GetGlobalTransformWithCanvas() * new Vector2((float)(place.X + place.W / 2), (float)(place.Y + place.H / 2)));
+        else await ClickAt(((Node2D)w.Movie.View.Native).GetGlobalTransformWithCanvas() * new Vector2((float)(place.X + place.W / 2), (float)(place.Y + place.H / 2)));
     }
 
     Task ClickSite(int row) =>
