@@ -15,7 +15,7 @@ public interface IReaderGuard
     /// <summary>It has such parts now; the rest is asked only then.</summary>
     bool Guards { get; }
     /// <summary>The focus begins on this control.</summary>
-    bool First(ReaderItem item);
+    bool Starts(ReaderItem item);
     /// <summary>The focus came to this control.</summary>
     void Focused(ReaderItem item);
     /// <summary>A press on this control counts now.</summary>
@@ -399,7 +399,7 @@ public sealed class ScreenReaderFocus
     int FirstFocusable()
     {
         if (Guard is { Guards: true } g)
-            for (int i = 0; i < items.Count; i++) if (!items[i].Clipped && g.First(items[i])) return i;
+            for (int i = 0; i < items.Count; i++) if (!items[i].Clipped && g.Starts(items[i])) return i;
         for (int i = 0; i < items.Count; i++) if (!items[i].Clipped && reader.Enabled(items[i])) return i;
         for (int i = 0; i < items.Count; i++) if (!items[i].Clipped) return i;
         return items.Count > 0 ? 0 : -1;

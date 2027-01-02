@@ -80,7 +80,7 @@ public sealed partial class MessageBoxController : IReaderGuard
     // ---- the screen reader
 
     bool IReaderGuard.Guards => data is { Guarded: true };
-    bool IReaderGuard.First(ReaderItem item) => PartOf(item) == GuardFocus.No;
+    bool IReaderGuard.Starts(ReaderItem item) => PartOf(item) == GuardFocus.No;
     void IReaderGuard.Focused(ReaderItem item) => SetFocus(PartOf(item));
     bool IReaderGuard.Takes(ReaderItem item)
     {
