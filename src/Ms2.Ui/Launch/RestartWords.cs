@@ -15,7 +15,7 @@ public static class RestartWords
         ? string.Create(CultureInfo.InvariantCulture, $"{seconds / 60}:{seconds % 60:00}")
         : string.Create(CultureInfo.InvariantCulture, $"{seconds / 3600}:{seconds / 60 % 60:00}:{seconds % 60:00}");
 
-    /// <summary>The line of the chat.</summary>
+    /// <summary>The line of the chat, which reads markup: the owner's reason stands in it as it was typed.</summary>
     public static string Of(RestartSay what, RestartCount count, Func<string, string> text, Func<long, string> timeOfDay)
     {
         int minutes = (count.Left + 30) / 60;
@@ -25,7 +25,7 @@ public static class RestartWords
             RestartSay.Moved => Fill(text, LaunchText.RestartMoved, timeOfDay(count.DueAt), Math.Max(1, minutes)),
             RestartSay.Soon => Fill(text, LaunchText.RestartSoon, Math.Max(1, minutes)),
             // an owner who gave no reason leaves the sentence without its end
-            _ => Fill(text, LaunchText.RestartSaid, timeOfDay(count.DueAt), Math.Max(1, minutes), count.Reason).TrimEnd(' ', ':', '\uFF1A'),
+            _ => Fill(text, LaunchText.RestartSaid, timeOfDay(count.DueAt), Math.Max(1, minutes), PlayerText.Escape(count.Reason)).TrimEnd(' ', ':', '\uFF1A'),
         };
     }
 }

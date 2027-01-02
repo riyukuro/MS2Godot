@@ -102,6 +102,14 @@ public class RestartReturnTests
         Assert.That(RestartWords.Of(RestartSay.Planned, c, Words, _ => "noon"), Is.EqualTo(shown));
     }
 
+    /// <summary>The chat reads markup; the line over the field does not, and says the same.</summary>
+    [Test] public void AReasonWithMarkupIsSaidAsItWasTyped()
+    {
+        using var c = Count();
+        c.Take(new RestartPlanned(Plan, 12 * Minute, 600, 20, "<a href='event:x'>1 < 2</a>"));
+        Assert.That(RestartWords.Of(RestartSay.Planned, c, Words, _ => "noon"), Is.EqualTo("At noon, in 12 minutes: &lt;a href='event:x'&gt;1 &lt; 2&lt;/a&gt;"));
+    }
+
     /// <summary>A plan that comes under the loading screen is said in the field, once, and as it stands by then.</summary>
     [Test] public void WhatComesBeforeTheChatIsSaidThere()
     {
