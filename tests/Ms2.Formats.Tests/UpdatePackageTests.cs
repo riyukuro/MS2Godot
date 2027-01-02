@@ -155,7 +155,7 @@ public sealed class UpdatePackageTests : IDisposable
         string path = Path.Combine(root, "got");
         asked = net;
         var from = new UpdateDownload(new HttpClient(net), Repo);
-        await from.FetchAsync(await from.AskAsync(Tag, [Key.ExportSubjectPublicKeyInfoPem()], 1000, default), Name, path, null, default);
+        await from.FetchAsync(await from.AskAsync(Tag, [Key.ExportSubjectPublicKeyInfoPem()], 1000, Ms2.Formats.Update.ReleaseName.None, default), Name, path, null, default);
         return (path, net);
     }
 

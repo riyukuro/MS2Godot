@@ -134,7 +134,9 @@ public static class UpdateCheck
             && DateTimeOffset.TryParse(made.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? Math.Max(0, at.ToUnixTimeSeconds()) : 0;
         DateTimeOffset ts = commit > 0 ? DateTimeOffset.FromUnixTimeSeconds(commit)
             : DateTimeOffset.TryParse(published, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed) ? parsed : DateTimeOffset.MinValue;
-        if (best == null || ts > bestTime)
+        // one without a number is never newer than one with a number, so it must not hide that one
+        bool numbered = ReleaseName.NumberOf(tag) != null, bestNumbered = ReleaseName.NumberOf(best?.Tag) != null;
+        if (best == null || (numbered == bestNumbered ? ts > bestTime : numbered))
         {
             best = new UpdateNotice(tag, url, published, el.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String ? NotesIn(body.GetString()) : "", commit, HasSignedText(el));
             bestTime = ts;
@@ -236,10 +238,7 @@ public static class UpdateCheck
         SplitInformationalVersion(informationalVersion, out string own, out string currentSha);
         string number = ReleaseName.NumberOf(release.Tag);
         if (number == null && SameCommitPrefix(currentSha, ReleaseName.CommitOf(release.Tag))) return false;
-        // A lower number is not newer, whenever its commit was made. A build between two releases has the number of the one before it or of
-        // the one after it, so the same number says nothing and the times decide. "1.0.0" is what a build without a number has.
-        int step = number != null && ReleaseName.IsNumber(own) && own != ReleaseName.None ? ReleaseName.Compare(number, own) : 0;
-        if (step < 0) return false;
+        if (!ReleaseName.MayFollow(release.Tag, own)) return false;
         if (buildCommitUnix > 0 && release.CommitUnix > 0) return release.CommitUnix > buildCommitUnix;
         if (buildCommitUnix > 0
             && DateTimeOffset.TryParse(release.PublishedAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var relTime))
@@ -247,7 +246,7 @@ public static class UpdateCheck
             return relTime.ToUnixTimeSeconds() > buildCommitUnix + CommitTimestampSlackSeconds;
         }
         // Without commit timestamp (e.g. archive build or test fixture without buildCommitUnix), another commit or a higher number is newer.
-        return number == null || step > 0 || own == ReleaseName.None || !ReleaseName.IsNumber(own);
+        return number == null || own == ReleaseName.None || !ReleaseName.IsNumber(own) || ReleaseName.Compare(number, own) > 0;
     }
 
     /// <summary>Splits <c>"0.826+abcdef123456-dirty"</c> into version <c>"0.826"</c> and clean commit prefix <c>"abcdef123456"</c>.</summary>

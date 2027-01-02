@@ -60,6 +60,7 @@ public class WhatsNewTests
         string[] Ahead(int own) => WhatsNew.Ahead(string.Concat(all.Select(v => $"[{v.Id}]\nen: Of {v.Id}.\nko: k\n")), all.Skip(own).ToArray()).Select(v => v.Id).ToArray();
         Assert.That(Ahead(3), Is.EqualTo(new[] { "1.0", "0.1000", "0.827" }), "a game whose notes have dates reads those of one with numbers");
         Assert.That(Ahead(1), Is.EqualTo(new[] { "1.0" }));
+        Assert.That(WhatsNew.Ahead("[2099-01-02]\nen: New.\nko: k\n", all.Skip(2).ToArray()), Is.Empty, "a date is never ahead of a number");
     }
 
     [Test]
