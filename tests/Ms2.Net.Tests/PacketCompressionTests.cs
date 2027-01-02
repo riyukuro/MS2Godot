@@ -184,7 +184,7 @@ public class PacketCompressionTests {
             await s.ReadExactlyAsync(frame.AsMemory(6), wait.Token);
             return srv.Read(frame);
         }
-        Assert.That((await Read()).body, Has.Length.EqualTo(offered ? 18 : 8));
+        RegisterClientTests.AssertVersionAnswer((await Read()).body, offered);
         var ping = (Inbound.Ping, new byte[4]);
         (Inbound, byte[])[] packets = [(Inbound.UserSync, Body(40, 1)), (Inbound.UserSync, Body(40, 2)), ping];
         if (offered) await s.WriteAsync(Compressed(srv, new Packer().Pack(packets)));

@@ -24,6 +24,16 @@ public class RegisterClientTests {
     static byte[] AnswerFrame(FakeServer srv, int status, int rule = 0, int min = 0, int max = 0) =>
         srv.Frame(Inbound.Extension, w => { w.WriteByte(10); w.WriteByte(1); w.WriteByte((byte) status); w.WriteByte((byte) rule); w.WriteShort((short) min); w.WriteShort((short) max); });
 
+    /// <summary>The answer every connection gives: the 8 bytes of the original client and, to a server that offers extensions, this client's whole
+    /// list with nothing after it. The list grows with its highest bit, so its own length counts here, not a number of bytes.</summary>
+    internal static void AssertVersionAnswer(byte[] body, bool offered) {
+        Assert.That(body, Has.Length.AtLeast(8), "the version answer");
+        if (!offered) { Assert.That(body, Has.Length.EqualTo(8), "nothing more for a server without extensions"); return; }
+        Assert.That(ExtensionBlock.TryRead(body.AsSpan(8), out var asked, out int read), "the list of extensions");
+        Assert.That(asked, Is.EqualTo(ExtensionSet.Implemented));
+        Assert.That(8 + read, Is.EqualTo(body.Length), "nothing after the list");
+    }
+
     /// <summary>
     /// One request against a server that sends its hello, <paramref name="address"/> when set, RequestLogin, and <paramref name="answer"/> to
     /// the first packet after the version, then ends the connection. Gives back every packet after the version answer.
@@ -39,7 +49,7 @@ public class RegisterClientTests {
             var s = client.GetStream();
             await s.WriteAsync(srv.HelloFrame);
             var version = await ReadFrame(s, srv);
-            Assert.That(version.Value.Body, Has.Length.EqualTo(offer == null ? 8 : 18), "the version answer of every connection");
+            AssertVersionAnswer(version.Value.Body, offered: offer != null);
             if (address != null) await s.WriteAsync(AddressFrame(srv, address));
             await s.WriteAsync(srv.Frame(Inbound.RequestLogin));
             var sent = new List<(ushort, byte[])>();
