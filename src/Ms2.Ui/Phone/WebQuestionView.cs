@@ -50,7 +50,7 @@ public sealed class WebQuestionView : SmallWindow
 
     static string Who(WebReason reason) => reason switch
     {
-        WebReason.Press => OwnWords.Of("This address opens on your press."),
+        WebReason.Press => OwnWords.Of("The button you pressed opens this address. The server can choose where it leads."),
         WebReason.ChatLink => OwnWords.Of("Another player wrote this address in the chat."),
         WebReason.Player => OwnWords.Of("Another player put this address here."),
         _ => OwnWords.Of("The server wants to open this address."),

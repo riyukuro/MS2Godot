@@ -4666,8 +4666,8 @@
   <data name="$s_ms2godot_say_another_player_wrote_this_address_in_the_chat" xml:space="preserve">
     <value>此网址由其他玩家在聊天中发送。</value>
   </data>
-  <data name="$s_ms2godot_say_this_address_opens_on_your_press" xml:space="preserve">
-    <value>你按下的按钮会打开此网址。</value>
+  <data name="$s_ms2godot_say_the_button_you_pressed_opens_this_address_the" xml:space="preserve">
+    <value>你按下的按钮会打开此网址。服务器可以决定它通向哪里。</value>
   </data>
   <data name="$s_ms2godot_say_the_text_before_the_is_not_the_site" xml:space="preserve">
     <value>@ 前面的文字不是网站。</value>

@@ -4668,8 +4668,8 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
   <data name="$s_ms2godot_say_another_player_wrote_this_address_in_the_chat" xml:space="preserve">
     <value>Ein anderer Spieler hat diese Adresse in den Chat geschrieben.</value>
   </data>
-  <data name="$s_ms2godot_say_this_address_opens_on_your_press" xml:space="preserve">
-    <value>Dein Klick öffnet diese Adresse.</value>
+  <data name="$s_ms2godot_say_the_button_you_pressed_opens_this_address_the" xml:space="preserve">
+    <value>Der gedrückte Knopf öffnet diese Adresse. Wohin sie führt, kann der Server bestimmen.</value>
   </data>
   <data name="$s_ms2godot_say_the_text_before_the_is_not_the_site" xml:space="preserve">
     <value>Der Text vor dem @ ist nicht die Website.</value>

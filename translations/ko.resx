@@ -4666,8 +4666,8 @@
   <data name="$s_ms2godot_say_another_player_wrote_this_address_in_the_chat" xml:space="preserve">
     <value>다른 플레이어가 채팅에 쓴 주소입니다.</value>
   </data>
-  <data name="$s_ms2godot_say_this_address_opens_on_your_press" xml:space="preserve">
-    <value>누른 버튼이 이 주소를 엽니다.</value>
+  <data name="$s_ms2godot_say_the_button_you_pressed_opens_this_address_the" xml:space="preserve">
+    <value>누른 버튼이 이 주소를 엽니다. 어디로 연결될지는 서버가 정할 수 있습니다.</value>
   </data>
   <data name="$s_ms2godot_say_the_text_before_the_is_not_the_site" xml:space="preserve">
     <value>@ 앞의 글자는 사이트가 아닙니다.</value>

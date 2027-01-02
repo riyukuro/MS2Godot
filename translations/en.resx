@@ -6268,8 +6268,8 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Another player wrote this address in the chat.</value>
     <comment>Question before a web page opens: who wants it, after a click on a chat link.</comment>
   </data>
-  <data name="$s_ms2godot_say_this_address_opens_on_your_press" xml:space="preserve">
-    <value>This address opens on your press.</value>
+  <data name="$s_ms2godot_say_the_button_you_pressed_opens_this_address_the" xml:space="preserve">
+    <value>The button you pressed opens this address. The server can choose where it leads.</value>
     <comment>Question before a web page opens: the player pressed a button or a link in one of the game's windows.</comment>
   </data>
   <data name="$s_ms2godot_say_the_text_before_the_is_not_the_site" xml:space="preserve">
