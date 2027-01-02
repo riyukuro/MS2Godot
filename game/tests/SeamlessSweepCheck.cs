@@ -212,12 +212,16 @@ public partial class SeamlessSweepDriver : Node
         }
         // by the clock too: the minimap takes its marks in turns of 60 ms (Minimap.Process), a frame here is shorter
         if (++wait < (stage == 0 ? 60 : 20) || Time.GetTicksMsec() - stageMs < 600) return;
-        // the camera eases in for up to 3 s after a load, and its values with it: both reads wait until it is at rest
-        if (stage is 0 or 5 && !(field.CameraAtPlacedView && Get(field, "camBlending") is false))
+        // the camera eases in for up to 3 s after a load, and its values with it: both reads wait until it is at rest. The first read
+        // also waits for the damage numbers' pools: DamageText fills them once its sign pictures have been read (a background
+        // load that ends at any frame), so a read before that finds them empty and a read after it full; the check reads them full
+        bool settled = field.CameraAtPlacedView && Get(field, "camBlending") is false;
+        if (stage == 0) settled &= Get(Get(hud, "damageText"), "warm") is true;
+        if (stage is 0 or 5 && !settled)
         {
             if (restMs == 0) restMs = Time.GetTicksMsec();
             if (Time.GetTicksMsec() - restMs < 20_000) return;
-            Fail($"stage {stage}: the camera does not come to rest");
+            Fail($"stage {stage}: the camera does not come to rest, or the damage numbers' pools are not filled");
         }
         restMs = 0;
         wait = 0;
