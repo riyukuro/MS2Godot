@@ -129,6 +129,23 @@ public class LiveRatesTests
         Assert.That(r.Rates.ServerNow, Is.EqualTo(Noon + 90));
     }
 
+    // ---- a server that means no good
+
+    /// <summary>The last time that is read, at both ends of the world's clocks: the days an admin chooses from go on after it.</summary>
+    [TestCase(-12)] [TestCase(14)]
+    public void TheLastTimeThatIsReadStillHasAWindow(int hours)
+    {
+        var zone = TimeZoneInfo.CreateCustomTimeZone("z", TimeSpan.FromHours(hours), "z", "z");
+        var rates = new LiveRates { Clock = () => 0 };
+        foreach (long now in new[] { 0, Noon, RatesMessage.LastSecond })
+            foreach (bool may in new[] { false, true })
+            {
+                rates.Take(State(One, new(Double, 0, RatesMessage.LastSecond), may, now: now));
+                Assert.That(() => WindowReader.Window(new RatesWindow(rates, English, zone).Tree), Throws.Nothing);
+                Assert.That(() => RatesWords.Of(RatesSay.Stand, rates, English, zone), Throws.Nothing);
+            }
+    }
+
     // ---- the words
 
     [TestCase(10, "0.1x")] [TestCase(100, "1x")] [TestCase(150, "1.5x")] [TestCase(125, "1.25x")] [TestCase(10000, "100x")]

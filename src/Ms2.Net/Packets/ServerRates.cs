@@ -39,8 +39,8 @@ public sealed record RatesEvent(ServerRateSet Rates, long Start, long End);
 public sealed record RatesMessage(RatesKind Kind, bool Done, string Message, bool MayChange, ServerRateSet Always, RatesEvent Event, long ServerNow, ServerRateSet Now) {
     /// <summary>The longest answer that is read.</summary>
     public const int MaxMessage = 300;
-    /// <summary>Unix seconds of the year 9999: what a clock can show.</summary>
-    const long LastSecond = 253_402_300_799;
+    /// <summary>The last time that is read, in Unix seconds: the end of the year 9998. A date ends with 9999, and a window counts days from here on.</summary>
+    public const long LastSecond = 253_370_764_799;
 
     /// <summary>What an Extension packet says for a connection that agreed on <paramref name="agreed"/>: null for another command or a kind
     /// this build does not know, and null unread when the connection did not agree on it. Throws when an agreed one does not read.</summary>

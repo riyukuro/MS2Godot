@@ -63,6 +63,8 @@ public class ServerRatesTests {
     [Test] public void TimesAndWordsThatMakeNoSenseAreRefused() {
         Assert.That(() => Read(Body(0, now: -1)), Throws.InstanceOf<InvalidDataException>());
         Assert.That(() => Read(Body(0, now: long.MaxValue)), Throws.InstanceOf<InvalidDataException>());
+        Assert.That(DateTimeOffset.FromUnixTimeSeconds(RatesMessage.LastSecond + 1), Is.EqualTo(new DateTimeOffset(9999, 1, 1, 0, 0, 0, TimeSpan.Zero)));
+        Assert.That(() => Read(Body(0, now: RatesMessage.LastSecond + 1)), Throws.InstanceOf<InvalidDataException>());
         Assert.That(() => Read(Body(0, planned: new RatesEvent(Weekend, 10, 10))), Throws.InstanceOf<InvalidDataException>());
         Assert.That(() => Read(Body(2, w => { w.WriteBool(true); w.WriteUnicodeString("two\nlines"); })), Throws.InstanceOf<InvalidDataException>());
         Assert.That(() => Read(Body(2, w => { w.WriteBool(true); w.WriteUnicodeString(new string('x', 301)); })), Throws.InstanceOf<InvalidDataException>());
