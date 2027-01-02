@@ -180,7 +180,6 @@ public partial class LauncherScene : Control, ILanguageScene
             LoadedPack = pack => Ms2.Net.ServerDataRule.Current is var rule && (rule.Own || rule.Laid == pack), PackGone = ServerDataFiles.Clean,
             NotSaved = why => GD.PushWarning("launcher: the server list is not saved: " + why),
         };
-        WebBrowser.AskOnPage = servers.AskWeb;
         UiAudio.ReadAhead(GetTree(), Settings.DataDir);     // the page has no field whose audio brings the sounds
         art = Take();
         assets = art?.Assets;
@@ -218,6 +217,7 @@ public partial class LauncherScene : Control, ILanguageScene
         GetViewport().SizeChanged -= QueueRelayout;
         UiScale.Changed -= QueueRelayout;
         WebBrowser.AskOnPage = null;
+        WebBrowser.DropQuestion();
         servers.Close();
         if (logo == null && art?.Logo is { IsCompletedSuccessfully: true } unused) unused.Result.EndReads();     // no room for it
         left = assets;
@@ -241,6 +241,7 @@ public partial class LauncherScene : Control, ILanguageScene
             behind.Visible = false;
             page = new ServerPlainPage(servers);
         }
+        WebBrowser.AskOnPage = plain ? servers.AskWeb : null;
         AddChild(page);
         MoveChild(page, 1);
         Cover();
@@ -346,6 +347,7 @@ public partial class LauncherScene : Control, ILanguageScene
 
     void OnStreamerModeChanged(bool on)
     {
+        if (on) WebBrowser.DropQuestion();      // it shows an address of the server's
         servers.StreamingChanged();
         page.StreamingChanged();
     }

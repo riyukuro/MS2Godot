@@ -1489,9 +1489,6 @@ Lleva un equipo más allá de su límite de encantamiento.</value>
   <data name="$s_ms2godot_server_website" xml:space="preserve">
     <value>Sitio web</value>
   </data>
-  <data name="$s_ms2godot_server_open_link" xml:space="preserve">
-    <value>Abrir</value>
-  </data>
   <data name="$s_ms2godot_server_info_from" xml:space="preserve">
     <value>Del servidor</value>
   </data>
@@ -1500,10 +1497,6 @@ Lleva un equipo más allá de su límite de encantamiento.</value>
   </data>
   <data name="$s_ms2godot_server_info_hidden" xml:space="preserve">
     <value>Oculto en el modo streamer.</value>
-  </data>
-  <data name="$s_ms2godot_server_ask_web" xml:space="preserve">
-    <value>«{0}» enlaza a esta dirección. ¿Abrirla en el navegador web?
-{1}</value>
   </data>
   <data name="$s_ms2godot_server_no_address" xml:space="preserve">
     <value>Escribe la dirección como host:puerto.</value>
@@ -4704,8 +4697,23 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   <data name="$s_ms2godot_say_could_not_collect_the_debug_info" xml:space="preserve">
     <value>No se pudo reunir la información de depuración</value>
   </data>
-  <data name="$s_ms2godot_say_open_a_web_page" xml:space="preserve">
-    <value>¿Abrir una página web?</value>
+  <data name="$s_ms2godot_say_the_server_wants_to_open_a_web_page" xml:space="preserve">
+    <value>El servidor quiere abrir una página web.</value>
+  </data>
+  <data name="$s_ms2godot_say_another_player_posted_this_link" xml:space="preserve">
+    <value>Otro jugador publicó este enlace.</value>
+  </data>
+  <data name="$s_ms2godot_say_this_button_opens_a_web_page_the_server_chose" xml:space="preserve">
+    <value>Este botón abre una página web elegida por el servidor.</value>
+  </data>
+  <data name="$s_ms2godot_say_this_is_not_n0" xml:space="preserve">
+    <value>Esto no es {0}.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_name_may_imitate_a_site_you_know" xml:space="preserve">
+    <value>El nombre puede imitar un sitio que conoces.</value>
+  </data>
+  <data name="$s_ms2godot_say_the_connection_is_not_encrypted" xml:space="preserve">
+    <value>La conexión no está cifrada.</value>
   </data>
   <data name="$s_ms2godot_say_do_not_open" xml:space="preserve">
     <value>No abrir</value>
@@ -4713,35 +4721,14 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   <data name="$s_ms2godot_say_always_open_this_site" xml:space="preserve">
     <value>Abrir siempre este sitio</value>
   </data>
-  <data name="$s_ms2godot_say_the_server_wants_to_open_this_address" xml:space="preserve">
-    <value>El servidor quiere abrir esta dirección.</value>
-  </data>
-  <data name="$s_ms2godot_say_another_player_put_this_address_here" xml:space="preserve">
-    <value>Otro jugador puso aquí esta dirección.</value>
-  </data>
-  <data name="$s_ms2godot_say_another_player_wrote_this_address_in_the_chat" xml:space="preserve">
-    <value>Otro jugador escribió esta dirección en el chat.</value>
-  </data>
-  <data name="$s_ms2godot_say_the_button_you_pressed_opens_this_address_the" xml:space="preserve">
-    <value>El botón que has pulsado abre esta dirección. El servidor puede elegir adónde lleva.</value>
-  </data>
   <data name="$s_ms2godot_say_the_text_before_the_is_not_the_site" xml:space="preserve">
     <value>El texto antes de la @ no es el sitio.</value>
-  </data>
-  <data name="$s_ms2godot_say_the_name_of_the_site_is_written_in" xml:space="preserve">
-    <value>El nombre del sitio está escrito en otro alfabeto (xn--). Sus letras pueden parecerse a las de un sitio que conoces.</value>
   </data>
   <data name="$s_ms2godot_say_the_site_uses_the_unusual_port_n0" xml:space="preserve">
     <value>El sitio usa el puerto poco común {0}.</value>
   </data>
   <data name="$s_ms2godot_say_the_site_is_on_your_own_computer_or" xml:space="preserve">
     <value>El sitio está en tu propio equipo o red.</value>
-  </data>
-  <data name="$s_ms2godot_say_the_connection_is_not_encrypted_http" xml:space="preserve">
-    <value>La conexión no está cifrada (http).</value>
-  </data>
-  <data name="$s_ms2godot_say_the_address_is_long_scroll_to_read_all" xml:space="preserve">
-    <value>La dirección es larga: desplázate para leerla entera.</value>
   </data>
   <data name="$s_ms2godot_say_sites_that_open_without_a_question" xml:space="preserve">
     <value>Sitios que se abren sin preguntar</value>
@@ -4760,9 +4747,6 @@ Ciérralo y vuelve a abrirlo: seguirá con «{0}».</value>
   </data>
   <data name="$s_ms2godot_say_every_address_asks_first_again_forget_all_sites" xml:space="preserve">
     <value>Cada dirección volverá a preguntar. ¿Olvidar todos los sitios?</value>
-  </data>
-  <data name="$s_ms2godot_say_site_n0" xml:space="preserve">
-    <value>Sitio: {0}</value>
   </data>
   <data name="$s_ms2godot_say_house_layout" xml:space="preserve">
     <value>Plano de casa</value>

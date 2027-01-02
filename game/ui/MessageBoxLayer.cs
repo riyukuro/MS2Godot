@@ -131,8 +131,18 @@ public partial class MessageBoxLayer : CanvasLayer
         controller.KeyHints = Settings.MsgBoxKeyHints;
         controller.FadingChanged += OnFadingChanged;
         controller.PlayerInputNow = () => Engine.GetProcessFrames() - lastPlayerInputFrame <= 1;
+        controller.GuardStarted += () => SetProcess(true);
+        SetProcess(false);
         AddNative();
         MessageBoxQueue.Layer = controller;
+    }
+
+    /// <summary>Runs only while a guarded box waits (<see cref="MessageBoxData.GuardSeconds"/>): a loading screen over it, or a window that
+    /// holds its input, stops its time.</summary>
+    public override void _Process(double delta)
+    {
+        bool seen = Drawn && !Ms2.Ui.FieldMoveCover.Up && !controller.HeldByConnection;
+        if (controller?.GuardFrame(delta, seen) != true) SetProcess(false);
     }
 
     public override void _EnterTree()
@@ -168,7 +178,7 @@ public partial class MessageBoxLayer : CanvasLayer
         if (sizeSource != null) { sizeSource.SizeChanged -= Relayout; sizeSource = null; }
         UiScale.Changed -= Relayout;
         GetTree().NodeAdded -= KeepLast;
-        if (MessageBoxQueue.Layer == controller) MessageBoxQueue.Layer = null;
+        MessageBoxQueue.LayerGone(controller);
         GameOptions.LanguageSwitched -= FollowLanguage;
         if (instance == this) instance = null;
     }
@@ -339,7 +349,7 @@ public partial class MessageBoxLayer : CanvasLayer
         if (ConsumedInteract && e is InputEventKey { Pressed: false }
             && !Movement.MoveInput.ActionDown(KeyTable.InteractAction))
             ConsumedInteract = false;
-        if (controller == null || controller.IsIdle || controller.HeldByConnection || OwnWindow.OverAllOpen) return;
+        if (controller == null || controller.IsIdle || controller.HeldByConnection) return;
         if (e is InputEventMouseButton or InputEventMouseMotion) { ForwardMouse(e); return; }
         if (!ViewShown) return;
         if (e is not InputEventKey { Pressed: true, Echo: false } k) return;
@@ -368,7 +378,7 @@ public partial class MessageBoxLayer : CanvasLayer
     /// <summary>Gamepad press of a key-table action while a box is shown (UIMessageBox::vfunc_13 @0x1419f7560).</summary>
     public bool PadAction(long action)
     {
-        if (controller == null || controller.IsIdle || controller.HeldByConnection || action == 0 || OwnWindow.OverAllOpen) return false;
+        if (controller == null || controller.IsIdle || controller.HeldByConnection || action == 0) return false;
         if (!ViewShown) return false;
         if (!Movement.MoveInput.IsAppActive || As3View.ImeComposing) return false;
         var box = controller.CurrentBox;

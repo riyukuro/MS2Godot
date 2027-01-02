@@ -2014,10 +2014,6 @@ Try to connect all the same?</value>
     <value>Website</value>
     <comment>Server page, button: opens the server's website in the web browser.</comment>
   </data>
-  <data name="$s_ms2godot_server_open_link" xml:space="preserve">
-    <value>Open</value>
-    <comment>Server page, answer to the question whether to open a web address.</comment>
-  </data>
   <data name="$s_ms2godot_server_info_from" xml:space="preserve">
     <value>From the server</value>
     <comment>Server page, over the picture and the words a server's owner wrote: they are not ours.</comment>
@@ -2029,11 +2025,6 @@ Try to connect all the same?</value>
   <data name="$s_ms2godot_server_info_hidden" xml:space="preserve">
     <value>Hidden in streamer mode.</value>
     <comment>Server page, in the place of the server's own description and picture while streamer mode is on.</comment>
-  </data>
-  <data name="$s_ms2godot_server_ask_web" xml:space="preserve" weblate-flags="c-sharp-format">
-    <value>{0} links to this address. Open it in your web browser?
-{1}</value>
-    <comment>Server page, question before a web page of a server opens. {0} is the server's name, {1} the whole address.</comment>
   </data>
   <data name="$s_ms2godot_server_no_address" xml:space="preserve">
     <value>Enter the address as host:port.</value>
@@ -6316,9 +6307,29 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Could not collect the debug info</value>
     <comment>Bug report key: message; the reason follows.</comment>
   </data>
-  <data name="$s_ms2godot_say_open_a_web_page" xml:space="preserve">
-    <value>Open a web page?</value>
-    <comment>Question before a web page opens: title.</comment>
+  <data name="$s_ms2godot_say_the_server_wants_to_open_a_web_page" xml:space="preserve">
+    <value>The server wants to open a web page.</value>
+    <comment>Question before a web page opens: who wants it.</comment>
+  </data>
+  <data name="$s_ms2godot_say_another_player_posted_this_link" xml:space="preserve">
+    <value>Another player posted this link.</value>
+    <comment>Question before a web page opens: who wants it.</comment>
+  </data>
+  <data name="$s_ms2godot_say_this_button_opens_a_web_page_the_server_chose" xml:space="preserve">
+    <value>This button opens a web page the server chose.</value>
+    <comment>Question before a web page opens: who wants it.</comment>
+  </data>
+  <data name="$s_ms2godot_say_this_is_not_n0" xml:space="preserve" weblate-flags="c-sharp-format">
+    <value>This is not {0}.</value>
+    <comment>Question before a web page opens: warning about a link that shows the name {0} but leads to another site.</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_name_may_imitate_a_site_you_know" xml:space="preserve">
+    <value>The name may imitate a site you know.</value>
+    <comment>Question before a web page opens: warning about a name in another alphabet, whose letters can look like others.</comment>
+  </data>
+  <data name="$s_ms2godot_say_the_connection_is_not_encrypted" xml:space="preserve">
+    <value>The connection is not encrypted.</value>
+    <comment>Question before a web page opens: warning.</comment>
   </data>
   <data name="$s_ms2godot_say_do_not_open" xml:space="preserve">
     <value>Do not open</value>
@@ -6328,29 +6339,9 @@ Close it and start it again: it then goes on to "{0}".</value>
     <value>Always open this site</value>
     <comment>Question before a web page opens: tick. With it, this site opens without the question from now on.</comment>
   </data>
-  <data name="$s_ms2godot_say_the_server_wants_to_open_this_address" xml:space="preserve">
-    <value>The server wants to open this address.</value>
-    <comment>Question before a web page opens: who wants it.</comment>
-  </data>
-  <data name="$s_ms2godot_say_another_player_put_this_address_here" xml:space="preserve">
-    <value>Another player put this address here.</value>
-    <comment>Question before a web page opens: who wants it (a link on a cube in a house, or in the chat).</comment>
-  </data>
-  <data name="$s_ms2godot_say_another_player_wrote_this_address_in_the_chat" xml:space="preserve">
-    <value>Another player wrote this address in the chat.</value>
-    <comment>Question before a web page opens: who wants it, after a click on a chat link.</comment>
-  </data>
-  <data name="$s_ms2godot_say_the_button_you_pressed_opens_this_address_the" xml:space="preserve">
-    <value>The button you pressed opens this address. The server can choose where it leads.</value>
-    <comment>Question before a web page opens: the player pressed a button or a link in one of the game's windows.</comment>
-  </data>
   <data name="$s_ms2godot_say_the_text_before_the_is_not_the_site" xml:space="preserve">
     <value>The text before the @ is not the site.</value>
     <comment>Question before a web page opens: warning. In https://bank.example@other.example the site is other.example.</comment>
-  </data>
-  <data name="$s_ms2godot_say_the_name_of_the_site_is_written_in" xml:space="preserve">
-    <value>The name of the site is written in another alphabet (xn--). Its letters can look like those of a site you know.</value>
-    <comment>Question before a web page opens: warning. xn-- stays as it is: such names begin with it.</comment>
   </data>
   <data name="$s_ms2godot_say_the_site_uses_the_unusual_port_n0" xml:space="preserve" weblate-flags="c-sharp-format">
     <value>The site uses the unusual port {0}.</value>
@@ -6359,14 +6350,6 @@ Close it and start it again: it then goes on to "{0}".</value>
   <data name="$s_ms2godot_say_the_site_is_on_your_own_computer_or" xml:space="preserve">
     <value>The site is on your own computer or network.</value>
     <comment>Question before a web page opens: warning.</comment>
-  </data>
-  <data name="$s_ms2godot_say_the_connection_is_not_encrypted_http" xml:space="preserve">
-    <value>The connection is not encrypted (http).</value>
-    <comment>Question before a web page opens: warning.</comment>
-  </data>
-  <data name="$s_ms2godot_say_the_address_is_long_scroll_to_read_all" xml:space="preserve">
-    <value>The address is long: scroll to read all of it.</value>
-    <comment>Question before a web page opens: stands over an address that is longer than its room.</comment>
   </data>
   <data name="$s_ms2godot_say_sites_that_open_without_a_question" xml:space="preserve">
     <value>Sites that open without a question</value>
@@ -6391,10 +6374,6 @@ Close it and start it again: it then goes on to "{0}".</value>
   <data name="$s_ms2godot_say_every_address_asks_first_again_forget_all_sites" xml:space="preserve">
     <value>Every address asks first again. Forget all sites?</value>
     <comment>Options, window "Sites that open without a question": question after "Forget all".</comment>
-  </data>
-  <data name="$s_ms2godot_say_site_n0" xml:space="preserve" weblate-flags="c-sharp-format">
-    <value>Site: {0}</value>
-    <comment>Server list: line of the question before a server's web page opens. {0} = the name of the web site.</comment>
   </data>
   <data name="$s_ms2godot_say_house_layout" xml:space="preserve">
     <value>House layout</value>

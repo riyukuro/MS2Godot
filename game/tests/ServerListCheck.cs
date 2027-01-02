@@ -186,17 +186,34 @@ public partial class ServerListCheck : Node
                 GD.Print($"server list info {name}: {c.Buttons} buttons, {c.Texts} texts, {c.Pictures} pictures, {c.Rows} rows, {c.Faults.Count} faults");
                 foreach (var f in c.Faults) Check(false, $"info {name}: {f}");
             }
+            bool InBox(Ms2.Ui.Hud.WebAsk ask)
+            {
+                MessageBoxLayer.Ensure(GetTree().Root);
+                Ms2.Ui.Hud.MessageBoxQueue.Show(Ms2.Ui.Hud.WebQuestionBox.Make(ask, Settings.TextSize));
+                return true;
+            }
+            async Task Boxed(string name)
+            {
+                await Frames(5);
+                Check(Ms2.Ui.Hud.MessageBoxQueue.Current()?.Guarded == true, name + ": the question is a message box");
+                await Shot(name);
+                Ms2.Ui.Hud.MessageBoxQueue.Withdraw(Ms2.Ui.Hud.MessageBoxQueue.Current());
+                await Frames(2);
+            }
             var s = page.Servers;
             foreach (var (i, name) in new[] { (0, "full"), (1, "nothing"), (2, "offline"), (3, "longest"), (4, "players"), (5, "words"), (6, "strip") }) { s.Choose(RowOfServer(i)); await Shot(name); }
             s.Choose(RowOfServer(0));
             s.AskDiscord();
             Check(s.Question == ServerAsk.Web, "a link asks first: " + s.Question);
-            await Shot("open-link");
             s.No();
+            if (measured) continue;
+            // With the game's art the question is the game's message box over the list.
+            s.OpenWeb = a => new Ms2.Ui.Hud.WebQuestions { Show = InBox }.May(a, Ms2.Ui.Hud.WebReason.Press, url => done.Add("web " + url));
+            s.AskDiscord();
+            await Boxed("open-link");
             s.Choose(RowOfServer(3));
             s.AskWebsite();
-            await Shot("open-link-longest");
-            s.No();
+            await Boxed("open-link-longest");
         }
         Check(done.Count == 0, "nothing was opened: " + string.Join(", ", done));
         await Open(7);

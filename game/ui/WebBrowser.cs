@@ -18,19 +18,42 @@ public static class WebBrowser
     /// <summary>"May this address open, for this reason?" for everything in the client that opens an address.</summary>
     public static WebQuestions Questions { get; } = NewQuestions();
 
-    /// <summary>The window of the question.</summary>
-    public const string QuestionNode = "WebQuestionLayer";
-
-    /// <summary>The server list shows the question itself while it stands: it works before the client's data is there, and the
-    /// question's window needs its art. Null everywhere else.</summary>
+    /// <summary>The server list shows the question itself when it stands there without the client's art, which a message box needs.
+    /// Null everywhere else.</summary>
     internal static System.Func<WebAsk, bool> AskOnPage;
+
+    static MessageBoxData question;
+
+    /// <summary>The question as a message box. False when it cannot come up: then nothing opens, and it is no answer of the player's.</summary>
+    static bool AskInBox(WebAsk ask)
+    {
+        if (Engine.GetMainLoop() is not SceneTree tree || MessageBoxLayer.Ensure(tree.Root) == null) return false;
+        var box = WebQuestionBox.Make(ask, Settings.TextSize);
+        MessageBoxQueue.Show(box);
+        if (MessageBoxQueue.Current() != box)
+        {
+            box.Ended = null;
+            MessageBoxQueue.Withdraw(box);
+            return false;
+        }
+        question = box;
+        return true;
+    }
+
+    /// <summary>The question that stands or waits goes away with a no: the page it belongs to is gone, or its address may not be seen.</summary>
+    internal static void DropQuestion()
+    {
+        var box = question;
+        question = null;
+        MessageBoxQueue.Withdraw(box);
+    }
 
     static WebQuestions NewQuestions()
     {
         var q = new WebQuestions
         {
             Server = () => Ms2Godot.Net.LiveSession.LoginServerKey,
-            Show = ask => AskOnPage is { } page ? page(ask) : Native.OwnWindow.Open(QuestionNode, new Ms2.Ui.Phone.WebQuestionView(ask)) != null,
+            Show = ask => AskOnPage is { } page ? page(ask) : AskInBox(ask),
             Log = EngineCalls.Print,
         };
         q.Sites.Load = () => Settings.WebSites;

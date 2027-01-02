@@ -57,8 +57,8 @@ public class WaysOutTests
         // the gate and its window ask for the reason
         "src/Ms2.Ui/Hud/WebQuestions.cs WebReason.ChatLink 1",
         "src/Ms2.Ui/Hud/WebQuestions.cs WebReason.Press 2",
-        "src/Ms2.Ui/Phone/WebQuestionView.cs WebReason.ChatLink 1",
-        "src/Ms2.Ui/Phone/WebQuestionView.cs WebReason.Press 1",
+        "src/Ms2.Ui/Hud/WebQuestionBox.cs WebReason.ChatLink 1",
+        "src/Ms2.Ui/Hud/WebQuestionBox.cs WebReason.Press 1",
     ];
 
     static readonly Regex Out = new(@"\bOS\.(?:ShellOpen|ShellShowInFileManager|Execute|ExecuteWithPipe|CreateProcess|CreateInstance)\b|\bProcess\.Start\b|\bnew (?:System\.Diagnostics\.)?Process(?:StartInfo)?\b|\bJava(?:ClassWrapper|ScriptBridge)\b|\bLinkButton\b|\busing static (?:Godot\.OS|System\.Diagnostics\.Process)\b|= ?(?:Godot\.)?OS;|\bUseShellExecute\s*=\s*(?!false)\w+|(?i:\bshell_open\b|\bshell32\b|ShellExecute(?:Ex)?[AW]?\(|startActivity|android\.intent)");

@@ -280,7 +280,7 @@ public class WebQuestionTests
         string said = string.Join(" ", new[] { a.Https ? null : "plain", a.OwnNetwork ? "own" : null, a.OddPort ? "port" : null, a.HasUser ? "user" : null, a.OtherAlphabet ? "alphabet" : null }.Where(s => s != null));
         Assert.That(said, Is.EqualTo(special));
         Assert.That(WebAddress.Read(a.Target), Is.EqualTo(a), "read again it is the same");
-        Assert.That(WebQuestionView.Notes(a).Count(), Is.EqualTo(special.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length));
+        Assert.That(WebQuestionBox.Notes(a).Count(), Is.EqualTo(special.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length));
     }
 
     [TestCase("")]

@@ -464,23 +464,43 @@ public partial class OwnWindowCheck : Node
     readonly List<string> went = new();
     long webClock;
 
-    /// <summary>A question is asked and stands on the screen; with <paramref name="wait"/> its Open takes a press.</summary>
+    /// <summary>A question is asked and stands on the screen in a message box; with <paramref name="wait"/> its Open takes a press.</summary>
     async Task Asked(string url, WebReason reason = WebReason.Server, bool wait = true)
     {
         webClock += WebQuestions.LongPauseMs;
         WebBrowser.Questions.May(url, reason, went.Add);
-        await Opened(GetTree().Root.GetNodeOrNull<OwnWindow>(WebBrowser.QuestionNode));
+        for (ulong end = Time.GetTicksMsec() + 60_000; !Stands && Time.GetTicksMsec() < end;) await Frames(1);
+        Check(Stands, "no question stands on the screen");
+        Check(Boxes.Controller.DrawnNative, "the question is not drawn by the engine");
         if (wait) await Waited();
     }
 
-    /// <summary>The view counts no more of a long frame than a part, so its own clock is the one to wait for.</summary>
+    static MessageBoxLayer Boxes => MessageBoxLayer.Instance;
+    static MessageBoxWindow Box => MessageBoxLayer.NativeWindow;
+    static bool Stands => MessageBoxQueue.Current() is { Guarded: true } && Boxes is { Drawn: true };
+
+    /// <summary>The box counts no more of a long frame than a part, so its own clock is the one to wait for.</summary>
     async Task Waited()
     {
-        for (int i = 0; i < 600 && open.View.Ticks; i++) await Frames(1);
-        Check(!open.View.Ticks, "Open never takes a press");
+        for (int i = 0; i < 6000 && MessageBoxQueue.Current() is { Waiting: true }; i++) await Frames(1);
+        Check(MessageBoxQueue.Current() is { Waiting: false }, "Open never takes a press");
+        await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout);      // it slides in
     }
 
-    /// <summary>An arrow key that was held down before the window came.</summary>
+    /// <summary>A click of the engine's own on a button of the box.</summary>
+    async Task ClickBox(int button)
+    {
+        if (Boxes.ButtonPoint(button) is not { } at) { Check(false, $"no button {button}"); return; }
+        Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at });
+        foreach (bool down in new[] { true, false })
+        {
+            await Frames(2);
+            Input.ParseInputEvent(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = down, ButtonMask = down ? MouseButtonMask.Left : 0 });
+        }
+        await Frames(2);
+    }
+
+    /// <summary>An arrow key that was held down before the box came.</summary>
     async Task Held(Key key)
     {
         GetViewport().PushInput(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true, Echo = true });
@@ -489,10 +509,25 @@ public partial class OwnWindowCheck : Node
 
     async Task Answered(string by, bool opens)
     {
-        await Closed(by);
+        for (int i = 0; i < 600 && MessageBoxQueue.Current() is { Guarded: true }; i++) await Frames(1);
+        Check(MessageBoxQueue.Current() is not { Guarded: true }, by + " leaves the box up");
         Check(went.Count == (opens ? 1 : 0), $"{by}: {went.Count} addresses opened");
         Check(WebBrowser.Questions.Open == null, by + " leaves the question open");
         went.Clear();
+        await ToSignal(GetTree().CreateTimer(0.5), SceneTreeTimer.SignalName.Timeout);
+    }
+
+    /// <summary>The box is whole on the screen.</summary>
+    async Task Look(string name)
+    {
+        using var image = await Picture(name);
+        var laid = Box.Laid;
+        var (x, y) = Box.PlaceOf(Box.Current);
+        var seen = GetViewport().GetVisibleRect().Size;
+        double right = x + laid.Width * Box.Scale, bottom = y + laid.Height * Box.Scale;
+        GD.Print($"own window web {name}: the box stands at {x:0},{y:0} to {right:0},{bottom:0} of {seen}, scrolls {Box.HasScroll}");
+        Check(x >= -1 && y >= -1 && right <= seen.X + 2 && bottom <= seen.Y + 2, $"{name}: the box leaves the screen");
+        Check(Box.HasScroll || laid.Message.Height >= laid.Message.Content, $"{name}: a part of the text is cut off");
     }
 
     async Task Web()
@@ -503,11 +538,11 @@ public partial class OwnWindowCheck : Node
 
         // the first moment: a click that was meant for the game opens nothing
         await Asked(page, wait: false);
-        if (((WebQuestionView)open.View).Ticks) { await Click("yes"); Check(went.Count == 0, "a click in the first moment opens the page"); }
+        if (MessageBoxQueue.Current().GuardLeft > 0.3) { await ClickBox(0); Check(went.Count == 0, "a click in the first moment opens the page"); }
         else GD.Print("own window web: the first moment was over before the click");
         await Waited();
-        await Measure("question");
-        await Click("yes");
+        await Look("question");
+        await ClickBox(0);
         await Answered("Open", true);
 
         await Asked(page);
@@ -520,7 +555,7 @@ public partial class OwnWindowCheck : Node
         await Back();
         await Answered("the back key", false);
         await Asked(page);
-        await Click("no");
+        await ClickBox(1);
         await Answered("No", false);
 
         // the pad: A alone is a no, and the way to Open is open
@@ -532,78 +567,75 @@ public partial class OwnWindowCheck : Node
         await Answered("the pad's B", false);
         await Asked(page);
         await Press(JoyButton.DpadLeft);
-        for (int i = 0; i < 4 && open.View.Focus?.Name != "yes"; i++) await Press(i % 2 == 0 ? JoyButton.DpadLeft : JoyButton.DpadRight);
-        Check(open.View.Focus?.Name == "yes", $"the pad does not reach Open but {open.View.Focus?.Name}");
-        await Measure("pad");
-        await Waited();
+        await Press(JoyButton.DpadLeft);
+        await Look("pad");
+        await ToSignal(GetTree().CreateTimer(WebQuestionBox.WaitSeconds + 0.5), SceneTreeTimer.SignalName.Timeout);
         await Press(JoyButton.A);
         await Answered("the pad's A on Open", true);
 
         // somebody who walks with the arrow keys, and presses Enter for the chat
         await Asked(page, wait: false);
         await Press(Key.Left);
-        await Press(Key.Left);
-        Check(!open.View.Ticks || open.View.Focus == null, "an arrow key in the first moment chooses something");
         await Waited();
         for (int i = 0; i < 3; i++) await Held(Key.Left);
-        Check(open.View.Focus?.Name != "yes", "a held arrow key chooses Open");
         await Press(Key.Enter);
         await Answered("Enter after a held arrow key", false);
 
         // every note there is, and an address made to look like another
         await Asked("http://www.google.com@xn--pple-43d.example:8080/<b>x</b>", WebReason.ChatLink);
-        await Measure("notes");
+        await Look("notes");
         await Press(Key.Escape);
         await Answered("Escape", false);
         await Asked("http://192.168.0.1/admin");
-        await Measure("own network");
+        await Look("own network");
         await Press(Key.Escape);
         await Answered("Escape", false);
 
         // the longest: all of it can be read
         string longest = "https://" + string.Concat(Enumerable.Repeat(new string('w', 60) + ".", 4)) + "example/";
+        await Asked(longest);
+        await Look("long site");
+        await Press(Key.Escape);
+        await Answered("Escape", false);
         longest += new string('W', WebAddress.MaxLength - longest.Length);
         await Asked(longest);
-        var list = open.View.List;
-        Check(list.Scroll.Max > 0, "the longest address does not scroll");
-        await Measure("longest");
-        for (int i = 0; i < 200 && list.Scroll.Offset < list.Scroll.Max; i++) { await Press(Key.Pagedown); await AtRest(); }
-        Check(list.Scroll.Offset >= list.Scroll.Max, "the end of the longest address is not reached");
-        await Measure("longest end");
+        Check(Box.HasScroll, "the longest address does not scroll");
+        await Look("longest");
+        for (int i = 0; i < 400 && Box.Scroll.First < Box.Scroll.Last; i++) Box.Scroll.MoveTo(Box.Scroll.First + 1);
+        await Look("longest end");
         await Press(Key.Escape);
         await Answered("Escape", false);
 
-        // over a message box, which stays, and over the cover of the loading screen
-        MessageBoxLayer.Ensure(this);
-        await Frames(5);
+        // another message box takes the place of the question, which then comes back and waits again
+        await Asked(page);
         CrashReport.Show();
-        await Frames(10);
-        await Asked(page);
-        await Picture("over a message box");
-        Check(!MessageBoxQueue.IsIdle && open.Layer > UiCanvasOrder.MessageBox && open.Layer > UiCanvasOrder.LoadingCover && open.Layer < UiCanvasOrder.MouseCursor, $"the question lies on {open.Layer}");
-        await Click("yes");
-        await Answered("Open over a message box", true);
-        Check(!MessageBoxQueue.IsIdle, "the press went to the message box too");
-        await Press(Key.Escape);
         await ToSignal(GetTree().CreateTimer(0.8), SceneTreeTimer.SignalName.Timeout);
-        Check(MessageBoxQueue.IsIdle, "the message box takes no key after the question");
+        bool over = MessageBoxQueue.Current() is { Guarded: false };
+        Check(over || Stands, "neither of the two boxes stands");
+        GD.Print("own window web: " + (over ? "the other box stands over the question" : "the question stays"));
+        if (over) await Press(Key.Escape);
+        for (int i = 0; i < 600 && !Stands; i++) await Frames(1);
+        await Waited();
+        await ClickBox(0);
+        await Answered("Open beside another message box", true);
+        if (!MessageBoxQueue.IsIdle) { await Press(Key.Escape); await ToSignal(GetTree().CreateTimer(0.8), SceneTreeTimer.SignalName.Timeout); }
+        Check(MessageBoxQueue.IsIdle, "a message box stays");
 
-        // over another window of ours, which takes the keys again afterwards
+        // over a window of ours: the keys are the question's, and the window stays
         await Opened(WebSitesWindow.Open());
-        var under = open;
         await Asked(page);
+        await Look("over a window");
         await Press(Key.Escape);
-        await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout);
-        Check(IsInstanceValid(under) && GetTree().Root.GetChildren().OfType<OwnWindow>().Single() == under, "Escape does not close the question alone");
-        open = under;
+        await Answered("Escape over a window", false);
+        Check(GetTree().Root.GetNodeOrNull<OwnWindow>(WebSitesWindow.NodeName) != null, "the question's Escape closes the window under it");
         await Press(Key.Escape);
         await Closed("Escape");
 
         // always, and then unasked
         await Asked(page);
-        await Click("always");
-        await Measure("always");
-        await Click("yes");
+        Boxes.Tick(0);
+        await Look("always");
+        await ClickBox(0);
         await Answered("Open with always", true);
         Check(Settings.WebSites.Length == 1, "the site is not in the settings");
         webClock += WebQuestions.LongPauseMs;
