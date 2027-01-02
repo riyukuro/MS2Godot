@@ -74,7 +74,7 @@ game/ui/native/RoomCanvas.cs	b.Missions[i].Name ?? ""	-	game data
 game/ui/native/ServerCanvas.cs	part == ServerSpot.Name ? LaunchText.Name : LaunchText.Address	1	not a name: the label of a field
 game/ui/native/SidePopupCanvas.cs	part.NameOf(p.Bride)	1	masked: NameOf is ShownName
 game/ui/native/SidePopupCanvas.cs	part.NameOf(p.Groom)	1	masked: NameOf is ShownName
-game/ui/ServerWindows/HudScene.Rates.cs	name is "ratesadmin" or "ratesevent"	1	not a player: the name of a picture of the scene check
+game/ui/ServerWindows/HudScene.Rates.cs	name is "ratesadmin" or "ratesalways" or "ratesevent"	1	not a player: the name of a picture of the scene check
 src/Ms2.Ui/Accessibility/UiReader.cs	Get(it.Target, LabelName)	-	game data
 src/Ms2.Ui/AchieveNotices.cs	name	-	game data
 src/Ms2.Ui/AchieveTexts.cs	(int)(target / 60)	-	game data
