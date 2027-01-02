@@ -1663,7 +1663,7 @@ Beende es und starte es wieder: Dann geht es mit „{0}“ weiter.</value>
     <value>Quest-Erfahrung</value>
   </data>
   <data name="$s_ms2godot_rates_meso" xml:space="preserve">
-    <value>Mesos</value>
+    <value>Taler</value>
   </data>
   <data name="$s_ms2godot_rates_drop" xml:space="preserve">
     <value>Gegenstände</value>
