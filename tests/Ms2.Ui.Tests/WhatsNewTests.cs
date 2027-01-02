@@ -1,3 +1,5 @@
+using Ms2.Formats.Options;
+using Ms2.Formats.Update;
 using Ms2.Ui.Launch;
 using Ms2.Ui.Phone;
 using NUnit.Framework;
@@ -60,6 +62,24 @@ public class WhatsNewTests
         string[] Ahead(int own) => WhatsNew.Ahead(string.Concat(all.Select(v => $"[{v.Id}]\nen: Of {v.Id}.\nko: k\n")), all.Skip(own).ToArray()).Select(v => v.Id).ToArray();
         Assert.That(Ahead(3), Is.EqualTo(new[] { "1.0", "0.1000", "0.827" }), "a game whose notes have dates reads those of one with numbers");
         Assert.That(Ahead(1), Is.EqualTo(new[] { "1.0" }));
+    }
+
+    [Test]
+    public void TheNotesOfANewerNumberedReleaseReachAPlayerWithTheShippedNotes()
+    {
+        // the update banner offers What's new when the release text carries notes newer than this build's own
+        var own = WhatsNew.All;
+        Assume.That(own.Count, Is.GreaterThan(0));
+        Assume.That(ReleaseName.IsNumber(own[0].Id), "the build's newest notes belong to a numbered release");
+        var parts = own[0].Id.Split('.');
+        string next = parts[0] + "." + (int.Parse(parts[1]) + 1);
+        string Feed(string id) => UpdateCheck.NotesIn($"text\n<!-- whats-new\n[{id}]\nen: A new thing.\nko: k\n-->\n");
+        Assert.Multiple(() =>
+        {
+            Assert.That(WhatsNew.Ahead(Feed(next), own).Select(v => v.Id), Is.EqualTo(new[] { next }));
+            // a date sorts before every number, so the notes of a release dated after the build are not ahead of it
+            Assert.That(WhatsNew.Ahead(Feed("2099-01-02"), own), Is.Empty);
+        });
     }
 
     [Test]

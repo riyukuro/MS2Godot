@@ -219,7 +219,9 @@ sealed class FakeFeed : IDisposable
     public FakeFeed(string repo)
     {
         string published = DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
-        string notes = System.Text.Json.JsonSerializer.Serialize("Text\n<!-- whats-new\n[2099-01-02]\nen: A new thing that this build has not.\nko: \\uC0C8\nen: And one more.\nko: \\uB610\n-->\n");
+        // numbered like every release the banner meets: a date would sort before every number of the build's own notes
+        string next = int.TryParse(Ms2.Ui.Launch.WhatsNew.Newest.Split('.')[0], out int major) ? $"{major + 1}.0" : "99.0";
+        string notes = System.Text.Json.JsonSerializer.Serialize($"Text\n<!-- whats-new\n[{next}]\nen: A new thing that this build has not.\nko: \\uC0C8\nen: And one more.\nko: \\uB610\n-->\n");
         string body = $"[{{\"tag_name\":\"{Tag}\",\"html_url\":\"https://github.com/{repo}/releases/tag/{Tag}\",\"published_at\":\"{published}\",\"body\":{notes}}}]";
         answer = Encoding.ASCII.GetBytes(
             $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}");
