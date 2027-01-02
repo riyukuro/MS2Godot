@@ -112,6 +112,12 @@ public sealed partial class OwnWindow : CanvasLayer
         UiScale.Changed += Resized;
         // nothing behind the window keeps the keys
         GetViewport().GuiReleaseFocus();
+        // a stick that is pushed already moves nothing here before it was let go
+        foreach (int pad in Input.GetConnectedJoypads())
+        {
+            if (stickX == 0) stickX = Side(Input.GetJoyAxis(pad, JoyAxis.LeftX), 0);
+            if (stickY == 0) stickY = Side(Input.GetJoyAxis(pad, JoyAxis.LeftY), 0);
+        }
         stage.Modulate = Settings.ReduceUiMotion ? Colors.White : new Color(1, 1, 1, 0);
     }
 
@@ -413,7 +419,7 @@ public sealed partial class OwnWindow : CanvasLayer
 
     void Do(PhonePart p)
     {
-        if (p == null) return;
+        if (p == null || leaving) return;
         Ms2.Ui.UiSound.Play(Ms2.Ui.UiSound.ButtonClick);
         view.Press(p);
     }
@@ -483,11 +489,14 @@ public sealed partial class OwnWindow : CanvasLayer
 
     void Step(int dx, int dy)
     {
+        if (!view.Listens) return;
         if (field != null && field.HasFocus()) field.ReleaseFocus();
         if (dy != 0 && view.List is { Scroll.Max: > 0 }) { Scroll(dy); return; }
         view.MoveFocus(dx, dy);
         DrawFocus();
     }
+
+    void Enter() { if (view.Listens) Do(view.Focus ?? view.Default); }
 
     int stickX, stickY;
 
@@ -501,12 +510,13 @@ public sealed partial class OwnWindow : CanvasLayer
         switch (e)
         {
             case InputEventKey { Pressed: true } k:
+                if (k.Echo && !view.HeldKeys) break;
                 switch (k.Keycode)
                 {
                     case Key.Escape: if (!k.Echo) view.Back(); break;
                     case Key.Enter or Key.KpEnter:
                         if (k.Echo) break;
-                        if (typing) { field.ReleaseFocus(); view.FieldEntered(); } else Do(view.Focus ?? view.Default);
+                        if (typing) { field.ReleaseFocus(); view.FieldEntered(); } else Enter();
                         break;
                     case Key.Up: Step(0, -1); break;
                     case Key.Down: Step(0, 1); break;
@@ -520,7 +530,7 @@ public sealed partial class OwnWindow : CanvasLayer
             case InputEventJoypadButton { Pressed: true } b:
                 switch (b.ButtonIndex)
                 {
-                    case JoyButton.A: Do(view.Focus ?? view.Default); break;
+                    case JoyButton.A: Enter(); break;
                     case JoyButton.B: view.Back(); break;
                     case JoyButton.DpadUp: Step(0, -1); break;
                     case JoyButton.DpadDown: Step(0, 1); break;

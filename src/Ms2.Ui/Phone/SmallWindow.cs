@@ -150,6 +150,11 @@ public abstract class SmallWindow
     public virtual bool Ticks => false;
     public virtual void Tick(double seconds) { }
 
+    /// <summary>Keys and the pad do something here now; until then only the ones that close it do.</summary>
+    public virtual bool Listens => true;
+    /// <summary>A key that is still held from before the window moves the choice (a repeated arrow key).</summary>
+    public virtual bool HeldKeys => true;
+
     // ---- the keys' and the pad's way through the parts
 
     /// <summary>The part the keys or the pad stand on; null until one of them is used.</summary>
@@ -161,6 +166,16 @@ public abstract class SmallWindow
 
     /// <summary>Moves to the nearest part that way; the first press only shows where it stands.</summary>
     public void MoveFocus(int dx, int dy)
+    {
+        var was = Focus;
+        Move(dx, dy);
+        if (Focus != was) Focused();
+    }
+
+    /// <summary>The keys or the pad chose another part.</summary>
+    protected virtual void Focused() { }
+
+    void Move(int dx, int dy)
     {
         if (Focus == null) { Focus = Find(FirstFocus) ?? Find("close"); return; }
         PhonePart best = null;

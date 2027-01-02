@@ -470,7 +470,21 @@ public partial class OwnWindowCheck : Node
         webClock += WebQuestions.LongPauseMs;
         WebBrowser.Questions.May(url, reason, went.Add);
         await Opened(GetTree().Root.GetNodeOrNull<OwnWindow>(WebBrowser.QuestionNode));
-        if (wait) await ToSignal(GetTree().CreateTimer(WebQuestionView.WaitSeconds), SceneTreeTimer.SignalName.Timeout);
+        if (wait) await Waited();
+    }
+
+    /// <summary>The view counts no more of a long frame than a part, so its own clock is the one to wait for.</summary>
+    async Task Waited()
+    {
+        for (int i = 0; i < 600 && open.View.Ticks; i++) await Frames(1);
+        Check(!open.View.Ticks, "Open never takes a press");
+    }
+
+    /// <summary>An arrow key that was held down before the window came.</summary>
+    async Task Held(Key key)
+    {
+        GetViewport().PushInput(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true, Echo = true });
+        await Frames(2);
     }
 
     async Task Answered(string by, bool opens)
@@ -491,7 +505,7 @@ public partial class OwnWindowCheck : Node
         await Asked(page, wait: false);
         if (((WebQuestionView)open.View).Ticks) { await Click("yes"); Check(went.Count == 0, "a click in the first moment opens the page"); }
         else GD.Print("own window web: the first moment was over before the click");
-        await ToSignal(GetTree().CreateTimer(WebQuestionView.WaitSeconds), SceneTreeTimer.SignalName.Timeout);
+        await Waited();
         await Measure("question");
         await Click("yes");
         await Answered("Open", true);
@@ -521,8 +535,20 @@ public partial class OwnWindowCheck : Node
         for (int i = 0; i < 4 && open.View.Focus?.Name != "yes"; i++) await Press(i % 2 == 0 ? JoyButton.DpadLeft : JoyButton.DpadRight);
         Check(open.View.Focus?.Name == "yes", $"the pad does not reach Open but {open.View.Focus?.Name}");
         await Measure("pad");
+        await Waited();
         await Press(JoyButton.A);
         await Answered("the pad's A on Open", true);
+
+        // somebody who walks with the arrow keys, and presses Enter for the chat
+        await Asked(page, wait: false);
+        await Press(Key.Left);
+        await Press(Key.Left);
+        Check(!open.View.Ticks || open.View.Focus == null, "an arrow key in the first moment chooses something");
+        await Waited();
+        for (int i = 0; i < 3; i++) await Held(Key.Left);
+        Check(open.View.Focus?.Name != "yes", "a held arrow key chooses Open");
+        await Press(Key.Enter);
+        await Answered("Enter after a held arrow key", false);
 
         // every note there is, and an address made to look like another
         await Asked("http://www.google.com@xn--pple-43d.example:8080/<b>x</b>", WebReason.ChatLink);

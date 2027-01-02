@@ -29,7 +29,12 @@ public class WebQuestionViewTests
             Q.May(url, reason, Urls.Add);
         }
 
-        public void Wait() { View.Tick(WebQuestionView.WaitSeconds + 0.01); View.Lay(Kit()); }
+        /// <summary>Time passes in frames of a screen.</summary>
+        public void Wait(double seconds = WebQuestionView.WaitSeconds + 0.05)
+        {
+            for (double t = 0; t < seconds; t += 1 / 60.0) if (View.Ticks) View.Tick(1 / 60.0);
+            if (View.Stale) View.Lay(Kit());
+        }
     }
 
     static void Tap(SmallWindow v, string name)
@@ -67,6 +72,40 @@ public class WebQuestionViewTests
         Assert.That(o.Urls, Has.Count.EqualTo(1));
     }
 
+    /// <summary>A frame that took seconds (a field that loads) is no time in which the window could be seen.</summary>
+    [Test]
+    public void OneLongFrameIsNotTheWait()
+    {
+        var o = new Opened("https://guide.example/a");
+        o.View.Tick(5);
+        o.View.Lay(Kit());
+        Tap(o.View, "yes");
+        Assert.That(o.Urls, Is.Empty);
+        o.Wait();
+        Tap(o.View, "yes");
+        Assert.That(o.Urls, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>Keys and pad: nothing moves during the wait, and "Open" takes a press only after the frame has stood on it as long
+    /// again. Somebody who walks to the left and jumps opens nothing.</summary>
+    [Test]
+    public void TheKeysReachOpenOnlyOnPurpose()
+    {
+        var o = new Opened("https://guide.example/a");
+        Assert.That((o.View.Listens, o.View.HeldKeys), Is.EqualTo((false, false)));
+        o.Wait();
+        Assert.That(o.View.Listens);
+        o.View.MoveFocus(-1, 0);
+        Assert.That(o.View.Focus.Name, Is.EqualTo("no"));
+        o.View.MoveFocus(-1, 0);
+        Assert.That((o.View.Focus.Name, o.View.Ticks), Is.EqualTo(("yes", true)));
+        o.View.Press(o.View.Focus);
+        Assert.That((o.Urls.Count, o.Closed), Is.EqualTo((0, 0)), "at once after the move");
+        o.Wait();
+        o.View.Press(o.View.Focus);
+        Assert.That(o.Urls, Has.Count.EqualTo(1));
+    }
+
     [Test]
     public void EveryOtherWayOutIsANo([Values("no", "close", "back", "leaving")] string way)
     {
@@ -88,6 +127,17 @@ public class WebQuestionViewTests
         Tap(o.View, "always");
         Tap(o.View, "yes");
         Assert.That(o.Q.Sites.Has("", "guide.example:443"));
+    }
+
+    /// <summary>The press that was on its way when the window came up does not tick "always" either.</summary>
+    [Test]
+    public void AlwaysIsNotTickedByTheSamePress()
+    {
+        var o = new Opened("https://guide.example/a");
+        Tap(o.View, "always");
+        o.Wait();
+        Tap(o.View, "yes");
+        Assert.That((o.Urls.Count, o.Q.Sites.Has("", "guide.example:443")), Is.EqualTo((1, false)));
     }
 
     static IEnumerable<string> Odd()

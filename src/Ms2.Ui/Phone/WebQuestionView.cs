@@ -14,10 +14,12 @@ public sealed class WebQuestionView : SmallWindow
 {
     /// <summary>"Open" takes no press before this: the window can come up under a finger or a mouse that is already on its way.</summary>
     public const double WaitSeconds = 0.7;
+    /// <summary>The most one frame counts of it: during a longer one nobody saw the window.</summary>
+    const double LongestFrame = 0.1;
     const int Words = 760, Gap = 16;
 
     readonly WebAsk ask;
-    double wait = WaitSeconds;
+    double wait = WaitSeconds, chosen;
     bool always;
 
     public WebQuestionView(WebAsk ask)
@@ -116,7 +118,7 @@ public sealed class WebQuestionView : SmallWindow
             tick = new PhonePart
             {
                 Name = "always", Kind = PhoneKind.Button, Look = PhoneLook.None, Box = new PhoneRect(row.X, row.Y, left, row.H), Row = "buttons",
-                Tap = () => { always = !always; Mark(); },
+                Tap = () => { if (wait > 0) return; always = !always; Mark(); },
             };
             left += M.Gap;
         }
@@ -137,7 +139,7 @@ public sealed class WebQuestionView : SmallWindow
 
     void Answer(bool yes)
     {
-        if (yes && wait > 0) return;
+        if (yes && (wait > 0 || Focus?.Name == "yes" && chosen > 0)) return;
         // closing first: an address that opens a window of ours finds this one gone
         answered = true;
         Close();
@@ -146,10 +148,19 @@ public sealed class WebQuestionView : SmallWindow
 
     bool answered;
 
-    public override bool Ticks => wait > 0;
+    public override bool Ticks => wait > 0 || chosen > 0;
+    /// <summary>The player may be walking with the keys or the stick when the window comes: that chooses nothing here.</summary>
+    public override bool Listens => wait <= 0;
+    public override bool HeldKeys => false;
+
+    /// <summary>"Open" chosen by key or pad takes its press after the same time again: a step to the side and a jump are no yes.</summary>
+    protected override void Focused() => chosen = Focus?.Name == "yes" ? WaitSeconds : 0;
 
     public override void Tick(double seconds)
     {
+        seconds = Math.Min(seconds, LongestFrame);
+        chosen -= seconds;
+        if (wait <= 0) return;
         wait -= seconds;
         if (wait <= 0) Mark();
     }
