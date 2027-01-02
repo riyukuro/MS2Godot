@@ -60,7 +60,7 @@ public partial class LiveSession
     public static async Task AskDataEarlyAsync(Node scene, Func<bool> wanted)
     {
         var args = LaunchArgs();
-        if (args.Problem != null || ServerDataLayer.IsOpen) return;
+        if (args.Problem != null || ServerDataLayer.IsOpen || RestartBoxLayer.IsOpen) return;
         var (at, port) = LoginAddress(args);
         if (string.IsNullOrEmpty(at) || port <= 0 || RegisterOffers.HasData(at, port) is not { } has) return;
         var rule = ServerDataRule.Current;
@@ -73,7 +73,7 @@ public partial class LiveSession
             if (word == null) return;       // the login itself hears the offer again
         }
         else word = new ServerDataWord(null, at, null);
-        if (!GodotObject.IsInstanceValid(scene) || !scene.IsInsideTree() || ServerDataLayer.IsOpen || !wanted()) return;
+        if (!GodotObject.IsInstanceValid(scene) || !scene.IsInsideTree() || ServerDataLayer.IsOpen || RestartBoxLayer.IsOpen || !wanted()) return;
         if (!DataState(at, port).Opens(word.Offer)) return;
         await AskDataAsync(scene, word.Offer, word.Host, word.Connected, RunFiles.Asked);
     }
