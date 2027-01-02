@@ -10,7 +10,7 @@ public enum ServerNoticeSpot { None, Line, Leave }
 /// <summary>
 /// A line of the server's (ours), on the panel of the one-line ticker: in small letters the client's own words, and under them a text of
 /// the server's. It says that a server has a window to show (<see cref="ServerNoticeController"/>), or that it restarts soon
-/// (<see cref="RestartNoticeController"/>). A press on it takes it, the cross at its right end puts it away.
+/// (<see cref="RestartNoticeController"/>), or that its rates are not 1x (<see cref="RatesNoticeController"/>). A press on it takes it, the cross at its right end puts it away.
 /// </summary>
 public sealed class NativeServerNotice : NativeHudPart
 {

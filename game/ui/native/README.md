@@ -312,7 +312,7 @@ The windows of the player's progress have no film and no frames to count: a list
 | Fishing book | `FishingBookView` | the fish of a habitat, unknown ones as a shadow |
 | Wanted board | `WantedBoardView` | only on an extended server and with its data (`game/ui/Extended`); the board and its posters are plain shapes, a notice is asked for once per press |
 | Damage count | `DamageCountView` | ours, without a movie: only on an extended server that counts the fights (`game/ui/Extended`), opened from its two damage meters; a member's breakdown, and the meters' columns and colour |
-| Server window | `ServerWindowView` | ours, without a movie: what a server describes (`docs/server-windows.md`, `game/ui/ServerWindows`); only the rows on screen get places, a press is sent once, and the server's own windows are announced by a line (`NativeServerNotice`) first; an announced restart counts down on a second one |
+| Server window | `ServerWindowView` | ours, without a movie: what a server describes (`docs/server-windows.md`, `game/ui/ServerWindows`); only the rows on screen get places, a press is sent once, and the server's own windows are announced by a line (`NativeServerNotice`) first; an announced restart counts down on a second one, and rates that are not 1x stand on a third, whose press opens the client's own window of them (`RatesWindow`, `docs/live-rates.md`) |
 | Emotes | `EmoteView` | groups, favourites and cooldowns; an emote can be dragged to a quick slot |
 | Emoticons | `EmoticonView` | animated ones run only while they are on the screen; a press writes into the chat |
 | Couple emotes | `EmoteView` | who is asked, and what is locked |
