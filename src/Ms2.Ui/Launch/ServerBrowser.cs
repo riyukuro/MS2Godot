@@ -184,7 +184,26 @@ public sealed class ServerBrowser
         return RatesOf(row, now) != null && InfoOf(row).RatesEnd is { } end ? (int) Math.Min(int.MaxValue, end - now) : null;
     }
     /// <summary>"Until 18:00", "" when they stay.</summary>
-    public string RatesUntil(int row) => RatesLeft(row) == null ? "" : Filled(LaunchText.RatesUntil, RatesWords.Time(InfoOf(row).RatesEnd.Value, Seconds, Text, Zone));
+    public string RatesUntil(int row) => string.Concat(RatesUntilParts(row));
+    /// <summary>The same in the order of the language: the words before the time, the time and the words after it; empty when they stay.</summary>
+    public string[] RatesUntilParts(int row)
+    {
+        if (RatesLeft(row) == null) return [];
+        string time = RatesWords.Time(InfoOf(row).RatesEnd.Value, Seconds, Text, Zone), all = Filled(LaunchText.RatesUntil, time);
+        int at = all.IndexOf(time, StringComparison.Ordinal);
+        return at < 0 ? [all, "", ""] : [all[..at], time, all[(at + time.Length)..]];
+    }
+    /// <summary>The parts of a line as they are drawn: each without the spaces at its ends, and how far from the line's start it stands
+    /// so that the line looks as if it were drawn in one.</summary>
+    public static IEnumerable<(string Text, double X, bool Value)> Placed(string[] parts, Func<string, double> width)
+    {
+        string before = "";
+        for (int i = 0; i < parts.Length; i++)
+        {
+            before += parts[i];
+            if (parts[i].Trim() is { Length: > 0 } s) yield return (s, Math.Max(0, width(before.TrimEnd()) - width(s)), i == 1);
+        }
+    }
     /// <summary>The seconds until the first of the events in the list ends, null for none: its row changes then.</summary>
     public int? NextEnd()
     {

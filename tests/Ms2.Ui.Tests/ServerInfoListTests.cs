@@ -616,11 +616,14 @@ public class ServerInfoListTests
     [Test]
     public void ATapOnThePictureOpensItsTipAndNothingElse()
     {
-        var (b, w, done, _) = Phone();
+        var (b, w, done, _) = Phone(words: static k => k == LaunchText.RatesUntil ? "until {0}" : k);
         b.Choose(1);
         w.Settle();
         Press(w, "rates 2");
         Assert.That((w.TipRow, b.Chosen, done.Count, Find(w, "rate 3 value").Part != null, Find(w, "left value").Part != null), Is.EqualTo((2, 1, 0, true, true)));
+        uint Of(string name) => Find(w, name).Part.Texts[0].Color;
+        Assert.That((Of("rate 0"), Of("rate 0 value"), Of("until"), Of("until value"), Of("left"), Of("left value")),
+            Is.EqualTo((PhoneKit.White, PhoneKit.Gold, PhoneKit.White, PhoneKit.Gold, PhoneKit.White, PhoneKit.Gold)), "the words white, the values gold");
         Press(w, "rate 0");
         Assert.That((w.TipRow, b.Chosen), Is.EqualTo((-1, 1)), "a tap on it closes it");
         Press(w, "rates 0");
@@ -629,6 +632,20 @@ public class ServerInfoListTests
         Press(w, row.X + 10, row.Y + row.H / 2);
         Assert.That((w.TipRow, b.Chosen, done.Count), Is.EqualTo((-1, 1, 0)), "a tap beside it only closes it");
         Assert.That((Find(w, "rates 1").Part, Find(w, "rates 3").Part), Is.EqualTo(((PhonePart)null, (PhonePart)null)), "1x has no picture");
+    }
+
+    [TestCase("until {0}", "until@0 *time@6")]
+    [TestCase("{0} on", "*time@0 on@5")]
+    [TestCase("{0}on", "*time@0 on@4")]
+    [TestCase("from {0} on", "from@0 *time@5 on@10")]
+    [TestCase("always", "always@0")]
+    public void TheTimeInTheUntilLineStandsWhereTheLanguagePutsIt(string words, string drawn)
+    {
+        var (b, _, _, _) = Phone(words: k => k == LaunchText.RatesUntil ? words : k);
+        string time = RatesWords.Time(b.InfoOf(2).RatesEnd.Value, LiveRatesTests.Noon, b.Text, b.Zone);
+        Assert.That((string.Join("", b.RatesUntilParts(2)), b.RatesUntilParts(0).Length), Is.EqualTo((words.Replace("{0}", time), 0)), "a server whose rates stay has none");
+        string[] parts = words == "always" ? [words, "", ""] : [words[..words.IndexOf('{')], "time", words[(words.IndexOf('}') + 1)..]];
+        Assert.That(string.Join(" ", ServerBrowser.Placed(parts, static s => s.Length).Select(p => $"{(p.Value ? "*" : "")}{p.Text}@{p.X}")), Is.EqualTo(drawn));
     }
 
     [Test]

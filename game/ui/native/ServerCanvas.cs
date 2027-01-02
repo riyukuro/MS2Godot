@@ -320,7 +320,8 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         var rows = list.RatesRows(row);
         if (rows.Count == 0) return;
         double line = Math.Ceiling(20 * win.TextScale), widest = 0;
-        string until = list.RatesUntil(row), left = "";
+        string[] parts = list.RatesUntilParts(row);
+        string until = string.Concat(parts), left = "";
         if (until.Length > 0) left = Clock(list.RatesLeft(row) ?? 0);
         foreach (var (name, value) in rows) widest = Math.Max(widest, TextWidth(t, name) + TipGap + TextWidth(t, value));
         string leftName = list.Text(LaunchText.RatesEndsIn);
@@ -336,18 +337,19 @@ public sealed partial class ServerCanvas : NativeWindowCanvas
         var box = win.TipPlace(w, h);
         DrawPicture(tip, pics.Stretch(Tip + "/m_panel", (float)w, (float)h), At(box.X, box.Y));
         double x = box.X + TipSide, y = box.Y + TipEdge;
-        void Line(string name, string value, Color color)
+        void Line(string name, string value)
         {
-            double wide = value.Length == 0 ? 0 : Math.Min(TextWidth(t, value) + 1, inner / 2);
-            Put(tip, t, name, x, y, inner - (wide > 0 ? wide + 4 : 0), line, Colors.White);
-            if (wide > 0) Put(tip, t, value, x + inner - wide, y, wide, line, color);
+            double wide = Math.Min(TextWidth(t, value) + 1, inner / 2);
+            Put(tip, t, name, x, y, inner - wide - 4, line, Colors.White);
+            Put(tip, t, value, x + inner - wide, y, wide, line, Ring);
             y += line;
         }
-        foreach (var (name, value) in rows) Line(name, value, Ring);
+        foreach (var (name, value) in rows) Line(name, value);
         if (until.Length == 0) return;
         y += TipPart;
-        Line(until, "", Ring);
-        Line(leftName, left, Ring);
+        foreach (var (s, at, value) in ServerBrowser.Placed(parts, s => TextWidth(t, s))) Put(tip, t, s, x + at, y, inner - at, line, value ? Ring : Colors.White);
+        y += line;
+        Line(leftName, left);
     }
 
     static string Clock(int seconds) => RestartWords.Clock(seconds);

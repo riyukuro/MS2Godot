@@ -200,7 +200,8 @@ public sealed class ServerPhoneWindow : PhoneWindow
         int row = TipRow, size = M.Text(44), pitch = PhoneKit.LinePitch(size) + M.S(12), g = M.Gap, apart = M.S(56);
         if (row < 0) return;
         var rows = Servers.RatesRows(row);
-        string until = Servers.RatesUntil(row), leftName = T(LaunchText.RatesEndsIn);
+        string[] parts = Servers.RatesUntilParts(row);
+        string until = string.Concat(parts), leftName = T(LaunchText.RatesEndsIn);
         tipLeft = Servers.RatesLeft(row);
         string left = tipLeft is { } seconds ? RestartWords.Clock(seconds) : "";
         double wide = 0;
@@ -219,18 +220,20 @@ public sealed class ServerPhoneWindow : PhoneWindow
         int y = mark.Y - g - h >= Inside.Y ? mark.Y - g - h : mark.Bottom + g;
         PopupPanel(x, Math.Clamp(y, Inside.Y, Math.Max(Inside.Y, Inside.Bottom - h)), w, h);
         int from = x + 2 * g, line = Popup.Box.Y + 2 * g + pitch / 2;
-        void Line(string name, string s, string value, uint color)
+        void Line(string name, string s, string value)
         {
-            double room = value.Length == 0 ? 0 : Kit.Width(value, size);
-            Popup.Parts.Add(Kit.Text(name, s, size, value.Length == 0 ? color : PhoneKit.White, from, line, width: inner - (room > 0 ? room + g : 0)));
-            if (room > 0) Popup.Parts.Add(Kit.Text(name + " value", value, size, color, from + inner, line, PhoneAlign.Right, room + 1));
+            double room = Kit.Width(value, size);
+            Popup.Parts.Add(Kit.Text(name, s, size, PhoneKit.White, from, line, width: inner - room - g));
+            Popup.Parts.Add(Kit.Text(name + " value", value, size, PhoneKit.Gold, from + inner, line, PhoneAlign.Right, room + 1));
             line += pitch;
         }
-        for (int i = 0; i < rows.Count; i++) Line("rate " + i, rows[i].Name, rows[i].Value, PhoneKit.Gold);
+        for (int i = 0; i < rows.Count; i++) Line("rate " + i, rows[i].Name, rows[i].Value);
         if (until.Length == 0) return;
         line += g;
-        Line("until", until, "", PhoneKit.Gold);
-        Line("left", leftName, left, PhoneKit.Gold);
+        foreach (var (s, start, value) in ServerBrowser.Placed(parts, s => Kit.Width(s, size)))
+            Popup.Parts.Add(Kit.Text(value ? "until value" : "until", s, size, value ? PhoneKit.Gold : PhoneKit.White, from + PhoneKit.Round(start), line, width: inner - start));
+        line += pitch;
+        Line("left", leftName, left);
     }
 
     protected override void Tapped(PhoneArea area, double x, double y)
