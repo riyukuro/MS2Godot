@@ -48,7 +48,7 @@ public partial class LiveSession
         {
             var packs = PackSet.Shared(Settings.DataDir);
             var table = Ms2Godot.World.NpcTalk.ClientQuests(packs);
-            ids = new QuestRules(table, QuestStartState(packs, table)).AutoStartQuests(field);
+            ids = QuestStartState(packs, table).Rules.AutoStartQuests(field);
         }
         catch (System.Exception e) { GD.PushWarning($"live: quest auto start skipped ({e.Message})"); return; }
         if (ids.Count == 0) return;
@@ -59,8 +59,23 @@ public partial class LiveSession
     /// <summary>The start rules' inputs (CQuestManager::vfunc_1 and its vfunc_o10_ row) as the session knows them, each read when a rule
     /// asks: a state may be kept across level-ups, job changes and field moves. The one place the game makes a <see cref="LiveQuestState"/>: a
     /// state with fewer inputs answers "unknown" for the quests that need them, and those are never offered. Before the own user is known
-    /// the level is 0 (vfunc_o10_4 without a player) and the job unknown; <see cref="CanAskQuestStart"/> asks for it.</summary>
-    public LiveQuestState QuestStartState(PackSet packs, QuestTable table) =>
+    /// the level is 0 (vfunc_o10_4 without a player) and the job unknown; <see cref="CanAskQuestStart"/> asks for it.
+    /// One state is kept for a link, a character and a table: the game menu alone asks for five of them at every refresh.</summary>
+    public LiveQuestState QuestStartState(PackSet packs, QuestTable table)
+    {
+        var key = (GameSession, packs, table, CharacterId);
+        if (questStartState == null || questStartKey != key)
+        {
+            questStartState = MakeQuestStartState(packs, table);
+            questStartKey = key;
+        }
+        return questStartState;
+    }
+
+    LiveQuestState questStartState;
+    (Ms2.Net.ClientSession, PackSet, QuestTable, long) questStartKey;
+
+    LiveQuestState MakeQuestStartState(PackSet packs, QuestTable table) =>
         new(Quests, table, GameSession, CharacterId, 0, null, f => QuestMapGraph.SharedMeta(packs).ParentFields.TryGetValue(f, out int p) ? p : null)
         {
             LevelSource = () => Me.User?.Level ?? 0, JobSource = () => Me.User?.JobCode, SubJobSource = () => Me.User?.Job,

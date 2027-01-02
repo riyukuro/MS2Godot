@@ -643,7 +643,9 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
     public override void OnBindData(string name, object data)
     {
         int i = SlotIndex(name);
-        if (i >= 0) slotObjects[i] = data;
+        if (i < 0) return;
+        slotObjects[i] = data;
+        told[i].Known = false;
     }
 
     /// <summary>The slots the engine draws (ours), in the place of the movie's; null while the movie draws them.</summary>
@@ -658,6 +660,7 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
     internal void SetSlotViews(IQuickSlotView[] views, object bar = null)
     {
         (slotViews, slotBar) = (views, bar);
+        ForgetTold();
         if (views != null) RebindSlots();
     }
 
@@ -665,6 +668,7 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
     public void SetTouchViews(IQuickSlotView[] views)
     {
         touchViews = views;
+        ForgetTold();
         if (views != null) RebindSlots();
     }
 
@@ -677,23 +681,50 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
     /// <summary>What quick slot <paramref name="i"/> holds is told to what shows it (SkillSlot::vfunc_10).</summary>
     void PushSlot(int i)
     {
-        if (slotViews != null)
+        if (pushesWait)
         {
-            slotMembers.Clear();
-            BuildSlot(i, slotMembers);
-            slotViews[i].Show(slotMembers);
-            touchViews?[i].Show(slotMembers);
-            Native?.Controls.SlotTold(i);
+            // the client binds it once more: it is told even when it shows the same. An empty one has nothing that could show
+            if (!Shown(i).IsEmpty) told[i].Known = false;
         }
+        else if (slotViews != null) TellViews(i, ReadSlot(i, World(), out var s), s);
         else Host.Push(SlotBindingNames[i]);                                    // the touch button's slot hears of it in GetBinding
     }
 
+    void TellViews(int i, in SlotData data, Skills.SkillSlotState s)
+    {
+        slotMembers.Clear();
+        BuildSlot(i, data, s, slotMembers);
+        slotViews[i].Show(slotMembers);
+        touchViews?[i].Show(slotMembers);
+        told[i] = new ToldSlot { Known = true, Data = data };
+        Native?.Controls.SlotTold(i);
+    }
+
     readonly List<(string Name, object Value)> slotMembers = new(20);
+
+    /// <summary>All a quick slot's data is made of, so that two of them equal show the same.</summary>
+    record struct SlotData(Ms2.Net.Packets.QuickSlotEntry Entry, string Icon, uint? Element, bool Gray, int Count, int Recharge, int RechargeMax,
+        int Grade, bool PetItem, bool PcBang, bool Vip, string Key, bool Fixed, float Total, float Remain);
+
+    struct ToldSlot
+    {
+        /// <summary>False once the slot may show something else than <see cref="Data"/>.</summary>
+        public bool Known;
+        public SlotData Data;
+    }
+
+    /// <summary>What each slot was told last.</summary>
+    readonly ToldSlot[] told = new ToldSlot[SlotCount];
+    void ForgetTold() => Array.Clear(told);
+
+    // the slots are told in the next FlushSlotRefresh instead of now
+    bool pushesWait;
 
     // the calls a slot gets beside its data
 
     void SetSlotElement(int i, uint element, string icon, bool gray)
     {
+        told[i].Known = false;
         if (slotViews != null) slotViews[i].SetElement(element, icon, gray);
         else if (slotObjects[i] is { } o) Host?.Invoke(o, "setElementEffectV2", (double)element, icon, gray, true);
         touchViews?[i].SetElement(element, icon, gray);
@@ -701,6 +732,7 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
 
     void ClearSlotElement(int i, string icon, bool gray)
     {
+        told[i].Known = false;
         if (slotViews != null) slotViews[i].ClearElement(icon, gray);
         else if (slotObjects[i] is { } o) Host?.Invoke(o, "clearElementEffectV2", icon, gray, true);
         touchViews?[i].ClearElement(icon, gray);
@@ -708,6 +740,7 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
 
     void StartSlotCooldown(int i, float remain, float total)
     {
+        told[i].Known = false;
         if (slotViews != null) slotViews[i].StartCooldown(remain, total);
         else if (slotObjects[i] is { } o) Host?.Invoke(o, "onCooldownStart", (double)remain, (double)total);
         touchViews?[i].StartCooldown(remain, total);
@@ -715,6 +748,7 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
 
     void EndSlotCooldown(int i)
     {
+        told[i].Data.Remain = 0;
         if (slotViews != null) slotViews[i].EndCooldown();
         else if (slotObjects[i] is { } o) Host?.Invoke(o, "onCooldownEnd");
         touchViews?[i].EndCooldown();
@@ -777,18 +811,19 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
             || !int.TryParse(name.AsSpan(SlotBag.Length + 1), System.Globalization.NumberStyles.None, null, out var i) || i >= SlotCount)
             return null;
         var d = new List<(string, object)>(20);                                 // ASSlot(2): an object of movie 2 (asitemslot.cpp:740)
-        BuildSlot(i, d);
+        var shows = ReadSlot(i, World(), out var s);
+        BuildSlot(i, shows, s, d);
         var data = Host.Obj(d.ToArray());
         touchViews?[i].Show(d);
+        told[i] = new ToldSlot { Known = slotViews == null, Data = shows };
         return data;
     }
 
-    /// <summary>The members quick slot <paramref name="i"/> is shown with (SkillSlot::vfunc_8).</summary>
-    void BuildSlot(int i, List<(string, object)> d)
+    /// <summary>What quick slot <paramref name="i"/> shows in <paramref name="w"/> (the values of SkillSlot::vfunc_8), and the slot's own notes of it.</summary>
+    SlotData ReadSlot(int i, Skills.SlotWorld w, out Skills.SkillSlotState s)
     {
         var e = Shown(i);
-        var w = World();
-        var s = new Skills.SkillSlotState(w, (uint)e.SkillId, e.ItemId, e.ItemUid);
+        s = new Skills.SkillSlotState(w, (uint)e.SkillId, e.ItemId, e.ItemUid);
         int hotkey = Hotkey(i);
         float total = s.CooldownDuration(), remain = s.CooldownRemain();
         if (w.HasPc && s.SkillId != 0 && w.Tables.GetSkillData(s.SkillId) is { Condition.UseCoolDownShowUI: false })
@@ -797,37 +832,51 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
             remain = 0;
         }
         var item = s.Item();
-        if (item != null) d.Add(("itemGrade", item.Rarity));                    // FUN_1409adc90; the ugc tag needs the ugc block (not kept)
+        var itemData = item != null ? w.ItemData(item.Id) : null;
         string icon = s.IconName();
         shownIcon[i] = icon;                                                    // m_strIcon = GetIconName() (:817)
         cooling[i] = remain > 0f;                                               // m_bCooling (:860)
-        if (s.Replacement() is { } r && r.Icon.Length != 0) icon = r.Icon;    // FUN_141761530: the replacement's own icon
-        slotHasIcon[i] = !string.IsNullOrEmpty(icon);
-        if (Model.IsFeatureEnabled(PetRankFeature))
+        uint? element = null;
+        if (s.Replacement() is { } r)
         {
-            if (item != null && w.ItemData(item.Id) is { IsPetItem: true })
-            {
-                d.Add(("itemPetRank", item.Rarity));
-                d.Add(("dropShadowDisable", 1));
-            }
+            if (r.Icon.Length != 0) icon = r.Icon;                              // FUN_141761530: the replacement's own icon
+            if (!r.DisableChangeSkillIconEffect) element = (uint)r.Element;
         }
-        else d.Add(("itemPet", s.IsPetItem ? 1 : 0));
-        d.Add(("iconPath", icon));
+        slotHasIcon[i] = !string.IsNullOrEmpty(icon);
         var reason = e.IsEmpty ? Skills.SlotDisableReason.None : s.DisableReason(hotkey);
         bool gray = e.IsEmpty ? s.IsDisabled(hotkey) : reason != Skills.SlotDisableReason.None;
-        int count = s.ItemCount(false);
-        d.Add(("grayColor", gray ? 1 : 0));
-        d.Add(("itemCount", count));
-        shown[i] = (gray, count, s.RechargeRemaining);
+        int count = s.ItemCount(false), recharge = s.RechargeRemaining;
+        shown[i] = (gray, count, recharge);
         SetSlotReason(i, slotHasIcon[i] ? reason : Skills.SlotDisableReason.None);
-        d.Add(("itemPcBang", s.IsPcBangItem ? 1 : 0));
+        bool petItem = Model.IsFeatureEnabled(PetRankFeature) ? itemData is { IsPetItem: true } : s.IsPetItem;
+        return new SlotData(e, icon, element, gray, count, recharge, s.RechargeMax, item?.Rarity ?? NoItem, petItem,
+            itemData is { PCBang: true }, itemData is { Vip: true }, Model.Keys.GetSlotKeyLabel(hotkey), IsFixedOrBound(i), total, remain);
+    }
+
+    // SlotData.Grade of a slot that finds no item
+    const int NoItem = int.MinValue;
+
+    /// <summary>The members quick slot <paramref name="i"/> is shown with (SkillSlot::vfunc_8).</summary>
+    void BuildSlot(int i, in SlotData v, Skills.SkillSlotState s, List<(string, object)> d)
+    {
+        if (v.Grade != NoItem) d.Add(("itemGrade", v.Grade));                   // FUN_1409adc90; the ugc tag needs the ugc block (not kept)
+        if (!Model.IsFeatureEnabled(PetRankFeature)) d.Add(("itemPet", v.PetItem ? 1 : 0));
+        else if (v.PetItem)
+        {
+            d.Add(("itemPetRank", v.Grade));
+            d.Add(("dropShadowDisable", 1));
+        }
+        d.Add(("iconPath", v.Icon));
+        d.Add(("grayColor", v.Gray ? 1 : 0));
+        d.Add(("itemCount", v.Count));
+        d.Add(("itemPcBang", v.PcBang ? 1 : 0));
         d.Add(("itemLock", 0));                                                 // FUN_14175cc60 returns 0
-        d.Add(("shortcutKey", Model.Keys.GetSlotKeyLabel(hotkey)));
-        d.Add(("itemVIP", s.IsVipItem ? 1 : 0));
-        d.Add(("disableDrag", IsFixedOrBound(i)));                              // IsFixed || HasKeyBinding (:1433)
-        if (s.RechargeMax > 0) d.Add(("rechargeRemainCount", s.RechargeRemaining));
-        d.Add(("totalTime", (double)total));                                    // ASSlot::SetTotalTime / SetRemainTime (:1066, :1060)
-        d.Add(("remainTime", (double)remain));
+        d.Add(("shortcutKey", v.Key));
+        d.Add(("itemVIP", v.Vip ? 1 : 0));
+        d.Add(("disableDrag", v.Fixed));                                        // IsFixed || HasKeyBinding (:1433)
+        if (v.RechargeMax > 0) d.Add(("rechargeRemainCount", v.Recharge));
+        d.Add(("totalTime", (double)v.Total));                                  // ASSlot::SetTotalTime / SetRemainTime (:1066, :1060)
+        d.Add(("remainTime", (double)v.Remain));
         // SetCooldownStrings (:1072): GetStringCommon 0x5cb/0x5ca/0x5cc/0x5ce = s_word_sec/min/hour/day (commonstringtable.cpp:3095)
         d.Add(("cooldownSecStr", Model.Tables.Common("s_word_sec") ?? ""));
         d.Add(("cooldownMinStr", Model.Tables.Common("s_word_min") ?? ""));
@@ -836,6 +885,38 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
         // :869: FUN_14175f510 after the slot data is built and before PushBinding hands it to the slot's setter; it returns early
         // until vfunc_9 bound the slot root (:966), here the slot's AS object (OnBindData runs before the first push)
         if (HasSlot(i)) ElementRefresh(i, s);
+    }
+
+    /// <summary>
+    /// Quick slot <paramref name="i"/> after something that can change any of it: it is told what it holds only when that is not what
+    /// it was told last. The client's page notify leaves a slot with the same entry alone too (uimainplayerinfo.cpp:1209), and a
+    /// Job packet tells no slot at all (scenestategame.cpp:7449): what follows from it comes with the change-only refresh.
+    /// </summary>
+    void RefreshWholeSlot(int i, Skills.SlotWorld w)
+    {
+        if (!HasSlot(i)) return;
+        var data = ReadSlot(i, w, out var s);
+        if (told[i].Known && data == told[i].Data && !s.NotifyCooldownStart(ShownCooldownKey(s), out _, out _)) return;
+        if (slotViews != null) TellViews(i, data, s);
+        else PushSlot(i);
+    }
+
+    /// <summary>The bag gives quick slot <paramref name="i"/> an item of another rarity or icon than it shows, or none any more, with the
+    /// count as before. The client binds an item's slot anew when that item is added, changed or removed (UpdateSlotForItem,
+    /// RefreshSlotForItem and ClearSlotForItem, uimainplayerinfo.cpp:1357-1393).</summary>
+    bool ShowsAnotherItem(int i, in Ms2.Net.Packets.QuickSlotEntry e, Skills.SlotWorld w)
+    {
+        if (!HasSlot(i) || e.IsEmpty) return false;
+        var item = Skills.SkillSlotState.ItemOf(w, (uint)e.SkillId, e.ItemId, e.ItemUid);
+        if ((item?.Rarity ?? NoItem) != told[i].Data.Grade) return true;
+        return item != null && new Skills.SkillSlotState(w, (uint)e.SkillId, e.ItemId, e.ItemUid).IconName() != shownIcon[i];
+    }
+
+    /// <summary>The cooldown a slot shows: its replacement's, unless that one is shown without an effect, else its skill's.</summary>
+    static ulong ShownCooldownKey(Skills.SkillSlotState s)
+    {
+        if (s.Replacement() is { DisableChangeSkillIconEffect: false } r) return r.CooldownKey;
+        return s.SkillId != 0 && s.W.Tables.GetSkillData(s.SkillId) is { } own ? own.CooldownKey : s.SkillId;
     }
 
     /// <summary>
@@ -910,6 +991,8 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
     // ---- the slot refresh: queued flags flushed on the next dirty frame (deliberate improvement over uimainplayerinfo.cpp:639's 200 ms poll) ----
 
     public const int RefreshGray = 1, RefreshItemCount = 2, RefreshRecharge = 4, RefreshElement = 8;
+    // ours: everything the slots show, QueueWholeRefresh
+    const int RefreshAll = 16;
     /// <summary>The icon each slot last showed (SkillSlot m_strIcon), whether its element effect is cleared (m_bUsable, false
     /// until the first clear) and whether it shows a cooldown (m_bCooling).</summary>
     readonly string[] shownIcon = new string[SlotCount];
@@ -961,6 +1044,11 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
         activeFlushWorld = w;
         try
         {
+            if ((flags & RefreshAll) != 0)
+            {
+                for (int i = 0; i < SlotCount; i++) RefreshWholeSlot(i, w);
+                return;
+            }
             for (int i = 0; i < SlotCount; i++)
             {
                 var e = Shown(i);
@@ -983,7 +1071,7 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
                     }
                 }
                 if (!changed && (flags & RefreshItemCount) != 0
-                    && Skills.SkillSlotState.ItemCountOf(w, (uint)e.SkillId, e.ItemId, e.ItemUid, false) != was.ItemCount)
+                    && (Skills.SkillSlotState.ItemCountOf(w, (uint)e.SkillId, e.ItemId, e.ItemUid, false) != was.ItemCount || ShowsAnotherItem(i, e, w)))
                     changed = true;
                 if (!changed && (flags & RefreshRecharge) != 0
                     && Skills.SkillSlotState.RechargeRemainingOf(w, (uint)e.SkillId) != was.Recharge)
@@ -1019,8 +1107,7 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
         bool gray = e.IsEmpty ? s.IsDisabled(Hotkey(i)) : reason != Skills.SlotDisableReason.None;
         bool changed = gray != shown[i].Gray;
         shown[i].Gray = gray;
-        ulong key = s.SkillId;
-        var own = s.SkillId != 0 ? s.W.Tables.GetSkillData(s.SkillId) : null;
+        ulong key = ShownCooldownKey(s);
         string effectiveIcon;
         if (s.Replacement() is { } r)
         {
@@ -1031,13 +1118,11 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
             {
                 ClearSlotElement(i, icon, gray);
                 elementCleared[i] = true;
-                if (own != null) key = own.CooldownKey;
             }
             else
             {
                 SetSlotElement(i, (uint)r.Element, icon, gray);
                 elementCleared[i] = false;
-                key = r.CooldownKey;
             }
         }
         else
@@ -1050,7 +1135,6 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
                 ClearSlotElement(i, icon, gray);
                 elementCleared[i] = true;
             }
-            if (own != null) key = own.CooldownKey;
         }
         slotHasIcon[i] = !string.IsNullOrEmpty(effectiveIcon);
         SetSlotReason(i, slotHasIcon[i] ? reason : Skills.SlotDisableReason.None);
@@ -1103,12 +1187,26 @@ public sealed class MainPlayerInfoController : UiController, Skills.IBuffStrip, 
 
     /// <summary>
     /// Pushes every slot again (each SkillSlot's vfunc_8 rebuild): when the player state the slots read first arrives or is
-    /// replaced (the own FieldAddUser's skill book, a Job packet), and for a bag change, where the client's UpdateSlotForItem
-    /// (uimainplayerinfo.cpp:1357) rebinds the item's slot (vfunc_10) before queueing the gray refresh.
+    /// replaced. A bag change tells only the item's slot (<see cref="ShowsAnotherItem"/>).
     /// </summary>
     public void RebindSlots()
     {
+        pendingRefresh &= ~RefreshAll;
         for (int i = 0; i < SlotCount; i++) PushSlot(i);
+    }
+
+    /// <summary>A whole skill book or key table came (ours): every slot is read again in the next <see cref="FlushSlotRefresh"/>,
+    /// once for all such packets of a frame, and told only when what it shows changed.</summary>
+    public void QueueWholeRefresh() => pendingRefresh |= RefreshAll;
+
+    /// <summary><see cref="OnKeyTable"/> for a packet of the running game: the page, the slots' entries and the waiting edits follow at
+    /// once, and the slots are told with the next <see cref="FlushSlotRefresh"/>.</summary>
+    public void TakeKeyTable()
+    {
+        QueueWholeRefresh();
+        pushesWait = true;
+        try { OnKeyTable(); }
+        finally { pushesWait = false; }
     }
 
     /// <summary>SkillSlotBag::vfunc_ugc_2 @0x1417638f0 (skillslot.cpp:1624): a bag item's UGC icon arrived; the slot holding that

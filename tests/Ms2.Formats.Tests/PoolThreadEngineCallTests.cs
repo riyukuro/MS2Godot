@@ -523,6 +523,9 @@ public class PoolThreadEngineCallTests
             "static initialiser)"),
         new("ui/LauncherScene.cs", "Task.Run(phone ? CompilePhone : CompileDesktop)", null,
             "code compiled ahead of its first run, as CompileBackdrop"),
+        new("ui/HudScene.Achieve.cs", "Task.Run(CompileLevelUp)", null,
+            "the code of a first level up, as CompileBackdrop, and default comparers run on default values of structs (Rid, Transform2D " +
+            "and Rect2I among them: their managed Equals and GetHashCode, no call into the engine)"),
         new("ui/HudScene.PvpNative.cs", "Task.Run(phone ? CompileBattlePages : CompileBattlePanels)", null,
             "the battles' windows, which come up by themselves in the middle of a fight, compiled ahead of the first open, as CompileBackdrop"),
         new("ui/PhoneUi.cs", "Task.Run(CompileShop)", null,

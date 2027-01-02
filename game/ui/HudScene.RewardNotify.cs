@@ -24,7 +24,7 @@ public partial class HudScene
             Sound = key => FieldAudio.Instance?.PlayUi(key),
             SubSceneId = () => Ms2Godot.Net.LiveSession.Instance?.Guide?.World.SubSceneId ?? 0,
             UnloadMovie = UnloadRewardNotify,
-            TickMs = () => (uint)Time.GetTicksMsec(),
+            TickMs = GateTickMs is { } gate ? () => (uint)gate() : () => (uint)Time.GetTicksMsec(),   // the perf gate: the next toast goes up at the same frame each session
             SurvivalField = () => (Ms2Godot.Net.LiveSession.Instance?.GlobalSurvivalKind ?? 0) != 0,
             OriginalToasts = Settings.OriginalRewardToasts,
             ReduceMotion = () => Settings.ReduceUiMotion,   // read per toast: the option applies at once

@@ -172,8 +172,51 @@ public sealed class ItemBook {
     /// <summary>The same items as <see cref="All"/> with the concrete collection type: a foreach over it uses the struct enumerator
     /// (0 B), where one over <see cref="All"/> passed as an IEnumerable boxes the enumerator (40 B per call).</summary>
     public Dictionary<long, EquipItem>.ValueCollection Values => items.Values;
+    /// <summary>The same items by item id, and by the skill of their data once a skill was asked for: a quick slot asks for its item
+    /// and its count several times at each refresh, and walked the whole bag for each. Every change of <see cref="items"/> goes
+    /// through <see cref="Put"/> and <see cref="Take"/>.</summary>
+    readonly Dictionary<int, List<EquipItem>> byId = new();
+    Dictionary<int, List<EquipItem>> bySkill;
+    static readonly List<EquipItem> None = new();
+
+    /// <summary>The bag's items with this id, in the order they came. Read only, and only until the bag changes. 0 B.</summary>
+    public List<EquipItem> OfId(int id) => byId.TryGetValue(id, out var l) ? l : None;
+
+    /// <summary>The bag's items whose data has this skill (<see cref="SkillOf"/>), as <see cref="OfId"/>; none for skill 0.</summary>
+    public List<EquipItem> OfSkill(int skill) {
+        if (skill == 0 || skillOf == null) return None;
+        if (bySkill == null) {
+            bySkill = new();
+            foreach (var i in items.Values) Enter(bySkill, skillOf(i.Id), i);
+        }
+        return bySkill.TryGetValue(skill, out var l) ? l : None;
+    }
+
+    /// <summary>The skill of an item id's data, 0 without one (<see cref="OfSkill"/>).</summary>
+    public Func<int, int> SkillOf { get => skillOf; set { skillOf = value; bySkill = null; } }
+    Func<int, int> skillOf;
+
+    static void Enter(Dictionary<int, List<EquipItem>> index, int key, EquipItem it) {
+        if (!index.TryGetValue(key, out var l)) index[key] = l = new(1);
+        l.Add(it);
+    }
+
+    void Put(EquipItem it) {
+        Take(it.Uid, out _);
+        items[it.Uid] = it;
+        Enter(byId, it.Id, it);
+        if (bySkill != null) Enter(bySkill, skillOf(it.Id), it);
+    }
+
+    bool Take(long uid, out EquipItem it) {
+        if (!items.Remove(uid, out it)) return false;
+        if (byId.TryGetValue(it.Id, out var l)) l.Remove(it);
+        if (bySkill != null && bySkill.TryGetValue(skillOf(it.Id), out l)) l.Remove(it);
+        return true;
+    }
+
     /// <summary>Clears every cached bag item and tab expansion count (full session reset on return to login).</summary>
-    public void Clear() { items.Clear(); extra.Clear(); toldTabs.Clear(); guessed.Clear(); filling = -1; }
+    public void Clear() { items.Clear(); byId.Clear(); bySkill = null; extra.Clear(); toldTabs.Clear(); guessed.Clear(); filling = -1; }
 
     public EquipItem Get(long uid) => items.TryGetValue(uid, out var i) ? i : null;
 
@@ -197,19 +240,19 @@ public sealed class ItemBook {
     /// reactor item condition, CReactor::CanUse). 0 B.</summary>
     public int CountOf(int id, int rarity) {
         int n = 0;
-        foreach (var it in items.Values) if (it.Id == id && it.Rarity == rarity) n += it.Amount;
+        foreach (var it in OfId(id)) if (it.Rarity == rarity) n += it.Amount;
         return n;
     }
     /// <summary>Unk_Inventory::FUN_140a5f180 (inventory.cpp:782-803), what HasItemCount (:731) compares: the summed count
     /// of the items with <paramref name="id"/> in the item's tab, of any rarity when <paramref name="rarity"/> is 0, skipping
     /// items the player cannot use (<see cref="CanUseItem"/>, PC::CanUseItem :798). An item lives only in its own tab here, so
-    /// every tab is walked. 0 B.</summary>
+    /// the tab is not asked. 0 B.</summary>
     public int CountById(int id, int rarity) {
         if (id == 0) return 0;
         int n = 0;
         var canUse = CanUseItem;
-        foreach (var it in items.Values)
-            if (it.Id == id && (rarity == 0 || it.Rarity == rarity) && (canUse == null || canUse(it))) n += it.Amount;
+        foreach (var it in OfId(id))
+            if ((rarity == 0 || it.Rarity == rarity) && (canUse == null || canUse(it))) n += it.Amount;
         return n;
     }
     /// <summary>Unk_Inventory::FUN_140a60c20 (inventory.cpp:1023-1034), CGuideConditionCountItem's count: the items (not their
@@ -303,7 +346,7 @@ public sealed class ItemBook {
         if (Unlisted == null || tabOf == null || !Unlisted(it.Id)) return;
         if (listed) {
             if ((uint) tab >= Tabs) return;
-            items.Remove(it.Uid);
+            Take(it.Uid, out _);
             toldTabs[it.Id] = tab;
             guessed.Remove(it.Id);
             return;
@@ -399,7 +442,7 @@ public sealed class ItemBook {
             case ItemMessage.Add x: if (x.Item != null) { TellTab(x.Item, -1, false); bool added = TryAdd(x.Item) == 0; if (added) Changed?.Invoke(x.Item.Uid); if (!Held) Added?.Invoke(x.Item); } break;
             case ItemMessage.Load x: foreach (var i in x.Items) { TellTab(i, filling, true); TryAdd(i); Added?.Invoke(i); } Changed?.Invoke(0); break;
             case ItemMessage.LoadTab x: foreach (var i in x.Items) { TellTab(i, x.Tab, true); TryAdd(i); Added?.Invoke(i); } Changed?.Invoke(0); break;
-            case ItemMessage.Remove x: if (items.Remove(x.Uid, out var gone)) { Changed?.Invoke(x.Uid); Removed?.Invoke(gone, false); } break;
+            case ItemMessage.Remove x: if (Take(x.Uid, out var gone)) { Changed?.Invoke(x.Uid); Removed?.Invoke(gone, false); } break;
             case ItemMessage.Amount x: if (items.TryGetValue(x.Uid, out var a)) { a.Amount = Clamp(a.Id, x.Count); Changed?.Invoke(x.Uid); if (!Held) Updated?.Invoke(a); } break;
             case ItemMessage.Move x: {
                 // scenestategame.cpp:2913-2935: entry by entry, an uid of 0 raises Removed(true) for the item at that slot of the
@@ -415,10 +458,10 @@ public sealed class ItemBook {
                 if (b1 != null) Updated?.Invoke(b1);
                 break;
             }
-            case ItemMessage.Update x: if (x.Item != null) { items[x.Item.Uid] = x.Item; Changed?.Invoke(x.Uid); Updated?.Invoke(x.Item); } break;
+            case ItemMessage.Update x: if (x.Item != null) { Put(x.Item); Changed?.Invoke(x.Uid); Updated?.Invoke(x.Item); } break;
             case ItemMessage.Reset x:
                 // RemoveItemsInCategory: GetItemsInCategory (inventory.cpp:987) finds nothing for a tab outside the categories
-                if (TabOf != null && (uint) x.Tab < Tabs) foreach (var i in items.Values.Where(i => TabOf(i.Id) == x.Tab).ToList()) items.Remove(i.Uid);
+                if (TabOf != null && (uint) x.Tab < Tabs) foreach (var i in items.Values.Where(i => TabOf(i.Id) == x.Tab).ToList()) Take(i.Uid, out _);
                 Changed?.Invoke(0); break;
             case ItemMessage.ExpandCount x: SetExtraSlots(x.Tab, x.Count); Changed?.Invoke(0); ExtraSlotsSet?.Invoke(x.Tab); break;
             case ItemMessage.ExpandComplete: ExpandCompleted?.Invoke(); break;
@@ -443,7 +486,7 @@ public sealed class ItemBook {
             if (BaseSlots != null && (it.InventorySlot < 0 || it.InventorySlot >= BaseSlots(tab) + (extra.TryGetValue(tab, out var e) ? e : 0))) return 29;
             foreach (var o in items.Values) if (o.InventorySlot == it.InventorySlot && TabOf(o.Id) == tab) return 17;
         }
-        items[it.Uid] = it;
+        Put(it);
         return 0;
     }
 
@@ -454,7 +497,7 @@ public sealed class ItemBook {
         if (BaseSlots != null && TabOf != null) {
             int cap = BaseSlots(tab) + count;
             var gone = items.Values.Where(i => TabOf(i.Id) == tab && (uint) i.InventorySlot >= (uint) cap).ToList();
-            foreach (var i in gone) items.Remove(i.Uid);
+            foreach (var i in gone) Take(i.Uid, out _);
             extra[tab] = count;
             foreach (var i in gone) Removed?.Invoke(i, false);     // after the slots are set (inventory.cpp:453)
             return;

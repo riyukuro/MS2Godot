@@ -190,7 +190,9 @@ public sealed class UiHost
         return true;
     }
 
-    void OnStatus(StatusEvent e) => RT?.Guard("status " + e, () => Controller.OnStatus(e));
+    void OnStatus(StatusEvent e) => RT?.Guard("status", StatusNames[(int)e], (Controller, e), static s => s.Controller.OnStatus(s.e));
+    /// <summary>By number (the numbers have gaps).</summary>
+    static readonly string[] StatusNames = Enumerable.Range(0, 32).Select(i => ((StatusEvent)i).ToString()).ToArray();
 
     /// <summary>
     /// The dialog's movie is taken down, in UISwfEntity::Unload's order (uiswfentity.cpp:241): first the entity's listeners go

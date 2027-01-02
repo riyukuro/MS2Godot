@@ -126,6 +126,13 @@ public sealed class GameMenuHost : NativeWindowHost, INativeGameMenu
         Menu.Clear();
     }
 
+    bool IGameMenuView.Renew()
+    {
+        foreach (var c in carriers) if (c.Object.parent != menus) return false;   // of a dialog opened before
+        Menu.Renew();
+        return carriers.Count > 0;
+    }
+
     void IGameMenuView.Add(in GameMenuRow entry, IReadOnlyList<GameMenuRow> rows)
     {
         Menu.Add(entry, rows);

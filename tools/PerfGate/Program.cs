@@ -20,6 +20,7 @@ using System.Text.Json.Nodes;
 // failure, as machine load moves it several times over (IsTime lists the other recorded-only metrics). Every other
 // metric is a count (bytes, objects, nodes, collections, main-thread JIT-compiled methods): its worst value is held
 // to a limit. The "gpu" session (run.sh's windowed one) adds only its render rows, gpu.<window>.* (see GpuRows).
+// The "level_up" session adds only its level ups' rows, level_up.<own|skills|other|adventure>.<first|repeat>.*.
 var opt = new JsonSerializerOptions { WriteIndented = true };
 if (args.Length < 3 && !(args.Length == 2 && args[0] == "images")) return Usage();
 try
@@ -138,7 +139,7 @@ static JsonObject Summarize(List<JsonObject> sessions)
     // thread, has them either way). What every open reads there stays in
     static double MainReads(JsonObject o) => o["atlas_main_reads"]?.GetValue<double>() ?? 0;
     static (string, string) Kind(JsonObject o) => ((string)o["dialog"], (string)o["kind"]);
-    var leastReads = sessions.Where(s => (string)s["case"] != "gpu").SelectMany(s => s["opens"].AsArray()).Select(e => e.AsObject())
+    var leastReads = sessions.Where(s => (string)s["case"] is not ("gpu" or "level_up")).SelectMany(s => s["opens"].AsArray()).Select(e => e.AsObject())
         .GroupBy(Kind).ToDictionary(g => g.Key, g => g.Min(MainReads));
     foreach (var s in sessions)
     {
@@ -154,6 +155,12 @@ static JsonObject Summarize(List<JsonObject> sessions)
             gpuN++;
             device = (string)s["device"] ?? throw new GateError("the gpu session has no device");
             GpuRows(s, Add);
+            continue;
+        }
+        // the level_up session (game/tests/LevelUpCheck.cs) has no window but its level ups, each kind's first and the later ones
+        if (c == "level_up")
+        {
+            foreach (var e in s["level_ups"].AsArray()) AddAll($"level_up.{(string)e["kind"]}.{(string)e["time"]}", e.AsObject());
             continue;
         }
         AddAll("field." + c, s["field"].AsObject());

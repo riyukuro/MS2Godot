@@ -21,6 +21,9 @@
     "field.*.total_bytes": "A load makes less than before in most sessions (about 1.46 GB, was 1.50; the highest of 30 is 1.51), and how much differs more from load to load: the large buffers the table and pack readers keep for the next read are let go by a full collection, so that they do not stay beside the game, and the load has 7 or 8 of those. What is made again (183 to 221 MB of the load) depends on which reads run at that moment.",
     "char_tab.*.objects": "The gate\u0027s twenty other players now come on a fixed frame, and with it one step effect of 16 objects is made in this window in every session; before, some sessions made it here and others had an ended one to use again. The game makes no more than before."
   },
+  "added": {
+    "level_up.": 51
+  },
   "metrics": {
     "buffs.install.finalized_godot_per_frame": {
       "min": 0,
@@ -2721,6 +2724,406 @@
       "min": 0,
       "max": 0,
       "limit": 1
+    },
+    "level_up.adventure.first.atlas_main_unnamed": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.adventure.first.cache_parses": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.adventure.first.frame_bytes": {
+      "min": 65080,
+      "max": 66792,
+      "limit": 84888
+    },
+    "level_up.adventure.first.frame_worst_ms": {
+      "median": 4.398,
+      "median_max": 9.35,
+      "worst": 9.35
+    },
+    "level_up.adventure.first.gc0": {
+      "min": 0,
+      "max": 0,
+      "limit": 2
+    },
+    "level_up.adventure.first.jit_methods": {
+      "min": 18,
+      "max": 30,
+      "limit": 50
+    },
+    "level_up.adventure.first.main_bytes": {
+      "min": 166040,
+      "max": 270640,
+      "limit": 391624
+    },
+    "level_up.adventure.first.nodes": {
+      "min": 19,
+      "max": 19,
+      "limit": 23
+    },
+    "level_up.adventure.first.pictures_unasked": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.adventure.first.texture_main_decodes": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.adventure.repeat.atlas_main_unnamed": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.adventure.repeat.cache_parses": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.adventure.repeat.frame_bytes": {
+      "min": 23056,
+      "max": 87456,
+      "limit": 168240
+    },
+    "level_up.adventure.repeat.frame_worst_ms": {
+      "median": 2.098,
+      "median_max": 13.072,
+      "worst": 23.583
+    },
+    "level_up.adventure.repeat.gc0": {
+      "min": 0,
+      "max": 0,
+      "limit": 2
+    },
+    "level_up.adventure.repeat.jit_methods": {
+      "min": 0,
+      "max": 13,
+      "limit": 34
+    },
+    "level_up.adventure.repeat.main_bytes": {
+      "min": 123576,
+      "max": 271776,
+      "limit": 436360
+    },
+    "level_up.adventure.repeat.nodes": {
+      "min": 0,
+      "max": 0,
+      "limit": 4
+    },
+    "level_up.adventure.repeat.pictures_unasked": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.adventure.repeat.texture_main_decodes": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.other.first.atlas_main_unnamed": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.other.first.cache_parses": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.other.first.frame_bytes": {
+      "min": 41360,
+      "max": 50784,
+      "limit": 76592
+    },
+    "level_up.other.first.frame_worst_ms": {
+      "median": 3.225,
+      "median_max": 209.091,
+      "worst": 209.091
+    },
+    "level_up.other.first.gc0": {
+      "min": 0,
+      "max": 0,
+      "limit": 2
+    },
+    "level_up.other.first.jit_methods": {
+      "min": 35,
+      "max": 36,
+      "limit": 45
+    },
+    "level_up.other.first.main_bytes": {
+      "min": 171192,
+      "max": 257816,
+      "limit": 360824
+    },
+    "level_up.other.first.nodes": {
+      "min": 9,
+      "max": 9,
+      "limit": 13
+    },
+    "level_up.other.first.pictures_unasked": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.other.first.texture_main_decodes": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.other.repeat.atlas_main_unnamed": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.other.repeat.cache_parses": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.other.repeat.frame_bytes": {
+      "min": 26144,
+      "max": 34016,
+      "limit": 58272
+    },
+    "level_up.other.repeat.frame_worst_ms": {
+      "median": 4.905,
+      "median_max": 266.866,
+      "worst": 484.185
+    },
+    "level_up.other.repeat.gc0": {
+      "min": 0,
+      "max": 0,
+      "limit": 2
+    },
+    "level_up.other.repeat.jit_methods": {
+      "min": 0,
+      "max": 7,
+      "limit": 22
+    },
+    "level_up.other.repeat.main_bytes": {
+      "min": 132720,
+      "max": 232064,
+      "limit": 347792
+    },
+    "level_up.other.repeat.nodes": {
+      "min": 0,
+      "max": 0,
+      "limit": 4
+    },
+    "level_up.other.repeat.pictures_unasked": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.other.repeat.texture_main_decodes": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.own.first.atlas_main_unnamed": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.own.first.cache_parses": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.own.first.frame_bytes": {
+      "min": 706672,
+      "max": 809520,
+      "limit": 928752
+    },
+    "level_up.own.first.frame_worst_ms": {
+      "median": 21.874,
+      "median_max": 146.232,
+      "worst": 146.232
+    },
+    "level_up.own.first.gc0": {
+      "min": 0,
+      "max": 0,
+      "limit": 2
+    },
+    "level_up.own.first.jit_methods": {
+      "min": 271,
+      "max": 285,
+      "limit": 307
+    },
+    "level_up.own.first.main_bytes": {
+      "min": 1818920,
+      "max": 2025480,
+      "limit": 2272550
+    },
+    "level_up.own.first.nodes": {
+      "min": 49,
+      "max": 49,
+      "limit": 53
+    },
+    "level_up.own.first.pictures_unasked": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.own.first.texture_main_decodes": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.own.repeat.atlas_main_unnamed": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.own.repeat.cache_parses": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.own.repeat.frame_bytes": {
+      "min": 120656,
+      "max": 127856,
+      "limit": 151440
+    },
+    "level_up.own.repeat.frame_worst_ms": {
+      "median": 4.682,
+      "median_max": 79.16,
+      "worst": 395.94
+    },
+    "level_up.own.repeat.gc0": {
+      "min": 0,
+      "max": 0,
+      "limit": 2
+    },
+    "level_up.own.repeat.jit_methods": {
+      "min": 0,
+      "max": 7,
+      "limit": 22
+    },
+    "level_up.own.repeat.main_bytes": {
+      "min": 245080,
+      "max": 367816,
+      "limit": 506936
+    },
+    "level_up.own.repeat.nodes": {
+      "min": 0,
+      "max": 0,
+      "limit": 4
+    },
+    "level_up.own.repeat.pictures_unasked": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.own.repeat.texture_main_decodes": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.skills.first.atlas_main_unnamed": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.skills.first.cache_parses": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.skills.first.frame_bytes": {
+      "min": 157928,
+      "max": 159888,
+      "limit": 178232
+    },
+    "level_up.skills.first.frame_worst_ms": {
+      "median": 5.007,
+      "median_max": 272.315,
+      "worst": 272.315
+    },
+    "level_up.skills.first.gc0": {
+      "min": 0,
+      "max": 0,
+      "limit": 2
+    },
+    "level_up.skills.first.jit_methods": {
+      "min": 8,
+      "max": 10,
+      "limit": 20
+    },
+    "level_up.skills.first.main_bytes": {
+      "min": 282656,
+      "max": 348184,
+      "limit": 430096
+    },
+    "level_up.skills.first.nodes": {
+      "min": 0,
+      "max": 0,
+      "limit": 4
+    },
+    "level_up.skills.first.pictures_unasked": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.skills.first.texture_main_decodes": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.skills.repeat.atlas_main_unnamed": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.skills.repeat.cache_parses": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.skills.repeat.frame_bytes": {
+      "min": 128232,
+      "max": 151096,
+      "limit": 190344
+    },
+    "level_up.skills.repeat.frame_worst_ms": {
+      "median": 5.522,
+      "median_max": 252.148,
+      "worst": 500.327
+    },
+    "level_up.skills.repeat.gc0": {
+      "min": 0,
+      "max": 0,
+      "limit": 2
+    },
+    "level_up.skills.repeat.jit_methods": {
+      "min": 0,
+      "max": 1,
+      "limit": 10
+    },
+    "level_up.skills.repeat.main_bytes": {
+      "min": 268632,
+      "max": 527992,
+      "limit": 803736
+    },
+    "level_up.skills.repeat.nodes": {
+      "min": 0,
+      "max": 0,
+      "limit": 4
+    },
+    "level_up.skills.repeat.pictures_unasked": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
+    },
+    "level_up.skills.repeat.texture_main_decodes": {
+      "min": 0,
+      "max": 0,
+      "limit": 0
     },
     "move.install.finalized_godot_per_frame": {
       "min": 0.01,
