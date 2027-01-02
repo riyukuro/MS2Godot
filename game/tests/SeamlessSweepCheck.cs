@@ -219,9 +219,12 @@ public partial class SeamlessSweepDriver : Node
         if (stage == 0) settled &= Get(Get(hud, "damageText"), "warm") is true;
         if (stage is 0 or 5 && !settled)
         {
-            if (restMs == 0) restMs = Time.GetTicksMsec();
-            if (Time.GetTicksMsec() - restMs < 20_000) return;
-            Fail($"stage {stage}: the camera does not come to rest, or the damage numbers' pools are not filled");
+            if (restMs == 0) { restMs = Time.GetTicksMsec(); restFrames = 0; }
+            // on a loaded machine a frame of the fixed 60th takes far longer than that: the wait is in frames (the camera's ease is
+            // counted in frame time) and in the clock, and it ends only when both are used up
+            if (++restFrames < 1200 || Time.GetTicksMsec() - restMs < 150_000) return;
+            Fail($"stage {stage}: the camera does not come to rest ({field.CameraAtPlacedView}, blending {Get(field, "camBlending")}), "
+               + $"or the damage numbers' pools are not filled ({(stage == 0 ? Get(Get(hud, "damageText"), "warm") : "-")}), {restFrames} frames");
         }
         restMs = 0;
         wait = 0;
@@ -392,6 +395,7 @@ public partial class SeamlessSweepDriver : Node
 
     int tries;
     ulong stageMs, restMs;
+    int restFrames;
 
     void Finish()
     {
