@@ -25,7 +25,7 @@ public sealed partial class ServerWindow
             tipLeft = List.RatesLeft(TipRow);
             Mark();
         }
-        else if (tipLeft != null && List.RatesLeft(TipRow) != tipLeft)
+        else if (List.RatesLeft(TipRow) != tipLeft)       // also an end that came, or went, with a new answer
         {
             tipLeft = List.RatesLeft(TipRow);
             FollowTip();

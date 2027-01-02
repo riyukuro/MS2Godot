@@ -768,6 +768,167 @@ public class ServerInfoListTests
         Assert.That(l.Scroll.Offset, Is.Zero, "another server's words begin at their top");
     }
 
+    // ---- what a server says while the tip is open, and one that says nonsense
+
+    static ServerInfo Said(ServerRateSet? rates, int? left = null) => ServerInfo.Of(new ServerInfoAnswer { Players = 7, Most = 50, Text = "Hello", Rates = rates, RatesLeft = left }, Noon);
+    static Func<string, int, string, CancellationToken, IAsyncEnumerable<ServerInfo>> Each(Func<int, ServerInfo> row) => (host, _, _, _) => Say(row(int.Parse(host.Split('.')[3]) - 1));
+
+    [Test]
+    public void ATipThatIsOpenFollowsWhatTheServerSaysNow()
+    {
+        var r = Window();
+        void Now(ServerRateSet? rates, int? left = null) { r.B.ReadInfo = Each(i => i == 0 ? Said(rates, left) : Full); r.B.Refresh(); }
+        bool Counts()
+        {
+            r.W.Drawn();
+            r.Now += TimeSpan.FromSeconds(1);
+            r.Pass(1);
+            return r.W.Dirty;
+        }
+        Now(LiveRatesTests.Double);
+        r.Point(0);
+        r.Pass(2);
+        Assert.That((r.W.TipRow, r.W.TipShown, r.B.RatesLeft(0), Counts()), Is.EqualTo((0, true, (int?)null, false)), "without an end");
+        Now(LiveRatesTests.Double, 7200);
+        Assert.That((r.W.TipShown, r.B.RatesLeft(0) > 0, r.W.Counting), Is.EqualTo((true, true, true)));
+        Assert.That(Counts(), Is.True, "an end came: its clock goes");
+        Assert.That(Counts(), Is.True, "and goes on");
+        Now(new(300, 100, 100, 100));
+        Assert.That((r.W.TipShown, r.B.RatesRows(0).Count(x => x.Value.Contains('3'))), Is.EqualTo((true, 1)), "other rates, no end");
+        Counts();
+        Assert.That(Counts(), Is.False, "nothing counts");
+        Now(ServerRateSet.AllOne);
+        Assert.That((r.W.TipRow, r.W.TipShown, r.B.RatesPicture(0)), Is.EqualTo((-1, false, (string)null)), "1x again");
+        Now(LiveRatesTests.Double, 7200);
+        r.Pass(2);
+        Assert.That(r.W.TipShown, Is.True);
+        r.B.Probe = (_, _, _) => Task.FromResult(new ServerAnswer(false, 0, ServerKind.Korean));
+        r.B.Refresh();
+        Assert.That((r.W.TipRow, r.W.TipShown, r.W.Counting), Is.EqualTo((-1, false, false)), "the server is down");
+        Assert.That(r.Connects, Is.Zero);
+    }
+
+    [Test]
+    public void ThePhonesOpenTipFollowsWhatTheServerSaysNow()
+    {
+        var (b, w, done, later) = Phone();
+        void Now(ServerRateSet? rates, int? left = null) { b.ReadInfo = Each(i => i == 0 ? Said(rates, left) : Full); b.Refresh(); w.Settle(); }
+        string Left() => Find(w, "left value").Part?.Texts[0].Text;
+        Now(LiveRatesTests.Double);
+        Press(w, "rates 0");
+        Assert.That((w.TipRow, Left()), Is.EqualTo((0, (string)null)));
+        Now(LiveRatesTests.Double, 7200);
+        string was = Left();
+        Assert.That((w.TipRow, was != null, w.Counting), Is.EqualTo((0, true, true)));
+        later(1);
+        Assert.That(Left(), Is.Not.EqualTo(was).And.Not.Null);
+        Now(LiveRatesTests.Double);
+        Assert.That((w.TipRow, Left()), Is.EqualTo((0, (string)null)), "the end went");
+        Now(ServerRateSet.AllOne);
+        Assert.That((w.TipRow, w.Areas.Any(a => a.Popup && !a.Hidden), Find(w, "rates 0").Part), Is.EqualTo((-1, false, (PhonePart)null)));
+        Now(LiveRatesTests.Double, 7200);
+        Assert.That(w.TipRow, Is.EqualTo(-1), "it does not open by itself");
+        Press(w, "rates 0");
+        b.Probe = (_, _, _) => Task.FromResult(new ServerAnswer(false, 0, ServerKind.Korean));
+        b.Refresh();
+        w.Settle();
+        Assert.That((w.TipRow, w.Areas.Any(a => a.Popup && !a.Hidden), done.Count), Is.EqualTo((-1, false, 0)), "the server is down");
+    }
+
+    [Test]
+    public void ThePictureGoesAlthoughTheSecondTurnsWhileItIsAsked()
+    {
+        var end = DateTimeOffset.FromUnixTimeSeconds(LiveRatesTests.Noon + 3600);
+        var b = RatedList(() => Noon.UtcDateTime);
+        b.Refresh();
+        int reads = 0;
+        b.Now = () => (reads++ == 0 ? end.AddMilliseconds(-1) : end).UtcDateTime;
+        Assert.That(b.RatesLeft(2), Is.EqualTo(1), "never 0: that would be no time to wait for, and the picture stayed");
+    }
+
+    static IEnumerable<ServerInfoAnswer> Nonsense()
+    {
+        foreach (int n in new[] { int.MinValue, -1, 0, ServerRateSet.Min - 1, ServerRateSet.Max + 1, int.MaxValue })
+            for (int i = 0; i < 4; i++) yield return new() { Text = "Hello", Rates = new(i == 0 ? n : 200, i == 1 ? n : 200, i == 2 ? n : 200, i == 3 ? n : 200), RatesLeft = 3600 };
+        yield return new() { Text = "Hello", Rates = new(200, 200, 200, ServerRateSet.MaxDrop + 1) };
+        yield return new() { Text = "Hello", RatesLeft = 3600 };
+    }
+
+    [Test]
+    public void RatesNoServerCanHaveGetNoPictureAndNoTip()
+    {
+        foreach (var said in Nonsense())
+        {
+            var (b, w, _, _) = Phone();
+            b.ReadInfo = Each(_ => ServerInfo.Of(said, Noon));
+            b.Refresh();
+            w.Settle();
+            Assert.That((b.InfoOf(0)?.Text, b.RatesOf(0), b.RatesRows(0).Count, b.NextEnd(), Find(w, "rates 0").Part), Is.EqualTo(("Hello", (ServerRateSet?)null, 0, (int?)null, (PhonePart)null)), $"{said.Rates}");
+        }
+    }
+
+    [TestCaseSource(nameof(PhoneSizes))]
+    public void TheWidestRatesAndTimesStayInsideThePhonesTip(PhoneScreen screen, double text)
+    {
+        foreach (int? left in new int?[] { null, int.MinValue, 0, 1, 90, ServerRateSet.MostSeconds, ServerRateSet.MostSeconds + 1, int.MaxValue })
+            foreach (var rates in new ServerRateSet[] { new(10, 10, 10, 10), new(9999, 9999, 9999, 999), new(10_000, 10_000, 10_000, 1000) })
+            {
+                var (b, w, done, _) = Phone(screen, text);
+                b.ReadInfo = Each(_ => Said(rates, left));
+                b.Refresh();
+                w.Settle();
+                if (b.RatesPicture(3) == null) { Assert.That(left, Is.EqualTo(1), "over before it was drawn"); continue; }
+                Assert.That(b.RatesLeft(3) != null, Is.EqualTo(left is 90 or ServerRateSet.MostSeconds), $"{left}");
+                Press(w, "rates 3");
+                var tip = w.Areas.Single(a => a.Popup && !a.Hidden);
+                Assert.That(tip.Box.X >= 0 && tip.Box.Y >= 0 && tip.Box.Right <= screen.Width && tip.Box.Bottom <= screen.Height, Is.True, $"{tip.Box}");
+                foreach (var t in tip.Parts.SelectMany(p => p.Texts))
+                {
+                    var (from, to) = Across(w.Kit, t);
+                    Assert.That(from >= tip.Box.X && to <= tip.Box.Right && t.Y > tip.Box.Y && t.Y < tip.Box.Bottom, Is.True, $"'{t.Text}' of {rates} {left}");
+                }
+                Assert.That((b.Chosen, done.Count), Is.EqualTo((0, 0)), "the tap chose and joined nothing");
+            }
+    }
+
+    [Test]
+    public void TapsAndKeysOnThePictureNeverJoin()
+    {
+        var (b, w, done, _) = Phone();
+        var (_, box) = Find(w, "rates 2");
+        for (int i = 0; i < 9; i++) Press(w, box.X + box.W / 2, box.Y + box.H / 2);
+        Assert.That(done, Is.Empty, "as fast as they come");
+        w.CloseTip();
+        w.Settle();
+        b.Choose(2);
+        w.Settle();
+        w.Arrow(0, 1);
+        w.Arrow(1, 0);
+        Assert.That(w.Focus, Is.EqualTo("rates 2"));
+        for (int i = 0; i < 4; i++) { w.Enter(); w.Settle(); }
+        Assert.That(done, Is.Empty);
+    }
+
+    [TestCaseSource(nameof(PhoneSizes))]
+    public void ThePhoneAlwaysNamesTheChosenServer(PhoneScreen screen, double text)
+    {
+        foreach (string says in new[] { "", "Hi", new string('w', ServerInfo.TextLength) })
+            foreach (int letters in new[] { 1, 20, 40 })
+            {
+                var (b, w, _, _) = Phone(screen, text, 1);
+                b.Close();
+                var list = ServerList.Load(ListPath);
+                b = new ServerBrowser(list, ListPath) { Text = b.Text, Probe = b.Probe, ReadInfo = (_, _, _, _) => Say(Full with { Text = says }) };
+                Assert.That(list.Add(new string('W', letters), "192.0.2.77:6553", out string problem), Is.True, problem);
+                w = new ServerPhoneWindow(b, w.Kit) { Click = () => { } };
+                b.Refresh();
+                b.Choose(list.Count - 1);
+                w.Settle();
+                var names = w.Areas.Where(a => !a.Hidden).SelectMany(a => a.Parts.Concat(a.List == null ? new List<PhonePart>() : a.List.Parts)).Select(p => p.Name).ToList();
+                Assert.That(names, Does.Contain("chosen name").And.Contain("players"), $"{letters} letters, says '{says}'");
+            }
+    }
+
     [Test]
     public void WhatAServerSaidIsThereAtTheNextStartWithoutItsPlayers()
     {
