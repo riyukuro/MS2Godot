@@ -34,6 +34,14 @@ public class OwnWordsTests
     }
 
     [Test]
+    public void TheHeadingOfTheBackupButtonsIsInEveryLanguage([Values("kr", "jp", "cn", "fr", "de", "pt", "es")] string folder)
+    {
+        OwnWords.Tables = Rows(folder).GetValueOrDefault;
+        string text = OwnWords.Of(Ms2.Formats.Options.ExperimentalOptionPage.BackupHeading);
+        Assert.That(text, Is.Not.Empty.And.Not.EqualTo(Ms2.Formats.Options.ExperimentalOptionPage.BackupHeading), "the row of the tab's name is the heading's too");
+    }
+
+    [Test]
     public void ATooltipKeepsTheFormOfItsDefaultLine()
     {
         string english = OptionTooltips.Of("alert_whisper");
