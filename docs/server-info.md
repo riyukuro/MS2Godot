@@ -45,7 +45,9 @@ Everybody who can reach your login server can read all of this without an accoun
 The number of players stands in the row of the server. Picture, text and buttons stand beside the list (on a phone, on the server's own
 page) under the heading "From the server", for the server that is chosen.
 
-A press on Discord or Website does not open anything yet. A question shows the whole address, and the web browser opens it after a yes.
+A press on Discord or Website does not open anything yet. A question shows the whole address, and the web browser opens it after a yes. The same
+question stands before every other web address that a server sends, a table names or a player writes. After a no, the client drops further
+addresses that the server sends by itself for a minute, and for five minutes after the next no.
 
 In streamer mode none of it is shown.
 
