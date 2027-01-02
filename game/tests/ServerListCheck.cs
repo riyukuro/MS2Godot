@@ -194,7 +194,7 @@ public partial class ServerListCheck : Node
             }
             async Task Boxed(string name)
             {
-                await Frames(5);
+                await Frames(40);      // it slides in
                 Check(Ms2.Ui.Hud.MessageBoxQueue.Current()?.Guarded == true, name + ": the question is a message box");
                 await Shot(name);
                 Ms2.Ui.Hud.MessageBoxQueue.Withdraw(Ms2.Ui.Hud.MessageBoxQueue.Current());

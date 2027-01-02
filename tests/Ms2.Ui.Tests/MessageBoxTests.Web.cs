@@ -201,7 +201,7 @@ public partial class MessageBoxTests
         yield return "https://guide.example/" + new string('W', WebAddress.MaxLength - 22);
     }
 
-    /// <summary>Letters that fill lines in their own size.</summary>
+    /// <summary>Letters that fill lines in their own size, which the text size option enlarges as it does the box's.</summary>
     static (double Height, double Line) Lettered(BoxElement e, string text, double width, double by)
     {
         if (e.Item != BoxItem.Message) return Large(e, text, width);
@@ -210,12 +210,17 @@ public partial class MessageBoxTests
         int at = 0;
         foreach (string line in plain.Split('\n'))
         {
-            double size = line.Length > 0 && formats[at].Size is { } own ? own : 14 * by;
-            high += size * 1.4 * Math.Max(1, Math.Ceiling(line.Length * size * 0.9 / width));
+            double size = line.Length > 0 && formats[at].Size is { } own ? own * by : 14 * by;
+            high += size * 1.4 * Math.Max(1, Math.Ceiling(WebQuestionBox.Wide(line) * size * 0.55 / width));
             at += line.Length + 1;
         }
         return (high, 14 * by * 1.4);
     }
+
+    [TestCase("guide.example", 100, 24), TestCase("guide.example", 150, 24), TestCase("xn--pple-43d.example:8080", 100, 23), TestCase("xn--pple-43d.example:8080", 150, 15)]
+    [TestCase("a-rather-long-name.of-a-site.example", 100, 16), TestCase("a-rather-long-name.of-a-site.example", 150, 18)]
+    public void ASiteStaysOnOneLineWhileItIsNotSmallerThanTheText(string site, int percent, int size) =>
+        Assert.That(WebQuestionBox.SizeOf(site, percent), Is.EqualTo(size));
 
     /// <summary>The address stands in the message as letters and never as markup, the message is seen whole or scrolls to its end, and
     /// what opens is the whole address.</summary>
@@ -227,7 +232,7 @@ public partial class MessageBoxTests
         var w = new Web(s, url, percent: percent);
         w.Wait();
         var a = w.Q.Open.Address;
-        string[] lines = HtmlText.Parse(w.Box.Msg).Text.Split('\n');
+        string[] lines = HtmlText.Parse(w.Box.Msg).Text.Split('\n').Where(l => l != " ").ToArray();     // without the air around the warnings
         Assert.That((lines[1], lines[2]), Is.EqualTo((WebQuestionBox.Site(a), WebQuestionBox.Address(a))));
         Assert.That(lines, Has.Length.EqualTo(3 + WebQuestionBox.Notes(a).Count()));
         Assert.That(HtmlText.Parse(w.Box.Msg).Formats.Any(f => f.Bold || f.Url != null || f.Image != null), Is.False);

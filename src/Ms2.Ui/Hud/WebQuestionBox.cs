@@ -16,11 +16,13 @@ public static partial class WebQuestionBox
     /// <summary>"Open" takes no press before the box was seen this long: it can come up under a finger or a mouse that is already on its way.</summary>
     public const double WaitSeconds = 0.7;
     /// <summary>The box with two checks: the one that grows with its message. The row of the second check is left out.</summary>
-    const int BoxType = 0x19;
+    public const int BoxType = 0x19;
     const int Centre = 1;
-    const int SiteSize = 24, LongSiteSize = 18, AddressSize = 12;
-    /// <summary>A site of more letters takes the smaller size and breaks.</summary>
-    const int LongSite = 26;
+    const int SiteSize = 24, LongSiteSize = 18, AddressSize = 12, GapSize = 6;
+    /// <summary>The size of the box's own text: a site is not written smaller to stay on one line.</summary>
+    const int LeastSiteSize = 14;
+    /// <summary>The width a line of the message has, and that of a letter of common width as a part of its size.</summary>
+    const double LineRoom = 320, LetterWide = 0.53;
     /// <summary>How much of a site, of an address and of the text before its '@' is shown, in letters of common width (<see cref="Wide"/>):
     /// about two lines of the site and three of the address.</summary>
     internal const double MostSite = 70, MostAddress = 150, MostUser = 24;
@@ -76,6 +78,13 @@ public static partial class WebQuestionBox
     /// <summary>The site as the question shows it. Its end, which says whose it is, is always there.</summary>
     public static string Site(WebAddress a) => Short(a.Site, MostSite, front: true);
 
+    /// <summary>The largest size that keeps the site on one line; one that is too long for that breaks, and is large again.</summary>
+    internal static int SizeOf(string site, int percent)
+    {
+        int fits = (int)(LineRoom / (LetterWide * Wide(site) * Math.Max(100, percent) / 100));
+        return fits < LeastSiteSize ? LongSiteSize : Math.Min(SiteSize, fits);
+    }
+
     /// <summary>The address as the question shows it: the site in it is never the part left out.</summary>
     public static string Address(WebAddress a)
     {
@@ -93,7 +102,8 @@ public static partial class WebQuestionBox
         Who(ask.Reason) + "\n" + Site(ask.Address) + "\n" + Address(ask.Address) + string.Concat(Notes(ask.Address).Select(static n => "\n! " + n));
 
     /// <summary>The box for <paramref name="ask"/>. It answers once it is gone, however it goes: with a no unless "Open" was pressed.</summary>
-    /// <param name="percent">The text size option. The box scales its own size by it, not one that a text names.</param>
+    /// <param name="percent">The text size option. The box enlarges every text by it, also one whose size is named here; what it is asked
+    /// for is the size at which the site still has room on one line.</param>
     public static MessageBoxData Make(WebAsk ask, int percent = 100)
     {
         string site = Site(ask.Address);
@@ -102,13 +112,21 @@ public static partial class WebQuestionBox
         {
             if (text.Length > 0) text.Append('\n');
             text.Append("<font color='").Append(color).Append('\'');
-            if (size > 0) text.Append(" size='").Append((size * Math.Max(100, percent) / 100).ToString(CultureInfo.InvariantCulture)).Append('\'');
+            if (size > 0) text.Append(" size='").Append(size.ToString(CultureInfo.InvariantCulture)).Append('\'');
             text.Append('>').Append(PlayerText.Attribute(words)).Append("</font>");
         }
         Line(Who(ask.Reason), White);
-        Line(site, Gold, site.Length > LongSite ? LongSiteSize : SiteSize);
+        Line(site, Gold, SizeOf(site, percent));
         Line(Address(ask.Address), Grey, AddressSize);
-        foreach (string note in Notes(ask.Address)) Line("! " + note, Warning);
+        // a little air over the warnings, and under them where no check box follows
+        bool warned = false;
+        foreach (string note in Notes(ask.Address))
+        {
+            if (!warned) Line(" ", Warning, GapSize);
+            warned = true;
+            Line("! " + note, Warning);
+        }
+        if (warned && !ask.CanRemember) Line(" ", Warning, GapSize);
 
         bool yes = false, always = false;
         var box = MessageBoxQueue.CreateWithCallback(text.ToString(), BoxType, (button, data) =>
