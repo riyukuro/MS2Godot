@@ -295,4 +295,54 @@ public class PerfGateToolTests
         Assert.That(Tool("summarize", At("old.json"), Session("o.json")).Exit, Is.Zero);
         Assert.That(JsonNode.Parse(File.ReadAllText(At("old.json")))["metrics"]["move.session.cache_parses"], Is.Null);
     }
+
+    // the level_up session as its scene writes it: an own level up, a later one and another player's first
+    string LevelUps(string name, int first, int repeat)
+    {
+        JsonObject One(string kind, string time, int bytes) => new()
+        {
+            ["kind"] = kind, ["time"] = time, ["main_bytes"] = bytes, ["frame_bytes"] = bytes / 2, ["jit_methods"] = 3, ["gc0"] = 0,
+            ["atlas_main_unnamed"] = 0, ["cache_parses"] = 0, ["frame_worst_ms"] = 4.5,
+        };
+        var s = new JsonObject
+        {
+            ["case"] = "level_up", ["inputs"] = new JsonObject { ["a"] = "b" },
+            ["level_ups"] = new JsonArray(One("own", "first", first), One("own", "repeat", repeat), One("own", "repeat", repeat + 64), One("other", "first", 900)),
+        };
+        File.WriteAllText(At(name), s.ToJsonString());
+        return At(name);
+    }
+
+    [Test]
+    public void ALevelUpHasItsOwnRowsAndALimit()
+    {
+        var reads = new[] { ("atlas_main_reads", 1), ("atlas_main_unnamed", 0), ("texture_main_decodes", 0), ("cache_parses", 0), ("pictures_unasked", 0) };
+        string Run(string name, int first, int repeat)
+        {
+            var (code, text) = Tool("summarize", At(name), Session("s.json", reads), LevelUps("l.json", first, repeat));
+            Assert.That(code, Is.Zero, text);
+            return At(name);
+        }
+        string good = Run("good.json", 1_700_000, 130_000);
+        var rows = JsonNode.Parse(File.ReadAllText(good))["metrics"];
+        double[] Row(string name) => rows[name]?.AsArray().Select(static v => (double)v).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(Row("level_up.own.first.main_bytes"), Is.EqualTo(new double[] { 1_700_000 }));
+            Assert.That(Row("level_up.own.repeat.main_bytes"), Is.EqualTo(new double[] { 130_000, 130_064 }));
+            Assert.That(Row("level_up.own.repeat.frame_bytes"), Is.EqualTo(new double[] { 65_000, 65_032 }));
+            Assert.That(Row("level_up.other.first.main_bytes"), Is.EqualTo(new double[] { 900 }));
+            Assert.That(Row("move.session.atlas_main_reads"), Is.EqualTo(new double[] { 1 }), "the other sessions' rows stay");
+        });
+        Assert.That(Tool("baseline", At("base.json"), good, good).Exit, Is.Zero);
+        Assert.That(Tool("compare", At("base.json"), Run("again.json", 1_700_000, 131_000)).Exit, Is.Zero);
+        // the whole quick bar made anew at each level up: 240 KB
+        var (exit, said) = Tool("compare", At("base.json"), Run("loss.json", 1_700_000, 370_000));
+        Assert.That(exit, Is.EqualTo(1), said);
+        Assert.That(said, Does.Contain("level_up.own.repeat.main_bytes"));
+        // a run without the session is no pass
+        Assert.That(Tool("summarize", At("none.json"), Session("s.json", reads)).Exit, Is.Zero);
+        (exit, said) = Tool("compare", At("base.json"), At("none.json"));
+        Assert.That(exit, Is.EqualTo(1), said);
+    }
 }

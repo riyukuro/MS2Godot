@@ -25,20 +25,12 @@ public class StackFrameTests
     const int Limit = 15500;
 
     /// <summary>Methods over <see cref="Limit"/> whose frame was measured with Mono's ARM64 compiler (all under 16 KB): that
-    /// frame in bytes (for the string id tables the largest of the eight), and the score then. Measure again when one grows by more than a tenth.</summary>
+    /// frame in bytes, and the score then. Measure again when one grows by more than a tenth.</summary>
     static readonly Dictionary<string, (int Frame, int Score)> Measured = new()
     {
         ["FieldBuilder/<BuildSteps>:MoveNext"] = (7760, 19866),
         ["UICharacterCreateDialogContract:.cctor"] = (14496, 17477),
         ["GameEventMessage:ReadBody"] = (8944, 17156),
-        ["Gms2CommonStringIds:Keys1"] = (6976, 16798),
-        ["Gms2CommonStringIds:Keys2"] = (6976, 16764),
-        ["Gms2CommonStringIds:Keys3"] = (6976, 16998),
-        ["Gms2CommonStringIds:Keys4"] = (6976, 16658),
-        ["CommonStringIds:Keys1"] = (6976, 16798),
-        ["CommonStringIds:Keys2"] = (6976, 16564),
-        ["CommonStringIds:Keys3"] = (6976, 16798),
-        ["CommonStringIds:Keys4"] = (6976, 16653),
         ["UICharacterListDialogContract:.cctor"] = (13472, 16213),
     };
 

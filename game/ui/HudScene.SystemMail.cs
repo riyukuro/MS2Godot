@@ -24,7 +24,7 @@ public partial class HudScene
         c.BoundModel = hudModel;
         c.Coming = () => mailNoteArt.Start(assets, page: false);
         c.NowMs = () => Time.GetTicksMsec();
-        c.JobGroup = () => hudModel.HasLocalPlayer ? LocalJobs().JobGroupId : null;
+        c.JobGroup = () => hudModel.HasLocalPlayer ? AskJobs().JobGroupId : null;
         c.PlaySound = key => FieldAudio.Instance?.PlayUi(key);
         c.DialogOpen = () => SystemMailOpen;
         c.Open = OpenSystemMail;

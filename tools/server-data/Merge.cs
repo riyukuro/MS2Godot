@@ -101,7 +101,11 @@ sealed partial class AuthorFolder
                 files++;
             }
             if (files > 0) report.Note($"{table}: {Report.Count(files, "new row")} written as {(files == 1 ? "a file" : "files")} in {(items ? "item/" : "map/")}");
-            if (missed.Count > 0)
+            if (missed.Count == 0) continue;
+            if (table.StartsWith("skilldata/", StringComparison.OrdinalIgnoreCase))
+                report.Note($"{table}: {Report.Count(missed.Count, "change")} not written here, the server's import takes them from the played client's merged folder"
+                    + " (merge the pack into that one too)");
+            else
                 report.Warning($"{table}: {Report.Count(missed.Count, "change")} left out, the import's folder has no such table. The import takes some of it from the played client's folder;"
                     + $" a new row may need a file in {Server}/Xml/, laid out as in the import's folder");
         }

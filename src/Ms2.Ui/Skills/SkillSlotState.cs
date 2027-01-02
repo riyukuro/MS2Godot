@@ -41,6 +41,33 @@ public sealed class SlotWorld
 
     /// <summary>Unk_Inventory (g_143ab2a90): the bag items.</summary>
     public IEnumerable<EquipItem> Inventory = Array.Empty<EquipItem>();
+    /// <summary>The book <see cref="Inventory"/> comes from: its items by id and by skill are asked there instead of walking them
+    /// all. Null (a list of a test) walks.</summary>
+    public ItemBook Bag { get => bag; init { bag = value; if (value != null) Inventory = value.All; } }
+    readonly ItemBook bag;
+    readonly List<EquipItem> walked = new();
+
+    /// <summary>Every item that may have this id. Good until the next call.</summary>
+    internal List<EquipItem> ItemsOfId(int id) => bag != null ? bag.OfId(id) : Walk(id, 0);
+    /// <summary>Every item whose data may have this skill. Good until the next call.</summary>
+    internal List<EquipItem> ItemsOfSkill(int skill) => bag?.SkillOf != null ? bag.OfSkill(skill) : Walk(0, skill);
+
+    List<EquipItem> Walk(int id, int skill)
+    {
+        walked.Clear();
+        if (Inventory is IList<EquipItem> list)
+            for (int k = 0; k < list.Count; k++) Look(list[k], id, skill);
+        else if (Inventory is Dictionary<long, EquipItem>.ValueCollection vals)   // the struct enumerator: 0 B
+            foreach (var i in vals) Look(i, id, skill);
+        else if (Inventory != null)
+            foreach (var i in Inventory) Look(i, id, skill);
+        return walked;
+    }
+
+    void Look(EquipItem i, int id, int skill)
+    {
+        if (i != null && (id != 0 ? i.Id == id : ItemData(i.Id)?.SkillId == skill)) walked.Add(i);
+    }
     /// <summary>CItemData::FUN_14053fd90: the bag tab of an item id (outside 0-14 = no tab).</summary>
     public Func<int, int> TabOf = _ => -1;
     /// <summary>PC::CanUseItem (pc.cpp:4683). Default: <see cref="CanUseItemDefault"/>.</summary>
@@ -203,24 +230,8 @@ public sealed class SlotWorld
         int tab = TabOf(itemId);
         if (tab is < 0 or >= ItemBook.Tabs) return 0;
         int sum = 0;
-        if (Inventory is IList<EquipItem> list)
-        {
-            for (int k = 0; k < list.Count; k++)
-            {
-                var i = list[k];
-                if (i.Id == itemId && TabOf(i.Id) == tab && (rarity == 0 || i.Rarity == rarity) && CanUse(i)) sum += i.Amount;
-            }
-        }
-        else if (Inventory is Dictionary<long, EquipItem>.ValueCollection vals)
-        {
-            foreach (var i in vals)
-                if (i.Id == itemId && TabOf(i.Id) == tab && (rarity == 0 || i.Rarity == rarity) && CanUse(i)) sum += i.Amount;
-        }
-        else
-        {
-            foreach (var i in Inventory)
-                if (i.Id == itemId && TabOf(i.Id) == tab && (rarity == 0 || i.Rarity == rarity) && CanUse(i)) sum += i.Amount;
-        }
+        foreach (var i in ItemsOfId(itemId))
+            if ((rarity == 0 || i.Rarity == rarity) && CanUse(i)) sum += i.Amount;
         return sum;
     }
 }
@@ -529,7 +540,7 @@ public enum SlotDisableReason : byte
 /// SkillSlot (skillslot.cpp): a quick slot's skill id, item id and item uid (the key table's Unk_SsQuickEntry), read the way
 /// SkillSlot::vfunc_8 (:793) builds the slot object.
 /// </summary>
-public sealed record SkillSlotState(SlotWorld W, uint SkillId, int ItemId, long ItemUid)
+public readonly record struct SkillSlotState(SlotWorld W, uint SkillId, int ItemId, long ItemUid)
 {
     SkillData Skill(uint id) => W.Tables.GetSkillData(id);
 
@@ -585,20 +596,21 @@ public sealed record SkillSlotState(SlotWorld W, uint SkillId, int ItemId, long 
     internal static EquipItem FindByUid(SlotWorld w, long uid)
     {
         if (uid == 0) return null;
+        if (w.Bag is { } bag) return bag.Get(uid);
         if (w.Inventory is IList<EquipItem> list)
         {
             for (int k = 0; k < list.Count; k++)
-                if (list[k].Uid == uid) return list[k];
+                if (list[k]?.Uid == uid) return list[k];
             return null;
         }
-        if (w.Inventory is Dictionary<long, EquipItem>.ValueCollection vals)
+        if (w.Inventory is Dictionary<long, EquipItem>.ValueCollection vals)   // the struct enumerator: 0 B
         {
             foreach (var i in vals)
-                if (i.Uid == uid) return i;
+                if (i?.Uid == uid) return i;
             return null;
         }
         foreach (var i in w.Inventory)
-            if (i.Uid == uid) return i;
+            if (i?.Uid == uid) return i;
         return null;
     }
 
@@ -609,30 +621,8 @@ public sealed record SkillSlotState(SlotWorld W, uint SkillId, int ItemId, long 
         int tab = w.TabOf(itemId);
         if (tab is < 0 or >= ItemBook.Tabs) return null;
         EquipItem best = null;
-        if (w.Inventory is IList<EquipItem> list)
-        {
-            for (int k = 0; k < list.Count; k++)
-            {
-                var i = list[k];
-                if (i.Id != itemId || w.TabOf(i.Id) != tab || !w.CanUse(i)) continue;
-                if (best == null || i.InventorySlot < best.InventorySlot) best = i;
-            }
-            return best;
-        }
-        if (w.Inventory is Dictionary<long, EquipItem>.ValueCollection vals)
-        {
-            foreach (var i in vals)
-            {
-                if (i.Id != itemId || w.TabOf(i.Id) != tab || !w.CanUse(i)) continue;
-                if (best == null || i.InventorySlot < best.InventorySlot) best = i;
-            }
-            return best;
-        }
-        foreach (var i in w.Inventory)
-        {
-            if (i.Id != itemId || w.TabOf(i.Id) != tab || !w.CanUse(i)) continue;
-            if (best == null || i.InventorySlot < best.InventorySlot) best = i;
-        }
+        foreach (var i in w.ItemsOfId(itemId))
+            if (w.CanUse(i) && (best == null || i.InventorySlot < best.InventorySlot)) best = i;
         return best;
     }
 
@@ -645,42 +635,11 @@ public sealed record SkillSlotState(SlotWorld W, uint SkillId, int ItemId, long 
         if (skill == 0 || !w.HasPc) return null;
         EquipItem best = null;
         int bestTab = int.MaxValue;
-        if (w.Inventory is IList<EquipItem> list)
-        {
-            for (int k = 0; k < list.Count; k++)
-            {
-                var i = list[k];
-                int tab = w.TabOf(i.Id);
-                if (tab is < 0 or >= ItemBook.Tabs) continue;
-                if (w.ItemData(i.Id) is not { } d || d.SkillId == 0 || d.SkillId != (int)skill || d.IsLapenshard || !w.CanUse(i)) continue;
-                if (best == null || tab < bestTab || (tab == bestTab && i.InventorySlot < best.InventorySlot))
-                {
-                    best = i;
-                    bestTab = tab;
-                }
-            }
-            return best;
-        }
-        if (w.Inventory is Dictionary<long, EquipItem>.ValueCollection vals)
-        {
-            foreach (var i in vals)
-            {
-                int tab = w.TabOf(i.Id);
-                if (tab is < 0 or >= ItemBook.Tabs) continue;
-                if (w.ItemData(i.Id) is not { } d || d.SkillId == 0 || d.SkillId != (int)skill || d.IsLapenshard || !w.CanUse(i)) continue;
-                if (best == null || tab < bestTab || (tab == bestTab && i.InventorySlot < best.InventorySlot))
-                {
-                    best = i;
-                    bestTab = tab;
-                }
-            }
-            return best;
-        }
-        foreach (var i in w.Inventory)
+        foreach (var i in w.ItemsOfSkill((int)skill))
         {
             int tab = w.TabOf(i.Id);
             if (tab is < 0 or >= ItemBook.Tabs) continue;
-            if (w.ItemData(i.Id) is not { } d || d.SkillId == 0 || d.SkillId != (int)skill || d.IsLapenshard || !w.CanUse(i)) continue;
+            if (w.ItemData(i.Id) is not { IsLapenshard: false } || !w.CanUse(i)) continue;
             if (best == null || tab < bestTab || (tab == bestTab && i.InventorySlot < best.InventorySlot))
             {
                 best = i;
@@ -696,41 +655,12 @@ public sealed record SkillSlotState(SlotWorld W, uint SkillId, int ItemId, long 
     {
         if (skill == 0 || !w.HasPc) return 0;
         int n = 0;
-        if (w.Inventory is IList<EquipItem> list)
+        foreach (var i in w.ItemsOfSkill((int)skill))
         {
-            for (int k = 0; k < list.Count; k++)
-            {
-                var i = list[k];
-                int tab = w.TabOf(i.Id);
-                if (tab is < 0 or >= ItemBook.Tabs) continue;
-                if (w.ItemData(i.Id) is not { } d || d.SkillId == 0 || d.SkillId != (int)skill) continue;
-                if (!withEquipment && (d.IsEquip || d.IsPetItem || d.IsRideItem)) continue;
-                if (d.IsLapenshard || !w.CanUse(i)) continue;
-                n += i.Amount;
-            }
-            return n;
-        }
-        if (w.Inventory is Dictionary<long, EquipItem>.ValueCollection vals)
-        {
-            foreach (var i in vals)
-            {
-                int tab = w.TabOf(i.Id);
-                if (tab is < 0 or >= ItemBook.Tabs) continue;
-                if (w.ItemData(i.Id) is not { } d || d.SkillId == 0 || d.SkillId != (int)skill) continue;
-                if (!withEquipment && (d.IsEquip || d.IsPetItem || d.IsRideItem)) continue;
-                if (d.IsLapenshard || !w.CanUse(i)) continue;
-                n += i.Amount;
-            }
-            return n;
-        }
-        foreach (var i in w.Inventory)
-        {
-            int tab = w.TabOf(i.Id);
-            if (tab is < 0 or >= ItemBook.Tabs) continue;
-            if (w.ItemData(i.Id) is not { } d || d.SkillId == 0 || d.SkillId != (int)skill) continue;
+            if (w.TabOf(i.Id) is < 0 or >= ItemBook.Tabs) continue;
+            if (w.ItemData(i.Id) is not { IsLapenshard: false } d) continue;
             if (!withEquipment && (d.IsEquip || d.IsPetItem || d.IsRideItem)) continue;
-            if (d.IsLapenshard || !w.CanUse(i)) continue;
-            n += i.Amount;
+            if (w.CanUse(i)) n += i.Amount;
         }
         return n;
     }

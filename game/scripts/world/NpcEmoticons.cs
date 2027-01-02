@@ -303,7 +303,7 @@ public sealed partial class NpcEmoticons : CanvasLayer
         };
         // the perf gate (MS2_PERF_GATE): the idle monologue timers are held at 0 there (_Process), so no idle balloon falls;
         // the fixed seed keeps the pick of a spawn object's script (ShowSpawnObjectScript) the same every run
-        if (TestHooks.Env(Hook.PERF_GATE) is { Length: > 0 }) monologue.Rand = new QuestRandom(1).Next;
+        if (HudScene.GateTickMs != null) monologue.Rand = new QuestRandom(1).Next;
         petVoice = new Ms2.Ui.Items.PetVoice(talk.ScriptTable)
         {
             ShowTimeMs = monologue.ShowTimeMs,      // CPet::UpdateIdleTime reads MonologueShowTime too

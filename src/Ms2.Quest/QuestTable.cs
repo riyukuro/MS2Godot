@@ -821,9 +821,15 @@ public sealed partial class QuestTable
     public int GroupPickCount(int groupId) => groupPicks.TryGetValue(groupId, out var g) ? g.Count : 1;
 
     /// <summary>CollectType3QuestsByGuideType (questdata.cpp:1899): the type 3 quests in quest id order, with the guide
-    /// type when it is not 0.</summary>
-    public List<QuestData> CollectType3QuestsByGuideType(int guideType) =>
-        quests.Where(q => q.Type == 3 && (guideType == 0 || q.GuideType == guideType)).ToList();
+    /// type when it is not 0. The quests are the load's, so each type's list is made once: a level up, a kill and a step of a
+    /// guide quest ask for it again.</summary>
+    public IReadOnlyList<QuestData> CollectType3QuestsByGuideType(int guideType) => byGuideType.GetOrAdd(guideType, static (type, all) =>
+    {
+        var of = new List<QuestData>();
+        foreach (var q in all) if (q.Type == 3 && (type == 0 || q.GuideType == type)) of.Add(q);
+        return of;
+    }, quests);
+    readonly System.Collections.Concurrent.ConcurrentDictionary<int, List<QuestData>> byGuideType = new();
 
     /// <summary>m_390: the quests of a group in quest id order, null when none.</summary>
     public IReadOnlyList<uint> GroupQuests(int groupId) => groupQuests.TryGetValue(groupId, out var l) ? l : null;

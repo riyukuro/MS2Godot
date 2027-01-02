@@ -148,10 +148,7 @@ public sealed class LevelUpPackageWidgetController : EventWidgetController
         low = high = 0;
         if (!model.HasLocalPlayer || Table == null) return 0;
         int level = (ushort)model.Player.Level;
-        var byLevel = new SortedDictionary<ushort, QuestData>();
-        foreach (var q in Table.CollectType3QuestsByGuideType(1))
-            if (q.Conditions.Count != 0)        // the client reads m_conditions[0] unchecked; a quest without one is skipped here
-                byLevel[(ushort)q.Conditions[0].Target.FirstValue] = q;
+        if (byLevel == null || byLevelOf != Table) (byLevel, byLevelOf) = (ByLevel(Table), Table);
         int prev = 0;
         foreach (var (key, q) in byLevel)
         {
@@ -164,6 +161,18 @@ public sealed class LevelUpPackageWidgetController : EventWidgetController
             prev = key;
         }
         return 0;
+    }
+
+    (ushort Level, QuestData Quest)[] byLevel;      // the table's, sorted once: every level up asks twice
+    QuestTable byLevelOf;
+
+    static (ushort, QuestData)[] ByLevel(QuestTable table)
+    {
+        var sorted = new SortedDictionary<ushort, QuestData>();
+        foreach (var q in table.CollectType3QuestsByGuideType(1))
+            if (q.Conditions.Count != 0)        // the client reads m_conditions[0] unchecked; a quest without one is skipped here
+                sorted[(ushort)q.Conditions[0].Target.FirstValue] = q;
+        return sorted.Select(x => (x.Key, x.Value)).ToArray();
     }
 
     /// <summary>vfunc_84 (@0x140c597f0): a package quest is found.</summary>
